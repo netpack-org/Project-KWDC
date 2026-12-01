@@ -137,3 +137,122 @@ def require_roles(allowed_roles: List[UserRole]):
             )
         return current_user
     return role_checker
+
+
+def find_record_by_phone(db: Session, model, phone_number: str):
+    """Matches a Driver or EquipmentOperator record across common Nepal phone formats."""
+    phone_clean = (phone_number or "").strip()
+    digits = phone_clean.replace(" ", "").replace("-", "")
+    if digits.startswith("+977"):
+        bare = digits[4:]
+    elif digits.startswith("977") and len(digits) >= 13:
+        bare = digits[3:]
+    else:
+        bare = digits
+    candidates = list({phone_clean, bare, f"+977-{bare}", f"+977{bare}", f"977{bare}"})
+    return db.query(model).filter(model.phone_number.in_(candidates)).first()
+
+
+def issue_pin_reset_otp(
+    db: Session,
+    record,
+    owner_user: Optional[User],
+    role_label: str,
+) -> dict:
+    """Generates a 6-digit PIN reset OTP and dispatches via SMS (and owner email if available)."""
+    import random
+    from backend.services.sms_service import send_sms
+    from backend.services.email_service import send_email_via_brevo
+
+    reset_otp = f"{random.randint(100000, 999999)}"
+    now = datetime.now(timezone.utc)
+    record.pin_reset_otp = reset_otp
+    record.pin_reset_expires_at = now + timedelta(minutes=15)
+    db.commit()
+
+    sms_res = send_sms(
+        db=db,
+        phone_number=record.phone_number,
+        message=f"KTM-WDC {role_label} PIN Reset OTP: {reset_otp}. Valid for 15 minutes.",
+        purpose="PIN_RESET",
+    )
+    email_sent = False
+    if owner_user and getattr(owner_user, "email", None):
+        html = (
+            f"<p>Hello <strong>{record.full_name}</strong> ({role_label}),</p>"
+            f"<p>Your KTM-WDC PIN reset code is: <strong style='font-size:20px;letter-spacing:3px;'>{reset_otp}</strong></p>"
+            f"<p>This code expires in 15 minutes.</p>"
+        )
+        email_sent = send_email_via_brevo(
+            owner_user.email,
+            record.full_name,
+            f"KTM-WDC {role_label} PIN Reset Code",
+            html,
+        )
+
+    return {
+        "message": f"PIN reset OTP dispatched to {record.phone_number}.",
+        "phone_number": record.phone_number,
+        "sms_dispatched": sms_res["dispatched"],
+        "sms_provider": sms_res["provider"],
+        "email_dispatched": email_sent,
+    }
+
+
+def verify_pin_reset_otp(
+    db: Session,
+    record,
+    otp_code: str,
+    new_pin: str,
+    confirm_pin: Optional[str] = None,
+    role_label: str = "User",
+) -> dict:
+    """Validates PIN reset OTP and updates the 4-6 digit access PIN."""
+    if confirm_pin is not None and new_pin.strip() != confirm_pin.strip():
+        raise HTTPException(status_code=400, detail="PINs do not match.")
+
+    otp_clean = (otp_code or "").strip()
+    demo_bypass = settings.ALLOW_DEMO_SHORTCUTS and otp_clean == "123456"
+    if getattr(record, "pin_reset_otp", None) != otp_clean and not demo_bypass:
+        raise HTTPException(status_code=400, detail="Invalid PIN reset OTP code.")
+
+    exp = getattr(record, "pin_reset_expires_at", None)
+    if exp and not demo_bypass:
+        if exp.tzinfo is None:
+            exp = exp.replace(tzinfo=timezone.utc)
+        if datetime.now(timezone.utc) > exp:
+            raise HTTPException(status_code=400, detail="PIN reset OTP has expired. Request a new code.")
+
+    record.login_pin = new_pin.strip()
+    record.pin_reset_otp = None
+    record.pin_reset_expires_at = None
+    db.commit()
+    return {
+        "message": f"{role_label} security PIN updated successfully. You may now sign in.",
+        "phone_number": record.phone_number,
+    }
+
+
+def resolve_warehouse_incharge(db: Session, warehouse) -> dict:
+    """Resolves the active Warehouse Incharge (id, full_name, phone_number) assigned to a warehouse."""
+    if not warehouse:
+        return {"id": None, "name": None, "phone": None}
+    from backend.models import WarehouseInchargeAssignment
+
+    auditor = getattr(warehouse, "incharge_auditor", None)
+    if not auditor and getattr(warehouse, "audited_by_incharge_id", None):
+        auditor = db.query(User).filter(User.id == warehouse.audited_by_incharge_id).first()
+    if not auditor:
+        active_assign = db.query(WarehouseInchargeAssignment).filter(
+            WarehouseInchargeAssignment.warehouse_id == warehouse.id,
+            WarehouseInchargeAssignment.is_active == True
+        ).order_by(WarehouseInchargeAssignment.assigned_date.desc(), WarehouseInchargeAssignment.id.desc()).first()
+        if active_assign and active_assign.incharge:
+            auditor = active_assign.incharge
+    if not auditor:
+        return {"id": None, "name": None, "phone": None}
+    return {
+        "id": auditor.id,
+        "name": auditor.full_name,
+        "phone": auditor.phone_number,
+    }

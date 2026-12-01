@@ -1260,33 +1260,13 @@
     else window.location.href = '/marketplace';
   });
 
-  window.openForgotPasswordMode = async function() {
+  window.openForgotPasswordMode = function() {
     const emailInput = document.getElementById('loginEmail');
-    const email = prompt('Enter your registered KTM-WDC account email for OTP password reset:', (emailInput && emailInput.value) || '');
-    if (!email || !email.trim()) return;
-    try {
-      const res = await fetch('/api/auth/forgot-password', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ email: email.trim().toLowerCase() })
-      });
-      const d = await res.json();
-      if (!res.ok) { alert(d.detail || 'Unable to send reset OTP.'); return; }
-      alert(d.message + '\n(Testing SMS Provider: ' + (d.sms_provider || 'SANDBOX_OUTBOX') + ')');
-      const otp = prompt('Enter the 6-digit Reset OTP sent to your email / phone (local dev test: 123456):');
-      if (!otp) return;
-      const newPw = prompt('Enter your new password (min 6 characters):');
-      if (!newPw || newPw.length < 6) { alert('Password must be at least 6 characters.'); return; }
-      const r2 = await fetch('/api/auth/reset-password', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ email: email.trim().toLowerCase(), otp_code: otp.trim(), new_password: newPw, confirm_password: newPw })
-      });
-      const d2 = await r2.json();
-      if (r2.ok) alert(d2.message);
-      else alert(d2.detail || 'Password reset failed.');
-    } catch (e) {
-      alert('Connection error: ' + e.message);
+    const prefill = (emailInput && emailInput.value) || '';
+    const dlg = document.getElementById('signup');
+    if (dlg && dlg.open) dlg.close();
+    if (typeof window.openKwdcForgotPasswordModal === 'function') {
+      window.openKwdcForgotPasswordModal(prefill, false);
     }
   };
 
@@ -1507,5 +1487,5 @@
     }
   }, true);
 })();
-</script></body>
+</script><script src="/static/js/kwdc_auth_recovery.js"></script></body>
 </html>

@@ -70,6 +70,10 @@ def ensure_db_schema_extensions():
         add_col_if_missing("drivers", "has_clean_traffic_record", "BOOLEAN DEFAULT 1" if is_sqlite else "BOOLEAN DEFAULT TRUE")
         add_col_if_missing("drivers", "is_standby", "BOOLEAN DEFAULT 0" if is_sqlite else "BOOLEAN DEFAULT FALSE")
         add_col_if_missing("drivers", "login_pin", "VARCHAR(255) DEFAULT '1234'")
+        add_col_if_missing("drivers", "pin_reset_otp", "VARCHAR(10)")
+        add_col_if_missing("drivers", "pin_reset_expires_at", "TIMESTAMP")
+        add_col_if_missing("equipment_operators", "pin_reset_otp", "VARCHAR(10)")
+        add_col_if_missing("equipment_operators", "pin_reset_expires_at", "TIMESTAMP")
 
         if not is_sqlite and "drivers" in existing_tables:
             try:

@@ -122,6 +122,16 @@
               <span id="badgeFleetCount" class="text-[10px] font-mono font-semibold bg-[#4edea3]/15 text-[#4edea3] px-1.5 py-0.5 rounded-[2px]">0</span>
             </button>
 
+            <button type="button" onclick="switchTab('vehicles')" id="nav-vehicles" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
+              <span class="flex items-center gap-2.5"><i data-lucide="truck" class="w-4 h-4 text-[#ffb690]"></i> <span data-i18n="nav_vehicles">All Vehicles</span></span>
+              <span id="badgeVehiclesCount" class="text-[10px] font-mono font-semibold bg-[#f97316]/20 text-[#ffb690] px-1.5 py-0.5 rounded-[2px]">0</span>
+            </button>
+
+            <button type="button" onclick="switchTab('machineries')" id="nav-machineries" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
+              <span class="flex items-center gap-2.5"><i data-lucide="wrench" class="w-4 h-4 text-[#89ceff]"></i> <span data-i18n="nav_machineries">All Machineries</span></span>
+              <span id="badgeMachineriesCount" class="text-[10px] font-mono font-semibold bg-[#89ceff]/15 text-[#89ceff] px-1.5 py-0.5 rounded-[2px]">0</span>
+            </button>
+
             <button type="button" onclick="switchTab('payouts')" id="nav-payouts" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
               <span class="flex items-center gap-2.5"><i data-lucide="wallet" class="w-4 h-4 text-[#4edea3]"></i> <span data-i18n="nav_payouts">Owner Payouts (90/10)</span></span>
               <span id="badgePayoutCount" class="text-[10px] font-mono font-semibold bg-[#4edea3]/15 text-[#4edea3] px-1.5 py-0.5 rounded-[2px]">0</span>
@@ -210,6 +220,9 @@
           <div class="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-[2px] bg-[#131b2e] border border-[#2d3449] text-[10px] font-mono text-[#4edea3]">
             <span class="w-1.5 h-1.5 rounded-full bg-[#4edea3]"></span> IRD CBMS SYNCED
           </div>
+          <button onclick="const u=JSON.parse(localStorage.getItem('kwdc_user')||'null'); if(!localStorage.getItem('kwdc_admin_token')){ openKwdcPortalSignInModal({title:'SuperAdmin Sign In', subtitle:'Sign in or reset admin password via OTP'}); } else { openKwdcForgotPasswordModal((u&&u.email)||'admin@kwdc.com.np', false); }" id="adminAuthTopBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#2d3449] bg-[#131b2e] hover:border-[#f97316] text-xs font-mono font-semibold text-[#ffb690] transition">
+            <i data-lucide="key-round" class="w-3.5 h-3.5"></i> <span id="adminAuthTopLabel">Sign In / Reset PW</span>
+          </button>
           <button onclick="toggleLanguage()" id="langBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#2d3449] bg-[#131b2e] hover:border-[#f97316] text-xs font-mono font-semibold text-[#dae2fd] transition" title="भाषा परिवर्तन गर्नुहोस् / Switch Language">
             <span id="langFlag">🇳🇵</span> <span id="langLabel">नेपाली</span>
           </button>
@@ -488,17 +501,22 @@
           </div>
         </section>
 
-        <!-- View 5: Facility Logs & Gate Operations -->
-        <section id="view-logs" class="hidden space-y-4">
+        <!-- View 5: Facility Logs, Gate Operations & Incident Reports -->
+        <section id="view-logs" class="hidden space-y-6">
           <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
             <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h3 class="font-bold text-navy text-base">Facility Incharge Shift Logs &amp; Gate Movements</h3>
-                <p class="text-xs text-slate-500 mt-0.5">Real-time daily summaries, stock inspection notes, and incident escalations.</p>
+                <h3 class="font-bold text-navy text-base">Facility Incharge Shift Logs &amp; Inspection Reports</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Filter daily shift summaries, media inspection logs, and hazard escalations per warehouse.</p>
               </div>
-              <button onclick="loadInchargeLogs()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-navy bg-slate-100 hover:bg-slate-200 transition">
-                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Refresh
-              </button>
+              <div class="flex flex-wrap items-center gap-2">
+                <select id="adminLogsWarehouseFilter" onchange="loadInchargeLogs()" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white text-navy font-semibold">
+                  <option value="">All Warehouses</option>
+                </select>
+                <button onclick="loadInchargeLogs()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-navy bg-slate-100 hover:bg-slate-200 transition">
+                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Refresh
+                </button>
+              </div>
             </div>
 
             <div class="overflow-x-auto">
@@ -509,12 +527,41 @@
                     <th class="px-5 py-3">Facility</th>
                     <th class="px-5 py-3">Incharge</th>
                     <th class="px-5 py-3">Category</th>
-                    <th class="px-5 py-3">Summary / Details</th>
-                    <th class="px-5 py-3">Review Status</th>
+                    <th class="px-5 py-3">Summary &amp; Detailed Notes</th>
+                    <th class="px-5 py-3 text-right">Review &amp; Feedback</th>
                   </tr>
                 </thead>
                 <tbody id="inchargeLogsBody" class="divide-y divide-slate-100">
                   <tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">Loading shift logs...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="p-5 border-b border-slate-200 flex items-center justify-between gap-3">
+              <div>
+                <h3 class="font-bold text-navy text-base flex items-center gap-2">
+                  <i data-lucide="alert-triangle" class="w-4 h-4 text-rose-600"></i> Hazard &amp; Nepal Police Incident Reports (Per Warehouse)
+                </h3>
+                <p class="text-xs text-slate-500 mt-0.5">Water seepage, seal tampering, pest alerts, and 1-click Nepal Police escalations from Incharge &amp; Security.</p>
+              </div>
+              <span id="badgeAdminIncidentCount" class="px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-rose-50 text-rose-700 border border-rose-200">0</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs sm:text-sm">
+                <thead class="bg-slate-50 text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-200 text-[11px]">
+                  <tr>
+                    <th class="px-5 py-3">Timestamp</th>
+                    <th class="px-5 py-3">Facility</th>
+                    <th class="px-5 py-3">Reported By</th>
+                    <th class="px-5 py-3">Category &amp; Severity</th>
+                    <th class="px-5 py-3">Description</th>
+                    <th class="px-5 py-3">Police Alert</th>
+                  </tr>
+                </thead>
+                <tbody id="adminIncidentsBody" class="divide-y divide-slate-100">
+                  <tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">Loading incident reports...</td></tr>
                 </tbody>
               </table>
             </div>
@@ -554,6 +601,92 @@
                 </thead>
                 <tbody id="fleetTableBody" class="divide-y divide-slate-100">
                   <tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">Loading telemetry stream...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- View 6B: All Registered Vehicles & Bluebook Registry -->
+        <section id="view-vehicles" class="hidden space-y-4">
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 class="font-bold text-navy text-base flex items-center gap-2">
+                  <i data-lucide="truck" class="w-5 h-5 text-amber-500"></i> All Registered Freight Vehicles &amp; Bluebooks
+                </h3>
+                <p class="text-xs text-slate-500 mt-0.5">Inspect every truck, pickup, van &amp; 2-wheeler registered by Fleet Partners and Independent Owner-Drivers.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <input type="text" id="adminVehicleSearch" oninput="renderAdminVehiclesTable()" placeholder="Search plate, model, partner..." class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs w-52" />
+                <button onclick="loadAdminVehicles()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-navy bg-slate-100 hover:bg-slate-200 transition">
+                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Refresh
+                </button>
+              </div>
+            </div>
+            <div class="px-5 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap gap-2">
+              <button type="button" onclick="setAdminVehicleFilter('all')" data-veh-filter="all" class="veh-filter-btn px-3 py-1 rounded-full text-xs font-bold bg-navy text-white">All (<span id="vehCountAll">0</span>)</button>
+              <button type="button" onclick="setAdminVehicleFilter('available')" data-veh-filter="available" class="veh-filter-btn px-3 py-1 rounded-full text-xs font-semibold bg-white border border-slate-300 text-slate-700">Available (<span id="vehCountAvailable">0</span>)</button>
+              <button type="button" onclick="setAdminVehicleFilter('verified')" data-veh-filter="verified" class="veh-filter-btn px-3 py-1 rounded-full text-xs font-semibold bg-white border border-slate-300 text-slate-700">Bluebook Verified (<span id="vehCountVerified">0</span>)</button>
+              <button type="button" onclick="setAdminVehicleFilter('unverified')" data-veh-filter="unverified" class="veh-filter-btn px-3 py-1 rounded-full text-xs font-semibold bg-white border border-slate-300 text-slate-700">Pending Bluebook (<span id="vehCountPending">0</span>)</button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs sm:text-sm">
+                <thead class="bg-slate-50 text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-200 text-[11px]">
+                  <tr>
+                    <th class="px-5 py-3">Vehicle &amp; Plate</th>
+                    <th class="px-5 py-3">Class &amp; Payload</th>
+                    <th class="px-5 py-3">Fleet Partner &amp; Drivers</th>
+                    <th class="px-5 py-3">DoTM Bluebook</th>
+                    <th class="px-5 py-3">Availability &amp; Status</th>
+                    <th class="px-5 py-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="adminAllVehiclesBody" class="divide-y divide-slate-100">
+                  <tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">Loading all registered vehicles...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- View 6C: All Registered Heavy Machineries -->
+        <section id="view-machineries" class="hidden space-y-4">
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 class="font-bold text-navy text-base flex items-center gap-2">
+                  <i data-lucide="wrench" class="w-5 h-5 text-sky-600"></i> All Heavy Equipment &amp; Machineries Registry
+                </h3>
+                <p class="text-xs text-slate-500 mt-0.5">Forklifts, mobile cranes, reach-stackers &amp; pallet jacks provided by Equipment Owners across Nepal.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <input type="text" id="adminMachinerySearch" oninput="renderAdminMachineriesTable()" placeholder="Search model, type, city, owner..." class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs w-56" />
+                <button onclick="loadAdminMachineriesRegistry()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-navy bg-slate-100 hover:bg-slate-200 transition">
+                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Refresh
+                </button>
+              </div>
+            </div>
+            <div class="px-5 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap gap-2">
+              <button type="button" onclick="setAdminMachineryFilter('all')" data-eq-filter="all" class="eq-filter-btn px-3 py-1 rounded-full text-xs font-bold bg-navy text-white">All (<span id="eqCountAll">0</span>)</button>
+              <button type="button" onclick="setAdminMachineryFilter('approved')" data-eq-filter="approved" class="eq-filter-btn px-3 py-1 rounded-full text-xs font-semibold bg-white border border-slate-300 text-slate-700">Approved (<span id="eqCountApproved">0</span>)</button>
+              <button type="button" onclick="setAdminMachineryFilter('pending')" data-eq-filter="pending" class="eq-filter-btn px-3 py-1 rounded-full text-xs font-semibold bg-white border border-slate-300 text-slate-700">Pending Audit (<span id="eqCountPending">0</span>)</button>
+              <button type="button" onclick="setAdminMachineryFilter('available')" data-eq-filter="available" class="eq-filter-btn px-3 py-1 rounded-full text-xs font-semibold bg-white border border-slate-300 text-slate-700">Available (<span id="eqCountAvailable">0</span>)</button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs sm:text-sm">
+                <thead class="bg-slate-50 text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-200 text-[11px]">
+                  <tr>
+                    <th class="px-5 py-3">Machinery &amp; Photo</th>
+                    <th class="px-5 py-3">Owner &amp; Mode</th>
+                    <th class="px-5 py-3">Capacity &amp; Hub</th>
+                    <th class="px-5 py-3">Rates (Hr / Day / Mo)</th>
+                    <th class="px-5 py-3">Status</th>
+                    <th class="px-5 py-3 text-right">Audit Action</th>
+                  </tr>
+                </thead>
+                <tbody id="adminAllMachineriesBody" class="divide-y divide-slate-100">
+                  <tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">Loading all registered heavy machineries...</td></tr>
                 </tbody>
               </table>
             </div>
@@ -1602,6 +1735,8 @@
       incharges: 'Warehouse Incharge Staff & Provisioning (Ops)',
       logs: 'Facility Incharge Shift Logs & Gate Records',
       'fleet-radar': 'Central Dispatch Live Fleet Telemetry Radar',
+      vehicles: 'All Registered Freight Vehicles & Bluebook Registry',
+      machineries: 'All Registered Heavy Equipment & Machineries',
       payouts: 'Space Owner Monthly Disbursements (90/10)',
       'maintenance-holds': 'Warehouse Maintenance Hold & Space Freeze Manager',
       invoices: 'Nepal IRD Schedule 13 Electronic Tax Ledger',
@@ -1612,7 +1747,7 @@
     };
 
     function switchTab(tabId) {
-      const tabs = ['overview', 'pending', 'warehouses', 'bookings', 'incharges', 'logs', 'fleet-radar', 'payouts', 'invoices', 'tariff-margin', 'maintenance-holds', 'lien-auctions', 'insurance', 'users'];
+      const tabs = ['overview', 'pending', 'warehouses', 'bookings', 'incharges', 'logs', 'fleet-radar', 'vehicles', 'machineries', 'payouts', 'invoices', 'tariff-margin', 'maintenance-holds', 'lien-auctions', 'insurance', 'users'];
       tabs.forEach(t => {
         const view = document.getElementById(`view-${t}`);
         const nav = document.getElementById(`nav-${t}`);
@@ -1631,10 +1766,16 @@
 
       if (tabId === 'fleet-radar') {
         setTimeout(initFleetRadarMap, 100);
+      } else if (tabId === 'vehicles') {
+        loadAdminVehicles();
+      } else if (tabId === 'machineries') {
+        loadAdminMachineriesRegistry();
       } else if (tabId === 'warehouses') {
         loadAllAdminWarehouses(currentAdminWhFilter);
       } else if (tabId === 'incharges') {
         loadIncharges();
+      } else if (tabId === 'logs') {
+        loadInchargeLogs();
       } else if (tabId === 'payouts') {
         loadPayouts();
       } else if (tabId === 'maintenance-holds') {
@@ -1691,7 +1832,7 @@
                   ${(w.video_urls || []).map((vu, idx) => `<a href="${escapeHtml(vu)}" target="_blank" class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold hover:underline">Video ${idx + 1} ↗</a>`).join('')}
                 </div>
               ` : ''}
-              ${w.assigned_incharge_name ? `<span class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold">Inspector: ${escapeHtml(w.assigned_incharge_name)} (${escapeHtml(w.physical_audit_status || 'IN_PROGRESS')})</span>` : `<span class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">Awaiting Inspector Dispatch</span>`}
+              ${w.assigned_incharge_name ? `<span class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold">Inspector: ${escapeHtml(w.assigned_incharge_name)}${w.assigned_incharge_phone ? ' • ' + escapeHtml(w.assigned_incharge_phone) : ''} (${escapeHtml(w.physical_audit_status || 'IN_PROGRESS')})</span>` : `<span class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">Awaiting Inspector Dispatch</span>`}
             </td>
             <td class="px-5 py-3">
               <p class="font-medium text-slate-700">${escapeHtml(w.owner_name)}</p>
@@ -1802,7 +1943,7 @@
             </td>
             <td class="px-5 py-3">
               <p class="font-medium text-slate-800">${escapeHtml(w.owner_name)}</p>
-              <p class="text-[11px] text-slate-500">${w.assigned_incharge_name ? 'Inspector: ' + escapeHtml(w.assigned_incharge_name) : 'No Incharge Assigned'}</p>
+              <p class="text-[11px] text-slate-500">${w.assigned_incharge_name ? 'Inspector: ' + escapeHtml(w.assigned_incharge_name) + (w.assigned_incharge_phone ? ' (' + escapeHtml(w.assigned_incharge_phone) + ')' : '') : 'No Incharge Assigned'}</p>
             </td>
             <td class="px-5 py-3 font-mono">
               <p class="font-bold text-navy">${Number(w.occupied_sqft).toLocaleString('en-IN')} / ${Number(w.total_sqft).toLocaleString('en-IN')} sq ft</p>
@@ -1984,9 +2125,175 @@
       if (res.ok) {
         showToast(data.message);
         loadAdminEquipment();
+        loadAdminMachineriesRegistry();
       } else {
         showToast(data.detail || 'Approval failed', true);
       }
+    }
+
+    let cachedAdminVehicles = [];
+    let currentAdminVehicleFilter = 'all';
+    function setAdminVehicleFilter(key) {
+      currentAdminVehicleFilter = key;
+      document.querySelectorAll('.veh-filter-btn').forEach(btn => {
+        const active = btn.getAttribute('data-veh-filter') === key;
+        btn.className = active
+          ? 'veh-filter-btn px-3 py-1 rounded-full text-xs font-bold bg-navy text-white'
+          : 'veh-filter-btn px-3 py-1 rounded-full text-xs font-semibold bg-white border border-slate-300 text-slate-700';
+      });
+      renderAdminVehiclesTable();
+    }
+
+    async function loadAdminVehicles() {
+      const tbody = document.getElementById('adminAllVehiclesBody');
+      try {
+        const res = await fetch('/api/admin/vehicles', { headers: getAuthHeaders() });
+        if (!res.ok) return;
+        cachedAdminVehicles = await res.json();
+        const badge = document.getElementById('badgeVehiclesCount');
+        if (badge) badge.textContent = cachedAdminVehicles.length;
+        const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+        setTxt('vehCountAll', cachedAdminVehicles.length);
+        setTxt('vehCountAvailable', cachedAdminVehicles.filter(v => v.is_available).length);
+        setTxt('vehCountVerified', cachedAdminVehicles.filter(v => v.is_verified).length);
+        setTxt('vehCountPending', cachedAdminVehicles.filter(v => !v.is_verified).length);
+        renderAdminVehiclesTable();
+      } catch (e) {
+        if (tbody) tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-6 text-center text-red-500">${escapeHtml(e.message)}</td></tr>`;
+      }
+    }
+
+    function renderAdminVehiclesTable() {
+      const tbody = document.getElementById('adminAllVehiclesBody');
+      if (!tbody) return;
+      const q = (document.getElementById('adminVehicleSearch')?.value || '').trim().toLowerCase();
+      let list = cachedAdminVehicles;
+      if (currentAdminVehicleFilter === 'available') list = list.filter(v => v.is_available);
+      else if (currentAdminVehicleFilter === 'verified') list = list.filter(v => v.is_verified);
+      else if (currentAdminVehicleFilter === 'unverified') list = list.filter(v => !v.is_verified);
+      if (q) {
+        list = list.filter(v =>
+          `${v.license_plate} ${v.model_name} ${v.category} ${v.partner_name} ${v.bluebook_number} ${v.assigned_drivers}`.toLowerCase().includes(q)
+        );
+      }
+      if (!list.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">No vehicles match this filter.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = list.map(v => `
+        <tr class="hover:bg-slate-50/80 transition">
+          <td class="px-5 py-3">
+            <p class="font-bold text-navy font-mono">${escapeHtml(v.license_plate)}</p>
+            <p class="text-[11px] text-slate-500">${escapeHtml(v.model_name)}</p>
+          </td>
+          <td class="px-5 py-3 font-mono text-xs">${escapeHtml(v.category)}<br/><span class="text-slate-400">${v.payload_capacity_tons}T (${Number(v.payload_capacity_kg).toLocaleString('en-IN')} kg)</span></td>
+          <td class="px-5 py-3 text-xs">
+            <p class="font-semibold text-navy">${escapeHtml(v.partner_name)} <span class="text-[10px] font-mono text-indigo-600">(${escapeHtml(v.operator_type)})</span></p>
+            <p class="text-[11px] text-slate-500">${escapeHtml(v.assigned_drivers)}</p>
+          </td>
+          <td class="px-5 py-3 text-xs font-mono">
+            <p>${escapeHtml(v.bluebook_number)}</p>
+            ${v.bluebook_photo_url ? `<a href="${escapeHtml(v.bluebook_photo_url)}" target="_blank" class="text-[10px] text-sky-600 hover:underline font-sans font-bold">View Bluebook ↗</a>` : '<span class="text-[10px] text-slate-400">No scan uploaded</span>'}
+          </td>
+          <td class="px-5 py-3 text-xs space-y-1">
+            <span class="inline-block px-2 py-0.5 rounded text-[10px] font-bold ${v.is_verified ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${v.is_verified ? 'BLUEBOOK VERIFIED' : 'PENDING REVIEW'}</span>
+            <span class="block text-[10px] font-mono ${v.is_available ? 'text-emerald-700' : 'text-slate-500'}">${v.is_available ? '● AVAILABLE' : '○ BUSY / ON TRIP'}</span>
+          </td>
+          <td class="px-5 py-3 text-right">
+            ${v.is_verified
+              ? `<button onclick="verifyAdminVehicle(${v.id}, false)" class="px-2.5 py-1 rounded bg-slate-200 text-slate-700 text-xs font-semibold">Unverify</button>`
+              : `<button onclick="verifyAdminVehicle(${v.id}, true)" class="px-3 py-1 rounded bg-emerald-600 text-white text-xs font-bold">Verify Bluebook</button>`}
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    async function verifyAdminVehicle(vehicleId, verified) {
+      const res = await fetch(`/api/admin/vehicles/${vehicleId}/verify?verified=${verified}`, {
+        method: 'POST',
+        headers: getAuthHeaders()
+      });
+      const data = await res.json();
+      if (res.ok) {
+        showToast(data.message);
+        loadAdminVehicles();
+      } else {
+        showToast(data.detail || 'Vehicle update failed', true);
+      }
+    }
+
+    let cachedAdminMachineries = [];
+    let currentAdminMachineryFilter = 'all';
+    function setAdminMachineryFilter(key) {
+      currentAdminMachineryFilter = key;
+      document.querySelectorAll('.eq-filter-btn').forEach(btn => {
+        const active = btn.getAttribute('data-eq-filter') === key;
+        btn.className = active
+          ? 'eq-filter-btn px-3 py-1 rounded-full text-xs font-bold bg-navy text-white'
+          : 'eq-filter-btn px-3 py-1 rounded-full text-xs font-semibold bg-white border border-slate-300 text-slate-700';
+      });
+      renderAdminMachineriesTable();
+    }
+
+    async function loadAdminMachineriesRegistry() {
+      const tbody = document.getElementById('adminAllMachineriesBody');
+      try {
+        const res = await fetch('/api/equipment/admin/all', { headers: getAuthHeaders() });
+        if (!res.ok) return;
+        cachedAdminMachineries = await res.json();
+        const badge = document.getElementById('badgeMachineriesCount');
+        if (badge) badge.textContent = cachedAdminMachineries.length;
+        const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+        setTxt('eqCountAll', cachedAdminMachineries.length);
+        setTxt('eqCountApproved', cachedAdminMachineries.filter(e => e.is_approved).length);
+        setTxt('eqCountPending', cachedAdminMachineries.filter(e => !e.is_approved).length);
+        setTxt('eqCountAvailable', cachedAdminMachineries.filter(e => e.is_available).length);
+        renderAdminMachineriesTable();
+      } catch (e) {
+        if (tbody) tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-6 text-center text-red-500">${escapeHtml(e.message)}</td></tr>`;
+      }
+    }
+
+    function renderAdminMachineriesTable() {
+      const tbody = document.getElementById('adminAllMachineriesBody');
+      if (!tbody) return;
+      const q = (document.getElementById('adminMachinerySearch')?.value || '').trim().toLowerCase();
+      let list = cachedAdminMachineries;
+      if (currentAdminMachineryFilter === 'approved') list = list.filter(e => e.is_approved);
+      else if (currentAdminMachineryFilter === 'pending') list = list.filter(e => !e.is_approved);
+      else if (currentAdminMachineryFilter === 'available') list = list.filter(e => e.is_available);
+      if (q) {
+        list = list.filter(e =>
+          `${e.model_name} ${e.equipment_type} ${e.registration_no} ${e.location_city} ${e.owner_name}`.toLowerCase().includes(q)
+        );
+      }
+      if (!list.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">No machineries match this filter.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = list.map(e => `
+        <tr class="hover:bg-slate-50/80 transition">
+          <td class="px-5 py-3">
+            <p class="font-bold text-navy">${escapeHtml(e.model_name)} <span class="text-[10px] font-mono text-indigo-600">(${escapeHtml(e.equipment_type)})</span></p>
+            <p class="text-[11px] font-mono text-slate-500">${escapeHtml(e.registration_no)}${e.photo_url ? ` • <a href="${escapeHtml(e.photo_url)}" target="_blank" class="text-sky-600 hover:underline font-sans font-bold">Photo ↗</a>` : ''}</p>
+          </td>
+          <td class="px-5 py-3 text-xs">
+            <p class="font-semibold text-navy">${escapeHtml(e.owner_name)}</p>
+            <p class="text-[11px] text-slate-500 font-mono">${escapeHtml(e.owner_phone)} • ${escapeHtml(e.operator_type || 'COMMERCIAL_FLEET')}</p>
+          </td>
+          <td class="px-5 py-3 font-mono text-xs">${e.capacity_ton}T &bull; ${escapeHtml(e.location_city)}<br/><span class="text-[10px] text-slate-400">${e.operator_included ? 'Operator Included' : 'Dry Lease'}</span></td>
+          <td class="px-5 py-3 font-mono text-xs">Rs. ${Number(e.hourly_rate_npr || 0).toLocaleString('en-IN')}/hr<br/>Rs. ${Number(e.daily_rate_npr || 0).toLocaleString('en-IN')}/d • Rs. ${Number(e.monthly_rate_npr || 0).toLocaleString('en-IN')}/mo</td>
+          <td class="px-5 py-3 text-xs space-y-1">
+            <span class="inline-block px-2 py-0.5 rounded text-[10px] font-bold ${e.is_approved ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${e.is_approved ? 'APPROVED' : 'PENDING'}</span>
+            <span class="block text-[10px] font-mono ${e.is_available ? 'text-emerald-700' : 'text-slate-500'}">${e.is_available ? '● AVAILABLE' : '○ DEPLOYED'}</span>
+          </td>
+          <td class="px-5 py-3 text-right">
+            ${e.is_approved
+              ? `<button onclick="approveAdminEquipment(${e.id}, false)" class="px-2.5 py-1 rounded bg-slate-200 text-slate-700 text-xs font-semibold">Suspend</button>`
+              : `<button onclick="approveAdminEquipment(${e.id}, true)" class="px-3 py-1 rounded bg-emerald-600 text-white text-xs font-bold">Approve</button>`}
+          </td>
+        </tr>
+      `).join('');
     }
 
     async function approveWarehouse(id, title) {
@@ -2546,33 +2853,103 @@ Commences owner cashflow disbursements and reserves contracted continuous sq ft.
     // -------------------------------------------------------------------------
     async function loadInchargeLogs() {
       const tbody = document.getElementById('inchargeLogsBody');
+      const incBody = document.getElementById('adminIncidentsBody');
+      const whSelect = document.getElementById('adminLogsWarehouseFilter');
+      const selectedWh = whSelect ? whSelect.value : '';
+
+      if (whSelect && cachedAllAdminWarehouses.length && whSelect.options.length <= 1) {
+        cachedAllAdminWarehouses.forEach(w => {
+          const opt = document.createElement('option');
+          opt.value = String(w.id);
+          opt.textContent = `#${w.id} ${w.title}`;
+          whSelect.appendChild(opt);
+        });
+        if (selectedWh) whSelect.value = selectedWh;
+      }
+
+      const qs = selectedWh ? `?warehouse_id=${encodeURIComponent(selectedWh)}` : '';
       try {
-        const res = await fetch('/api/admin/incharge-logs', { headers: getAuthHeaders() });
+        const res = await fetch(`/api/admin/incharge-logs${qs}`, { headers: getAuthHeaders() });
         if (!res.ok) throw new Error('Failed to load logs');
         const data = await res.json();
 
         if (data.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">No shift reports logged yet.</td></tr>';
-          return;
+          tbody.innerHTML = '<tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">No shift reports logged for this selection yet.</td></tr>';
+        } else {
+          tbody.innerHTML = data.map(l => `
+            <tr class="hover:bg-slate-50/80 transition">
+              <td class="px-5 py-3 font-mono text-[11px] text-slate-500">${escapeHtml(l.timestamp)}</td>
+              <td class="px-5 py-3 font-medium text-navy">${escapeHtml(l.warehouse_title)}</td>
+              <td class="px-5 py-3 text-slate-700">
+                <span class="font-semibold">${escapeHtml(l.incharge_name)}</span>
+                <span class="block text-[10px] font-mono text-slate-400">${escapeHtml(l.incharge_phone || '-')}</span>
+              </td>
+              <td class="px-5 py-3 uppercase text-[10px] font-bold tracking-wider text-slate-600">${escapeHtml(l.log_type)}</td>
+              <td class="px-5 py-3 text-slate-600">
+                <p class="font-semibold text-navy">${escapeHtml(l.summary)}</p>
+                ${l.detailed_notes ? `<p class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(l.detailed_notes)}</p>` : ''}
+                ${l.admin_feedback ? `<p class="text-[11px] text-emerald-700 font-semibold mt-1">Admin Feedback: ${escapeHtml(l.admin_feedback)}</p>` : ''}
+              </td>
+              <td class="px-5 py-3 text-right space-y-1">
+                <span class="inline-block px-2 py-0.5 rounded text-[10px] font-bold ${l.admin_reviewed ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}">
+                  ${l.admin_reviewed ? 'Reviewed' : 'Pending'}
+                </span>
+                <button type="button" onclick="replyInchargeLog(${l.id})" class="block ml-auto text-[11px] font-bold text-indigo-600 hover:underline">Reply / Review</button>
+              </td>
+            </tr>
+          `).join('');
         }
-
-        tbody.innerHTML = data.map(l => `
-          <tr class="hover:bg-slate-50/80 transition">
-            <td class="px-5 py-3 font-mono text-[11px] text-slate-500">${l.timestamp}</td>
-            <td class="px-5 py-3 font-medium text-navy">${l.warehouse_title}</td>
-            <td class="px-5 py-3 text-slate-700">${l.incharge_name}</td>
-            <td class="px-5 py-3 uppercase text-[10px] font-bold tracking-wider text-slate-600">${l.log_type}</td>
-            <td class="px-5 py-3 text-slate-600">${l.summary}</td>
-            <td class="px-5 py-3">
-              <span class="px-2 py-0.5 rounded text-[10px] font-bold ${l.admin_reviewed ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}">
-                ${l.admin_reviewed ? 'Reviewed' : 'Pending'}
-              </span>
-            </td>
-          </tr>
-        `).join('');
-        lucide.createIcons();
       } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-8 text-center text-red-500">${err.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-8 text-center text-red-500">${escapeHtml(err.message)}</td></tr>`;
+      }
+
+      if (incBody) {
+        try {
+          const iRes = await fetch(`/api/admin/incident-reports${qs}`, { headers: getAuthHeaders() });
+          if (iRes.ok) {
+            const incList = await iRes.json();
+            const badge = document.getElementById('badgeAdminIncidentCount');
+            if (badge) badge.textContent = incList.length;
+            if (!incList.length) {
+              incBody.innerHTML = '<tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">No hazard or police incidents reported for this selection.</td></tr>';
+            } else {
+              incBody.innerHTML = incList.map(r => `
+                <tr class="hover:bg-slate-50/80 transition">
+                  <td class="px-5 py-3 font-mono text-[11px] text-slate-500">${escapeHtml(r.timestamp)}</td>
+                  <td class="px-5 py-3 font-medium text-navy">${escapeHtml(r.warehouse_title)}</td>
+                  <td class="px-5 py-3 text-xs">${escapeHtml(r.reporter_name)}<span class="block text-[10px] font-mono text-slate-400">${escapeHtml(r.reporter_phone)}</span></td>
+                  <td class="px-5 py-3">
+                    <span class="font-bold text-xs text-navy">${escapeHtml(r.incident_category)}</span>
+                    <span class="block text-[10px] font-mono font-bold ${r.severity === 'CRITICAL' || r.severity === 'MAJOR' ? 'text-rose-600' : 'text-amber-700'}">${escapeHtml(r.severity)}</span>
+                  </td>
+                  <td class="px-5 py-3 text-xs text-slate-600">${escapeHtml(r.description)}</td>
+                  <td class="px-5 py-3">
+                    ${r.police_alert_dispatched
+                      ? '<span class="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold">POLICE 100 DISPATCHED</span>'
+                      : '<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">Internal Log</span>'}
+                  </td>
+                </tr>
+              `).join('');
+            }
+          }
+        } catch (_) {}
+      }
+      lucide.createIcons();
+    }
+
+    async function replyInchargeLog(logId) {
+      const fb = prompt('Enter Admin review feedback for this Warehouse Incharge report:');
+      if (!fb || !fb.trim()) return;
+      const res = await fetch(`/api/admin/incharge-logs/${logId}/feedback?feedback=${encodeURIComponent(fb.trim())}`, {
+        method: 'POST',
+        headers: getAuthHeaders()
+      });
+      const data = await res.json();
+      if (res.ok) {
+        showToast(data.message || 'Feedback saved.');
+        loadInchargeLogs();
+      } else {
+        showToast(data.detail || 'Failed to save feedback', true);
       }
     }
 
@@ -3518,6 +3895,8 @@ Commences owner cashflow disbursements and reserves contracted continuous sq ft.
     function refreshData() {
       loadPendingWarehouses();
       loadAllAdminWarehouses(currentAdminWhFilter);
+      loadAdminVehicles();
+      loadAdminMachineriesRegistry();
       loadBookings();
       loadIncharges();
       loadInchargeLogs();
@@ -3547,6 +3926,8 @@ Commences owner cashflow disbursements and reserves contracted continuous sq ft.
         nav_incharges: "Incharge Staff (Ops)",
         nav_shift_logs: "Facility Shift Logs",
         nav_radar: "Fleet Telemetry Radar",
+        nav_vehicles: "All Vehicles",
+        nav_machineries: "All Machineries",
         nav_payouts: "Owner Payouts (90/10)",
         nav_invoices: "IRD VAT Invoices",
         nav_insurance: "Cargo & Stock Insurance",
@@ -3565,6 +3946,8 @@ Commences owner cashflow disbursements and reserves contracted continuous sq ft.
         nav_incharges: "इन्चार्ज कर्मचारी (सञ्चालन)",
         nav_shift_logs: "दैनिक सिफ्ट लगहरू",
         nav_radar: "फ्लीट टेलिमेट्री राडार",
+        nav_vehicles: "सबै सवारी साधनहरू",
+        nav_machineries: "सबै हेभी मेसिनरीहरू",
         nav_payouts: "जग्गाधनी भुक्तानी (९०/१०)",
         nav_invoices: "आन्तरिक राजस्व भ्याट बिजक",
         nav_insurance: "स्टक तथा कार्गो बिमा",
@@ -3637,6 +4020,12 @@ Commences owner cashflow disbursements and reserves contracted continuous sq ft.
           console.log('Admin auto-auth notice:', e);
         }
       }
+      if (adminToken) {
+        const lbl = document.getElementById('adminAuthTopLabel');
+        if (lbl) lbl.textContent = 'Reset Password';
+      } else if (!allowDemo) {
+        openKwdcPortalSignInModal({ title: 'SuperAdmin Sign In', subtitle: 'Sign in or reset your admin password via OTP' });
+      }
       checkSystemStatus();
       checkDbHealthWarning();
       refreshData();
@@ -3658,5 +4047,6 @@ Commences owner cashflow disbursements and reserves contracted continuous sq ft.
       } catch (e) {}
     }
   </script>
+  <script src="/static/js/kwdc_auth_recovery.js"></script>
 </body>
 </html>

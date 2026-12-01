@@ -130,6 +130,9 @@
         </div>
 
         <div class="flex items-center gap-2">
+          <button onclick="const u=JSON.parse(localStorage.getItem('kwdc_user')||'null'); if(!localStorage.getItem('kwdc_token')){ openKwdcPortalSignInModal({title:'Warehouse Incharge Sign In'}); } else { openKwdcForgotPasswordModal(u?.email||'', false); }" id="inchargeAuthTopBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#2d3449] bg-[#131b2e] hover:border-[#f97316] text-xs font-mono font-semibold text-[#ffb690] transition">
+            <i data-lucide="key-round" class="w-3.5 h-3.5"></i> <span id="inchargeAuthTopLabel">Sign In / Reset PW</span>
+          </button>
           <button onclick="toggleLanguage()" id="langBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#2d3449] bg-[#131b2e] hover:border-[#f97316] text-xs font-mono font-semibold text-[#dae2fd] transition" title="भाषा परिवर्तन गर्नुहोस् / Switch Language">
             <span id="langFlag">🇳🇵</span>
             <span id="langLabel">नेपाली</span>
@@ -1009,10 +1012,15 @@
 
     document.addEventListener('DOMContentLoaded', () => {
       const user = JSON.parse(localStorage.getItem('kwdc_user') || 'null');
+      const token = localStorage.getItem('kwdc_token') || sessionStorage.getItem('kwdc_token');
       if (user) {
         document.getElementById('inchargeName').textContent = user.full_name || 'Facility Incharge';
         document.getElementById('inchargeEmail').textContent = user.email || 'incharge@kwdc.com.np';
         document.getElementById('inchargeAvatar').textContent = (user.full_name || 'WI').substring(0, 2).toUpperCase();
+      }
+      if (user && token) {
+        const lbl = document.getElementById('inchargeAuthTopLabel');
+        if (lbl) lbl.textContent = 'Reset Password';
       }
       const savedLang = localStorage.getItem('kwdc_lang') || 'en';
       applyTranslations(savedLang);
@@ -1020,5 +1028,6 @@
       lucide.createIcons();
     });
   </script>
+  <script src="/static/js/kwdc_auth_recovery.js"></script>
 </body>
 </html>

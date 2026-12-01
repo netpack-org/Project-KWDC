@@ -520,7 +520,10 @@
           <input type="email" id="ownerAuthEmail" required placeholder="owner@kwdc.com.np" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-navy focus:outline-none" />
         </div>
         <div>
-          <label class="block text-xs font-bold text-navy mb-1">Password *</label>
+          <div class="flex items-center justify-between mb-1">
+            <label class="block text-xs font-bold text-navy">Password *</label>
+            <button type="button" onclick="const e=document.getElementById('ownerAuthEmail').value; document.getElementById('ownerAuthModal').close(); openKwdcForgotPasswordModal(e, false);" class="text-[11px] font-bold text-[#ffb690] hover:underline">Forgot Password?</button>
+          </div>
           <input type="password" id="ownerAuthPassword" required placeholder="••••••••" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-navy focus:outline-none" />
         </div>
         <button type="submit" id="btnOwnerSignIn" class="w-full py-3 bg-navy text-white text-xs font-bold rounded-xl hover:bg-slate-800 transition flex items-center justify-center gap-2">
@@ -1730,6 +1733,15 @@
                   </div>
                 </div>
 
+                <div class="mt-3 p-2.5 rounded-xl bg-indigo-50/70 border border-indigo-200 flex items-center justify-between gap-2 text-[11px]">
+                  <span class="font-semibold text-indigo-900">
+                    ${w.assigned_incharge_name
+                      ? `Assigned Incharge: <strong>${escapeHtml(w.assigned_incharge_name)}</strong>`
+                      : 'Assigned Incharge: <span class="text-slate-500">Pending Admin Assignment</span>'}
+                  </span>
+                  ${w.assigned_incharge_phone ? `<a href="tel:${escapeHtml(w.assigned_incharge_phone)}" class="font-mono font-bold text-indigo-700 hover:underline">${escapeHtml(w.assigned_incharge_phone)}</a>` : ''}
+                </div>
+
                 ${(w.photos && w.photos.length > 0) ? `
                   <div class="mt-2.5 flex gap-1.5 overflow-x-auto">
                     ${w.photos.map(p => `<a href="${escapeHtml(p.url)}" target="_blank"><img src="${escapeHtml(p.url)}" alt="Facility" class="w-14 h-10 object-cover rounded-lg border border-slate-200 shrink-0"></a>`).join('')}
@@ -2102,6 +2114,7 @@
               </p>
               <p class="text-[11px] text-slate-400 font-mono mt-0.5">
                 Contract Window: ${escapeHtml(l.lease_start_date || 'Pending')} to ${escapeHtml(l.lease_end_date || '-')}
+                ${l.assigned_incharge_name ? ` • Incharge: <strong>${escapeHtml(l.assigned_incharge_name)}</strong> (${escapeHtml(l.assigned_incharge_phone || '-')})` : ''}
               </p>
             </div>
             <div class="text-right">
@@ -2549,5 +2562,6 @@
       lucide.createIcons();
     });
   </script>
+  <script src="/static/js/kwdc_auth_recovery.js"></script>
 </body>
 </html>

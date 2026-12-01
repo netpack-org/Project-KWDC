@@ -28,7 +28,7 @@ from backend.models import (
     PlatformConfig, StockAuctionItem, LienNotificationLog, WarehouseChangeRequest, PhysicalAuditStatus,
     SmsOutboxLog, SecurityAgency, StockItem
 )
-from backend.auth_utils import require_user, require_roles, get_password_hash
+from backend.auth_utils import require_user, require_roles, get_password_hash, resolve_warehouse_incharge
 from backend.services.sms_service import get_sms_provider_mode
 from backend.services.contract_service import generate_master_lease_contract
 from backend.services.email_service import send_contract_approval_email, send_otp_email
@@ -102,10 +102,7 @@ def get_pending_warehouses(
     pending = db.query(Warehouse).filter(Warehouse.is_approved == False).order_by(Warehouse.created_at.desc()).all()
     results = []
     for w in pending:
-        auditor = w.incharge_auditor or (
-            db.query(User).filter(User.id == w.audited_by_incharge_id).first()
-            if getattr(w, "audited_by_incharge_id", None) else None
-        )
+        inc_info = resolve_warehouse_incharge(db, w)
         client_rate = float(w.client_rate_per_sqft if getattr(w, "client_rate_per_sqft", None) is not None else w.monthly_rate_per_sqft)
         results.append({
             "id": w.id,
@@ -124,8 +121,9 @@ def get_pending_warehouses(
             "longitude": w.longitude,
             "road_access_ft": w.road_access_ft,
             "physical_audit_status": w.physical_audit_status.value if hasattr(w.physical_audit_status, "value") else str(w.physical_audit_status or "PENDING_INSPECTION"),
-            "assigned_incharge_id": getattr(w, "audited_by_incharge_id", None),
-            "assigned_incharge_name": auditor.full_name if auditor else None,
+            "assigned_incharge_id": inc_info["id"],
+            "assigned_incharge_name": inc_info["name"],
+            "assigned_incharge_phone": inc_info["phone"],
             "is_on_maintenance_hold": bool(w.is_on_maintenance_hold),
             "photos": [p.photo_url for p in (w.photos or []) if p.photo_url],
             "video_urls": [v.strip() for v in (getattr(w, "video_urls", None) or "").split(",") if v.strip()],
@@ -154,17 +152,7 @@ def get_all_admin_warehouses(
         owner_rate = float(w.monthly_rate_per_sqft or 45.0)
         client_rate = float(w.client_rate_per_sqft if getattr(w, "client_rate_per_sqft", None) is not None else owner_rate)
 
-        auditor = w.incharge_auditor or (
-            db.query(User).filter(User.id == w.audited_by_incharge_id).first()
-            if getattr(w, "audited_by_incharge_id", None) else None
-        )
-        if not auditor:
-            active_assign = db.query(WarehouseInchargeAssignment).filter(
-                WarehouseInchargeAssignment.warehouse_id == w.id,
-                WarehouseInchargeAssignment.is_active == True
-            ).first()
-            if active_assign and active_assign.incharge:
-                auditor = active_assign.incharge
+        inc_info = resolve_warehouse_incharge(db, w)
 
         tags = []
         if w.is_approved:
@@ -200,8 +188,9 @@ def get_all_admin_warehouses(
             "is_on_maintenance_hold": bool(w.is_on_maintenance_hold),
             "hold_reason_note": w.hold_reason_note,
             "physical_audit_status": w.physical_audit_status.value if hasattr(w.physical_audit_status, "value") else str(w.physical_audit_status or "PENDING_INSPECTION"),
-            "assigned_incharge_id": auditor.id if auditor else None,
-            "assigned_incharge_name": auditor.full_name if auditor else None,
+            "assigned_incharge_id": inc_info["id"],
+            "assigned_incharge_name": inc_info["name"],
+            "assigned_incharge_phone": inc_info["phone"],
             "status_tags": tags,
             "photos": [p.photo_url for p in (w.photos or []) if p.photo_url],
             "video_urls": [v.strip() for v in (getattr(w, "video_urls", None) or "").split(",") if v.strip()],
@@ -623,19 +612,25 @@ def toggle_incharge_status(
 # ---------------------------------------------------------------------------
 @router.get("/incharge-logs")
 def get_incharge_logs(
+    warehouse_id: Optional[int] = None,
     current_user: User = Depends(require_roles([UserRole.SUPERADMIN])),
     db: Session = Depends(get_db)
 ):
-    """Lists all activity and inspection logs submitted by Warehouse Incharges."""
-    logs = db.query(WarehouseActivityLog).order_by(WarehouseActivityLog.created_at.desc()).all()
+    """Lists all activity and inspection logs submitted by Warehouse Incharges (optionally filtered per warehouse)."""
+    q = db.query(WarehouseActivityLog)
+    if warehouse_id is not None:
+        q = q.filter(WarehouseActivityLog.warehouse_id == warehouse_id)
+    logs = q.order_by(WarehouseActivityLog.created_at.desc()).all()
     results = []
     for l in logs:
         wh = db.query(Warehouse).filter(Warehouse.id == l.warehouse_id).first()
         inc = db.query(User).filter(User.id == l.incharge_id).first()
         results.append({
             "id": l.id,
+            "warehouse_id": l.warehouse_id,
             "warehouse_title": wh.title if wh else "Storage Facility",
             "incharge_name": inc.full_name if inc else "Staff",
+            "incharge_phone": inc.phone_number if inc else "-",
             "log_type": l.log_type,
             "summary": l.summary,
             "detailed_notes": l.detailed_notes,
@@ -660,6 +655,37 @@ def submit_admin_feedback(
     log.admin_feedback = feedback
     db.commit()
     return {"message": "Feedback submitted to Warehouse Incharge."}
+
+
+@router.get("/incident-reports")
+def get_admin_incident_reports(
+    warehouse_id: Optional[int] = None,
+    current_user: User = Depends(require_roles([UserRole.SUPERADMIN])),
+    db: Session = Depends(get_db)
+):
+    """Lists all Warehouse Incharge & Security hazard/police incident reports (optionally filtered per warehouse)."""
+    q = db.query(IncidentReport)
+    if warehouse_id is not None:
+        q = q.filter(IncidentReport.warehouse_id == warehouse_id)
+    reports = q.order_by(IncidentReport.created_at.desc()).all()
+    results = []
+    for r in reports:
+        wh = db.query(Warehouse).filter(Warehouse.id == r.warehouse_id).first()
+        reporter = db.query(User).filter(User.id == r.incharge_id).first()
+        results.append({
+            "id": r.id,
+            "warehouse_id": r.warehouse_id,
+            "warehouse_title": wh.title if wh else f"Warehouse #{r.warehouse_id}",
+            "reporter_name": reporter.full_name if reporter else "Facility Staff",
+            "reporter_phone": reporter.phone_number if reporter else "-",
+            "incident_category": r.incident_category,
+            "severity": r.severity.value if hasattr(r.severity, "value") else str(r.severity),
+            "description": r.description,
+            "action_taken": r.action_taken,
+            "police_alert_dispatched": bool(r.police_alert_dispatched),
+            "timestamp": r.created_at.strftime("%Y-%m-%d %H:%M") if r.created_at else "Recent"
+        })
+    return results
 
 
 # ---------------------------------------------------------------------------
@@ -715,6 +741,59 @@ def get_fleet_telemetry_radar(
             "telemetry_status": "BROADCASTING_LIVE" if is_avail else "IDLE_OFFLINE"
         })
     return results
+
+
+@router.get("/vehicles")
+def get_all_admin_vehicles(
+    current_user: User = Depends(require_roles([UserRole.SUPERADMIN])),
+    db: Session = Depends(get_db)
+):
+    """Master SuperAdmin Vehicle & Bluebook Registry across all Fleet Partners & Independent Drivers."""
+    vehicles = db.query(Vehicle).order_by(Vehicle.id.desc()).all()
+    results = []
+    for v in vehicles:
+        partner = v.fleet_partner
+        drivers_list = v.drivers or []
+        driver_summary = ", ".join(f"{d.full_name} ({d.phone_number})" for d in drivers_list) if drivers_list else "Unassigned / Fleet Pool"
+        cat_str = v.category.value if hasattr(v.category, "value") else str(v.category)
+        results.append({
+            "id": v.id,
+            "license_plate": v.license_plate,
+            "model_name": v.model_name,
+            "category": cat_str,
+            "payload_capacity_kg": v.payload_capacity_kg,
+            "payload_capacity_tons": round((v.payload_capacity_kg or 0.0) / 1000.0, 2),
+            "volume_capacity_cft": v.volume_capacity_cft or 0.0,
+            "bluebook_number": v.bluebook_number,
+            "bluebook_photo_url": v.bluebook_photo_url,
+            "is_verified": bool(v.is_verified),
+            "is_available": bool(v.is_available),
+            "fleet_partner_id": v.fleet_partner_id,
+            "partner_name": (partner.company_name or partner.full_name) if partner else "Fleet Partner",
+            "partner_phone": partner.phone_number if partner else "-",
+            "partner_kyc_status": partner.kyc_status.value if partner and hasattr(partner.kyc_status, "value") else "PENDING_SUBMISSION",
+            "operator_type": (getattr(partner, "fleet_operator_type", None) or "COMMERCIAL_3PL") if partner else "COMMERCIAL_3PL",
+            "assigned_drivers": driver_summary,
+            "created_at": v.created_at.strftime("%Y-%m-%d") if v.created_at else "-"
+        })
+    return results
+
+
+@router.post("/vehicles/{vehicle_id}/verify")
+def admin_verify_vehicle_bluebook(
+    vehicle_id: int,
+    verified: bool = True,
+    current_user: User = Depends(require_roles([UserRole.SUPERADMIN])),
+    db: Session = Depends(get_db)
+):
+    """Approves or suspends a registered vehicle's DoTM Bluebook verification."""
+    v = db.query(Vehicle).filter(Vehicle.id == vehicle_id).first()
+    if not v:
+        raise HTTPException(status_code=404, detail="Vehicle not found.")
+    v.is_verified = verified
+    db.commit()
+    state = "Bluebook verified" if verified else "suspended / unverified"
+    return {"message": f"Vehicle '{v.license_plate}' ({v.model_name}) {state}.", "is_verified": v.is_verified}
 
 
 # ---------------------------------------------------------------------------

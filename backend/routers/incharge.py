@@ -363,6 +363,7 @@ def get_incharge_own_logs(
             "summary": l.summary,
             "detailed_notes": l.detailed_notes,
             "admin_reviewed": bool(l.admin_reviewed),
+            "admin_feedback": l.admin_feedback,
             "timestamp": l.created_at.strftime("%Y-%m-%d %H:%M") if l.created_at else "",
             "created_at": l.created_at.strftime("%Y-%m-%d %H:%M") if l.created_at else ""
         }

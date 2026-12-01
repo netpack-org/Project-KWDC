@@ -29,7 +29,7 @@ from backend.schemas import (
     BookingModifyRequest, StockItemCreate, StockDispatchRequest,
     SavedAddressCreate, OwnerChangeRequestCreate, WarehouseMediaDetailsUpdate
 )
-from backend.auth_utils import require_user, get_current_user, require_roles
+from backend.auth_utils import require_user, get_current_user, require_roles, resolve_warehouse_incharge
 from backend.services.unit_converter import to_sqft, from_sqft_to_all, get_warehouse_usable_capacity
 from backend.services.vat_service import generate_ird_tax_invoice
 from backend.services.overdue_monitor import calculate_flexible_storage_cost
@@ -339,6 +339,7 @@ def get_my_listings(
             for cr in (w.change_requests or [])
         ]
 
+        inc_info = resolve_warehouse_incharge(db, w)
         results.append({
             "id": w.id,
             "title": w.title,
@@ -362,6 +363,9 @@ def get_my_listings(
             "neighborhood_landmark": w.neighborhood_landmark,
             "latitude": w.latitude,
             "longitude": w.longitude,
+            "assigned_incharge_id": inc_info["id"],
+            "assigned_incharge_name": inc_info["name"],
+            "assigned_incharge_phone": inc_info["phone"],
             "units": units,
             "photos": photos_list,
             "video_urls": [v.strip() for v in (getattr(w, "video_urls", None) or "").split(",") if v.strip()],
@@ -470,6 +474,7 @@ def get_public_catalog(
                 continue
 
         client_rate = get_client_rate(w)
+        inc_info = resolve_warehouse_incharge(db, w)
         results.append({
             "id": w.id,
             "title": w.title,
@@ -491,6 +496,9 @@ def get_public_catalog(
             "has_forklift_ramp": w.has_forklift_ramp,
             "has_cctv": w.has_cctv,
             "has_cold_storage": w.has_cold_storage,
+            "assigned_incharge_id": inc_info["id"],
+            "assigned_incharge_name": inc_info["name"],
+            "assigned_incharge_phone": inc_info["phone"],
             "units": units,
             "photos": [p.photo_url for p in (w.photos or [])],
             "video_urls": [v.strip() for v in (getattr(w, "video_urls", None) or "").split(",") if v.strip()],
@@ -658,12 +666,16 @@ def get_client_bookings(
             for n in (b.lien_notifications or [])
         ]
 
+        inc_info = resolve_warehouse_incharge(db, b.warehouse)
         results.append({
             "id": b.id,
             "warehouse_id": b.warehouse_id,
             "warehouse_title": b.warehouse.title if b.warehouse else "KTM Commercial Storage",
             "neighborhood_landmark": b.warehouse.neighborhood_landmark if b.warehouse else "Kathmandu",
             "district": b.warehouse.district if b.warehouse else "Kathmandu",
+            "assigned_incharge_id": inc_info["id"],
+            "assigned_incharge_name": inc_info["name"],
+            "assigned_incharge_phone": inc_info["phone"],
             "warehouse_available_sqft": b.warehouse.available_sqft if b.warehouse else 0.0,
             "monthly_rate_per_sqft": get_client_rate(b.warehouse) if b.warehouse else 45.0,
             "requested_sqft": b.requested_sqft,
@@ -1274,10 +1286,13 @@ def get_owner_active_leases(
     
     results = []
     for l in leases:
+        inc_info = resolve_warehouse_incharge(db, l.warehouse)
         results.append({
             "booking_id": l.id,
             "lease_ref": f"KWDC-LEASE-{l.id:04d}",
             "warehouse_title": l.warehouse.title if l.warehouse else "Storage Facility",
+            "assigned_incharge_name": inc_info["name"],
+            "assigned_incharge_phone": inc_info["phone"],
             "allocated_sqft": l.allocated_billed_sqft,
             "rate_per_sqft": l.warehouse.monthly_rate_per_sqft if l.warehouse else 45.0,
             "booking_duration_type": getattr(l, "booking_duration_type", "MONTHLY") or "MONTHLY",

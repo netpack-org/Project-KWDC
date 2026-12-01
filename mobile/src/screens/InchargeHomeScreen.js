@@ -24,18 +24,21 @@ export default function InchargeHomeScreen() {
   const [incCeilingFt, setIncCeilingFt] = useState('');
   const [incPhotoUrl, setIncPhotoUrl] = useState('');
   const [incVideoUrl, setIncVideoUrl] = useState('');
+  const [myLogs, setMyLogs] = useState([]);
   const [permission, requestPermission] = useCameraPermissions();
 
   async function refresh() {
     try {
-      const [whRes, sqRes] = await Promise.all([
+      const [whRes, sqRes, logRes] = await Promise.all([
         apiRequest('/api/incharge/assigned-warehouses'),
         apiRequest('/api/incharge/stock-queue'),
+        apiRequest('/api/incharge/my-logs').catch(() => []),
       ]);
       const rows = Array.isArray(whRes) ? whRes : [];
       setWarehouses(rows);
       if (rows[0] && !whId) setWhId(String(rows[0].warehouse_id || rows[0].id));
       setStockQueue(Array.isArray(sqRes) ? sqRes : []);
+      setMyLogs(Array.isArray(logRes) ? logRes : []);
     } catch (err) {
       Alert.alert('Incharge Sync Error', err.message);
     }
@@ -56,16 +59,19 @@ export default function InchargeHomeScreen() {
   async function submitActivityLog() {
     if (!whId || !activityNote.trim()) return Alert.alert('Required', 'Select warehouse ID and enter shift notes.');
     try {
+      const noteClean = activityNote.trim();
       const res = await apiRequest('/api/incharge/activity-log', {
         method: 'POST',
         body: {
           warehouse_id: parseInt(whId, 10),
-          activity_type: 'DOCK_AUDIT',
-          notes: activityNote.trim(),
+          log_type: 'DOCK_AUDIT',
+          summary: noteClean.slice(0, 90),
+          detailed_notes: noteClean,
         },
       });
       Alert.alert('Logged!', res.message || 'Inspection shift log sent.');
       setActivityNote('');
+      refresh();
     } catch (err) {
       Alert.alert('Log Error', err.message);
     }
@@ -96,13 +102,12 @@ export default function InchargeHomeScreen() {
     }
   }
 
-  async function verifyStockMovement(logId, decision) {
+  async function verifyStockMovement(stockItemId, decision) {
     try {
-      const res = await apiRequest(`/api/incharge/stock/${logId}/verify`, {
+      const res = await apiRequest(`/api/incharge/stock/${stockItemId}/verify`, {
         method: 'POST',
         body: {
-          action: decision,
-          remarks: decision === 'APPROVE' ? 'Dock verified via Mobile App' : 'Discrepancy flagged via Mobile App',
+          notes: decision === 'APPROVE' ? 'Dock verified via Mobile App' : 'Discrepancy flagged via Mobile App',
         },
       });
       Alert.alert('Stock Updated', res.message || 'Verification recorded.');
@@ -250,25 +255,37 @@ export default function InchargeHomeScreen() {
               <Text style={styles.btnLight}>Submit Shift Inspection Log</Text>
             </TouchableOpacity>
           </View>
+          {myLogs.length > 0 && (
+            <View style={styles.card}>
+              <Text style={styles.sec}>Recent Shift Logs ({myLogs.length})</Text>
+              {myLogs.slice(0, 6).map((lg) => (
+                <View key={lg.id} style={{ paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: '#e2e8f0' }}>
+                  <Text style={styles.cardTitle}>#{lg.warehouse_id} • {lg.log_type}</Text>
+                  <Text style={styles.meta}>{lg.summary}</Text>
+                  <Text style={styles.meta}>{lg.timestamp} • {lg.admin_reviewed ? `Reviewed: ${lg.admin_feedback || 'OK'}` : 'Pending Admin Review'}</Text>
+                </View>
+              ))}
+            </View>
+          )}
         </View>
       )}
 
       {tab === 'stock' && (
         <View style={{ marginTop: 10 }}>
-          <Text style={styles.sec}>Pending Client Stock Verifications ({stockQueue.length})</Text>
+          <Text style={styles.sec}>Client Stock Dock Queue ({stockQueue.length})</Text>
           {stockQueue.length === 0 ? (
-            <View style={styles.card}><Text style={styles.meta}>No pending stock receipts or clearances right now.</Text></View>
+            <View style={styles.card}><Text style={styles.meta}>No client stock batches assigned to your warehouses right now.</Text></View>
           ) : stockQueue.map((item) => (
-            <View key={item.log_id} style={styles.card}>
+            <View key={item.id} style={styles.card}>
               <Text style={styles.cardTitle}>{item.sku_code} • {item.item_name}</Text>
-              <Text style={styles.meta}>{item.action_type} • Qty: {item.quantity_changed} • Client: {item.client_name}</Text>
-              <Text style={styles.meta}>Warehouse: {item.warehouse_title}</Text>
+              <Text style={styles.meta}>Qty: {item.total_quantity} (Reserved: {item.reserved_quantity || 0}) • Bay: {item.bay_rack_location || 'Zone A'}</Text>
+              <Text style={styles.meta}>Warehouse: {item.warehouse_title} • Status: {item.verification_status}</Text>
               <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-                <TouchableOpacity onPress={() => verifyStockMovement(item.log_id, 'APPROVE')} style={[styles.btnAmber, { flex: 1 }]}>
-                  <Text style={styles.btnDarkText}>Verify Receipt</Text>
+                <TouchableOpacity onPress={() => verifyStockMovement(item.id, 'APPROVE')} style={[styles.btnAmber, { flex: 1 }]}>
+                  <Text style={styles.btnDarkText}>{item.reserved_quantity > 0 ? 'Clear Outward' : 'Verify & Dock'}</Text>
                 </TouchableOpacity>
-                <TouchableOpacity onPress={() => verifyStockMovement(item.log_id, 'REJECT')} style={[styles.btnDark, { flex: 0.7, backgroundColor: '#dc2626' }]}>
-                  <Text style={styles.btnLight}>Reject</Text>
+                <TouchableOpacity onPress={() => verifyStockMovement(item.id, 'FLAG')} style={[styles.btnDark, { flex: 0.7, backgroundColor: '#dc2626' }]}>
+                  <Text style={styles.btnLight}>Flag Note</Text>
                 </TouchableOpacity>
               </View>
             </View>

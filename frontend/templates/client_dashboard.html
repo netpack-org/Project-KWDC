@@ -109,7 +109,7 @@
       <!-- Drawer Footer: User Profile & Sign Out -->
       <div class="p-3.5 border-t border-[#2d3449]/70 bg-[#060e20]/40">
         <div class="flex items-center justify-between">
-          <div class="flex items-center gap-2.5 overflow-hidden">
+          <div class="flex items-center gap-2.5 overflow-hidden cursor-pointer hover:opacity-90 transition" onclick="const u=JSON.parse(localStorage.getItem('kwdc_user')||'null'); if(!localStorage.getItem('kwdc_token')){ openKwdcPortalSignInModal({title:'Commercial Client Sign In'}); } else { openKwdcForgotPasswordModal(u?.email||'', false); }">
             <div class="w-8 h-8 rounded-lg bg-[#ffb690] text-[#582200] font-bold grid place-items-center text-xs shrink-0" id="clientAvatar">
               CC
             </div>
@@ -140,6 +140,9 @@
         </div>
 
         <div class="flex items-center gap-2">
+          <button onclick="const u=JSON.parse(localStorage.getItem('kwdc_user')||'null'); if(!localStorage.getItem('kwdc_token')){ openKwdcPortalSignInModal({title:'Commercial Client Sign In'}); } else { openKwdcForgotPasswordModal(u?.email||'', false); }" id="clientAuthTopBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#2d3449] bg-[#131b2e] hover:border-[#f97316] text-xs font-mono font-semibold text-[#ffb690] transition">
+            <i data-lucide="key-round" class="w-3.5 h-3.5"></i> <span id="clientAuthTopLabel">Sign In / Reset PW</span>
+          </button>
           <button onclick="openKycModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#2d3449] bg-[#131b2e] hover:border-[#89ceff] text-xs font-mono font-semibold text-[#89ceff] transition" title="Corporate KYC & PAN/VAT">
             <i data-lucide="building-2" class="w-3.5 h-3.5"></i> <span id="topKycStatusLabel">Corporate KYC</span>
           </button>
@@ -2086,6 +2089,13 @@
                 ${w.has_raised_dock ? '<span class="bg-slate-100 px-2 py-0.5 rounded">Raised Dock</span>' : ''}
               </div>
 
+              ${w.assigned_incharge_name ? `
+                <div class="mt-2.5 px-2.5 py-1.5 rounded-lg bg-indigo-50/70 border border-indigo-200 flex items-center justify-between gap-2 text-[11px]">
+                  <span class="font-semibold text-indigo-900">Incharge: ${escapeHtml(w.assigned_incharge_name)}</span>
+                  ${w.assigned_incharge_phone ? `<a href="tel:${escapeHtml(w.assigned_incharge_phone)}" class="font-mono font-bold text-indigo-700 hover:underline">${escapeHtml(w.assigned_incharge_phone)}</a>` : ''}
+                </div>
+              ` : ''}
+
               ${(w.photos?.length || w.video_urls?.length) ? `
                 <div class="mt-3 flex flex-wrap items-center gap-1.5">
                   ${(w.photos || []).slice(0, 3).map(pu => `<a href="${escapeHtml(pu)}" target="_blank"><img src="${escapeHtml(pu)}" alt="Facility" class="w-12 h-9 object-cover rounded-lg border border-slate-200"></a>`).join('')}
@@ -2393,13 +2403,15 @@
       const vehOther = document.getElementById('whDispVehOther')?.value?.trim();
 
       const isOutward = (dir === 'OUTWARD');
+      const incName = wh.assigned_incharge_name ? `${wh.assigned_incharge_name} (Warehouse Incharge)` : 'Warehouse Bay Incharge';
+      const incPhone = wh.assigned_incharge_phone || '9801000001';
       const pickupAddr = isOutward ? `${wh.title || 'KTM-WDC Warehouse'}, ${wh.municipality || 'Kathmandu'}` : otherAddr;
-      const pickupContact = isOutward ? 'Warehouse Bay Incharge' : otherContact;
-      const pickupPhone = isOutward ? '9801000001' : otherPhone;
+      const pickupContact = isOutward ? incName : otherContact;
+      const pickupPhone = isOutward ? incPhone : otherPhone;
 
       const destAddr = isOutward ? otherAddr : `${wh.title || 'KTM-WDC Warehouse'}, ${wh.municipality || 'Kathmandu'}`;
-      const destContact = isOutward ? otherContact : 'Warehouse Receiving Dock';
-      const destPhone = isOutward ? otherPhone : '9801000001';
+      const destContact = isOutward ? otherContact : incName;
+      const destPhone = isOutward ? otherPhone : incPhone;
 
       const payload = {
         movement_type: "WAREHOUSE_DISPATCH",
@@ -2670,6 +2682,12 @@
                 <p class="text-[11px] text-slate-400 font-mono mt-0.5">
                   Cargo: ${escapeHtml(b.client_intended_use || 'Commercial Freight')} • Term: ${b.lease_start_date || 'Pending Advance'} &rarr; ${b.lease_end_date || '-'}
                 </p>
+                ${b.assigned_incharge_name ? `
+                  <p class="text-[11px] text-indigo-700 font-semibold mt-1">
+                    Facility Incharge: <strong>${escapeHtml(b.assigned_incharge_name)}</strong>
+                    ${b.assigned_incharge_phone ? `• <a href="tel:${escapeHtml(b.assigned_incharge_phone)}" class="font-mono underline">${escapeHtml(b.assigned_incharge_phone)}</a>` : ''}
+                  </p>
+                ` : ''}
               </div>
               <div class="text-right shrink-0">
                 <span class="text-[10px] text-slate-400 uppercase font-mono">${b.booking_duration_type === 'MONTHLY' ? 'Monthly Advance Bill' : 'Total Staging Advance'}</span>
@@ -3654,6 +3672,8 @@
         document.getElementById('clientName').textContent = user.full_name || 'Commercial Client';
         document.getElementById('clientEmail').textContent = user.email || 'client@kwdc.com.np';
         document.getElementById('clientAvatar').textContent = (user.full_name || 'CC').substring(0, 2).toUpperCase();
+        const topLbl = document.getElementById('clientAuthTopLabel');
+        if (topLbl) topLbl.textContent = 'Reset Password';
       } else {
         document.getElementById('clientName').textContent = 'Commercial Client (Guest)';
         document.getElementById('clientEmail').textContent = 'Click to sign in';
@@ -3670,5 +3690,6 @@
       lucide.createIcons();
     });
   </script>
+  <script src="/static/js/kwdc_auth_recovery.js"></script>
 </body>
 </html>

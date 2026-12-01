@@ -85,6 +85,9 @@
           </div>
         </div>
         <div class="flex items-center gap-2">
+          <button type="button" onclick="const u=JSON.parse(localStorage.getItem('kwdc_user')||'null'); if(!localStorage.getItem('kwdc_token')){ openKwdcPortalSignInModal({title:'Security Agency Sign In'}); } else { openKwdcForgotPasswordModal(u?.email||'', false); }" id="secAuthTopBtn" class="inline-flex items-center gap-1.5 rounded border border-[#2d3449] bg-[#131b2e] px-3 py-1.5 text-xs font-mono font-semibold text-[#ffb690] hover:border-[#f97316]">
+            <i data-lucide="key-round" class="w-3.5 h-3.5"></i> <span id="secAuthTopLabel">Sign In / Reset PW</span>
+          </button>
           <button type="button" id="langBtn" onclick="toggleLanguage()" class="inline-flex items-center gap-1.5 rounded border border-[#2d3449] bg-[#131b2e] px-3 py-1.5 text-xs font-mono font-semibold text-[#dae2fd] hover:border-[#f97316]">
             <span id="langLabel">नेपाली</span>
           </button>
@@ -507,10 +510,15 @@
     }
 
     document.addEventListener('DOMContentLoaded', () => {
+      if (localStorage.getItem('kwdc_token') || sessionStorage.getItem('kwdc_token')) {
+        const lbl = document.getElementById('secAuthTopLabel');
+        if (lbl) lbl.textContent = 'Reset Password';
+      }
       applyTranslations(localStorage.getItem('kwdc_lang') || 'en');
       loadSecurityDashboard();
       lucide.createIcons();
     });
   </script>
+  <script src="/static/js/kwdc_auth_recovery.js"></script>
 </body>
 </html>

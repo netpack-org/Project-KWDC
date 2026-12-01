@@ -421,6 +421,8 @@ class Driver(Base):
     has_clean_traffic_record = Column(Boolean, default=True)
     is_standby = Column(Boolean, default=False)
     login_pin = Column(String(255), default="1234") # 4-digit access PIN for Driver Run Interface
+    pin_reset_otp = Column(String(10), nullable=True)
+    pin_reset_expires_at = Column(DateTime, nullable=True)
     kyc_status = Column(Enum(KycStatus), default=KycStatus.PENDING_SUBMISSION, nullable=False)
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime, default=datetime.utcnow)
@@ -734,6 +736,8 @@ class EquipmentOperator(Base):
     phone_number = Column(String(50), unique=True, nullable=False)
     certification_no = Column(String(100), nullable=True)
     login_pin = Column(String(20), default="1234")
+    pin_reset_otp = Column(String(10), nullable=True)
+    pin_reset_expires_at = Column(DateTime, nullable=True)
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 

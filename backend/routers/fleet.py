@@ -26,9 +26,13 @@ from backend.schemas import (
     VehicleCreate, DriverCreate, ClientDispatchOrderCreate,
     DriverLoginRequest, DriverResetPinRequest, EmergencyReassignRequest,
     OperatorTypeUpdateRequest, DeliveryCompleteRequest,
-    CounterOfferCreate, CounterOfferAcceptRequest
+    CounterOfferCreate, CounterOfferAcceptRequest,
+    ForgotPinRequest, ResetPinOtpRequest
 )
-from backend.auth_utils import require_user, require_roles, create_access_token, oauth2_scheme
+from backend.auth_utils import (
+    require_user, require_roles, create_access_token, oauth2_scheme,
+    find_record_by_phone, issue_pin_reset_otp, verify_pin_reset_otp
+)
 from backend.services.vat_service import generate_ird_tax_invoice
 from backend.services.fare_service import calculate_freight_benchmark, get_platform_config
 from backend.services.maps_service import calculate_road_distance, geocode_address
@@ -956,11 +960,7 @@ def driver_login(
     pin_clean = payload.pin.strip()
 
     # Search with or without country code
-    driver = db.query(Driver).filter(
-        (Driver.phone_number == phone_clean) |
-        (Driver.phone_number == f"+977-{phone_clean}") |
-        (Driver.phone_number == phone_clean.replace("+977-", ""))
-    ).first()
+    driver = find_record_by_phone(db, Driver, phone_clean)
 
     if not driver:
         raise HTTPException(status_code=401, detail="Driver with this mobile number is not registered.")
@@ -1005,6 +1005,26 @@ def driver_login(
         "driver": driver_dict,
         **driver_dict
     }
+
+
+@router.post("/driver/forgot-pin")
+def driver_forgot_pin(payload: ForgotPinRequest, db: Session = Depends(get_db)):
+    """Dispatches a 6-digit PIN reset OTP to a registered Field Driver's phone (and owner email if linked)."""
+    driver = find_record_by_phone(db, Driver, payload.phone_number)
+    if not driver:
+        raise HTTPException(status_code=404, detail="No driver registered with that mobile number.")
+    return issue_pin_reset_otp(db, driver, getattr(driver, "fleet_partner", None), "Driver")
+
+
+@router.post("/driver/reset-pin-otp")
+def driver_reset_pin_otp(payload: ResetPinOtpRequest, db: Session = Depends(get_db)):
+    """Validates 6-digit OTP and updates Field Driver's 4-6 digit access PIN."""
+    driver = find_record_by_phone(db, Driver, payload.phone_number)
+    if not driver:
+        raise HTTPException(status_code=404, detail="Driver account not found.")
+    return verify_pin_reset_otp(
+        db, driver, payload.otp_code, payload.new_pin, payload.confirm_pin, role_label="Driver"
+    )
 
 
 def _get_driver_mode(driver: Driver) -> str:

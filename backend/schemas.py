@@ -372,6 +372,17 @@ class ResetPasswordRequest(BaseModel):
     confirm_password: Optional[str] = None
 
 
+class ForgotPinRequest(BaseModel):
+    phone_number: str = Field(..., min_length=7)
+
+
+class ResetPinOtpRequest(BaseModel):
+    phone_number: str = Field(..., min_length=7)
+    otp_code: str = Field(..., min_length=6, max_length=6)
+    new_pin: str = Field(..., min_length=4, max_length=6, pattern=r"^\d{4,6}$")
+    confirm_pin: Optional[str] = None
+
+
 class InsurancePayPremiumRequest(BaseModel):
     payment_method: str = "BANK_TRANSFER" # ESEWA, KHALTI, BANK_TRANSFER, IPS_CONNECT
     payment_ref: str = Field(..., min_length=3)

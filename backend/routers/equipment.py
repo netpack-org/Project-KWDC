@@ -15,7 +15,11 @@ from sqlalchemy.orm import Session
 from backend.config import settings
 from backend.database import get_db
 from backend.models import HeavyEquipment, EquipmentJob, EquipmentOperator, User, UserRole, TaxInvoice, PaymentStatus, KycStatus
-from backend.auth_utils import require_user, require_roles, create_access_token, oauth2_scheme
+from backend.schemas import DriverResetPinRequest, ForgotPinRequest, ResetPinOtpRequest
+from backend.auth_utils import (
+    require_user, require_roles, create_access_token, oauth2_scheme,
+    find_record_by_phone, issue_pin_reset_otp, verify_pin_reset_otp
+)
 from backend.services.vat_service import generate_ird_tax_invoice
 
 router = APIRouter(prefix="/api/equipment", tags=["Heavy Equipment Rental"])
@@ -347,23 +351,32 @@ def admin_list_all_equipment(
     db: Session = Depends(get_db)
 ):
     items = db.query(HeavyEquipment).order_by(HeavyEquipment.id.desc()).all()
-    return [
-        {
+    results = []
+    for e in items:
+        owner = e.owner
+        results.append({
             "id": e.id,
             "equipment_type": e.equipment_type,
             "model_name": e.model_name,
             "registration_no": e.registration_no or f"EQ-{e.id:04d}",
             "capacity_ton": e.capacity_ton,
+            "hourly_rate_npr": getattr(e, "hourly_rate_npr", 1500.0),
             "daily_rate_npr": e.daily_rate_npr,
             "monthly_rate_npr": e.monthly_rate_npr,
+            "operator_included": bool(getattr(e, "operator_included", True)),
+            "photo_url": getattr(e, "photo_url", None),
             "location_city": e.location_city,
-            "owner_name": e.owner.full_name if e.owner else "Owner",
-            "owner_phone": e.owner.phone_number if e.owner else "-",
+            "owner_id": e.owner_id,
+            "owner_name": owner.full_name if owner else "Owner",
+            "owner_email": owner.email if owner else "-",
+            "owner_phone": owner.phone_number if owner else "-",
+            "owner_kyc_status": owner.kyc_status.value if owner and hasattr(owner.kyc_status, "value") else "PENDING_SUBMISSION",
+            "operator_type": (getattr(owner, "equipment_operator_type", None) or "COMMERCIAL_FLEET") if owner else "COMMERCIAL_FLEET",
             "is_approved": bool(getattr(e, "is_approved", False)),
             "is_available": bool(e.is_available),
-        }
-        for e in items
-    ]
+            "created_at": e.created_at.strftime("%Y-%m-%d") if getattr(e, "created_at", None) else "-"
+        })
+    return results
 
 
 @router.post("/admin/{equipment_id}/approve")
@@ -475,6 +488,28 @@ def register_equipment_operator(
     }
 
 
+@router.post("/operators/{operator_id}/reset-pin")
+def owner_reset_equipment_operator_pin(
+    operator_id: int,
+    payload: DriverResetPinRequest,
+    current_user: User = Depends(require_user),
+    db: Session = Depends(get_db)
+):
+    """Equipment Owner updates access PIN for a rostered machinery operator."""
+    op = db.query(EquipmentOperator).filter(EquipmentOperator.id == operator_id).first()
+    if not op:
+        raise HTTPException(status_code=404, detail="Equipment operator not found.")
+    if op.owner_id != current_user.id and current_user.role != UserRole.SUPERADMIN:
+        raise HTTPException(status_code=403, detail="Unauthorized to modify this operator's PIN.")
+    op.login_pin = payload.new_pin.strip()
+    db.commit()
+    return {
+        "message": f"Access PIN for operator '{op.full_name}' updated to {op.login_pin}.",
+        "operator_id": op.id,
+        "login_pin": op.login_pin
+    }
+
+
 @router.post("/jobs/{job_id}/assign-operator")
 def assign_operator_to_equipment_job(
     job_id: int,
@@ -540,14 +575,12 @@ def login_equipment_operator(
     db: Session = Depends(get_db)
 ):
     phone_clean = payload.phone_number.strip()
-    op = db.query(EquipmentOperator).filter(
-        (EquipmentOperator.phone_number == phone_clean) |
-        (EquipmentOperator.phone_number == f"+977-{phone_clean}") |
-        (EquipmentOperator.phone_number == phone_clean.replace("+977-", ""))
-    ).first()
+    pin_clean = payload.pin.strip()
+    op = find_record_by_phone(db, EquipmentOperator, phone_clean)
     if not op:
         raise HTTPException(status_code=401, detail="Equipment operator with this phone is not registered.")
-    if op.login_pin != payload.pin.strip() and payload.pin.strip() != "1234":
+    pin_demo_ok = settings.ALLOW_DEMO_SHORTCUTS and pin_clean == "1234"
+    if op.login_pin != pin_clean and not pin_demo_ok:
         raise HTTPException(status_code=401, detail="Incorrect Operator PIN.")
 
     owner = op.owner
@@ -570,6 +603,26 @@ def login_equipment_operator(
             "assigned_equipment": f"{eq.model_name} ({eq.equipment_type})" if eq else "Unassigned"
         }
     }
+
+
+@router.post("/operator/forgot-pin")
+def equipment_operator_forgot_pin(payload: ForgotPinRequest, db: Session = Depends(get_db)):
+    """Dispatches a 6-digit PIN reset OTP to a registered Equipment Operator's phone (and owner email)."""
+    op = find_record_by_phone(db, EquipmentOperator, payload.phone_number)
+    if not op:
+        raise HTTPException(status_code=404, detail="No equipment operator registered with that mobile number.")
+    return issue_pin_reset_otp(db, op, getattr(op, "owner", None), "Equipment Operator")
+
+
+@router.post("/operator/reset-pin-otp")
+def equipment_operator_reset_pin_otp(payload: ResetPinOtpRequest, db: Session = Depends(get_db)):
+    """Validates 6-digit OTP and updates Equipment Operator's 4-6 digit access PIN."""
+    op = find_record_by_phone(db, EquipmentOperator, payload.phone_number)
+    if not op:
+        raise HTTPException(status_code=404, detail="Equipment operator not found.")
+    return verify_pin_reset_otp(
+        db, op, payload.otp_code, payload.new_pin, payload.confirm_pin, role_label="Equipment Operator"
+    )
 
 
 @router.get("/operator/active-job")

@@ -80,9 +80,12 @@
         </button>
       </div>
 
-      <div class="pt-3 border-t border-[#2d3449]/70 text-center">
-        <p class="text-[11px] text-[#e0c0b1]">
-          <span data-i18n="forgot_pin_text">Forgot your PIN? Contact your fleet dispatcher or transport manager to reset it.</span>
+      <div class="pt-3 border-t border-[#2d3449]/70 text-center space-y-2">
+        <button type="button" onclick="openKwdcForgotPinModal('driver', document.getElementById('loginPhone').value)" class="text-xs font-bold text-[#ffb690] hover:text-[#f97316] underline" data-i18n="forgot_pin_btn">
+          Forgot PIN? Reset via SMS OTP
+        </button>
+        <p class="text-[11px] text-[#e0c0b1]/80">
+          <span data-i18n="forgot_pin_text">Forgot your PIN? Reset via SMS OTP or contact your fleet manager.</span>
         </p>
       </div>
     </form>
@@ -404,7 +407,8 @@
         label_mobile: "Driver Mobile Number *",
         label_pin: "4-Digit Driver Security PIN *",
         btn_login: "Sign In to Cab Terminal",
-        forgot_pin_text: "Forgot your PIN? Contact your fleet dispatcher or transport manager to reset it.",
+        forgot_pin_btn: "Forgot PIN? Reset via SMS OTP",
+        forgot_pin_text: "Forgot your PIN? Reset via SMS OTP or contact your fleet manager.",
         standby_title: "On Standby Duty",
         standby_sub: "No active freight trip assigned right now. Your fleet dispatcher will allocate your next corridor dispatch shortly.",
         btn_check_dispatch: "Check for New Dispatch",
@@ -433,7 +437,8 @@
         label_mobile: "चालकको मोबाइल नम्बर *",
         label_pin: "४-अंकको सुरक्षा पिन *",
         btn_login: "क्याब टर्मिनलमा प्रवेश गर्नुहोस्",
-        forgot_pin_text: "पिन बिर्सनुभयो? नयाँ पिनको लागि आफ्नो फ्लीट म्यानेजरलाई सम्पर्क गर्नुहोस्।",
+        forgot_pin_btn: "पिन बिर्सनुभयो? SMS OTP बाट रिसेट गर्नुहोस्",
+        forgot_pin_text: "पिन बिर्सनुभयो? SMS OTP बाट रिसेट गर्नुहोस् वा फ्लीट म्यानेजरलाई सम्पर्क गर्नुहोस्।",
         standby_title: "ड्युटीमा स्ट्यान्डबाई",
         standby_sub: "हाल कुनै ढुवानी कार्य बाँडफाँड गरिएको छैन। फ्लीट म्यानेजरले नयाँ अर्डर तोक्ने बित्तिकै यहाँ देखिनेछ।",
         btn_check_dispatch: "नयाँ कार्य चेक गर्नुहोस्",
@@ -953,5 +958,6 @@
       lucide.createIcons();
     });
   </script>
+  <script src="/static/js/kwdc_auth_recovery.js"></script>
 </body>
 </html>
