@@ -19,7 +19,7 @@ def get_engine():
     connect_args = (
         {"check_same_thread": False}
         if "sqlite" in db_url
-        else {"prepare_threshold": None, "connect_timeout": 8}
+        else {"prepare_threshold": None, "connect_timeout": 3}
     )
     try:
         eng = create_engine(db_url, connect_args=connect_args, echo=False, pool_pre_ping=True)
@@ -48,15 +48,27 @@ def ensure_db_schema_extensions():
     try:
         from sqlalchemy import text, inspect
         inspector = inspect(engine)
-        existing_tables = inspector.get_table_names()
+        table_cols: dict[str, set[str]] = {}
+        if not is_sqlite:
+            with engine.connect() as conn:
+                rows = conn.execute(text(
+                    "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public'"
+                )).fetchall()
+                for tbl, col in rows:
+                    table_cols.setdefault(tbl, set()).add(col)
+            existing_tables = set(table_cols.keys())
+        else:
+            existing_tables = set(inspector.get_table_names())
 
         def add_col_if_missing(table_name: str, col_name: str, col_def: str):
             if table_name not in existing_tables:
                 return
-            cols = [c["name"] for c in inspector.get_columns(table_name)]
-            if col_name not in cols:
+            if table_name not in table_cols:
+                table_cols[table_name] = {c["name"] for c in inspector.get_columns(table_name)}
+            if col_name not in table_cols[table_name]:
                 with engine.begin() as conn:
                     conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_def};"))
+                table_cols[table_name].add(col_name)
 
         add_col_if_missing("drivers", "license_category", "VARCHAR(255) DEFAULT 'Category B (Van / Pickup / Light 4-Wheeler)'")
         add_col_if_missing("drivers", "id_document_type", "VARCHAR(50) DEFAULT 'CITIZENSHIP'")
@@ -151,7 +163,13 @@ def ensure_db_schema_extensions():
     except Exception as e:
         print("[DATABASE SCHEMA EXTENSION NOTICE]", e)
 
+_db_initialized = False
+
+
 def init_db_if_needed():
+    global _db_initialized
+    if _db_initialized:
+        return
     try:
         import backend.models as models
         import bcrypt
@@ -268,6 +286,7 @@ def init_db_if_needed():
 
         db.commit()
         db.close()
+        _db_initialized = True
     except Exception as e:
         print("[DATABASE INIT NOTICE]", e)
 

@@ -18,7 +18,8 @@ from datetime import datetime, timezone, timedelta
 from typing import Optional, List
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
+from sqlalchemy import func
+from sqlalchemy.orm import Session, joinedload
 
 from backend.database import get_db, get_db_info
 from backend.models import (
@@ -26,9 +27,9 @@ from backend.models import (
     BookingStatus, TaxInvoice, PaymentStatus, WarehouseActivityLog,
     WarehouseInchargeAssignment, KycStatus, Vehicle, Driver, GatePass, IncidentReport, UserKycProfile,
     PlatformConfig, StockAuctionItem, LienNotificationLog, WarehouseChangeRequest, PhysicalAuditStatus,
-    SmsOutboxLog, SecurityAgency, StockItem
+    SmsOutboxLog, SecurityAgency, StockItem, HeavyEquipment, StockInsurancePolicy
 )
-from backend.auth_utils import require_user, require_roles, get_password_hash, resolve_warehouse_incharge
+from backend.auth_utils import require_user, require_roles, get_password_hash, resolve_warehouse_incharge, resolve_warehouses_incharges_map
 from backend.services.sms_service import get_sms_provider_mode
 from backend.services.contract_service import generate_master_lease_contract
 from backend.services.email_service import send_contract_approval_email, send_otp_email
@@ -92,6 +93,38 @@ class FareConfigUpdateRequest(BaseModel):
 # ---------------------------------------------------------------------------
 # 1. PROPERTY AUDITS & APPROVALS (RULE 1: PHYSICAL AUDIT & LOCKOUT)
 # ---------------------------------------------------------------------------
+@router.get("/overview-summary")
+def get_admin_overview_summary(
+    current_user: User = Depends(require_roles([UserRole.SUPERADMIN])),
+    db: Session = Depends(get_db)
+):
+    """Lightweight aggregate counts for SuperAdmin Overview KPIs and sidebar badges in 1 fast call."""
+    active_statuses = [BookingStatus.ACTIVE_LEASED, BookingStatus.APPROVED_CONTRACT_DISPATCHED]
+    total_contracted_sqft = db.query(
+        func.coalesce(func.sum(WarehouseRequest.allocated_billed_sqft), 0.0)
+    ).filter(WarehouseRequest.status.in_(active_statuses)).scalar() or 0.0
+    active_leases_count = db.query(func.count(WarehouseRequest.id)).filter(
+        WarehouseRequest.status.in_(active_statuses)
+    ).scalar() or 0
+
+    return {
+        "pending_audits": db.query(func.count(Warehouse.id)).filter(Warehouse.is_approved == False).scalar() or 0,
+        "total_warehouses": db.query(func.count(Warehouse.id)).scalar() or 0,
+        "bookings_count": db.query(func.count(WarehouseRequest.id)).scalar() or 0,
+        "active_leases": int(active_leases_count),
+        "total_contracted_sqft": float(total_contracted_sqft),
+        "incharges_count": db.query(func.count(User.id)).filter(User.role == UserRole.WAREHOUSE_INCHARGE).scalar() or 0,
+        "vehicles_count": db.query(func.count(Vehicle.id)).scalar() or 0,
+        "machineries_count": db.query(func.count(HeavyEquipment.id)).scalar() or 0,
+        "holds_count": db.query(func.count(Warehouse.id)).filter(
+            (Warehouse.is_on_maintenance_hold == True) | (Warehouse.hold_reason_note.isnot(None))
+        ).scalar() or 0,
+        "auctions_count": db.query(func.count(StockAuctionItem.id)).scalar() or 0,
+        "insurance_count": db.query(func.count(StockInsurancePolicy.id)).scalar() or 0,
+        "users_count": db.query(func.count(User.id)).scalar() or 0,
+    }
+
+
 @router.get("/pending-warehouses")
 @router.get("/pending")
 def get_pending_warehouses(
@@ -99,10 +132,21 @@ def get_pending_warehouses(
     db: Session = Depends(get_db)
 ):
     """Lists all properties awaiting SuperAdmin / Incharge inspection & approval."""
-    pending = db.query(Warehouse).filter(Warehouse.is_approved == False).order_by(Warehouse.created_at.desc()).all()
+    pending = (
+        db.query(Warehouse)
+        .options(
+            joinedload(Warehouse.owner),
+            joinedload(Warehouse.photos),
+            joinedload(Warehouse.incharge_auditor),
+        )
+        .filter(Warehouse.is_approved == False)
+        .order_by(Warehouse.created_at.desc())
+        .all()
+    )
+    incharge_map = resolve_warehouses_incharges_map(db, pending)
     results = []
     for w in pending:
-        inc_info = resolve_warehouse_incharge(db, w)
+        inc_info = incharge_map.get(w.id, {"id": None, "name": None, "phone": None})
         client_rate = float(w.client_rate_per_sqft if getattr(w, "client_rate_per_sqft", None) is not None else w.monthly_rate_per_sqft)
         results.append({
             "id": w.id,
@@ -142,7 +186,17 @@ def get_all_admin_warehouses(
     Lists ALL registered warehouses across the platform with operational status tags,
     occupancy metrics, Owner Rate vs Client Base Tariff, and assigned Incharge details.
     """
-    all_wh = db.query(Warehouse).order_by(Warehouse.created_at.desc()).all()
+    all_wh = (
+        db.query(Warehouse)
+        .options(
+            joinedload(Warehouse.owner),
+            joinedload(Warehouse.photos),
+            joinedload(Warehouse.incharge_auditor),
+        )
+        .order_by(Warehouse.created_at.desc())
+        .all()
+    )
+    incharge_map = resolve_warehouses_incharges_map(db, all_wh)
     results = []
     for w in all_wh:
         tot = float(w.total_sqft or 0.0)
@@ -152,7 +206,7 @@ def get_all_admin_warehouses(
         owner_rate = float(w.monthly_rate_per_sqft or 45.0)
         client_rate = float(w.client_rate_per_sqft if getattr(w, "client_rate_per_sqft", None) is not None else owner_rate)
 
-        inc_info = resolve_warehouse_incharge(db, w)
+        inc_info = incharge_map.get(w.id, {"id": None, "name": None, "phone": None})
 
         tags = []
         if w.is_approved:
@@ -378,7 +432,12 @@ def get_all_bookings(
     db: Session = Depends(get_db)
 ):
     """Lists all client booking requests and active tenancies."""
-    bookings = db.query(WarehouseRequest).order_by(WarehouseRequest.created_at.desc()).all()
+    bookings = (
+        db.query(WarehouseRequest)
+        .options(joinedload(WarehouseRequest.client), joinedload(WarehouseRequest.warehouse))
+        .order_by(WarehouseRequest.created_at.desc())
+        .all()
+    )
     results = []
     for b in bookings:
         results.append({
@@ -610,6 +669,15 @@ def toggle_incharge_status(
 # ---------------------------------------------------------------------------
 # 4. FACILITY LOGS & SECURITY OPERATIONS
 # ---------------------------------------------------------------------------
+def _batch_lookup_wh_and_users(db: Session, rows: list, user_attr: str = "incharge_id"):
+    """Batch loads Warehouse and User maps in <=2 queries to eliminate N+1 queries on logs/incidents."""
+    wh_ids = list({r.warehouse_id for r in rows if getattr(r, "warehouse_id", None)})
+    u_ids = list({getattr(r, user_attr) for r in rows if getattr(r, user_attr, None)})
+    wh_map = {w.id: w for w in db.query(Warehouse).filter(Warehouse.id.in_(wh_ids)).all()} if wh_ids else {}
+    u_map = {u.id: u for u in db.query(User).filter(User.id.in_(u_ids)).all()} if u_ids else {}
+    return wh_map, u_map
+
+
 @router.get("/incharge-logs")
 def get_incharge_logs(
     warehouse_id: Optional[int] = None,
@@ -621,10 +689,11 @@ def get_incharge_logs(
     if warehouse_id is not None:
         q = q.filter(WarehouseActivityLog.warehouse_id == warehouse_id)
     logs = q.order_by(WarehouseActivityLog.created_at.desc()).all()
+    wh_map, inc_map = _batch_lookup_wh_and_users(db, logs, "incharge_id")
     results = []
     for l in logs:
-        wh = db.query(Warehouse).filter(Warehouse.id == l.warehouse_id).first()
-        inc = db.query(User).filter(User.id == l.incharge_id).first()
+        wh = wh_map.get(l.warehouse_id)
+        inc = inc_map.get(l.incharge_id)
         results.append({
             "id": l.id,
             "warehouse_id": l.warehouse_id,
@@ -668,10 +737,11 @@ def get_admin_incident_reports(
     if warehouse_id is not None:
         q = q.filter(IncidentReport.warehouse_id == warehouse_id)
     reports = q.order_by(IncidentReport.created_at.desc()).all()
+    wh_map, rep_map = _batch_lookup_wh_and_users(db, reports, "incharge_id")
     results = []
     for r in reports:
-        wh = db.query(Warehouse).filter(Warehouse.id == r.warehouse_id).first()
-        reporter = db.query(User).filter(User.id == r.incharge_id).first()
+        wh = wh_map.get(r.warehouse_id)
+        reporter = rep_map.get(r.incharge_id)
         results.append({
             "id": r.id,
             "warehouse_id": r.warehouse_id,
@@ -749,7 +819,12 @@ def get_all_admin_vehicles(
     db: Session = Depends(get_db)
 ):
     """Master SuperAdmin Vehicle & Bluebook Registry across all Fleet Partners & Independent Drivers."""
-    vehicles = db.query(Vehicle).order_by(Vehicle.id.desc()).all()
+    vehicles = (
+        db.query(Vehicle)
+        .options(joinedload(Vehicle.fleet_partner), joinedload(Vehicle.drivers))
+        .order_by(Vehicle.id.desc())
+        .all()
+    )
     results = []
     for v in vehicles:
         partner = v.fleet_partner
@@ -1325,7 +1400,12 @@ def get_lien_and_overdue_leases(
     db: Session = Depends(get_db)
 ):
     """Lists all leases with their advance payment status, overdue countdowns, and notification logs."""
-    bookings = db.query(WarehouseRequest).order_by(WarehouseRequest.created_at.desc()).all()
+    bookings = (
+        db.query(WarehouseRequest)
+        .options(joinedload(WarehouseRequest.client), joinedload(WarehouseRequest.warehouse))
+        .order_by(WarehouseRequest.created_at.desc())
+        .all()
+    )
     now = datetime.now(timezone.utc)
     results = []
     for b in bookings:

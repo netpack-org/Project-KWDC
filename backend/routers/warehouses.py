@@ -12,7 +12,7 @@ import math
 import random
 import hashlib
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from typing import List, Optional
 from datetime import datetime, timezone, timedelta
 from backend.database import get_db
@@ -29,7 +29,7 @@ from backend.schemas import (
     BookingModifyRequest, StockItemCreate, StockDispatchRequest,
     SavedAddressCreate, OwnerChangeRequestCreate, WarehouseMediaDetailsUpdate
 )
-from backend.auth_utils import require_user, get_current_user, require_roles, resolve_warehouse_incharge
+from backend.auth_utils import require_user, get_current_user, require_roles, resolve_warehouse_incharge, resolve_warehouses_incharges_map
 from backend.services.unit_converter import to_sqft, from_sqft_to_all, get_warehouse_usable_capacity
 from backend.services.vat_service import generate_ird_tax_invoice
 from backend.services.overdue_monitor import calculate_flexible_storage_cost
@@ -310,7 +310,17 @@ def get_my_listings(
     current_user: User = Depends(require_user),
     db: Session = Depends(get_db)
 ):
-    warehouses = db.query(Warehouse).filter(Warehouse.owner_id == current_user.id).all()
+    warehouses = (
+        db.query(Warehouse)
+        .options(
+            joinedload(Warehouse.photos),
+            joinedload(Warehouse.change_requests),
+            joinedload(Warehouse.incharge_auditor),
+        )
+        .filter(Warehouse.owner_id == current_user.id)
+        .all()
+    )
+    incharge_map = resolve_warehouses_incharges_map(db, warehouses)
     results = []
     for w in warehouses:
         units = from_sqft_to_all(w.total_sqft, w.clear_ceiling_height_ft)
@@ -339,7 +349,7 @@ def get_my_listings(
             for cr in (w.change_requests or [])
         ]
 
-        inc_info = resolve_warehouse_incharge(db, w)
+        inc_info = incharge_map.get(w.id, {"id": None, "name": None, "phone": None})
         results.append({
             "id": w.id,
             "title": w.title,
@@ -453,7 +463,13 @@ def get_public_catalog(
                 ref_lat, ref_lng = coords
                 break
 
-    warehouses = query.all()
+    warehouses = (
+        query.options(
+            joinedload(Warehouse.photos),
+            joinedload(Warehouse.incharge_auditor),
+        ).all()
+    )
+    incharge_map = resolve_warehouses_incharges_map(db, warehouses)
     results = []
 
     for w in warehouses:
@@ -474,7 +490,7 @@ def get_public_catalog(
                 continue
 
         client_rate = get_client_rate(w)
-        inc_info = resolve_warehouse_incharge(db, w)
+        inc_info = incharge_map.get(w.id, {"id": None, "name": None, "phone": None})
         results.append({
             "id": w.id,
             "title": w.title,
@@ -646,7 +662,18 @@ def get_client_bookings(
     Returns all storage reservations and active leases for the authenticated commercial client,
     including 3-tier duration metadata, advance payment status, and 60-day lien countdowns.
     """
-    bookings = db.query(WarehouseRequest).filter(WarehouseRequest.client_id == current_user.id).order_by(WarehouseRequest.created_at.desc()).all()
+    bookings = (
+        db.query(WarehouseRequest)
+        .options(
+            joinedload(WarehouseRequest.warehouse).joinedload(Warehouse.incharge_auditor),
+            joinedload(WarehouseRequest.invoice),
+            joinedload(WarehouseRequest.lien_notifications),
+        )
+        .filter(WarehouseRequest.client_id == current_user.id)
+        .order_by(WarehouseRequest.created_at.desc())
+        .all()
+    )
+    incharge_map = resolve_warehouses_incharges_map(db, [b.warehouse for b in bookings if b.warehouse])
     now = datetime.now(timezone.utc)
     results = []
     for b in bookings:
@@ -666,7 +693,7 @@ def get_client_bookings(
             for n in (b.lien_notifications or [])
         ]
 
-        inc_info = resolve_warehouse_incharge(db, b.warehouse)
+        inc_info = incharge_map.get(b.warehouse_id, {"id": None, "name": None, "phone": None})
         results.append({
             "id": b.id,
             "warehouse_id": b.warehouse_id,
@@ -1280,13 +1307,18 @@ def get_owner_active_leases(
     if not warehouse_ids:
         return []
     
-    leases = db.query(WarehouseRequest).filter(
-        WarehouseRequest.warehouse_id.in_(warehouse_ids)
-    ).order_by(WarehouseRequest.created_at.desc()).all()
+    leases = (
+        db.query(WarehouseRequest)
+        .options(joinedload(WarehouseRequest.warehouse).joinedload(Warehouse.incharge_auditor))
+        .filter(WarehouseRequest.warehouse_id.in_(warehouse_ids))
+        .order_by(WarehouseRequest.created_at.desc())
+        .all()
+    )
+    incharge_map = resolve_warehouses_incharges_map(db, warehouses)
     
     results = []
     for l in leases:
-        inc_info = resolve_warehouse_incharge(db, l.warehouse)
+        inc_info = incharge_map.get(l.warehouse_id, {"id": None, "name": None, "phone": None})
         results.append({
             "booking_id": l.id,
             "lease_ref": f"KWDC-LEASE-{l.id:04d}",

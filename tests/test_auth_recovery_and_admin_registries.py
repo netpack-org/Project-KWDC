@@ -59,6 +59,10 @@ def run_tests():
     admin_headers = {"Authorization": f"Bearer {res_adm.json()['access_token']}"}
     ok("SuperAdmin Login", "OK")
 
+    r_sum = client.get("/api/admin/overview-summary", headers=admin_headers)
+    assert r_sum.status_code == 200 and "total_warehouses" in r_sum.json() and "vehicles_count" in r_sum.json(), r_sum.text
+    ok("Admin Overview Summary API", f"Warehouses={r_sum.json()['total_warehouses']}, Vehicles={r_sum.json()['vehicles_count']}")
+
     # Register & login a Fleet Partner + Vehicle + Driver for testing
     sfx = random.randint(100000, 999999)
     fleet_email = f"fleet_rec_{sfx}@kwdc.com.np"

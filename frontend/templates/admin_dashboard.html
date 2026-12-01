@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/css/kwdc_obsidian.css">
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <!-- Leaflet for Fleet Telemetry Radar -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -1746,7 +1746,10 @@
       users: 'Platform User Directory & Role-Based Access Control'
     };
 
+    let currentAdminTab = 'overview';
+
     function switchTab(tabId) {
+      currentAdminTab = tabId || 'overview';
       const tabs = ['overview', 'pending', 'warehouses', 'bookings', 'incharges', 'logs', 'fleet-radar', 'vehicles', 'machineries', 'payouts', 'invoices', 'tariff-margin', 'maintenance-holds', 'lien-auctions', 'insurance', 'users'];
       tabs.forEach(t => {
         const view = document.getElementById(`view-${t}`);
@@ -1764,7 +1767,11 @@
         document.getElementById('leftDrawer').classList.add('-translate-x-full');
       }
 
-      if (tabId === 'fleet-radar') {
+      if (tabId === 'pending') {
+        loadPendingWarehouses();
+      } else if (tabId === 'bookings') {
+        loadBookings();
+      } else if (tabId === 'fleet-radar') {
         setTimeout(initFleetRadarMap, 100);
       } else if (tabId === 'vehicles') {
         loadAdminVehicles();
@@ -2857,7 +2864,13 @@ Commences owner cashflow disbursements and reserves contracted continuous sq ft.
       const whSelect = document.getElementById('adminLogsWarehouseFilter');
       const selectedWh = whSelect ? whSelect.value : '';
 
-      if (whSelect && cachedAllAdminWarehouses.length && whSelect.options.length <= 1) {
+      if (whSelect && whSelect.options.length <= 1) {
+        if (!cachedAllAdminWarehouses.length) {
+          try {
+            const wRes = await fetch('/api/admin/warehouses', { headers: getAuthHeaders() });
+            if (wRes.ok) cachedAllAdminWarehouses = await wRes.json();
+          } catch (_) {}
+        }
         cachedAllAdminWarehouses.forEach(w => {
           const opt = document.createElement('option');
           opt.value = String(w.id);
@@ -3892,21 +3905,34 @@ Commences owner cashflow disbursements and reserves contracted continuous sq ft.
       } catch (e) {}
     }
 
+    async function loadAdminOverviewSummary() {
+      try {
+        const res = await fetch('/api/admin/overview-summary', { headers: getAuthHeaders() });
+        if (!res.ok) return;
+        const s = await res.json();
+        const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+        setTxt('kpiPendingAudits', s.pending_audits ?? 0);
+        setTxt('kpiActiveLeases', s.active_leases ?? 0);
+        const sqftEl = document.getElementById('kpiTotalSqft');
+        if (sqftEl) sqftEl.innerHTML = `${Number(s.total_contracted_sqft || 0).toLocaleString('en-IN')} <span class="text-xs font-normal text-slate-400">sq ft</span>`;
+        setTxt('badgePendingCount', s.pending_audits ?? 0);
+        setTxt('badgeTotalWarehouses', s.total_warehouses ?? 0);
+        setTxt('badgeBookingsCount', s.bookings_count ?? 0);
+        setTxt('badgeInchargeCount', s.incharges_count ?? 0);
+        setTxt('badgeVehiclesCount', s.vehicles_count ?? 0);
+        setTxt('badgeMachineriesCount', s.machineries_count ?? 0);
+        setTxt('badgeHoldsCount', s.holds_count ?? 0);
+        setTxt('badgeAuctionCount', s.auctions_count ?? 0);
+        setTxt('badgeInsuranceCount', s.insurance_count ?? 0);
+        setTxt('badgeUserCount', s.users_count ?? 0);
+      } catch (_) {}
+    }
+
     function refreshData() {
-      loadPendingWarehouses();
-      loadAllAdminWarehouses(currentAdminWhFilter);
-      loadAdminVehicles();
-      loadAdminMachineriesRegistry();
-      loadBookings();
-      loadIncharges();
-      loadInchargeLogs();
-      loadPayouts();
-      loadMaintenanceHolds();
-      loadInvoices();
-      loadFareTariffConfig();
-      loadLienAndAuctions();
-      loadInsuranceRequests();
-      loadUsers();
+      loadAdminOverviewSummary();
+      if (currentAdminTab && currentAdminTab !== 'overview') {
+        switchTab(currentAdminTab);
+      }
     }
 
     
@@ -3991,11 +4017,12 @@ Commences owner cashflow disbursements and reserves contracted continuous sq ft.
 
     document.addEventListener('DOMContentLoaded', async () => {
       let allowDemo = true;
+      let healthData = null;
       try {
         const hRes = await fetch('/health');
         if (hRes.ok) {
-          const hData = await hRes.json();
-          allowDemo = hData.allow_demo_shortcuts !== false;
+          healthData = await hRes.json();
+          allowDemo = healthData.allow_demo_shortcuts !== false;
         }
       } catch (e) {}
 
@@ -4009,6 +4036,7 @@ Commences owner cashflow disbursements and reserves contracted continuous sq ft.
           });
           if (res.ok) {
             const data = await res.json();
+            adminToken = data.access_token;
             localStorage.setItem('kwdc_admin_token', data.access_token);
             const curUser = JSON.parse(localStorage.getItem('kwdc_user') || 'null');
             if (!curUser || curUser.user_role === 'superadmin') {
@@ -4027,24 +4055,20 @@ Commences owner cashflow disbursements and reserves contracted continuous sq ft.
         openKwdcPortalSignInModal({ title: 'SuperAdmin Sign In', subtitle: 'Sign in or reset your admin password via OTP' });
       }
       checkSystemStatus();
-      checkDbHealthWarning();
+      applyDbHealthBanner(healthData);
       refreshData();
       lucide.createIcons();
     });
 
-    async function checkDbHealthWarning() {
-      try {
-        const res = await fetch('/health');
-        if (!res.ok) return;
-        const data = await res.json();
-        const banner = document.getElementById('dbHealthBanner');
-        const isRemoteHost = !['localhost', '127.0.0.1'].includes(window.location.hostname);
-        if (banner && data.is_sqlite_fallback && isRemoteHost) {
-          const lbl = document.getElementById('dbHealthLabel');
-          if (lbl) lbl.textContent = data.database || 'SQLite Fallback';
-          banner.classList.remove('hidden');
-        }
-      } catch (e) {}
+    function applyDbHealthBanner(data) {
+      if (!data) return;
+      const banner = document.getElementById('dbHealthBanner');
+      const isRemoteHost = !['localhost', '127.0.0.1'].includes(window.location.hostname);
+      if (banner && data.is_sqlite_fallback && isRemoteHost) {
+        const lbl = document.getElementById('dbHealthLabel');
+        if (lbl) lbl.textContent = data.database || 'SQLite Fallback';
+        banner.classList.remove('hidden');
+      }
     }
   </script>
   <script src="/static/js/kwdc_auth_recovery.js"></script>

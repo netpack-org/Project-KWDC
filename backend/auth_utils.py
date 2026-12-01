@@ -233,26 +233,68 @@ def verify_pin_reset_otp(
     }
 
 
+def resolve_warehouses_incharges_map(db: Session, warehouses: list) -> dict:
+    """Batch-resolves active Warehouse Incharges (id, name, phone) for a list of warehouses in <=2 queries."""
+    valid = [w for w in (warehouses or []) if w is not None]
+    if not valid:
+        return {}
+    from sqlalchemy.orm import joinedload
+    from backend.models import WarehouseInchargeAssignment
+
+    wh_ids = [w.id for w in valid]
+    out = {wid: {"id": None, "name": None, "phone": None} for wid in wh_ids}
+    missing_auditor_ids = set()
+    unresolved_wh_ids = []
+
+    for w in valid:
+        auditor = getattr(w, "incharge_auditor", None)
+        if auditor:
+            out[w.id] = {"id": auditor.id, "name": auditor.full_name, "phone": auditor.phone_number}
+        elif getattr(w, "audited_by_incharge_id", None):
+            missing_auditor_ids.add(w.audited_by_incharge_id)
+            unresolved_wh_ids.append(w.id)
+        else:
+            unresolved_wh_ids.append(w.id)
+
+    if missing_auditor_ids:
+        users = db.query(User).filter(User.id.in_(list(missing_auditor_ids))).all()
+        user_map = {u.id: u for u in users}
+        still_unresolved = []
+        for w in valid:
+            if out[w.id]["id"] is None:
+                uid = getattr(w, "audited_by_incharge_id", None)
+                if uid and uid in user_map:
+                    u = user_map[uid]
+                    out[w.id] = {"id": u.id, "name": u.full_name, "phone": u.phone_number}
+                else:
+                    still_unresolved.append(w.id)
+        unresolved_wh_ids = still_unresolved
+
+    if unresolved_wh_ids:
+        assigns = (
+            db.query(WarehouseInchargeAssignment)
+            .options(joinedload(WarehouseInchargeAssignment.incharge))
+            .filter(
+                WarehouseInchargeAssignment.warehouse_id.in_(unresolved_wh_ids),
+                WarehouseInchargeAssignment.is_active == True,
+            )
+            .order_by(WarehouseInchargeAssignment.assigned_date.desc(), WarehouseInchargeAssignment.id.desc())
+            .all()
+        )
+        for a in assigns:
+            if out[a.warehouse_id]["id"] is None and a.incharge:
+                out[a.warehouse_id] = {
+                    "id": a.incharge.id,
+                    "name": a.incharge.full_name,
+                    "phone": a.incharge.phone_number,
+                }
+    return out
+
+
 def resolve_warehouse_incharge(db: Session, warehouse) -> dict:
     """Resolves the active Warehouse Incharge (id, full_name, phone_number) assigned to a warehouse."""
     if not warehouse:
         return {"id": None, "name": None, "phone": None}
-    from backend.models import WarehouseInchargeAssignment
-
-    auditor = getattr(warehouse, "incharge_auditor", None)
-    if not auditor and getattr(warehouse, "audited_by_incharge_id", None):
-        auditor = db.query(User).filter(User.id == warehouse.audited_by_incharge_id).first()
-    if not auditor:
-        active_assign = db.query(WarehouseInchargeAssignment).filter(
-            WarehouseInchargeAssignment.warehouse_id == warehouse.id,
-            WarehouseInchargeAssignment.is_active == True
-        ).order_by(WarehouseInchargeAssignment.assigned_date.desc(), WarehouseInchargeAssignment.id.desc()).first()
-        if active_assign and active_assign.incharge:
-            auditor = active_assign.incharge
-    if not auditor:
-        return {"id": None, "name": None, "phone": None}
-    return {
-        "id": auditor.id,
-        "name": auditor.full_name,
-        "phone": auditor.phone_number,
-    }
+    return resolve_warehouses_incharges_map(db, [warehouse]).get(
+        warehouse.id, {"id": None, "name": None, "phone": None}
+    )
