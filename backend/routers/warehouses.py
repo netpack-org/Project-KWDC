@@ -8,6 +8,7 @@ Enforces:
 5. Maintenance hold with mandatory reason note
 6. Privacy Shield (Owner & Client identities masked)
 """
+import json
 import math
 import random
 import hashlib
@@ -20,24 +21,117 @@ from backend.models import (
     Warehouse, WarehouseRequest, WarehousePhoto, User, UserRole, KycStatus,
     BookingStatus, SpaceType, AreaUnit, TaxInvoice, PaymentStatus,
     StockItem, StockMovementLog, InventoryUnit, InventoryUnitType, GatePass,
-    ClientSavedAddress, LienNotificationLog, WarehouseChangeRequest,
+    GatePassStockLink, ClientSavedAddress, LienNotificationLog, WarehouseChangeRequest,
     WarehouseActivityLog, IncidentReport, DispatchOrder, DeliveryStop,
-    VehicleCategory, FreightStatus
+    VehicleCategory, FreightStatus, ClientNotification, ScheduledSpaceRequest,
+    ClientFeatureRequest
 )
 from backend.schemas import (
     WarehouseCreate, MaintenanceHoldRequest, BookingRequestCreate,
-    BookingModifyRequest, StockItemCreate, StockDispatchRequest,
-    SavedAddressCreate, OwnerChangeRequestCreate, WarehouseMediaDetailsUpdate
+    BookingModifyRequest, StockItemCreate, StockItemUpdate, StockDispatchRequest,
+    SavedAddressCreate, OwnerChangeRequestCreate, WarehouseMediaDetailsUpdate,
+    MultiVehicleGatePassCreate, ScheduledSpaceRequestCreate, ClientFeatureRequestCreate
 )
 from backend.auth_utils import require_user, get_current_user, require_roles, resolve_warehouse_incharge, resolve_warehouses_incharges_map
 from backend.services.unit_converter import to_sqft, from_sqft_to_all, get_warehouse_usable_capacity
 from backend.services.vat_service import generate_ird_tax_invoice
 from backend.services.overdue_monitor import calculate_flexible_storage_cost
+from backend.services.notification_sla_service import (
+    create_client_notification, try_activate_booking_option_a, sweep_expired_sla_and_gate_passes
+)
 from backend.services.fare_service import calculate_freight_benchmark, get_platform_config
 from backend.services.contract_service import generate_client_storage_contract, generate_master_lease_contract
 from backend.config import settings
 
 router = APIRouter(prefix="/api/warehouses", tags=["Warehouses & Storage"])
+
+
+def get_warehouse_features_list(w: Warehouse) -> List[str]:
+    """Builds deduplicated human-readable amenity/facility tags for filtering and expanded views."""
+    feats: List[str] = []
+    if getattr(w, "amenities_json", None):
+        try:
+            parsed = json.loads(w.amenities_json)
+            if isinstance(parsed, list):
+                feats.extend(str(x).strip() for x in parsed if str(x).strip())
+        except Exception:
+            pass
+    if getattr(w, "has_cctv", False):
+        feats.append("CCTV Surveillance")
+    if getattr(w, "has_forklift_ramp", False):
+        feats.extend(["Loading Dock", "Forklift"])
+    if getattr(w, "has_three_phase_power", False):
+        feats.extend(["Electricity Backup", "Generator Backup"])
+    if getattr(w, "has_cold_storage", False):
+        feats.append("Climate Control")
+    if float(getattr(w, "road_access_ft", 0) or 0) >= 20:
+        feats.append("Parking Area")
+    # Deduplicate preserving order
+    seen = set()
+    unique: List[str] = []
+    for f in feats:
+        key = f.lower()
+        if key not in seen:
+            seen.add(key)
+            unique.append(f)
+    return unique
+
+
+def _get_stock_lock_info(db: Session, stock_item: StockItem) -> dict:
+    """
+    Returns whether a StockItem is locked by an active or completed GatePass.
+    Unlocked ONLY if no links exist or all links were cancelled/rejected/expired.
+    """
+    links = (
+        db.query(GatePassStockLink)
+        .join(GatePass, GatePassStockLink.gate_pass_id == GatePass.id)
+        .filter(GatePassStockLink.stock_item_id == stock_item.id)
+        .order_by(GatePassStockLink.id.desc())
+        .all()
+    )
+    for lk in links:
+        gp = lk.gate_pass
+        gp_status = (getattr(gp, "status", "PENDING") or "PENDING").upper()
+        if gp_status in ("REJECTED", "CANCELLED", "EXPIRED"):
+            continue
+        if gp_status in ("PENDING", "IN_PROGRESS", "APPROVED", "COMPLETED") or lk.lock_active:
+            return {
+                "is_locked": True,
+                "has_active_lock": gp_status != "COMPLETED",
+                "gate_pass_id": gp.id,
+                "pass_token": f"GP-2083-{gp.id:04d}",
+                "pass_status": gp_status,
+                "pass_type": gp.pass_type,
+            }
+
+    # Backward compatibility check if GatePass linked directly via GatePass.stock_item_id
+    legacy_gps = (
+        db.query(GatePass)
+        .filter(GatePass.stock_item_id == stock_item.id)
+        .order_by(GatePass.id.desc())
+        .all()
+    )
+    for gp in legacy_gps:
+        gp_status = (getattr(gp, "status", "PENDING") or "PENDING").upper()
+        if gp_status in ("REJECTED", "CANCELLED", "EXPIRED"):
+            continue
+        return {
+            "is_locked": True,
+            "has_active_lock": gp_status != "COMPLETED",
+            "gate_pass_id": gp.id,
+            "pass_token": f"GP-2083-{gp.id:04d}",
+            "pass_status": gp_status,
+            "pass_type": gp.pass_type,
+        }
+
+    return {
+        "is_locked": False,
+        "has_active_lock": False,
+        "gate_pass_id": None,
+        "pass_token": None,
+        "pass_status": None,
+        "pass_type": None,
+    }
 
 
 def get_client_rate(w: Warehouse) -> float:
@@ -133,6 +227,7 @@ def list_warehouse_space(
         has_cold_storage=payload.has_cold_storage,
         temp_min_c=payload.temp_min_c,
         temp_max_c=payload.temp_max_c,
+        amenities_json=json.dumps(payload.amenities) if payload.amenities else None,
         is_approved=False, # Strictly pending admin audit
         is_available=False,
         is_on_maintenance_hold=False,
@@ -425,30 +520,39 @@ NEPAL_AREA_COORDINATES = {
 def get_public_catalog(
     space_type: Optional[str] = None,
     min_sqft: Optional[float] = None,
+    max_sqft: Optional[float] = None,
+    max_price: Optional[float] = None,
+    features: Optional[str] = None,
     cold_storage_only: Optional[bool] = None,
     area: Optional[str] = None,
     lat: Optional[float] = None,
     lng: Optional[float] = None,
     radius_km: Optional[float] = None,
+    current_user: Optional[User] = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """
     Public Catalog enforcing:
-    1. Only approved and active spaces shown.
-    2. Spatial Distance Filter: Search by area or GPS with radius (km).
-    3. Privacy Shield: Owner identities masked.
+    1. Only approved, available spaces with remaining capacity (> 0 sq ft) shown.
+    2. 2-Hour SLA Hold status: booking client sees 'In Your Leases'; other clients see 'Booking in Progress'.
+    3. Multi-criteria Filter Bar: Location/Radius, Size, Max VAT-Inclusive Price, Type, Features.
     """
+    sweep_expired_sla_and_gate_passes(db)
+
     query = db.query(Warehouse).filter(
         Warehouse.is_approved == True,
         Warehouse.is_available == True,
-        Warehouse.is_on_maintenance_hold == False
+        Warehouse.is_on_maintenance_hold == False,
+        Warehouse.available_sqft > 0.0
     )
 
-    if space_type:
+    if space_type and space_type.upper() != "ALL":
         stype = normalize_space_type(space_type)
         query = query.filter(Warehouse.space_type == stype)
     if min_sqft:
         query = query.filter(Warehouse.available_sqft >= min_sqft)
+    if max_sqft:
+        query = query.filter(Warehouse.available_sqft <= max_sqft)
     if cold_storage_only:
         query = query.filter(Warehouse.has_cold_storage == True)
 
@@ -470,26 +574,58 @@ def get_public_catalog(
         ).all()
     )
     incharge_map = resolve_warehouses_incharges_map(db, warehouses)
+
+    # Map active 2-hour SLA holds per warehouse
+    active_holds = (
+        db.query(WarehouseRequest)
+        .filter(
+            WarehouseRequest.status == BookingStatus.PENDING_REVIEW,
+            WarehouseRequest.sla_status == "HOLD_ACTIVE",
+        )
+        .all()
+    )
+    hold_by_wh = {}
+    for h in active_holds:
+        hold_by_wh[h.warehouse_id] = h
+
+    req_features = [f.strip().lower() for f in (features or "").split(",") if f.strip()]
     results = []
 
     for w in warehouses:
         units = from_sqft_to_all(w.total_sqft, w.clear_ceiling_height_ft)
         w_lat = float(w.latitude or 27.7172)
         w_lng = float(w.longitude or 85.3240)
-        
+
         distance_km = None
         if ref_lat is not None and ref_lng is not None:
             distance_km = haversine_km(ref_lat, ref_lng, w_lat, w_lng)
-            # If radius constraint is supplied, filter out spaces outside radius
             if radius_km is not None and radius_km > 0 and distance_km > radius_km:
                 continue
         elif clean_area:
-            # Fallback text match if coordinates not resolved
             loc_str = f"{w.title} {w.municipality or ''} {w.district or ''} {w.neighborhood_landmark or ''}".lower()
             if clean_area not in loc_str:
                 continue
 
         client_rate = get_client_rate(w)
+        if max_price is not None and max_price > 0 and client_rate > max_price:
+            continue
+
+        wh_features = get_warehouse_features_list(w)
+        if req_features:
+            searchable = " ".join(wh_features + [w.physical_audit_notes or "", w.title or ""]).lower()
+            if not all(rf in searchable for rf in req_features):
+                continue
+
+        active_hold = hold_by_wh.get(w.id)
+        sla_hold_active = active_hold is not None
+        sla_hold_by_me = bool(active_hold and current_user and active_hold.client_id == current_user.id)
+        if sla_hold_by_me:
+            sla_hold_label = "Booked by You (SLA Hold)"
+        elif sla_hold_active:
+            sla_hold_label = "Booking in Progress"
+        else:
+            sla_hold_label = "Available"
+
         inc_info = incharge_map.get(w.id, {"id": None, "name": None, "phone": None})
         results.append({
             "id": w.id,
@@ -499,6 +635,7 @@ def get_public_catalog(
             "available_sqft": w.available_sqft,
             "monthly_rate_per_sqft": client_rate,
             "base_rate_per_sqft": client_rate,
+            "vat_inclusive": True,
             "ceiling_height_ft": float(w.clear_ceiling_height_ft or 14.0),
             "district": w.district,
             "municipality": w.municipality,
@@ -512,16 +649,21 @@ def get_public_catalog(
             "has_forklift_ramp": w.has_forklift_ramp,
             "has_cctv": w.has_cctv,
             "has_cold_storage": w.has_cold_storage,
+            "features": wh_features,
+            "audit_notes": w.physical_audit_notes,
             "assigned_incharge_id": inc_info["id"],
             "assigned_incharge_name": inc_info["name"],
             "assigned_incharge_phone": inc_info["phone"],
             "units": units,
             "photos": [p.photo_url for p in (w.photos or [])],
             "video_urls": [v.strip() for v in (getattr(w, "video_urls", None) or "").split(",") if v.strip()],
+            "sla_hold_active": sla_hold_active,
+            "sla_hold_by_me": sla_hold_by_me,
+            "sla_hold_expires_at": active_hold.sla_expires_at.isoformat() if (active_hold and active_hold.sla_expires_at) else None,
+            "sla_hold_status_label": sla_hold_label,
             "privacy_shield_note": "Direct owner contact is protected. KTM-WDC acts as your verified corporate counterparty."
         })
 
-    # Sort by distance if available, otherwise default by id
     if ref_lat is not None and ref_lng is not None:
         results.sort(key=lambda x: x["distance_km"] if x["distance_km"] is not None else 999999.0)
 
@@ -557,10 +699,20 @@ def book_warehouse_space(
 ):
     """
     Client books commercial storage (DAILY 1-6 days, WEEKLY 1-3 weeks, or MONTHLY 1+ months):
-    - Billed directly on continuous requested square footage.
-    - Enforces Advance Payment covenant (Pay First).
-    - Generates IRD Schedule 13 Tax Invoice with 13% statutory VAT & Storage Contract with Lien/Auction clause.
+    - Removes 10% platform margin; client tariff is VAT-inclusive (restaurant-bill style).
+    - Monthly leases charge 1 month advance + 1 month refundable security deposit at booking.
+    - Short-term Daily/Weekly tiers charge 100% upfront prior payment.
+    - Locks warehouse under a 2-hour SLA hold requiring Client Payment + Admin Confirmation (Option A).
     """
+    sweep_expired_sla_and_gate_passes(db)
+
+    accepted = bool(payload.accepted_terms if payload.accepted_terms is not None else payload.terms_accepted)
+    if not accepted:
+        raise HTTPException(
+            status_code=400,
+            detail="You must agree to the KTM-WDC Storage Terms & 2-Hour SLA Policy before submitting."
+        )
+
     warehouse = db.query(Warehouse).filter(
         Warehouse.id == payload.warehouse_id,
         Warehouse.is_approved == True,
@@ -570,19 +722,34 @@ def book_warehouse_space(
     if not warehouse:
         raise HTTPException(status_code=404, detail="Warehouse not found or currently unavailable.")
 
+    existing_hold = db.query(WarehouseRequest).filter(
+        WarehouseRequest.warehouse_id == warehouse.id,
+        WarehouseRequest.status == BookingStatus.PENDING_REVIEW,
+        WarehouseRequest.sla_status == "HOLD_ACTIVE"
+    ).first()
+    if existing_hold:
+        raise HTTPException(
+            status_code=409,
+            detail="Booking in progress: a 2-hour SLA hold is already active on this warehouse."
+        )
+
     if payload.requested_sqft > warehouse.available_sqft:
         raise HTTPException(status_code=400, detail=f"Requested space exceeds available capacity of {warehouse.available_sqft:,.2f} sq ft.")
 
     allocated_sqft = payload.requested_sqft
     dtype = (payload.booking_duration_type or "MONTHLY").upper()
     dval = payload.duration_value if payload.duration_value is not None else (payload.duration_months or 3)
+    client_rate = get_client_rate(warehouse)
 
     calc = calculate_flexible_storage_cost(
         allocated_sqft=allocated_sqft,
-        monthly_rate_per_sqft=get_client_rate(warehouse),
+        monthly_rate_per_sqft=client_rate,
         booking_duration_type=dtype,
         duration_value=dval
     )
+
+    now_naive = datetime.utcnow()
+    sla_expires = now_naive + timedelta(hours=2)
 
     booking = WarehouseRequest(
         client_id=current_user.id,
@@ -590,13 +757,22 @@ def book_warehouse_space(
         requested_sqft=payload.requested_sqft,
         allocated_billed_sqft=allocated_sqft,
         monthly_base_rent=calc["base_rent"],
-        kwdc_margin_amount=calc["kwdc_margin_amount"],
+        kwdc_margin_amount=0.0,
         vat_13_percent=calc["vat_13_percent"],
         total_monthly_bill=calc["total_bill"],
         booking_duration_type=calc["booking_duration_type"],
         duration_value=calc["duration_value"],
         duration_days=calc["duration_days"],
         client_intended_use=payload.client_intended_use or "Commercial Freight",
+        security_deposit_npr=calc["security_deposit_npr"],
+        deposit_status="DUE" if calc["security_deposit_npr"] > 0 else "NONE",
+        vat_inclusive_rate=client_rate,
+        terms_accepted=True,
+        terms_accepted_at=now_naive,
+        sla_expires_at=sla_expires,
+        sla_status="HOLD_ACTIVE",
+        sla_warning_sent=False,
+        admin_confirmed=False,
         advance_payment_status="PAYMENT_DUE",
         status=BookingStatus.PENDING_REVIEW
     )
@@ -604,7 +780,7 @@ def book_warehouse_space(
     db.commit()
     db.refresh(booking)
 
-    # Create IRD Schedule 13 Invoice
+    # Create IRD Schedule 13 Invoice (VAT-inclusive, zero platform margin)
     inv_number = f"KWDC-2083-{booking.id:04d}"
     pan_val = payload.buyer_pan or payload.client_pan_vat or current_user.kyc_pan_vat
     inv_data = generate_ird_tax_invoice(
@@ -612,8 +788,9 @@ def book_warehouse_space(
         buyer_name=current_user.full_name,
         buyer_pan=pan_val,
         service_type=f"STORAGE_{calc['booking_duration_type']}",
-        base_tariff=calc["base_rent"],
-        margin_percent=0.10
+        base_tariff=calc["total_bill"],
+        margin_percent=0.0,
+        vat_inclusive=True
     )
 
     invoice = TaxInvoice(
@@ -622,19 +799,32 @@ def book_warehouse_space(
         buyer_name=current_user.full_name,
         buyer_pan_vat=pan_val,
         taxable_base_amount=inv_data["taxable_amount"],
-        kwdc_admin_margin=inv_data["kwdc_admin_margin"],
+        kwdc_admin_margin=0.0,
         vat_13_percent=inv_data["vat_13_percent"],
         gross_total_npr=inv_data["gross_total_npr"],
         qr_payload=inv_data["qr_payload"],
         payment_status=PaymentStatus.UNPAID
     )
     db.add(invoice)
+
+    create_client_notification(
+        db,
+        user_id=current_user.id,
+        event_type="CONTRACT_READY",
+        title=f"2-Hour SLA Hold Started: {warehouse.title}",
+        message=(
+            f"Booking #{booking.id} ({allocated_sqft:,.0f} sq ft) is held for 2 hours. "
+            f"Pay Rs. {calc['initial_payable_npr']:,.2f} and await SuperAdmin confirmation to activate."
+        ),
+        related_type="BOOKING",
+        related_id=booking.id,
+    )
     db.commit()
 
     contract = generate_client_storage_contract(booking, current_user, warehouse)
 
     return {
-        "message": f"Storage booking ({calc['billing_label']}) submitted! Advance payment of Rs. {calc['total_bill']:,.2f} required to activate gate access.",
+        "message": f"Storage booking ({calc['billing_label']}) placed on 2-Hour SLA hold! Total initial payable: Rs. {calc['initial_payable_npr']:,.2f}.",
         "booking_id": booking.id,
         "requested_sqft": payload.requested_sqft,
         "allocated_billed_sqft": allocated_sqft,
@@ -643,14 +833,18 @@ def book_warehouse_space(
         "duration_days": calc["duration_days"],
         "billing_label": calc["billing_label"],
         "monthly_base_rent_npr": calc["base_rent"],
-        "kwdc_margin_npr": calc["kwdc_margin_amount"],
+        "kwdc_margin_npr": 0.0,
         "vat_13_percent_npr": calc["vat_13_percent"],
         "gross_monthly_total_npr": calc["total_bill"],
+        "security_deposit_npr": calc["security_deposit_npr"],
+        "initial_payable_npr": calc["initial_payable_npr"],
+        "sla_expires_at": sla_expires.isoformat(),
+        "sla_status": "HOLD_ACTIVE",
         "invoice_number": inv_number,
         "qr_data_uri": inv_data["qr_data_uri"],
         "contract_number": contract["contract_number"],
         "contract_text": contract["contract_text"],
-        "status": "PENDING_ADMIN_ACTIVATION"
+        "status": "PENDING_REVIEW"
     }
 
 @router.get("/my-bookings")
@@ -660,12 +854,15 @@ def get_client_bookings(
 ):
     """
     Returns all storage reservations and active leases for the authenticated commercial client,
-    including 3-tier duration metadata, advance payment status, and 60-day lien countdowns.
+    including 2-hour SLA hold state, refundable security deposit, and full warehouse features for expansion.
     """
+    sweep_expired_sla_and_gate_passes(db)
+
     bookings = (
         db.query(WarehouseRequest)
         .options(
             joinedload(WarehouseRequest.warehouse).joinedload(Warehouse.incharge_auditor),
+            joinedload(WarehouseRequest.warehouse).joinedload(Warehouse.photos),
             joinedload(WarehouseRequest.invoice),
             joinedload(WarehouseRequest.lien_notifications),
         )
@@ -684,6 +881,13 @@ def get_client_bookings(
                 dl = dl.replace(tzinfo=timezone.utc)
             days_left = max(0, (dl - now).days)
 
+        sla_seconds_remaining = None
+        if getattr(b, "sla_expires_at", None) and getattr(b, "sla_status", "HOLD_ACTIVE") == "HOLD_ACTIVE" and b.status == BookingStatus.PENDING_REVIEW:
+            exp = b.sla_expires_at
+            if exp.tzinfo is None:
+                exp = exp.replace(tzinfo=timezone.utc)
+            sla_seconds_remaining = max(0, int((exp - now).total_seconds()))
+
         notifications = [
             {
                 "stage": n.stage,
@@ -693,18 +897,36 @@ def get_client_bookings(
             for n in (b.lien_notifications or [])
         ]
 
+        w = b.warehouse
         inc_info = incharge_map.get(b.warehouse_id, {"id": None, "name": None, "phone": None})
+        dep = float(getattr(b, "security_deposit_npr", 0.0) or 0.0)
+        initial_payable = round(float(b.total_monthly_bill or 0.0) + dep, 2)
+
         results.append({
             "id": b.id,
             "warehouse_id": b.warehouse_id,
-            "warehouse_title": b.warehouse.title if b.warehouse else "KTM Commercial Storage",
-            "neighborhood_landmark": b.warehouse.neighborhood_landmark if b.warehouse else "Kathmandu",
-            "district": b.warehouse.district if b.warehouse else "Kathmandu",
+            "warehouse_title": w.title if w else "KTM Commercial Storage",
+            "neighborhood_landmark": w.neighborhood_landmark if w else "Kathmandu",
+            "municipality": w.municipality if w else "Kathmandu",
+            "district": w.district if w else "Kathmandu",
+            "space_type": w.space_type.value if (w and hasattr(w.space_type, "value")) else "COVERED_GODOWN",
+            "warehouse_total_sqft": w.total_sqft if w else 0.0,
+            "warehouse_available_sqft": w.available_sqft if w else 0.0,
+            "ceiling_height_ft": float(w.clear_ceiling_height_ft or 14.0) if w else 14.0,
+            "road_access_ft": float(w.road_access_ft or 20.0) if w else 20.0,
+            "has_cctv": bool(w.has_cctv) if w else False,
+            "has_cold_storage": bool(w.has_cold_storage) if w else False,
+            "has_forklift_ramp": bool(w.has_forklift_ramp) if w else False,
+            "has_three_phase_power": bool(w.has_three_phase_power) if w else False,
+            "features": get_warehouse_features_list(w) if w else [],
+            "audit_notes": w.physical_audit_notes if w else None,
+            "photos": [p.photo_url for p in (w.photos or [])] if w else [],
+            "video_urls": [v.strip() for v in (getattr(w, "video_urls", None) or "").split(",") if v.strip()] if w else [],
             "assigned_incharge_id": inc_info["id"],
             "assigned_incharge_name": inc_info["name"],
             "assigned_incharge_phone": inc_info["phone"],
-            "warehouse_available_sqft": b.warehouse.available_sqft if b.warehouse else 0.0,
-            "monthly_rate_per_sqft": get_client_rate(b.warehouse) if b.warehouse else 45.0,
+            "monthly_rate_per_sqft": get_client_rate(w) if w else 45.0,
+            "vat_inclusive": True,
             "requested_sqft": b.requested_sqft,
             "allocated_billed_sqft": b.allocated_billed_sqft,
             "booking_duration_type": getattr(b, "booking_duration_type", "MONTHLY") or "MONTHLY",
@@ -712,10 +934,17 @@ def get_client_bookings(
             "duration_days": getattr(b, "duration_days", 90) or 90,
             "client_intended_use": getattr(b, "client_intended_use", "Commercial Freight"),
             "monthly_base_rent": b.monthly_base_rent,
-            "kwdc_margin_amount": b.kwdc_margin_amount,
+            "kwdc_margin_amount": 0.0,
             "vat_13_percent": b.vat_13_percent,
             "total_monthly_bill": b.total_monthly_bill,
+            "security_deposit_npr": dep,
+            "deposit_status": getattr(b, "deposit_status", "NONE") or "NONE",
+            "initial_payable_npr": initial_payable,
             "status": b.status.value,
+            "sla_status": getattr(b, "sla_status", "HOLD_ACTIVE") or "HOLD_ACTIVE",
+            "sla_expires_at": b.sla_expires_at.isoformat() if getattr(b, "sla_expires_at", None) else None,
+            "sla_seconds_remaining": sla_seconds_remaining,
+            "admin_confirmed": bool(getattr(b, "admin_confirmed", False)),
             "advance_payment_status": getattr(b, "advance_payment_status", "PAYMENT_DUE") or "PAYMENT_DUE",
             "is_gate_frozen": bool(getattr(b, "is_gate_frozen", False)),
             "is_forfeited": bool(getattr(b, "is_forfeited", False)),
@@ -738,9 +967,11 @@ def pay_booking_advance(
     db: Session = Depends(get_db)
 ):
     """
-    Client pays advance rent or clears overdue arrears (Pay First rule).
-    Unfreezes gate passes if previously locked and activates pending space reservations.
+    Client pays advance rent + refundable security deposit (or clears overdue arrears).
+    Option A Activation: Transitions PENDING_REVIEW -> ACTIVE_LEASED once BOTH Client Payment and Admin Confirmation are done within SLA.
     """
+    sweep_expired_sla_and_gate_passes(db)
+
     booking = db.query(WarehouseRequest).filter(WarehouseRequest.id == booking_id).first()
     if not booking:
         raise HTTPException(status_code=404, detail="Booking not found.")
@@ -748,8 +979,9 @@ def pay_booking_advance(
         raise HTTPException(status_code=403, detail="Unauthorized.")
     if getattr(booking, "is_forfeited", False):
         raise HTTPException(status_code=400, detail="This lease was forfeited after 60 days non-payment and moved to auction.")
+    if booking.status == BookingStatus.CANCELLED or getattr(booking, "sla_status", "") == "EXPIRED":
+        raise HTTPException(status_code=400, detail="2-Hour SLA hold expired for this booking. Please re-book from the catalog.")
 
-    now = datetime.now(timezone.utc)
     if booking.invoice:
         booking.invoice.payment_status = PaymentStatus.PAID
 
@@ -758,21 +990,41 @@ def pay_booking_advance(
     booking.default_countdown_deadline = None
     booking.is_gate_frozen = False
     booking.last_reminder_stage = None
+    if float(getattr(booking, "security_deposit_npr", 0.0) or 0.0) > 0:
+        booking.deposit_status = "HELD"
 
-    # Auto-activate if pending
+    activated = False
     if booking.status == BookingStatus.PENDING_REVIEW:
-        wh = booking.warehouse
-        if wh and wh.available_sqft >= booking.allocated_billed_sqft:
-            wh.available_sqft = max(0.0, wh.available_sqft - booking.allocated_billed_sqft)
-        booking.status = BookingStatus.ACTIVE_LEASED
-        booking.lease_start_date = now
-        booking.lease_end_date = now + timedelta(days=getattr(booking, "duration_days", 90) or 90)
+        activated = try_activate_booking_option_a(db, booking)
+        if not activated:
+            wh_title = booking.warehouse.title if booking.warehouse else f"Warehouse #{booking.warehouse_id}"
+            create_client_notification(
+                db,
+                user_id=booking.client_id,
+                event_type="PAYMENT_CONFIRMED",
+                title=f"Payment Received: {wh_title}",
+                message=(
+                    f"Payment recorded for booking #{booking.id} via {payment_method}. "
+                    f"Awaiting SuperAdmin confirmation within the 2-hour SLA window."
+                ),
+                related_type="BOOKING",
+                related_id=booking.id,
+            )
+    else:
+        activated = True
 
     db.commit()
     return {
-        "message": f"Advance payment confirmed via {payment_method}! Lease #{booking.id} is active and gate clearance unlocked.",
+        "message": (
+            f"Advance & deposit confirmed via {payment_method}! Lease #{booking.id} is active and gate clearance unlocked."
+            if booking.status == BookingStatus.ACTIVE_LEASED
+            else f"Payment confirmed via {payment_method}! Waiting for SuperAdmin confirmation within the 2-hour SLA."
+        ),
         "booking_id": booking.id,
         "advance_payment_status": "PAID",
+        "deposit_status": getattr(booking, "deposit_status", "NONE"),
+        "admin_confirmed": bool(getattr(booking, "admin_confirmed", False)),
+        "awaiting_admin_confirmation": booking.status == BookingStatus.PENDING_REVIEW,
         "is_gate_frozen": False,
         "status": booking.status.value
     }
@@ -871,14 +1123,25 @@ def get_client_stored_inventory(
     """
     Client Stored Inventory & Double-Entry Movement Ledger:
     - Links stock balances to active lease windows (`booking_id`, `lease_end_date`)
-    - Tracks `total_quantity` (Available), `reserved_quantity`, and `dispatched_quantity`
-    - Surfaces full `StockMovementLog` audit history
+    - Surfaces allocation scope (`WHOLE_SPACE` vs `BAY_RACK`) and GatePass lock status
+    - Tracks insurance coverage existence per warehouse for the Stock -> Insurance -> GatePass flow
     """
+    from backend.models import StockInsurancePolicy
+    sweep_expired_sla_and_gate_passes(db)
+
     items = db.query(StockItem).filter(StockItem.client_id == current_user.id).order_by(StockItem.updated_at.desc()).all()
     bookings = db.query(WarehouseRequest).filter(
         WarehouseRequest.client_id == current_user.id,
         WarehouseRequest.is_forfeited == False
     ).order_by(WarehouseRequest.id.desc()).all()
+
+    insured_wh_ids = sorted({
+        p.warehouse_id
+        for p in db.query(StockInsurancePolicy).filter(
+            StockInsurancePolicy.client_id == current_user.id,
+            StockInsurancePolicy.status != "REJECTED"
+        ).all()
+    })
 
     now_naive = datetime.utcnow()
     active_bookings = []
@@ -908,6 +1171,7 @@ def get_client_stored_inventory(
 
     ledger = []
     for item in items:
+        lock_info = _get_stock_lock_info(db, item)
         units_list = [
             {
                 "id": u.id,
@@ -922,6 +1186,7 @@ def get_client_stored_inventory(
         avail = int(item.total_quantity or 0)
         resv = int(getattr(item, "reserved_quantity", 0) or 0)
         disp = int(getattr(item, "dispatched_quantity", 0) or 0)
+        alloc_scope = getattr(item, "allocation_scope", None) or ("WHOLE_SPACE" if (getattr(item, "bay_rack_location", "") == "WHOLE_SPACE") else "BAY_RACK")
         ledger.append({
             "id": item.id,
             "booking_id": getattr(item, "booking_id", None),
@@ -936,9 +1201,17 @@ def get_client_stored_inventory(
             "reserved_quantity": resv,
             "dispatched_quantity": disp,
             "verification_status": getattr(item, "verification_status", "PENDING_DOCK_VERIFICATION"),
-            "bay_rack_location": getattr(item, "bay_rack_location", "Zone A / Bay-1"),
+            "allocation_scope": alloc_scope,
+            "bay_code": getattr(item, "bay_code", None),
+            "rack_code": getattr(item, "rack_code", None),
+            "bay_rack_location": "Whole Leased Space" if alloc_scope == "WHOLE_SPACE" else (getattr(item, "bay_rack_location", "Zone A / Bay-1")),
             "packing_list_doc_url": getattr(item, "packing_list_doc_url", None),
             "inward_date": item.inward_date.strftime("%Y-%m-%d") if item.inward_date else "Today",
+            "is_locked": lock_info["is_locked"],
+            "has_active_lock": lock_info["has_active_lock"],
+            "locked_by_gate_pass_id": lock_info["gate_pass_id"],
+            "locked_by_pass_token": lock_info["pass_token"],
+            "locked_by_pass_status": lock_info["pass_status"],
             "sample_units": units_list
         })
 
@@ -974,6 +1247,7 @@ def get_client_stored_inventory(
             "total_dispatched_units": total_dispatched
         },
         "active_bookings": active_bookings,
+        "insured_warehouse_ids": insured_wh_ids,
         "items": ledger,
         "movements": movements_out
     }
@@ -985,8 +1259,8 @@ def log_client_inventory_stock(
     db: Session = Depends(get_db)
 ):
     """
-    Registers stored SKUs/pallets/cartons with ISO/IEC 18004 QR hashes under client's ledger,
-    validating that any linked lease is active, non-forfeited, and within its lease period.
+    Registers stored SKUs/pallets/cartons with ISO/IEC 18004 QR hashes under client's ledger.
+    Supports allocation_scope = 'WHOLE_SPACE' or 'BAY_RACK'.
     """
     now_naive = datetime.utcnow()
     linked_booking = None
@@ -1013,14 +1287,46 @@ def log_client_inventory_stock(
                 detail=f"Lease #{linked_booking.id} expired on {linked_booking.lease_end_date.strftime('%Y-%m-%d')}. Renew/extend your lease before adding new inward stock."
             )
 
+    scope = (payload.allocation_scope or "BAY_RACK").upper()
+    if scope not in ("WHOLE_SPACE", "BAY_RACK"):
+        scope = "BAY_RACK"
+
+    if scope == "WHOLE_SPACE":
+        bay_c = None
+        rack_c = None
+        loc_str = "WHOLE_SPACE"
+    else:
+        bay_c = (payload.bay_code or "").strip() or None
+        rack_c = (payload.rack_code or "").strip() or None
+        if bay_c or rack_c:
+            loc_str = " / ".join([p for p in [bay_c, rack_c] if p])
+        else:
+            loc_str = payload.bay_rack_location or "Zone A / Bay-1"
+
     sku = (payload.sku_code or f"SKU-{random.randint(10000, 99999)}").strip().upper()
     existing = db.query(StockItem).filter(StockItem.sku_code == sku).first()
+    if existing:
+        if existing.client_id != current_user.id:
+            sku = f"{sku}-{random.randint(100, 999)}"
+            existing = None
+        else:
+            lock_info = _get_stock_lock_info(db, existing)
+            if lock_info["is_locked"]:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"SKU {sku} is locked by Gate Pass {lock_info['pass_token']} ({lock_info['pass_status']}). Create a new batch or cancel the pending pass."
+                )
+
     if existing:
         existing.total_quantity = int(existing.total_quantity or 0) + payload.quantity
         if linked_booking and not existing.booking_id:
             existing.booking_id = linked_booking.id
         if payload.packing_list_doc_url:
             existing.packing_list_doc_url = payload.packing_list_doc_url.strip()
+        existing.allocation_scope = scope
+        existing.bay_code = bay_c
+        existing.rack_code = rack_c
+        existing.bay_rack_location = loc_str
         existing.verification_status = "PENDING_DOCK_VERIFICATION"
         item = existing
     else:
@@ -1036,7 +1342,10 @@ def log_client_inventory_stock(
             reserved_quantity=0,
             dispatched_quantity=0,
             verification_status="PENDING_DOCK_VERIFICATION",
-            bay_rack_location=payload.bay_rack_location or "Zone A / Bay-1",
+            allocation_scope=scope,
+            bay_code=bay_c,
+            rack_code=rack_c,
+            bay_rack_location=loc_str,
             packing_list_doc_url=payload.packing_list_doc_url.strip() if payload.packing_list_doc_url else None
         )
         db.add(item)
@@ -1052,7 +1361,7 @@ def log_client_inventory_stock(
         qr_code_hash=f"ISO18004-{qr_hash}",
         gross_weight_kg=payload.gross_weight_kg or 25.0,
         status="IN_STORAGE",
-        bay_rack_location=payload.bay_rack_location or "Zone A / Bay-1"
+        bay_rack_location=loc_str
     )
     db.add(unit)
     db.add(StockMovementLog(
@@ -1064,17 +1373,124 @@ def log_client_inventory_stock(
         movement_type="INWARD_LOGGED",
         quantity_delta=payload.quantity,
         balance_after=int(item.total_quantity or 0),
-        remarks=f"Client logged inward batch of {payload.quantity} {item.unit_type.value}(s) pending Incharge dock count."
+        remarks=f"Client logged inward batch ({loc_str}) of {payload.quantity} {item.unit_type.value}(s) pending Gate Pass / dock count."
     ))
     db.commit()
 
     return {
-        "message": f"Added {payload.quantity} units of '{item.item_name}' (ISO QR: {unit.qr_code_hash}) — queued for Incharge dock verification.",
+        "message": f"Added {payload.quantity} units of '{item.item_name}' (ISO QR: {unit.qr_code_hash}) — editable until a Gate Pass is assigned.",
         "stock_item_id": item.id,
         "sku_code": item.sku_code,
         "qr_code_hash": unit.qr_code_hash,
-        "available_quantity": item.total_quantity
+        "available_quantity": item.total_quantity,
+        "allocation_scope": item.allocation_scope,
+        "is_locked": False
     }
+
+
+@router.put("/my-inventory/{item_id}")
+def update_client_inventory_stock(
+    item_id: int,
+    payload: StockItemUpdate,
+    current_user: User = Depends(require_user),
+    db: Session = Depends(get_db)
+):
+    """Edits a stored stock entry ONLY if no active/completed Gate Pass is assigned to it."""
+    sweep_expired_sla_and_gate_passes(db)
+    item = db.query(StockItem).filter(StockItem.id == item_id, StockItem.client_id == current_user.id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Stock entry not found.")
+
+    lock_info = _get_stock_lock_info(db, item)
+    if lock_info["is_locked"]:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Stock entry locked by Gate Pass {lock_info['pass_token']} ({lock_info['pass_status']}). Read-only."
+        )
+
+    old_qty = int(item.total_quantity or 0)
+    if payload.sku_code is not None and payload.sku_code.strip():
+        new_sku = payload.sku_code.strip().upper()
+        clash = db.query(StockItem).filter(StockItem.sku_code == new_sku, StockItem.id != item.id).first()
+        if clash:
+            raise HTTPException(status_code=400, detail=f"SKU '{new_sku}' already exists.")
+        item.sku_code = new_sku
+    if payload.item_name is not None and payload.item_name.strip():
+        item.item_name = payload.item_name.strip()
+    if payload.category is not None:
+        item.category = payload.category.strip() or item.category
+    if payload.unit_type is not None:
+        item.unit_type = payload.unit_type
+    if payload.quantity is not None:
+        item.total_quantity = int(payload.quantity)
+    if payload.packing_list_doc_url is not None:
+        item.packing_list_doc_url = payload.packing_list_doc_url.strip() or None
+
+    scope = (payload.allocation_scope or getattr(item, "allocation_scope", "BAY_RACK") or "BAY_RACK").upper()
+    if scope not in ("WHOLE_SPACE", "BAY_RACK"):
+        scope = "BAY_RACK"
+    item.allocation_scope = scope
+    if scope == "WHOLE_SPACE":
+        item.bay_code = None
+        item.rack_code = None
+        item.bay_rack_location = "WHOLE_SPACE"
+    else:
+        if payload.bay_code is not None:
+            item.bay_code = payload.bay_code.strip() or None
+        if payload.rack_code is not None:
+            item.rack_code = payload.rack_code.strip() or None
+        if item.bay_code or item.rack_code:
+            item.bay_rack_location = " / ".join([p for p in [item.bay_code, item.rack_code] if p])
+        elif payload.bay_rack_location is not None:
+            item.bay_rack_location = payload.bay_rack_location.strip() or "Zone A / Bay-1"
+
+    for u in (item.units or []):
+        u.bay_rack_location = item.bay_rack_location
+        if payload.gross_weight_kg is not None:
+            u.gross_weight_kg = payload.gross_weight_kg
+
+    new_qty = int(item.total_quantity or 0)
+    db.add(StockMovementLog(
+        stock_item_id=item.id,
+        booking_id=item.booking_id,
+        warehouse_id=item.warehouse_id,
+        client_id=current_user.id,
+        actor_user_id=current_user.id,
+        movement_type="STOCK_EDITED",
+        quantity_delta=new_qty - old_qty,
+        balance_after=new_qty,
+        remarks=f"Client updated stock entry '{item.item_name}' ({item.bay_rack_location})."
+    ))
+    db.commit()
+    return {"message": f"Stock entry {item.sku_code} updated.", "stock_item_id": item.id}
+
+
+@router.delete("/my-inventory/{item_id}")
+def delete_client_inventory_stock(
+    item_id: int,
+    current_user: User = Depends(require_user),
+    db: Session = Depends(get_db)
+):
+    """Deletes a stored stock entry ONLY if no active/completed Gate Pass is assigned to it."""
+    sweep_expired_sla_and_gate_passes(db)
+    item = db.query(StockItem).filter(StockItem.id == item_id, StockItem.client_id == current_user.id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Stock entry not found.")
+
+    lock_info = _get_stock_lock_info(db, item)
+    if lock_info["is_locked"]:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Cannot delete: locked by Gate Pass {lock_info['pass_token']} ({lock_info['pass_status']})."
+        )
+
+    db.query(GatePassStockLink).filter(GatePassStockLink.stock_item_id == item.id).delete()
+    db.query(StockMovementLog).filter(StockMovementLog.stock_item_id == item.id).delete()
+    db.query(InventoryUnit).filter(InventoryUnit.stock_item_id == item.id).delete()
+    sku = item.sku_code
+    db.delete(item)
+    db.commit()
+    return {"message": f"Stock entry {sku} deleted."}
 
 
 @router.post("/my-inventory/dispatch")
@@ -1127,6 +1543,15 @@ def dispatch_or_clear_client_stock(
             status_code=403,
             detail=f"GATE FROZEN (LIEN LOCK): Outbound dispatch blocked for Lease #{frozen.id}. Clear overdue arrears first."
         )
+
+    # One active lock check before reserving stock for dispatch
+    for item, _ in targets:
+        lock_info = _get_stock_lock_info(db, item)
+        if lock_info["has_active_lock"]:
+            raise HTTPException(
+                status_code=409,
+                detail=f"SKU {item.sku_code} already has an active Gate Pass ({lock_info['pass_token']}). Complete or cancel it first."
+            )
 
     primary_wh_id = targets[0][0].warehouse_id
     primary_booking_id = targets[0][0].booking_id
@@ -1201,6 +1626,8 @@ def dispatch_or_clear_client_stock(
         driver_name=(payload.driver_name or ("Pending Driver" if mode == "KTM_FREIGHT" else "Client Authorized")).strip(),
         unit_type=targets[0][0].unit_type,
         scanned_units_count=total_moved,
+        status="PENDING",
+        expires_at=datetime.utcnow() + timedelta(hours=24),
         remarks=f"{'FULL CLEARANCE' if payload.dispatch_all else 'PARTIAL OUTWARD'}: {manifest_summary}" + (f" | {payload.remarks}" if payload.remarks else "")
     )
     db.add(gate_pass)
@@ -1211,6 +1638,13 @@ def dispatch_or_clear_client_stock(
     for item, qty in targets:
         item.total_quantity = max(0, int(item.total_quantity or 0) - qty)
         item.reserved_quantity = int(getattr(item, "reserved_quantity", 0) or 0) + qty
+        db.add(GatePassStockLink(
+            gate_pass_id=gate_pass.id,
+            stock_item_id=item.id,
+            direction="OUTWARD",
+            linked_quantity=qty,
+            lock_active=True
+        ))
         db.add(StockMovementLog(
             stock_item_id=item.id,
             booking_id=item.booking_id,
@@ -1224,6 +1658,15 @@ def dispatch_or_clear_client_stock(
             dispatch_order_id=dispatch_order_id,
             remarks=f"Outward clearance ({mode}): {qty} reserved pending gate exit ({gate_pass.pass_type} GP-2083-{gate_pass.id:04d})."
         ))
+    create_client_notification(
+        db,
+        user_id=current_user.id,
+        event_type="GATE_PASS_UPDATE",
+        title=f"Outward Gate Pass Issued: GP-2083-{gate_pass.id:04d}",
+        message=f"Outward gate pass for {total_moved} unit(s) ({gate_pass.vehicle_plate}) is pending dock clearance.",
+        related_type="GATE_PASS",
+        related_id=gate_pass.id,
+    )
     db.commit()
 
     return {
@@ -1489,3 +1932,444 @@ def get_owner_facility_health_feed(
             for i in incidents
         ]
     }
+
+
+# ---------------------------------------------------------------------------
+# Client Portal Operational Endpoints:
+# Multi-Vehicle Gate Passes, Notifications, Scheduled Warehouse Requests, Additional Feature Requests, Invoices
+# ---------------------------------------------------------------------------
+@router.post("/gate-passes/multi-vehicle")
+def create_multi_vehicle_gate_pass(
+    payload: MultiVehicleGatePassCreate,
+    current_user: User = Depends(require_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Issues one or multiple Inward/Outward Gate Passes for a single delivery batch (multi-vehicle support).
+    Rules enforced:
+    - Links stock entries if selected; locks only those linked entries (unlinked stay editable).
+    - Enforces One Active Lock per StockItem across active gate passes.
+    - Blocks OUTWARD passes if the client's lease is gate-frozen.
+    """
+    sweep_expired_sla_and_gate_passes(db)
+    wh = db.query(Warehouse).filter(Warehouse.id == payload.warehouse_id).first()
+    if not wh:
+        raise HTTPException(status_code=404, detail="Warehouse not found.")
+
+    p_type = (payload.movement_type or "INWARD").upper()
+    if p_type in ("INBOUND", "INWARD"):
+        p_type = "INWARD"
+    elif p_type in ("OUTBOUND", "OUTWARD"):
+        p_type = "OUTWARD"
+    else:
+        raise HTTPException(status_code=400, detail="movement_type must be INWARD or OUTWARD.")
+
+    if p_type == "OUTWARD":
+        frozen = db.query(WarehouseRequest).filter(
+            WarehouseRequest.client_id == current_user.id,
+            WarehouseRequest.warehouse_id == payload.warehouse_id,
+            WarehouseRequest.is_gate_frozen == True
+        ).first()
+        if frozen:
+            raise HTTPException(
+                status_code=403,
+                detail=f"GATE FROZEN (LIEN LOCK): Outbound pass blocked for Lease #{frozen.id}. Clear arrears first."
+            )
+
+    # Validate stock links across all vehicles in this batch first (including intra-batch uniqueness)
+    seen_stock_ids = set()
+    for veh in payload.vehicles:
+        for lk in (veh.linked_stock_entries or []):
+            if lk.stock_item_id in seen_stock_ids:
+                # Allow multi-vehicle split of the SAME newly logged inward stock batch inside the same submission,
+                # OR block across distinct active passes? User said:
+                # "note there can be multiple vehicles when entering stock into warehouse" +
+                # "One active lock: an entry can be linked to only one active gate pass at a time, which avoids double dispatch."
+                # For OUTWARD, enforce strictly 1 pass per entry; for INWARD inside the same batch_group_id we allow split delivery OR track cleanly.
+                if p_type == "OUTWARD":
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"Stock entry #{lk.stock_item_id} can only be linked to one active outward gate pass at a time."
+                    )
+            item = db.query(StockItem).filter(
+                StockItem.id == lk.stock_item_id,
+                StockItem.client_id == current_user.id
+            ).first()
+            if not item:
+                raise HTTPException(status_code=404, detail=f"Stock entry #{lk.stock_item_id} not found.")
+            lock_info = _get_stock_lock_info(db, item)
+            if lock_info["has_active_lock"]:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Stock entry {item.sku_code} already has an active Gate Pass ({lock_info['pass_token']})."
+                )
+            if p_type == "OUTWARD":
+                req_qty = int(lk.quantity or item.total_quantity or 0)
+                if req_qty <= 0 or req_qty > int(item.total_quantity or 0):
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"Requested outward quantity ({req_qty}) exceeds available balance ({item.total_quantity}) for {item.sku_code}."
+                    )
+            seen_stock_ids.add(lk.stock_item_id)
+
+    batch_group_id = f"GPB-{datetime.utcnow().strftime('%Y%m%d%H%M%S')}-{random.randint(100, 999)}"
+    expires_at = datetime.utcnow() + timedelta(hours=max(1, int(payload.expires_hours or 24)))
+    created_passes = []
+
+    for veh in payload.vehicles:
+        first_stock_id = veh.linked_stock_entries[0].stock_item_id if (veh.linked_stock_entries and len(veh.linked_stock_entries) > 0) else None
+        gp = GatePass(
+            warehouse_id=payload.warehouse_id,
+            client_id=current_user.id,
+            incharge_id=None,
+            stock_item_id=first_stock_id,
+            booking_id=payload.booking_id,
+            pass_type=p_type,
+            vehicle_plate=veh.vehicle_plate.strip().upper(),
+            driver_name=veh.driver_name.strip(),
+            unit_type=veh.unit_type,
+            scanned_units_count=max(1, int(veh.pallet_count or 1)),
+            status="PENDING",
+            batch_group_id=batch_group_id,
+            expires_at=expires_at,
+            remarks=(veh.cargo_manifest or f"{p_type} dock clearance ({len(payload.vehicles)} vehicle convoy)").strip()
+        )
+        db.add(gp)
+        db.commit()
+        db.refresh(gp)
+
+        for lk in (veh.linked_stock_entries or []):
+            item = db.query(StockItem).filter(StockItem.id == lk.stock_item_id).first()
+            qty = int(lk.quantity or item.total_quantity or 0)
+            db.add(GatePassStockLink(
+                gate_pass_id=gp.id,
+                stock_item_id=item.id,
+                direction=p_type,
+                linked_quantity=qty,
+                lock_active=True
+            ))
+            if p_type == "OUTWARD" and qty > 0:
+                item.total_quantity = max(0, int(item.total_quantity or 0) - qty)
+                item.reserved_quantity = int(getattr(item, "reserved_quantity", 0) or 0) + qty
+                db.add(StockMovementLog(
+                    stock_item_id=item.id,
+                    booking_id=item.booking_id,
+                    warehouse_id=item.warehouse_id,
+                    client_id=current_user.id,
+                    actor_user_id=current_user.id,
+                    movement_type="OUTWARD_RESERVED",
+                    quantity_delta=-qty,
+                    balance_after=item.total_quantity,
+                    gate_pass_id=gp.id,
+                    remarks=f"Locked {qty} units on Outward Gate Pass GP-2083-{gp.id:04d} ({gp.vehicle_plate})."
+                ))
+        created_passes.append({
+            "gate_pass_id": gp.id,
+            "pass_token": f"GP-2083-{gp.id:04d}",
+            "vehicle_plate": gp.vehicle_plate,
+            "driver_name": gp.driver_name,
+            "units": gp.scanned_units_count,
+            "status": gp.status
+        })
+
+    tokens_str = ", ".join(p["pass_token"] for p in created_passes)
+    create_client_notification(
+        db,
+        user_id=current_user.id,
+        event_type="GATE_PASS_UPDATE",
+        title=f"{len(created_passes)} {p_type.title()} Gate Pass(es) Generated",
+        message=f"Tokens issued for {wh.title}: {tokens_str}. Queued for Warehouse Incharge dock clearance.",
+        related_type="GATE_PASS",
+        related_id=created_passes[0]["gate_pass_id"],
+    )
+    db.commit()
+
+    return {
+        "message": f"Issued {len(created_passes)} {p_type} gate pass(es): {tokens_str}",
+        "batch_group_id": batch_group_id,
+        "passes": created_passes
+    }
+
+
+@router.get("/notifications")
+def get_client_notifications(
+    unread_only: bool = False,
+    current_user: User = Depends(require_user),
+    db: Session = Depends(get_db)
+):
+    sweep_expired_sla_and_gate_passes(db)
+    q = db.query(ClientNotification).filter(ClientNotification.user_id == current_user.id)
+    if unread_only:
+        q = q.filter(ClientNotification.is_read == False)
+    rows = q.order_by(ClientNotification.created_at.desc(), ClientNotification.id.desc()).limit(100).all()
+    unread_count = db.query(ClientNotification).filter(
+        ClientNotification.user_id == current_user.id,
+        ClientNotification.is_read == False
+    ).count()
+    return {
+        "unread_count": unread_count,
+        "notifications": [
+            {
+                "id": n.id,
+                "event_type": n.event_type,
+                "title": n.title,
+                "message": n.message,
+                "related_type": n.related_type,
+                "related_id": n.related_id,
+                "is_read": bool(n.is_read),
+                "read_at": n.read_at.strftime("%Y-%m-%d %H:%M") if n.read_at else None,
+                "created_at": n.created_at.strftime("%Y-%m-%d %H:%M") if n.created_at else "",
+            }
+            for n in rows
+        ]
+    }
+
+
+@router.post("/notifications/{notif_id}/read")
+def mark_client_notification_read(
+    notif_id: int,
+    current_user: User = Depends(require_user),
+    db: Session = Depends(get_db)
+):
+    notif = db.query(ClientNotification).filter(
+        ClientNotification.id == notif_id,
+        ClientNotification.user_id == current_user.id
+    ).first()
+    if not notif:
+        raise HTTPException(status_code=404, detail="Notification not found.")
+    notif.is_read = True
+    notif.read_at = datetime.utcnow()
+    db.commit()
+    return {"message": "Marked as read.", "id": notif.id}
+
+
+@router.post("/notifications/read-all")
+def mark_all_client_notifications_read(
+    current_user: User = Depends(require_user),
+    db: Session = Depends(get_db)
+):
+    now_naive = datetime.utcnow()
+    unread = db.query(ClientNotification).filter(
+        ClientNotification.user_id == current_user.id,
+        ClientNotification.is_read == False
+    ).all()
+    for n in unread:
+        n.is_read = True
+        n.read_at = now_naive
+    db.commit()
+    return {"message": f"Marked {len(unread)} notification(s) as read.", "count": len(unread)}
+
+
+@router.get("/schedule-requests")
+def get_my_scheduled_space_requests(
+    current_user: User = Depends(require_user),
+    db: Session = Depends(get_db)
+):
+    rows = (
+        db.query(ScheduledSpaceRequest)
+        .filter(ScheduledSpaceRequest.client_id == current_user.id)
+        .order_by(ScheduledSpaceRequest.created_at.desc(), ScheduledSpaceRequest.id.desc())
+        .all()
+    )
+    results = []
+    for r in rows:
+        needs = []
+        if r.special_needs_json:
+            try:
+                needs = json.loads(r.special_needs_json)
+            except Exception:
+                needs = []
+        results.append({
+            "id": r.id,
+            "required_sqft": r.required_sqft,
+            "location_preference": r.location_preference,
+            "duration_type": r.duration_type,
+            "duration_value": r.duration_value,
+            "preferred_start_date": r.preferred_start_date,
+            "goods_type": r.goods_type,
+            "special_needs": needs,
+            "notes": r.notes,
+            "status": r.status,
+            "matched_warehouse_id": r.matched_warehouse_id,
+            "matched_warehouse_title": r.matched_warehouse.title if r.matched_warehouse else None,
+            "admin_notes": r.admin_notes,
+            "created_at": r.created_at.strftime("%Y-%m-%d %H:%M") if r.created_at else "",
+            "processed_at": r.processed_at.strftime("%Y-%m-%d %H:%M") if r.processed_at else None,
+        })
+    return results
+
+
+@router.post("/schedule-requests")
+def submit_scheduled_space_request(
+    payload: ScheduledSpaceRequestCreate,
+    current_user: User = Depends(require_user),
+    db: Session = Depends(get_db)
+):
+    if current_user.role not in (UserRole.COMMERCIAL_CLIENT, UserRole.SUPERADMIN):
+        raise HTTPException(status_code=403, detail="Only Commercial Clients can submit warehouse schedule requests.")
+
+    req = ScheduledSpaceRequest(
+        client_id=current_user.id,
+        required_sqft=float(payload.required_sqft),
+        location_preference=payload.location_preference.strip(),
+        duration_type=(payload.duration_type or "MONTHLY").upper(),
+        duration_value=max(1, int(payload.duration_value or 1)),
+        preferred_start_date=payload.preferred_start_date,
+        goods_type=payload.goods_type.strip(),
+        special_needs_json=json.dumps(payload.special_needs or []),
+        notes=payload.notes.strip() if payload.notes else None,
+        status="PENDING_REVIEW"
+    )
+    db.add(req)
+    db.commit()
+    db.refresh(req)
+
+    create_client_notification(
+        db,
+        user_id=current_user.id,
+        event_type="SCHEDULE_REQUEST_SUBMITTED",
+        title=f"Warehouse Request #{req.id} Submitted",
+        message=(
+            f"Requested {req.required_sqft:,.0f} sq ft in {req.location_preference} "
+            f"({req.duration_value} {req.duration_type.lower()}). Sent to KTM-WDC Admin team."
+        ),
+        related_type="SCHEDULE_REQUEST",
+        related_id=req.id,
+        commit=True,
+    )
+    return {
+        "message": f"Schedule Warehouse Request #{req.id} submitted to SuperAdmin queue.",
+        "request_id": req.id,
+        "status": req.status
+    }
+
+
+@router.get("/feature-requests")
+def get_my_feature_requests(
+    current_user: User = Depends(require_user),
+    db: Session = Depends(get_db)
+):
+    rows = (
+        db.query(ClientFeatureRequest)
+        .filter(ClientFeatureRequest.client_id == current_user.id)
+        .order_by(ClientFeatureRequest.created_at.desc(), ClientFeatureRequest.id.desc())
+        .all()
+    )
+    out = []
+    for r in rows:
+        feats = []
+        try:
+            feats = json.loads(r.requested_features_json or "[]")
+        except Exception:
+            feats = []
+        out.append({
+            "id": r.id,
+            "warehouse_id": r.warehouse_id,
+            "warehouse_title": r.warehouse.title if r.warehouse else f"Warehouse #{r.warehouse_id}",
+            "booking_id": r.booking_id,
+            "requested_features": feats,
+            "notes": r.notes,
+            "status": r.status,
+            "estimated_addon_charge_npr": r.estimated_addon_charge_npr,
+            "admin_notes": r.admin_notes,
+            "created_at": r.created_at.strftime("%Y-%m-%d %H:%M") if r.created_at else "",
+            "processed_at": r.processed_at.strftime("%Y-%m-%d %H:%M") if r.processed_at else None,
+        })
+    return out
+
+
+@router.post("/feature-requests")
+def submit_client_feature_request(
+    payload: ClientFeatureRequestCreate,
+    current_user: User = Depends(require_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Client submits an additional feature/facility request ONLY after a warehouse lease is assigned (ACTIVE_LEASED).
+    Extra feature charges are billed separately by Admin/Accounts.
+    """
+    booking = db.query(WarehouseRequest).filter(
+        WarehouseRequest.id == payload.booking_id,
+        WarehouseRequest.warehouse_id == payload.warehouse_id,
+        WarehouseRequest.client_id == current_user.id
+    ).first()
+    if not booking:
+        raise HTTPException(status_code=404, detail="Lease booking not found for this warehouse.")
+    if booking.status not in (BookingStatus.ACTIVE_LEASED, BookingStatus.APPROVED_CONTRACT_DISPATCHED):
+        raise HTTPException(
+            status_code=400,
+            detail="Additional features can only be requested after the warehouse lease is confirmed and assigned to you."
+        )
+
+    cleaned = [f.strip() for f in payload.requested_features if f and f.strip()]
+    if not cleaned:
+        raise HTTPException(status_code=400, detail="Select at least one feature or facility to request.")
+
+    req = ClientFeatureRequest(
+        client_id=current_user.id,
+        warehouse_id=payload.warehouse_id,
+        booking_id=payload.booking_id,
+        requested_features_json=json.dumps(cleaned),
+        notes=payload.notes.strip() if payload.notes else None,
+        status="PENDING_REVIEW"
+    )
+    db.add(req)
+    db.commit()
+    db.refresh(req)
+
+    wh_title = booking.warehouse.title if booking.warehouse else f"Warehouse #{payload.warehouse_id}"
+    create_client_notification(
+        db,
+        user_id=current_user.id,
+        event_type="FEATURE_UPDATE",
+        title=f"Feature Request #{req.id} Sent: {wh_title}",
+        message=(
+            f"Requested: {', '.join(cleaned)}. Any applicable add-on charges will be billed separately by Admin/Accounts."
+        ),
+        related_type="FEATURE_REQUEST",
+        related_id=req.id,
+        commit=True,
+    )
+    return {
+        "message": f"Additional feature request #{req.id} submitted to SuperAdmin. Add-on charges will be billed separately.",
+        "request_id": req.id,
+        "status": req.status
+    }
+
+
+@router.get("/my-invoices")
+def get_my_tax_invoices(
+    current_user: User = Depends(require_user),
+    db: Session = Depends(get_db)
+):
+    """Returns real IRD Schedule 13 Tax Invoices linked to the client's storage leases and freight orders."""
+    invoices = (
+        db.query(TaxInvoice)
+        .outerjoin(WarehouseRequest, TaxInvoice.storage_booking_id == WarehouseRequest.id)
+        .outerjoin(DispatchOrder, TaxInvoice.freight_order_id == DispatchOrder.id)
+        .filter(
+            (WarehouseRequest.client_id == current_user.id) |
+            (DispatchOrder.client_id == current_user.id)
+        )
+        .order_by(TaxInvoice.issued_at.desc(), TaxInvoice.id.desc())
+        .all()
+    )
+    out = []
+    for inv in invoices:
+        booking = inv.storage_booking
+        wh_title = booking.warehouse.title if (booking and booking.warehouse) else "KTM-WDC Commercial Service"
+        out.append({
+            "id": inv.id,
+            "invoice_number": inv.invoice_number,
+            "service_title": wh_title,
+            "allocated_sqft": booking.allocated_billed_sqft if booking else None,
+            "security_deposit_npr": float(getattr(booking, "security_deposit_npr", 0.0) or 0.0) if booking else 0.0,
+            "buyer_name": inv.buyer_name,
+            "buyer_pan_vat": inv.buyer_pan_vat or "N/A",
+            "taxable_base_amount": inv.taxable_base_amount,
+            "vat_13_percent": inv.vat_13_percent,
+            "gross_total_npr": inv.gross_total_npr,
+            "payment_status": inv.payment_status.value if hasattr(inv.payment_status, "value") else str(inv.payment_status),
+            "issued_at": inv.issued_at.strftime("%Y-%m-%d %H:%M") if inv.issued_at else ""
+        })
+    return out

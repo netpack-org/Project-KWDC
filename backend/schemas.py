@@ -110,6 +110,7 @@ class WarehouseCreate(BaseModel):
     has_raised_dock: bool = False
     has_forklift_access: bool = False
     has_fire_safety: bool = False
+    amenities: Optional[List[str]] = None
     temp_min_c: Optional[float] = None
     temp_max_c: Optional[float] = None
     photo_urls: Optional[List[str]] = None
@@ -182,6 +183,8 @@ class BookingRequestCreate(BaseModel):
     client_intended_use: Optional[str] = "Commercial Freight"
     client_pan_vat: Optional[str] = None
     buyer_pan: Optional[str] = None
+    accepted_terms: Optional[bool] = None
+    terms_accepted: Optional[bool] = None
 
 class BookingModifyRequest(BaseModel):
     action: str # EXPAND, DOWNSIZE, RENEW
@@ -198,7 +201,23 @@ class StockItemCreate(BaseModel):
     unit_type: InventoryUnitType = InventoryUnitType.CARTOON
     quantity: int = Field(..., gt=0)
     gross_weight_kg: Optional[float] = 25.0
+    allocation_scope: str = "BAY_RACK" # WHOLE_SPACE or BAY_RACK
+    bay_code: Optional[str] = None
+    rack_code: Optional[str] = None
     bay_rack_location: Optional[str] = "Zone A / Bay-1"
+    packing_list_doc_url: Optional[str] = None
+
+class StockItemUpdate(BaseModel):
+    sku_code: Optional[str] = None
+    item_name: Optional[str] = None
+    category: Optional[str] = None
+    unit_type: Optional[InventoryUnitType] = None
+    quantity: Optional[int] = Field(default=None, gt=0)
+    gross_weight_kg: Optional[float] = None
+    allocation_scope: Optional[str] = None # WHOLE_SPACE or BAY_RACK
+    bay_code: Optional[str] = None
+    rack_code: Optional[str] = None
+    bay_rack_location: Optional[str] = None
     packing_list_doc_url: Optional[str] = None
 
 class StockDispatchRequest(BaseModel):
@@ -247,6 +266,10 @@ class IncidentReportCreate(BaseModel):
     action_taken: Optional[str] = None
     police_alert_dispatched: bool = False
 
+class GatePassStockLinkInput(BaseModel):
+    stock_item_id: int
+    quantity: Optional[int] = None
+
 class GatePassCreate(BaseModel):
     warehouse_id: int
     client_id: Optional[int] = None
@@ -261,6 +284,54 @@ class GatePassCreate(BaseModel):
     unit_type: InventoryUnitType = InventoryUnitType.CARTOON
     scanned_units_count: Optional[int] = 1
     remarks: Optional[str] = None
+    linked_stock_entries: Optional[List[GatePassStockLinkInput]] = None
+    expires_hours: Optional[int] = 24
+
+class GatePassVehicleItem(BaseModel):
+    vehicle_plate: str
+    driver_name: str
+    cargo_manifest: Optional[str] = None
+    pallet_count: Optional[int] = 1
+    unit_type: InventoryUnitType = InventoryUnitType.CARTOON
+    linked_stock_entries: Optional[List[GatePassStockLinkInput]] = None
+
+class MultiVehicleGatePassCreate(BaseModel):
+    warehouse_id: int
+    booking_id: Optional[int] = None
+    movement_type: Optional[str] = "INWARD"
+    vehicles: List[GatePassVehicleItem] = Field(..., min_length=1)
+    expires_hours: Optional[int] = 24
+
+class GatePassProcessRequest(BaseModel):
+    status: str # COMPLETED, REJECTED, CANCELLED
+    remarks: Optional[str] = None
+    verified_links: Optional[List[GatePassStockLinkInput]] = None
+
+class ScheduledSpaceRequestCreate(BaseModel):
+    required_sqft: float = Field(..., gt=0)
+    location_preference: str = Field(..., min_length=2)
+    duration_type: str = "MONTHLY" # DAILY, WEEKLY, MONTHLY
+    duration_value: int = Field(default=3, ge=1)
+    preferred_start_date: Optional[str] = None
+    goods_type: str = Field(..., min_length=2)
+    special_needs: Optional[List[str]] = None
+    notes: Optional[str] = None
+
+class ScheduledSpaceRequestProcess(BaseModel):
+    status: str # APPROVED, MATCHED, REJECTED
+    matched_warehouse_id: Optional[int] = None
+    admin_notes: Optional[str] = None
+
+class ClientFeatureRequestCreate(BaseModel):
+    warehouse_id: int
+    booking_id: int
+    requested_features: List[str] = Field(..., min_length=1)
+    notes: Optional[str] = None
+
+class ClientFeatureRequestProcess(BaseModel):
+    status: str # APPROVED, BILLED_SEPARATELY, REJECTED
+    estimated_addon_charge_npr: Optional[float] = 0.0
+    admin_notes: Optional[str] = None
 
 class VehicleCreate(BaseModel):
     category: Any = VehicleCategory.SIX_WHEELER

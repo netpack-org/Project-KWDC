@@ -69,30 +69,31 @@
           <span id="badgeActiveLeaseCount" class="text-[10px] font-mono font-semibold bg-[#4edea3]/15 text-[#4edea3] px-1.5 py-0.5 rounded-[2px]">0</span>
         </button>
 
-        <button type="button" onclick="switchTab('inventory')" id="nav-inventory" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-          <span class="flex items-center gap-2.5"><i data-lucide="boxes" class="w-4 h-4 text-[#89ceff]"></i> <span>Stored Inventory &amp; SKUs</span></span>
+        <button type="button" onclick="switchTab('schedule-request')" id="nav-schedule-request" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
+          <span class="flex items-center gap-2.5"><i data-lucide="clipboard-plus" class="w-4 h-4 text-[#ffb690]"></i> <span>Schedule Warehouse Request</span></span>
+          <span id="badgeScheduleReqCount" class="text-[10px] font-mono font-semibold bg-[#f97316]/20 text-[#ffb690] px-1.5 py-0.5 rounded-[2px]">0</span>
+        </button>
+
+        <button type="button" onclick="switchTab('operations')" id="nav-operations" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
+          <span class="flex items-center gap-2.5"><i data-lucide="boxes" class="w-4 h-4 text-[#89ceff]"></i> <span>Inventory, Gate &amp; Insurance</span></span>
           <span id="badgeInventoryCount" class="text-[10px] font-mono font-semibold bg-[#89ceff]/15 text-[#89ceff] px-1.5 py-0.5 rounded-[2px]">0</span>
         </button>
 
         <button type="button" onclick="switchTab('calculator')" id="nav-calculator" class="w-full flex items-center gap-2.5 px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-          <i data-lucide="calculator" class="w-4 h-4 text-[#89ceff]"></i> <span data-i18n="nav_calculator">Area & Tariff Estimator</span>
+          <i data-lucide="calculator" class="w-4 h-4 text-[#89ceff]"></i> <span data-i18n="nav_calculator">Area &amp; Tariff Estimator</span>
         </button>
 
         <button type="button" onclick="switchTab('equipment')" id="nav-equipment" class="w-full flex items-center gap-2.5 px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
           <i data-lucide="forklift" class="w-4 h-4 text-[#ffb690]"></i> <span>Heavy Equipment Rental</span>
         </button>
 
-        <button type="button" onclick="switchTab('gatepass')" id="nav-gatepass" class="w-full flex items-center gap-2.5 px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-          <i data-lucide="qr-code" class="w-4 h-4 text-[#89ceff]"></i> <span data-i18n="nav_gatepass">Digital Gate Passes</span>
-        </button>
-
         <button type="button" onclick="switchTab('invoices')" id="nav-invoices" class="w-full flex items-center gap-2.5 px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
           <i data-lucide="receipt" class="w-4 h-4 text-[#ffb4ab]"></i> <span data-i18n="nav_invoices">IRD Tax Invoices</span>
         </button>
 
-        <button type="button" onclick="switchTab('insurance')" id="nav-insurance" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-          <span class="flex items-center gap-2.5"><i data-lucide="shield-check" class="w-4 h-4 text-[#4edea3]"></i> <span data-i18n="nav_insurance">Cargo &amp; Stock Insurance</span></span>
-          <span id="badgeInsuranceCount" class="text-[10px] font-mono font-semibold bg-[#4edea3]/15 text-[#4edea3] px-1.5 py-0.5 rounded-[2px]">0</span>
+        <button type="button" onclick="switchTab('notifications')" id="nav-notifications" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
+          <span class="flex items-center gap-2.5"><i data-lucide="bell" class="w-4 h-4 text-[#fbbf24]"></i> <span>Notifications</span></span>
+          <span id="badgeSidebarNotifCount" class="hidden text-[10px] font-mono font-semibold bg-amber-500 text-navy px-1.5 py-0.5 rounded-[2px]">0</span>
         </button>
 
         <button type="button" onclick="switchTab('pickup-dispatch')" id="nav-pickup-dispatch" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
@@ -140,6 +141,12 @@
         </div>
 
         <div class="flex items-center gap-2">
+          <!-- Global Notification Bell -->
+          <button type="button" onclick="switchTab('notifications')" id="headerNotifBtn" title="Notifications" class="relative inline-flex items-center justify-center w-9 h-9 rounded border border-[#2d3449] bg-[#131b2e] hover:border-[#f97316] text-[#dae2fd] transition">
+            <i data-lucide="bell" class="w-4 h-4 text-[#fbbf24]"></i>
+            <span id="headerNotifBadge" class="hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#f97316] text-white text-[10px] font-mono font-bold grid place-items-center shadow">0</span>
+          </button>
+
           <button onclick="const u=JSON.parse(localStorage.getItem('kwdc_user')||'null'); if(!localStorage.getItem('kwdc_token')){ openKwdcPortalSignInModal({title:'Commercial Client Sign In'}); } else { openKwdcForgotPasswordModal(u?.email||'', false); }" id="clientAuthTopBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#2d3449] bg-[#131b2e] hover:border-[#f97316] text-xs font-mono font-semibold text-[#ffb690] transition">
             <i data-lucide="key-round" class="w-3.5 h-3.5"></i> <span id="clientAuthTopLabel">Sign In / Reset PW</span>
           </button>
@@ -201,106 +208,113 @@
         </div>
 
         <!-- View 1: Catalog -->
-        <section id="view-catalog" class="space-y-6">
-          <!-- Area & Radius Spatial Search Console -->
+        <section id="view-catalog" class="space-y-5">
+          <!-- Area, Size, Price, Type & Feature Filter Bar -->
           <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
             <div class="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-              <!-- Area & Keyword Search -->
               <div class="flex-1 relative">
                 <i data-lucide="map-pin" class="w-4 h-4 text-amber-500 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-                <input type="text" id="filterAreaInput" oninput="applyFilters()" placeholder="Search by area, landmark or corridor (e.g. Balaju, Kalanki, Birgunj, Chobhar, Bhaktapur)..." class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-navy/20">
+                <input type="text" id="filterAreaInput" placeholder="Search by location, landmark or corridor (e.g. Balaju, Kalanki, Birgunj)..." class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-navy/20">
               </div>
 
-              <!-- Radius Selector -->
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2">
                 <div class="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs">
                   <i data-lucide="radar" class="w-4 h-4 text-sky-600"></i>
                   <span class="font-bold text-navy">Radius:</span>
-                  <select id="filterRadiusKm" onchange="applyFilters()" class="bg-transparent font-medium text-slate-700 outline-none">
-                    <option value="0">All Distances</option>
+                  <select id="filterRadiusKm" class="bg-transparent font-medium text-slate-700 outline-none">
+                    <option value="0" selected>All Distances</option>
                     <option value="5">Within 5 km</option>
                     <option value="10">Within 10 km</option>
-                    <option value="25" selected>Within 25 km</option>
+                    <option value="25">Within 25 km</option>
                     <option value="50">Within 50 km</option>
                     <option value="100">Within 100 km</option>
                   </select>
                 </div>
 
-                <!-- GPS Location Button -->
                 <button type="button" onclick="useMyLocation()" id="btnGpsLocation" title="Search near my current GPS location" class="px-3 py-2 rounded-xl border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs font-bold transition flex items-center gap-1.5 shrink-0">
                   <i data-lucide="crosshair" class="w-4 h-4 text-sky-600"></i> <span>Near Me</span>
                 </button>
               </div>
             </div>
 
-            <!-- Quick Hub Filter Pills -->
-            <div class="flex items-center gap-1.5 overflow-x-auto pb-1 text-[11px]">
-              <span class="text-slate-400 font-bold uppercase text-[10px] tracking-wider shrink-0 mr-1">Corridors:</span>
-              <button type="button" onclick="setQuickArea('')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium whitespace-nowrap">All Areas</button>
-              <button type="button" onclick="setQuickArea('Balaju')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium whitespace-nowrap">Balaju (बालाजु)</button>
-              <button type="button" onclick="setQuickArea('Kalanki')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium whitespace-nowrap">Kalanki (कलंकी)</button>
-              <button type="button" onclick="setQuickArea('Chobhar')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium whitespace-nowrap">Chobhar Dry Port</button>
-              <button type="button" onclick="setQuickArea('Koteshwor')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium whitespace-nowrap">Koteshwor (कोटेश्वर)</button>
-              <button type="button" onclick="setQuickArea('Bhaktapur')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium whitespace-nowrap">Bhaktapur (भक्तपुर)</button>
-              <button type="button" onclick="setQuickArea('Lalitpur')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium whitespace-nowrap">Lalitpur (ललितपुर)</button>
-              <button type="button" onclick="setQuickArea('Birgunj')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium whitespace-nowrap">Birgunj ICP</button>
-              <button type="button" onclick="setQuickArea('Pokhara')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium whitespace-nowrap">Pokhara Hub</button>
+            <!-- Structured Filter Bar: Type, Min/Max Size, Max VAT-Inclusive Price, Feature Toggle, View Mode -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-3 text-xs pt-2 border-t border-slate-100">
+              <div>
+                <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1" data-i18n="filter_space_type">Warehouse Type</label>
+                <select id="filterType" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-slate-700 font-medium">
+                  <option value="ALL">All Types</option>
+                  <option value="COVERED_GODOWN">Covered Godown</option>
+                  <option value="COMMERCIAL_SHUTTER">Commercial Shutter</option>
+                  <option value="RESIDENTIAL_BASEMENT">Residential Basement</option>
+                  <option value="WALLED_LAND_PLOT">Open / Walled Plot</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1" data-i18n="filter_min_space">Min Size (sq ft)</label>
+                <input type="number" id="filterMinSqft" min="0" placeholder="e.g. 500" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-mono text-slate-700">
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Max Size (sq ft)</label>
+                <input type="number" id="filterMaxSqft" min="0" placeholder="Any" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-mono text-slate-700">
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Max Price (Rs/sq ft, VAT Inc.)</label>
+                <input type="number" id="filterMaxPrice" min="0" placeholder="Any Price" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-mono text-slate-700">
+              </div>
+              <div class="col-span-2 sm:col-span-4 lg:col-span-1 flex items-end gap-2">
+                <button type="button" onclick="applyFilters()" class="flex-1 py-2 px-3 rounded-xl bg-navy hover:bg-slate-800 text-white font-bold shadow transition">Apply Filters</button>
+                <button type="button" onclick="resetCatalogFilters()" class="py-2 px-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold transition">Reset</button>
+              </div>
             </div>
 
-            <!-- Secondary Filters: Classification & Size -->
-            <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
-              <div class="flex flex-wrap items-center gap-3">
-                <div class="flex items-center gap-2">
-                  <span class="text-slate-500 font-bold text-[11px]" data-i18n="filter_space_type">Type:</span>
-                  <select id="filterType" onchange="applyFilters()" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-slate-700 font-medium">
-                    <option value="ALL">All Categories</option>
-                    <option value="dry_storage">Dry Storage (सुख्खा)</option>
-                    <option value="cold_storage">Cold Storage (शीत भण्डार)</option>
-                    <option value="bonded_warehouse">Bonded Warehouse (बन्डेड)</option>
-                    <option value="heavy_industrial">Heavy Industrial (औद्योगिक)</option>
-                    <option value="open_yard">Open Yard Storage (खुल्ला यार्ड)</option>
-                  </select>
-                </div>
-
-                <div class="flex items-center gap-2">
-                  <span class="text-slate-500 font-bold text-[11px]" data-i18n="filter_min_space">Min Area:</span>
-                  <select id="filterMinSqft" onchange="applyFilters()" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-slate-700 font-mono">
-                    <option value="0">Any Size</option>
-                    <option value="1000">&gt; 1,000 sq ft</option>
-                    <option value="3000">&gt; 3,000 sq ft</option>
-                    <option value="5000">&gt; 5,000 sq ft</option>
-                    <option value="10000">&gt; 10,000 sq ft</option>
-                  </select>
-                </div>
-              </div>
+            <!-- Collapsible Features Filter Bar + View Mode Switcher -->
+            <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+              <button type="button" onclick="toggleCatalogFeaturesDrawer()" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-navy transition">
+                <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-amber-600"></i>
+                <span>Filter by Features &amp; Facilities</span>
+                <span id="catalogSelectedFeatureCount" class="hidden px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-mono">0</span>
+                <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-500"></i>
+              </button>
 
               <div class="flex items-center gap-2">
-                <span id="radiusSearchStatusNote" class="text-[11px] text-slate-500 italic hidden"></span>
-                <button onclick="loadCatalog()" class="text-xs font-semibold text-slate-600 hover:text-navy flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200">
-                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> <span data-i18n="btn_refresh">Refresh</span>
+                <span id="catalogCountSummary" class="text-[11px] font-mono text-slate-500">Showing all available facilities</span>
+                <div class="inline-flex rounded-xl border border-slate-300 bg-slate-100 p-0.5 text-xs">
+                  <button type="button" id="btnViewCompact" onclick="setCatalogViewMode('compact')" class="px-2.5 py-1 rounded-lg bg-white text-navy font-bold shadow-xs flex items-center gap-1">
+                    <i data-lucide="list" class="w-3.5 h-3.5"></i> Compact
+                  </button>
+                  <button type="button" id="btnViewFull" onclick="setCatalogViewMode('full')" class="px-2.5 py-1 rounded-lg text-slate-600 font-semibold flex items-center gap-1">
+                    <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i> Full Details
+                  </button>
+                </div>
+                <button type="button" onclick="loadCatalog()" class="text-xs font-semibold text-slate-600 hover:text-navy flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200">
+                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
                 </button>
               </div>
             </div>
+
+            <div id="catalogFeaturesDrawer" class="hidden pt-3 border-t border-slate-100">
+              <div id="catalogFeatureFilterBox"></div>
+            </div>
           </div>
 
-          <!-- Catalog Cards Grid -->
-          <div id="catalogGrid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            <div class="col-span-full py-16 text-center text-slate-400">
+          <!-- Catalog List / Full Container -->
+          <div id="catalogGrid" class="space-y-3">
+            <div class="py-16 text-center text-slate-400 bg-white rounded-2xl border border-slate-200">
               <div class="inline-block w-8 h-8 border-2 border-navy border-t-transparent rounded-full animate-spin mb-3"></div>
               <p class="text-sm" data-i18n="loading_catalog">Loading available audited warehouses...</p>
             </div>
           </div>
         </section>
 
-        <!-- View 2: Active Bookings -->
+        <!-- View 2: Active Bookings (with 2h SLA Hold, Deposit Info, Tap-to-Expand Warehouse Features & Feature Requests) -->
         <section id="view-bookings" class="hidden space-y-4">
           <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-            <div class="flex items-center justify-between mb-4">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
               <div>
-                <h3 class="text-base font-bold text-navy" data-i18n="sec_active_contracts">Your Active Leases & Storage Space Contracts</h3>
-                <p class="text-xs text-slate-500 mt-0.5" data-i18n="sec_active_contracts_sub">Contracted physical spaces, monthly billing schedules, and digital access passes.</p>
+                <h3 class="text-base font-bold text-navy" data-i18n="sec_active_contracts">Your Active Leases &amp; 2-Hour SLA Holds</h3>
+                <p class="text-xs text-slate-500 mt-0.5" data-i18n="sec_active_contracts_sub">Tap any warehouse lease to expand full photos, videos, amenities, and request additional features.</p>
               </div>
-              <button onclick="loadMyBookings()" class="text-xs font-semibold text-slate-600 hover:text-navy flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200">
+              <button type="button" onclick="loadMyBookings()" class="text-xs font-semibold text-slate-600 hover:text-navy flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> <span data-i18n="btn_refresh">Refresh</span>
               </button>
             </div>
@@ -310,28 +324,149 @@
           </div>
         </section>
 
-        <!-- View 2B: Stored Inventory & ISO QR Stock Ledger -->
-        <section id="view-inventory" class="hidden space-y-6">
+        <!-- View 2C: Schedule Warehouse Request (New Drawer Item) -->
+        <section id="view-schedule-request" class="hidden space-y-6">
           <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-5">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+            <div class="border-b border-slate-100 pb-4">
+              <h3 class="text-base font-bold text-navy flex items-center gap-2">
+                <i data-lucide="clipboard-plus" class="w-5 h-5 text-amber-600"></i>
+                <span>Schedule Warehouse Request</span>
+              </h3>
+              <p class="text-xs text-slate-500 mt-0.5">Submit custom storage requirements directly to KTM-WDC Admin to source or reserve an ideal facility.</p>
+            </div>
+
+            <form onsubmit="handleScheduleRequestSubmit(event)" class="space-y-4 text-xs">
+              <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div>
+                  <label class="block font-bold text-navy mb-1">Required Area / Capacity (sq ft) *</label>
+                  <input type="number" id="schedReqSqft" required min="100" value="2500" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono bg-white">
+                </div>
+                <div>
+                  <label class="block font-bold text-navy mb-1">Preferred Location / Corridor *</label>
+                  <input type="text" id="schedReqLocation" required placeholder="e.g. Balaju Industrial Area, Kalanki, Chobhar" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                </div>
+                <div>
+                  <label class="block font-bold text-navy mb-1">Preferred Start Date *</label>
+                  <input type="date" id="schedReqStartDate" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono bg-white">
+                </div>
+                <div>
+                  <label class="block font-bold text-navy mb-1">Duration Type</label>
+                  <select id="schedReqDurType" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-medium">
+                    <option value="MONTHLY">Monthly Lease</option>
+                    <option value="WEEKLY">Weekly Short-Term</option>
+                    <option value="DAILY">Daily Micro-Staging</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block font-bold text-navy mb-1">Duration Tenure *</label>
+                  <input type="number" id="schedReqDurVal" required min="1" value="3" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono bg-white">
+                </div>
+                <div>
+                  <label class="block font-bold text-navy mb-1">Goods / Commodity Type *</label>
+                  <input type="text" id="schedReqGoods" required placeholder="e.g. Packaged FMCG, Medical Cold Chain, Electronics" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                </div>
+              </div>
+
+              <div>
+                <label class="block font-bold text-navy mb-2">Special Needs &amp; Required Facilities</label>
+                <div id="schedNeedsBox" class="p-4 rounded-2xl border border-slate-200 bg-slate-50/70"></div>
+              </div>
+
+              <div>
+                <label class="block font-bold text-navy mb-1">Additional Operational Notes</label>
+                <textarea id="schedReqNotes" rows="2" placeholder="Specify truck access width, rack load height, temperature range, or special handling needs..." class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"></textarea>
+              </div>
+
+              <div class="flex justify-end">
+                <button type="submit" id="btnSubmitSchedReq" class="px-5 py-2.5 rounded-xl bg-navy hover:bg-slate-800 text-white font-bold text-xs shadow flex items-center gap-1.5 transition">
+                  <i data-lucide="send" class="w-4 h-4 text-amber-400"></i> Submit Requirement to Admin
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-3">
+            <div class="flex items-center justify-between">
+              <h4 class="font-bold text-navy text-sm">My Scheduled Warehouse Requests</h4>
+              <button type="button" onclick="loadScheduleRequests()" class="text-xs font-semibold text-slate-600 hover:text-navy flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Refresh
+              </button>
+            </div>
+            <div id="scheduleRequestsList" class="space-y-2.5 text-xs">
+              <div class="p-6 text-center text-slate-400">Loading your space requests...</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- View 2B: Merged Workspace (Stored Inventory & SKUs + Stock Insurance + Digital Gate Passes + Guided 3-Step Flow) -->
+        <section id="view-operations" class="hidden space-y-5">
+          <!-- Sub-Navigation Pills + 3-Step Inward Flow Guide -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-4">
               <div>
                 <h3 class="text-base font-bold text-navy flex items-center gap-2">
-                  <i data-lucide="boxes" class="w-5 h-5 text-purple-600"></i>
-                  <span>Live Stored Inventory &amp; ISO/IEC 18004 Stock Ledger</span>
+                  <i data-lucide="layers" class="w-5 h-5 text-purple-600"></i>
+                  <span>Inventory, Stock Insurance &amp; Digital Gate Operations</span>
                 </h3>
-                <p class="text-xs text-slate-500 mt-0.5">Track SKUs, pallets, master cartons, bay locations, and leased continuous floor utilization across all contracted godowns.</p>
+                <p class="text-xs text-slate-500 mt-0.5">Unified 3-step inbound workflow: Log Stock Details &rarr; Insurance Verification &rarr; Multi-Vehicle Inbound Gate Pass.</p>
               </div>
-              <div class="flex items-center gap-2">
-                <button onclick="openStockEntryModal()" class="px-4 py-2 rounded-xl bg-navy hover:bg-slate-800 text-white text-xs font-bold shadow flex items-center gap-1.5 transition">
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="setOperationsSubTab('stock')" id="op-tab-stock" class="px-3.5 py-2 rounded-xl bg-navy text-white text-xs font-bold shadow-xs flex items-center gap-1.5">
+                  <i data-lucide="boxes" class="w-3.5 h-3.5"></i> 1. Stored Inventory &amp; SKUs
+                </button>
+                <button type="button" onclick="setOperationsSubTab('insurance')" id="op-tab-insurance" class="px-3.5 py-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 text-xs font-bold flex items-center gap-1.5">
+                  <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-600"></i> 2. Cargo &amp; Stock Insurance
+                  <span id="badgeInsuranceCount" class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-mono">0</span>
+                </button>
+                <button type="button" onclick="setOperationsSubTab('gatepass')" id="op-tab-gatepass" class="px-3.5 py-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 text-xs font-bold flex items-center gap-1.5">
+                  <i data-lucide="qr-code" class="w-3.5 h-3.5 text-indigo-600"></i> 3. Digital Gate Passes
+                </button>
+              </div>
+            </div>
+
+            <!-- Interactive 3-Step Flow Progress Indicator -->
+            <div id="inwardFlowBanner" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+              <div id="flowStepCard1" onclick="setOperationsSubTab('stock')" class="cursor-pointer p-3 rounded-xl border-2 border-navy bg-slate-50 flex items-center gap-2.5">
+                <span class="w-6 h-6 rounded-full bg-navy text-white font-bold grid place-items-center text-[11px] shrink-0">1</span>
+                <div>
+                  <p class="font-bold text-navy">Stock &amp; Packing List</p>
+                  <p class="text-[10px] text-slate-500">Fill SKU details, Whole Space / Bay-Rack &amp; docs</p>
+                </div>
+              </div>
+              <div id="flowStepCard2" onclick="setOperationsSubTab('insurance')" class="cursor-pointer p-3 rounded-xl border border-slate-200 bg-white flex items-center gap-2.5">
+                <span class="w-6 h-6 rounded-full bg-emerald-600 text-white font-bold grid place-items-center text-[11px] shrink-0">2</span>
+                <div>
+                  <p class="font-bold text-navy">Proceed with Insurance</p>
+                  <p class="text-[10px] text-slate-500">1st stock insurance (or skip if already insured)</p>
+                </div>
+              </div>
+              <div id="flowStepCard3" onclick="setOperationsSubTab('gatepass')" class="cursor-pointer p-3 rounded-xl border border-slate-200 bg-white flex items-center gap-2.5">
+                <span class="w-6 h-6 rounded-full bg-indigo-600 text-white font-bold grid place-items-center text-[11px] shrink-0">3</span>
+                <div>
+                  <p class="font-bold text-navy">Inbound Gate Pass</p>
+                  <p class="text-[10px] text-slate-500">Issue pass for 1 or multiple delivery vehicles</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub-Panel A: Stored Inventory & SKUs -->
+          <div id="op-panel-stock" class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+              <div>
+                <h4 class="text-sm font-bold text-navy">Live Stored Inventory &amp; ISO/IEC 18004 Stock Ledger</h4>
+                <p class="text-xs text-slate-500 mt-0.5">Add, edit, or delete stock entries before a Gate Pass is assigned. Assigned entries lock automatically.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="openStockEntryModal(null)" class="px-4 py-2 rounded-xl bg-navy hover:bg-slate-800 text-white text-xs font-bold shadow flex items-center gap-1.5 transition">
                   <i data-lucide="plus" class="w-4 h-4 text-amber-400"></i> Log Inward Stock Batch
                 </button>
-                <button onclick="loadClientInventory()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1.5">
+                <button type="button" onclick="loadClientInventory()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1.5">
                   <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Refresh
                 </button>
               </div>
             </div>
 
-            <!-- Capacity Utilization Gauge & KPIs -->
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
               <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
                 <span class="text-[10px] font-mono uppercase text-slate-400 block">Total Leased Area</span>
@@ -367,10 +502,10 @@
                   <tr>
                     <th class="p-3.5">SKU Code</th>
                     <th class="p-3.5">Commodity / Item Name</th>
-                    <th class="p-3.5">Facility &amp; Verification</th>
+                    <th class="p-3.5">Facility &amp; Gate Lock</th>
                     <th class="p-3.5">Balances (Avail / Rsv / Out)</th>
-                    <th class="p-3.5">ISO QR &amp; Bay</th>
-                    <th class="p-3.5 text-right">Stock Action</th>
+                    <th class="p-3.5">Space &amp; ISO QR</th>
+                    <th class="p-3.5 text-right">Stock Actions</th>
                   </tr>
                 </thead>
                 <tbody id="clientInventoryTbody" class="divide-y divide-slate-100 font-mono">
@@ -400,14 +535,137 @@
               </div>
             </div>
           </div>
+
+          <!-- Sub-Panel B: Stock Insurance Step (NO insurance amount displayed on submission!) -->
+          <div id="op-panel-insurance" class="hidden space-y-4">
+            <!-- Guided Step 2 Form Card -->
+            <div id="guidedInsuranceCard" class="bg-white rounded-2xl border border-emerald-200 p-6 shadow-sm space-y-4">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                <div>
+                  <h4 class="text-sm font-bold text-navy flex items-center gap-2">
+                    <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600"></i>
+                    <span>Step 2: Cargo &amp; Stock Insurance Declaration</span>
+                  </h4>
+                  <p class="text-xs text-slate-500 mt-0.5">Submit insurance for your stock before inbound dock pass issuance. Policy pricing is bound with licensed underwriters during review.</p>
+                </div>
+                <button type="button" id="btnAlreadyInsuredContinue" onclick="continueAfterInsuranceToGatePass()" class="hidden px-3.5 py-2 rounded-xl border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-bold transition flex items-center gap-1.5">
+                  <span>Already Insured — Continue to Gate Pass</span>
+                  <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+
+              <form onsubmit="submitInlineInsuranceStep(event)" class="space-y-3 text-xs">
+                <div class="grid sm:grid-cols-3 gap-3">
+                  <div>
+                    <label class="block font-bold text-navy mb-1">Storage Facility *</label>
+                    <select id="stepInsWarehouseId" required onchange="refreshAlreadyInsuredButton()" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-medium"></select>
+                  </div>
+                  <div>
+                    <label class="block font-bold text-navy mb-1">Commodity Classification *</label>
+                    <input type="text" id="stepInsCommodity" required placeholder="e.g. FMCG, Electronics" value="Packaged FMCG & Food Items" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                  </div>
+                  <div>
+                    <label class="block font-bold text-navy mb-1">Declared Valuation (NPR) *</label>
+                    <input type="number" id="stepInsValuation" required min="10000" step="1000" value="1000000" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono bg-white">
+                  </div>
+                </div>
+                <div class="grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block font-bold text-navy mb-1">Stock Manifest Summary *</label>
+                    <textarea id="stepInsManifest" required rows="2" placeholder="Describe cartons/pallets & goods..." class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"></textarea>
+                  </div>
+                  <div>
+                    <label class="block font-bold text-navy mb-1">Invoice / Packing List Attachment</label>
+                    <div class="flex gap-1.5">
+                      <input type="text" id="stepInsDocUrl" placeholder="https://... or upload doc" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono bg-white" oninput="renderClientFilePreview('stepInsDocUrl')">
+                      <label class="px-3 py-2 rounded-xl bg-navy hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer shrink-0 flex items-center">
+                        Upload <input type="file" accept="image/*,.pdf,.csv,.xls,.xlsx,.doc,.docx" class="hidden" onchange="handleClientCloudUpload(this, 'stepInsDocUrl', 'INVOICE_PACKING_LIST')">
+                      </label>
+                    </div>
+                    <div id="stepInsDocUrl_preview" class="mt-1.5"></div>
+                  </div>
+                </div>
+                <div class="flex flex-wrap items-center justify-end gap-2 pt-2">
+                  <button type="submit" id="btnProceedInsuranceStep" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow flex items-center gap-1.5 transition">
+                    <span>Proceed with Insurance &rarr; Inbound Gate Pass</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <!-- Active Policies & Claims List -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+              <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+                <div>
+                  <h3 class="text-base font-bold text-navy flex items-center gap-2">
+                    <i data-lucide="shield-check" class="w-5 h-5 text-emerald-600"></i>
+                    <span data-i18n="insurance_title">Cargo &amp; Stock Insurance Policies</span>
+                  </h3>
+                  <p class="text-xs text-slate-500 mt-0.5" data-i18n="insurance_sub">Underwritten by licensed insurers. Covers Fire, Monsoon Flood, Earthquake, and Burglary.</p>
+                </div>
+                <button type="button" onclick="openInsuranceModal()" class="px-4 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow transition flex items-center gap-1.5">
+                  <i data-lucide="plus" class="w-4 h-4"></i> <span data-i18n="btn_request_insurance">Request Stock Insurance</span>
+                </button>
+              </div>
+              <div id="insuranceCardsList" class="mt-4 space-y-3">
+                <div class="p-8 text-center text-slate-400 text-xs">Loading insurance policies...</div>
+              </div>
+              <div class="mt-6 pt-5 border-t border-slate-200">
+                <h4 class="font-bold text-navy text-sm mb-3">Submitted Insurance Claims</h4>
+                <div id="insuranceClaimsList" class="space-y-2 text-xs">
+                  <div class="text-slate-400">No insurance claims filed yet.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub-Panel C: Digital Gate Passes (with Multi-Vehicle Builder & Optional Stock Linking) -->
+          <div id="op-panel-gatepass" class="hidden space-y-4">
+            <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 class="text-base font-bold text-navy" data-i18n="gatepass_title">Digital Gate Clearance Passes</h3>
+                  <p class="text-xs text-slate-500 mt-0.5">Issue single or multi-vehicle Inward / Outward Gate Passes and optionally link specific stock entries to lock them.</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button type="button" onclick="openMultiVehicleGatePassModal('INWARD')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-navy text-white text-xs font-bold hover:bg-slate-800 shadow">
+                    <i data-lucide="truck" class="w-4 h-4 text-amber-400"></i> <span>Multi-Vehicle Gate Pass</span>
+                  </button>
+                  <button type="button" onclick="openNewGatePassModal()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-white text-navy text-xs font-bold hover:bg-slate-50">
+                    <i data-lucide="plus" class="w-4 h-4 text-indigo-600"></i> <span data-i18n="btn_request_gatepass">Quick Single Gate Pass</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr class="border-b border-slate-200 bg-slate-50 text-slate-500 uppercase tracking-wider font-semibold">
+                      <th class="p-3.5" data-i18n="th_token">Pass Token</th>
+                      <th class="p-3.5" data-i18n="th_vehicle">Vehicle License</th>
+                      <th class="p-3.5" data-i18n="th_driver">Driver</th>
+                      <th class="p-3.5">Cargo &amp; Linked SKUs</th>
+                      <th class="p-3.5" data-i18n="th_type">Movement</th>
+                      <th class="p-3.5" data-i18n="th_status">Status / Action</th>
+                    </tr>
+                  </thead>
+                  <tbody id="clientGatePassTableBody" class="divide-y divide-slate-100 font-mono">
+                    <tr>
+                      <td colspan="6" class="p-8 text-center text-slate-400 font-sans" data-i18n="loading_gatepasses">Loading clearance tokens...</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
         </section>
 
-        <!-- View 3: Continuous Calculator -->
+        <!-- View 3: Continuous Calculator (Zero Margin, VAT-Inclusive, 1-Month Deposit) -->
         <section id="view-calculator" class="hidden space-y-6">
           <div class="bg-white rounded-2xl border border-slate-200 p-6 lg:p-8 shadow-sm">
             <h3 class="text-lg font-bold text-navy" data-i18n="calc_heading">Real-Time Continuous Storage Tariff Estimator</h3>
             <p class="text-xs text-slate-500 mt-0.5 max-w-2xl leading-relaxed" data-i18n="calc_sub">
-              Contract only the exact floor area you need. Billed on continuous square footage with zero block markups, 10% platform ops, and statutory 13% Nepal IRD VAT.
+              Contract exact continuous square footage. Rates are 13% IRD VAT-inclusive with zero platform markup. Monthly leases include 1 month advance + 1 month refundable security deposit.
             </p>
 
             <div class="grid lg:grid-cols-2 gap-8 mt-6">
@@ -436,7 +694,7 @@
                     </select>
                   </div>
                   <div>
-                    <label class="block text-xs font-bold mb-1 text-slate-700" data-i18n="calc_rate_label">Monthly Rate/sq ft (Rs.)</label>
+                    <label class="block text-xs font-bold mb-1 text-slate-700" data-i18n="calc_rate_label">Rate/sq ft (Rs., VAT Inc.)</label>
                     <input type="number" id="calcRateInput" value="45" min="15" max="300" oninput="runQuickCalc()" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs">
                   </div>
                   <div>
@@ -449,35 +707,39 @@
               <!-- Output Breakdown Card -->
               <div class="p-6 rounded-2xl bg-navy text-white flex flex-col justify-between shadow-xl">
                 <div>
-                  <span class="text-xs font-mono font-bold text-amber-400 uppercase tracking-widest" data-i18n="calc_financial_breakdown">Financial Breakdown</span>
-                  <div class="mt-4 space-y-3 font-mono text-xs text-slate-300 border-b border-white/10 pb-4">
+                  <span class="text-xs font-mono font-bold text-amber-400 uppercase tracking-widest" data-i18n="calc_financial_breakdown">VAT-Inclusive Financial Breakdown</span>
+                  <div class="mt-4 space-y-2.5 font-mono text-xs text-slate-300 border-b border-white/10 pb-4">
                     <div class="flex justify-between">
-                      <span data-i18n="calc_base_rent">Monthly Base Rent:</span>
-                      <strong class="text-white" id="outBaseRent">Rs. 1,12,500</strong>
+                      <span>Taxable Base (Excl. VAT):</span>
+                      <strong class="text-white" id="outBaseRent">Rs. 99,558</strong>
                     </div>
                     <div class="flex justify-between">
-                      <span data-i18n="calc_platform_fee">KWDC Platform Ops (10%):</span>
-                      <strong class="text-amber-400" id="outPlatformFee">Rs. 11,250</strong>
+                      <span>Included 13% IRD VAT:</span>
+                      <strong class="text-emerald-400" id="outVat">Rs. 12,942</strong>
                     </div>
                     <div class="flex justify-between">
-                      <span data-i18n="calc_vat">Nepal IRD VAT (13%):</span>
-                      <strong class="text-emerald-400" id="outVat">Rs. 16,088</strong>
+                      <span>Rent Total (13% VAT Inclusive):</span>
+                      <strong class="text-white" id="outRentInclusive">Rs. 1,12,500</strong>
+                    </div>
+                    <div class="flex justify-between">
+                      <span>1-Month Refundable Security Deposit:</span>
+                      <strong class="text-sky-300" id="outSecurityDeposit">Rs. 1,12,500</strong>
                     </div>
                   </div>
 
                   <div class="mt-4 flex items-baseline justify-between">
                     <div>
-                      <p class="text-xs text-slate-400" data-i18n="calc_total_monthly">Total Monthly Outlay</p>
-                      <h4 class="text-2xl font-black text-white font-mono mt-0.5" id="outTotalMonthly">Rs. 1,39,838</h4>
+                      <p class="text-xs text-slate-400">1st Payable Upfront (Advance + Deposit)</p>
+                      <h4 class="text-2xl font-black text-white font-mono mt-0.5" id="outTotalMonthly">Rs. 2,25,000</h4>
                     </div>
                     <div class="text-right">
-                      <p class="text-[10px] text-slate-400 font-mono" id="outContractDuration">6-Month Contract Total</p>
-                      <p class="text-sm font-bold text-amber-400 font-mono" id="outContractTotal">Rs. 8,39,025</p>
+                      <p class="text-[10px] text-slate-400 font-mono" id="outContractDuration">6-Month Rent Total</p>
+                      <p class="text-sm font-bold text-amber-400 font-mono" id="outContractTotal">Rs. 6,75,000</p>
                     </div>
                   </div>
                 </div>
 
-                <button onclick="switchTab('catalog')" class="mt-6 w-full py-2.5 rounded-xl bg-amber hover:bg-amber-400 text-navy font-bold text-xs shadow transition">
+                <button type="button" onclick="switchTab('catalog')" class="mt-6 w-full py-2.5 rounded-xl bg-amber hover:bg-amber-400 text-navy font-bold text-xs shadow transition">
                   <span data-i18n="btn_browse_matching">Browse Matching Warehouses</span>
                 </button>
               </div>
@@ -485,105 +747,46 @@
           </div>
         </section>
 
-        <!-- View 4: Digital Gate Passes -->
-        <section id="view-gatepass" class="hidden space-y-4">
-          <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-            <div class="flex items-center justify-between mb-4">
-              <div>
-                <h3 class="text-base font-bold text-navy" data-i18n="gatepass_title">Digital Gate Clearance Passes</h3>
-                <p class="text-xs text-slate-500 mt-0.5" data-i18n="gatepass_sub">Inward / Outward clearance tokens issued for your contracted facilities.</p>
-              </div>
-              <button onclick="openNewGatePassModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-navy text-white text-xs font-bold hover:bg-slate-800 shadow">
-                <i data-lucide="plus" class="w-4 h-4 text-amber-400"></i> <span data-i18n="btn_request_gatepass">Request Truck Gate Pass</span>
-              </button>
-            </div>
-
-            <div class="overflow-x-auto">
-              <table class="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr class="border-b border-slate-200 bg-slate-50 text-slate-500 uppercase tracking-wider font-semibold">
-                    <th class="p-3.5" data-i18n="th_token">Pass Token</th>
-                    <th class="p-3.5" data-i18n="th_vehicle">Vehicle License</th>
-                    <th class="p-3.5" data-i18n="th_driver">Driver</th>
-                    <th class="p-3.5" data-i18n="th_cargo">Cargo Description</th>
-                    <th class="p-3.5" data-i18n="th_type">Movement</th>
-                    <th class="p-3.5" data-i18n="th_status">Status</th>
-                  </tr>
-                </thead>
-                <tbody id="clientGatePassTableBody" class="divide-y divide-slate-100 font-mono">
-                  <tr>
-                    <td colspan="6" class="p-8 text-center text-slate-400 font-sans" data-i18n="loading_gatepasses">Loading clearance tokens...</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-
-        <!-- View 5: IRD Tax Invoices -->
+        <!-- View 5: IRD Tax Invoices (Live DB-backed) -->
         <section id="view-invoices" class="hidden space-y-4">
           <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
             <div class="flex items-center justify-between mb-4">
               <div>
                 <h3 class="text-base font-bold text-navy" data-i18n="invoices_title">Nepal IRD Schedule 13 Electronic Tax Invoices</h3>
-                <p class="text-xs text-slate-500 mt-0.5" data-i18n="invoices_sub">Download and verify monthly tax invoices with QR verification for IRD input tax deductions.</p>
+                <p class="text-xs text-slate-500 mt-0.5" data-i18n="invoices_sub">VAT-inclusive electronic tax invoices linked to your contracted storage and freight orders.</p>
               </div>
-              <a href="/invoice" target="_blank" class="px-4 py-2 rounded-xl text-xs font-bold text-navy bg-amber hover:bg-amber-400 shadow transition flex items-center gap-1.5">
-                <i data-lucide="external-link" class="w-4 h-4"></i> <span data-i18n="btn_sample_invoice">View Sample VAT Invoice</span>
-              </a>
+              <button type="button" onclick="loadClientInvoices()" class="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-600 hover:text-navy flex items-center gap-1.5">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Refresh
+              </button>
             </div>
 
             <div id="invoicesList" class="divide-y divide-slate-100 text-xs">
-              <div class="py-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                <div>
-                  <div class="flex items-center gap-2">
-                    <span class="font-mono font-bold text-navy">INV-2083-00418</span>
-                    <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">TAX PAID</span>
-                  </div>
-                  <p class="text-slate-500 mt-1 font-mono">Balaju Industrial Godown #3 • Area: 2,500 sq ft • Client PAN: 601289410</p>
-                  <p class="text-slate-400 text-[11px] font-mono mt-0.5">Date: 2083-01-01 • IRD Schedule 13 Verified</p>
-                </div>
-                <div class="flex items-center gap-4">
-                  <div class="text-right font-mono">
-                    <span class="text-slate-400 text-[11px]">Gross Total (Inc. 13% VAT)</span>
-                    <p class="text-sm font-black text-navy">Rs. 1,39,838</p>
-                  </div>
-                  <a href="/invoice" target="_blank" class="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-navy transition" title="Print Tax Invoice">
-                    <i data-lucide="printer" class="w-4 h-4"></i>
-                  </a>
-                </div>
-              </div>
+              <div class="py-8 text-center text-slate-400">Loading your IRD tax invoices...</div>
             </div>
           </div>
         </section>
 
-        <!-- View 6: Cargo & Stock Insurance -->
-        <section id="view-insurance" class="hidden space-y-4">
-          <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-            <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+        <!-- View 6: Notifications Dashboard -->
+        <section id="view-notifications" class="hidden space-y-4">
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
               <div>
                 <h3 class="text-base font-bold text-navy flex items-center gap-2">
-                  <i data-lucide="shield-check" class="w-5 h-5 text-emerald-600"></i>
-                  <span data-i18n="insurance_title">Cargo &amp; Stock Insurance Policies</span>
+                  <i data-lucide="bell" class="w-5 h-5 text-amber-500"></i>
+                  <span>Notifications Center</span>
                 </h3>
-                <p class="text-xs text-slate-500 mt-0.5" data-i18n="insurance_sub">Underwritten by licensed insurers (Shikhar, Siddhartha Premier, Himalayan Everest). Covers Fire, Monsoon Flood, Earthquake, and Burglary.</p>
+                <p class="text-xs text-slate-500 mt-0.5">Live updates on booking approvals, 2-hour SLA holds, contracts, feature requests, and gate passes.</p>
               </div>
-              <button onclick="openInsuranceModal()" class="px-4 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow transition flex items-center gap-1.5">
-                <i data-lucide="plus" class="w-4 h-4"></i> <span data-i18n="btn_request_insurance">Request Stock Insurance</span>
-              </button>
-            </div>
-
-            <!-- Active Insurance Cards / Table -->
-            <div id="insuranceCardsList" class="mt-4 space-y-3">
-              <div class="p-8 text-center text-slate-400 text-xs">Loading insurance policies...</div>
-            </div>
-
-            <!-- Filed Insurance Claims -->
-            <div class="mt-6 pt-5 border-t border-slate-200">
-              <h4 class="font-bold text-navy text-sm mb-3">Submitted Insurance Claims</h4>
-              <div id="insuranceClaimsList" class="space-y-2 text-xs">
-                <div class="text-slate-400">No insurance claims filed yet.</div>
+              <div class="flex items-center gap-2">
+                <div class="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-0.5 text-xs">
+                  <button type="button" id="btnNotifAll" onclick="loadClientNotifications(false)" class="px-3 py-1 rounded-lg bg-white text-navy font-bold shadow-xs">All</button>
+                  <button type="button" id="btnNotifUnread" onclick="loadClientNotifications(true)" class="px-3 py-1 rounded-lg text-slate-600 font-semibold">Unread</button>
+                </div>
+                <button type="button" onclick="markAllNotificationsRead()" class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-navy font-bold text-xs">Mark All Read</button>
               </div>
+            </div>
+            <div id="notificationsList" class="divide-y divide-slate-100 text-xs">
+              <div class="p-8 text-center text-slate-400">Loading notifications...</div>
             </div>
           </div>
         </section>
@@ -884,9 +1087,9 @@
       <i data-lucide="calculator" class="w-5 h-5"></i>
       <span class="mt-0.5" data-i18n="mob_calc">Calc</span>
     </button>
-    <button onclick="switchTab('gatepass')" id="mob-gatepass" class="flex flex-col items-center justify-center w-full h-full hover:text-white">
+    <button onclick="switchTab('operations')" id="mob-operations" class="flex flex-col items-center justify-center w-full h-full hover:text-white">
       <i data-lucide="qr-code" class="w-5 h-5"></i>
-      <span class="mt-0.5" data-i18n="mob_gatepass">Gatepass</span>
+      <span class="mt-0.5" data-i18n="mob_gatepass">Ops / Gate</span>
     </button>
     <button onclick="switchTab('invoices')" id="mob-invoices" class="flex flex-col items-center justify-center w-full h-full hover:text-white">
       <i data-lucide="receipt" class="w-5 h-5"></i>
@@ -962,27 +1165,50 @@
         <input type="text" id="bookPanInput" placeholder="e.g. 601289410" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 font-mono text-xs">
       </div>
 
-      <!-- Real-Time Cost Summary -->
+      <!-- Real-Time VAT-Inclusive Cost & Security Deposit Summary -->
       <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-xs font-mono text-slate-700">
-        <div class="flex justify-between">
-          <span id="modalBaseRentLabel">Base Rent:</span>
-          <strong id="modalBaseRent">Rs. 0</strong>
+        <div class="flex justify-between text-[11px] text-slate-500">
+          <span>Taxable Rent (Excl. 13% VAT):</span>
+          <strong id="modalTaxableBase">Rs. 0</strong>
         </div>
-        <div class="flex justify-between">
-          <span data-i18n="calc_platform_fee">KWDC Platform (10%):</span>
-          <strong id="modalPlatformFee">Rs. 0</strong>
-        </div>
-        <div class="flex justify-between">
-          <span data-i18n="calc_vat">Nepal IRD VAT (13%):</span>
+        <div class="flex justify-between text-[11px] text-slate-500">
+          <span>Included 13% IRD VAT:</span>
           <strong id="modalVat">Rs. 0</strong>
         </div>
+        <div class="flex justify-between">
+          <span id="modalBaseRentLabel">Monthly Rent (13% VAT Inclusive):</span>
+          <strong id="modalBaseRent">Rs. 0</strong>
+        </div>
+        <div class="flex justify-between" id="modalDepositRow">
+          <span>1-Month Security Deposit (Refundable, 0% VAT):</span>
+          <strong id="modalSecurityDeposit" class="text-sky-700">Rs. 0</strong>
+        </div>
         <div class="flex justify-between border-t border-slate-200 pt-2 text-navy font-bold text-sm">
-          <span id="modalTotalLabel">Advance Payable Now:</span>
+          <span id="modalTotalLabel">1st Payable Now (1 Mo Advance + 1 Mo Deposit):</span>
           <span id="modalTotalMonthly" class="text-emerald-700">Rs. 0</span>
         </div>
         <p class="text-[10px] text-amber-800 bg-amber-50 p-2 rounded border border-amber-200 font-sans mt-2 leading-relaxed">
-          <strong>Advance Payment &amp; 60-Day Lien Notice:</strong> Rent is payable in advance ("Pay First"). Under Nepal Muluki Civil Code 2074, unpaid rent triggers formal warnings at Month 1, 15d, 7d, 5d (Gate Freeze), and 48h, with stock forfeiture to auction at Day 60 (30d for short-term overstays).
+          <strong>2-Hour SLA Hold &amp; Payment Rule:</strong> Your booking immediately moves to <strong>My Active Leases</strong> and holds the warehouse for <strong>2 hours</strong>. Activation requires both Client Payment and SuperAdmin confirmation within SLA (unconfirmed holds auto-release). Monthly leases include 1 month refundable security deposit; Daily/Weekly tiers are paid 100% upfront.
         </p>
+      </div>
+
+      <!-- Mandatory KTM-WDC Terms & Conditions Acceptance -->
+      <div class="p-3 rounded-xl border border-slate-300 bg-white space-y-2 text-xs">
+        <label class="flex items-start gap-2.5 cursor-pointer">
+          <input type="checkbox" id="bookAcceptTerms" required class="mt-0.5 w-4 h-4 rounded border-slate-300 text-navy focus:ring-navy">
+          <span class="text-slate-700 leading-relaxed">
+            I have read and agree to the <strong>KTM-WDC Storage Terms &amp; Conditions</strong>, 2-hour SLA hold policy, refundable 1-month security deposit terms, advance rent covenant, and Nepal Muluki Civil Code 2074 statutory lien rules.
+          </span>
+        </label>
+        <button type="button" onclick="document.getElementById('bookTermsDrawer').classList.toggle('hidden')" class="text-[11px] font-bold text-sky-700 hover:underline pl-6">
+          Read KTM-WDC Terms Summary &darr;
+        </button>
+        <div id="bookTermsDrawer" class="hidden pl-6 pt-1 text-[11px] text-slate-600 space-y-1 border-t border-slate-100">
+          <p>&bull; Rates displayed are 13% IRD VAT inclusive (restaurant-bill model) with zero hidden 10% platform surcharges.</p>
+          <p>&bull; Monthly contracts require 1 month advance rent + 1 month refundable security deposit at 1st payment.</p>
+          <p>&bull; Unconfirmed SLA holds expire automatically after 2 hours, releasing reserved space back to the catalog.</p>
+          <p>&bull; Under Nepal Muluki Civil Code 2074, 60-day rent default (30 days short-term) triggers statutory lien notices and gate freeze.</p>
+        </div>
       </div>
 
       <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-3">
@@ -1119,23 +1345,7 @@
         </div>
         <div>
           <label class="block font-bold text-navy mb-1">Declared Stock Valuation (NPR) *</label>
-          <input type="number" id="insDeclaredValuation" required min="10000" step="1000" value="1000000" oninput="calcClientInsuranceEst()" class="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono text-xs" placeholder="e.g. 2500000">
-        </div>
-      </div>
-
-      <!-- Real-time Premium Indicator -->
-      <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 text-[11px] font-mono space-y-1">
-        <div class="flex justify-between">
-          <span class="text-slate-500">Estimated Annual Tariff (0.25%):</span>
-          <span class="font-bold text-navy" id="insEstPremium">Rs. 2,500</span>
-        </div>
-        <div class="flex justify-between">
-          <span class="text-slate-500">13% Statutory IRD VAT:</span>
-          <span class="font-bold text-navy" id="insEstVat">Rs. 325</span>
-        </div>
-        <div class="flex justify-between border-t border-slate-200 pt-1 font-bold text-emerald-700">
-          <span>Est. Annual Net Cost:</span>
-          <span id="insEstTotal">Rs. 2,825</span>
+          <input type="number" id="insDeclaredValuation" required min="10000" step="1000" value="1000000" class="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono text-xs" placeholder="e.g. 2500000">
         </div>
       </div>
 
@@ -1178,7 +1388,7 @@
           Cancel
         </button>
         <button type="submit" id="btnSubmitClientIns" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition flex items-center gap-1.5 shadow">
-          <i data-lucide="send" class="w-4 h-4"></i> Submit for Underwriting
+          <i data-lucide="send" class="w-4 h-4"></i> Proceed with Insurance
         </button>
       </div>
     </form>
@@ -1232,6 +1442,12 @@
         <label class="block text-xs font-bold text-navy mb-1" data-i18n="label_cargo_manifest">Cargo Manifest Summary *</label>
         <input type="text" id="gpCargo" required placeholder="e.g. 24 Pallets - Packaged Food Products" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs">
       </div>
+      <div>
+        <label class="block text-xs font-bold text-navy mb-1">Link Unlocked Stock Entries (Optional — locks linked SKUs)</label>
+        <div id="gpSingleLinkedStockList" class="max-h-28 overflow-y-auto p-2 rounded-xl border border-slate-200 bg-slate-50 space-y-1 text-[11px]">
+          <span class="text-slate-400">No unlocked stock entries. Leave blank to let Incharge link on dock.</span>
+        </div>
+      </div>
       <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-3">
         <button type="button" onclick="document.getElementById('newGatePassModal').close()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold text-xs" data-i18n="btn_cancel">Cancel</button>
         <button type="submit" class="px-4 py-2 rounded-xl bg-navy text-white font-bold text-xs shadow flex items-center gap-1.5">
@@ -1241,16 +1457,16 @@
     </form>
   </dialog>
 
-  <!-- Modal: Log Inward Inventory Stock Batch -->
-  <dialog id="stockEntryModal" class="rounded-2xl shadow-2xl p-0 w-full max-w-md border border-slate-200 backdrop:bg-slate-950/60">
+  <!-- Modal: Log or Edit Stored Inventory Stock Batch (with Whole Space option & Stock->Insurance->GatePass next button) -->
+  <dialog id="stockEntryModal" class="rounded-2xl shadow-2xl p-0 w-full max-w-lg border border-slate-200 backdrop:bg-slate-950/60">
     <div class="p-5 border-b border-slate-200 flex items-center justify-between bg-navy text-white rounded-t-2xl">
       <div class="flex items-center gap-2.5">
         <span class="w-8 h-8 rounded-lg bg-purple-500 text-white grid place-items-center font-bold">
           <i data-lucide="boxes" class="w-5 h-5"></i>
         </span>
         <div>
-          <h3 class="font-bold text-base text-white">Log Stored Inventory Batch</h3>
-          <p class="text-xs text-slate-400">Generates ISO/IEC 18004 QR tracking hash</p>
+          <h3 class="font-bold text-base text-white" id="stockEntryModalTitle">Log Stored Inventory Batch</h3>
+          <p class="text-xs text-slate-400">Step 1 of Inbound Flow &bull; Generates ISO/IEC 18004 QR tracking hash</p>
         </div>
       </div>
       <button onclick="document.getElementById('stockEntryModal').close()" class="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10">
@@ -1258,6 +1474,7 @@
       </button>
     </div>
     <form onsubmit="handleStockEntrySubmit(event)" class="p-6 space-y-3.5 text-xs">
+      <input type="hidden" id="stkEditItemId" value="">
       <div>
         <label class="block font-bold text-navy mb-1">Warehouse Facility *</label>
         <select id="stkWarehouseId" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-medium"></select>
@@ -1276,22 +1493,53 @@
           </select>
         </div>
       </div>
-      <div>
-        <label class="block font-bold text-navy mb-1">Item / Commodity Name *</label>
-        <input type="text" id="stkItemName" required placeholder="e.g. Samsung 55-inch Smart LED TVs" class="w-full px-3 py-2 rounded-xl border border-slate-300">
-      </div>
-      <div class="grid grid-cols-2 gap-3">
+      <div class="grid grid-cols-3 gap-3">
+        <div class="col-span-2">
+          <label class="block font-bold text-navy mb-1">Item / Commodity Name *</label>
+          <input type="text" id="stkItemName" required placeholder="e.g. Samsung 55-inch Smart LED TVs" class="w-full px-3 py-2 rounded-xl border border-slate-300">
+        </div>
         <div>
           <label class="block font-bold text-navy mb-1">Quantity (Units) *</label>
           <input type="number" id="stkQty" required min="1" value="50" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono">
         </div>
-        <div>
-          <label class="block font-bold text-navy mb-1">Bay / Rack Location</label>
-          <input type="text" id="stkBayLoc" value="Zone A / Bay-02" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono">
+      </div>
+
+      <!-- Bay / Rack Selector + Whole Space Option Dropdown (#6) -->
+      <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-2.5">
+        <label class="block font-bold text-navy">Space Placement Allocation</label>
+        <div class="grid grid-cols-3 gap-2.5">
+          <div>
+            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Allocation Scope</label>
+            <select id="stkAllocScope" onchange="toggleStockBayRackInputs()" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white font-bold text-navy">
+              <option value="BAY_RACK">Specific Bay / Rack</option>
+              <option value="WHOLE_SPACE">Whole Space</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Bay Selector</label>
+            <select id="stkBaySelect" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white font-mono">
+              <option value="Zone A / Bay-01">Zone A / Bay-01</option>
+              <option value="Zone A / Bay-02">Zone A / Bay-02</option>
+              <option value="Zone B / Bay-01">Zone B / Bay-01</option>
+              <option value="Zone B / Bay-02">Zone B / Bay-02</option>
+              <option value="Cold Bay-01">Cold Bay-01</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Rack Selector</label>
+            <select id="stkRackSelect" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white font-mono">
+              <option value="Rack-R1">Rack-R1</option>
+              <option value="Rack-R2">Rack-R2</option>
+              <option value="Rack-R3">Rack-R3</option>
+              <option value="Rack-R4">Rack-R4</option>
+              <option value="Floor Stack">Floor Stack</option>
+            </select>
+          </div>
         </div>
       </div>
+
       <div>
-        <label class="block font-bold text-navy mb-1">Packing List / Invoice Attachment (PDF / XLSX / CSV / Photo)</label>
+        <label class="block font-bold text-navy mb-1">Packing List / Invoice / Related Documents (PDF / XLSX / CSV / Photo)</label>
         <div class="flex gap-1.5">
           <input type="text" id="stkPackingListUrl" placeholder="https://... or upload packing list" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" oninput="renderClientFilePreview('stkPackingListUrl')">
           <label class="px-3 py-2 rounded-xl bg-purple-700 hover:bg-purple-800 text-white text-[11px] font-bold cursor-pointer shrink-0 flex items-center">
@@ -1300,9 +1548,101 @@
         </div>
         <div id="stkPackingListUrl_preview" class="mt-1.5"></div>
       </div>
+      <div class="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-end gap-2">
+        <button type="button" onclick="document.getElementById('stockEntryModal').close()" class="px-3.5 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold">Cancel</button>
+        <button type="submit" onclick="window._stockSubmitNextFlow = false" class="px-3.5 py-2 rounded-xl border border-purple-300 bg-purple-50 hover:bg-purple-100 text-purple-800 font-bold">Save Stock Only</button>
+        <button type="submit" id="btnSaveStockAndNext" onclick="window._stockSubmitNextFlow = true" class="px-4 py-2 rounded-xl bg-navy hover:bg-slate-800 text-white font-bold shadow flex items-center gap-1.5">
+          <span>Next: Insurance &rarr;</span>
+        </button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal: Multi-Vehicle Inbound / Outward Gate Pass Builder -->
+  <dialog id="multiVehicleGatePassModal" class="rounded-2xl shadow-2xl p-0 w-full max-w-2xl border border-slate-200 backdrop:bg-slate-950/60">
+    <div class="p-5 border-b border-slate-200 flex items-center justify-between bg-navy text-white rounded-t-2xl">
+      <div class="flex items-center gap-2.5">
+        <span class="w-8 h-8 rounded-lg bg-indigo-500 text-white grid place-items-center font-bold">
+          <i data-lucide="truck" class="w-5 h-5"></i>
+        </span>
+        <div>
+          <h3 class="font-bold text-base text-white">Step 3: Multi-Vehicle Gate Pass Builder</h3>
+          <p class="text-xs text-slate-400">Add one or multiple vehicles entering/exiting the warehouse</p>
+        </div>
+      </div>
+      <button type="button" onclick="document.getElementById('multiVehicleGatePassModal').close()" class="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+    </div>
+    <form onsubmit="handleMultiVehicleGatePassSubmit(event)" class="p-6 space-y-4 text-xs max-h-[80vh] overflow-y-auto">
+      <div class="grid sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block font-bold text-navy mb-1">Target Warehouse Facility *</label>
+          <select id="mvGpWarehouseId" required onchange="renderMultiVehicleStockLinkOptions()" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-medium"></select>
+        </div>
+        <div>
+          <label class="block font-bold text-navy mb-1">Movement Type *</label>
+          <select id="mvGpMovementType" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-medium">
+            <option value="INWARD">INWARD (Goods Receiving)</option>
+            <option value="OUTWARD">OUTWARD (Goods Dispatch)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
+        <div class="flex items-center justify-between">
+          <label class="font-bold text-navy">Optional: Link Unlocked Stock Entries to Lock</label>
+          <span class="text-[10px] text-slate-500">Leave unchecked to let Incharge link on dock</span>
+        </div>
+        <div id="mvGpStockLinksContainer" class="max-h-28 overflow-y-auto space-y-1"></div>
+      </div>
+
+      <div class="space-y-3">
+        <div class="flex items-center justify-between">
+          <h4 class="font-bold text-navy">Delivery Vehicles List</h4>
+          <button type="button" onclick="addMultiVehicleRow()" class="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-[11px] flex items-center gap-1">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add Another Vehicle
+          </button>
+        </div>
+        <div id="mvVehiclesListContainer" class="space-y-2.5"></div>
+      </div>
+
       <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">
-        <button type="button" onclick="document.getElementById('stockEntryModal').close()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold">Cancel</button>
-        <button type="submit" class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold shadow">Register Stock &amp; QR</button>
+        <button type="button" onclick="document.getElementById('multiVehicleGatePassModal').close()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold">Cancel</button>
+        <button type="submit" id="btnSubmitMultiVehicleGp" class="px-5 py-2.5 rounded-xl bg-navy hover:bg-slate-800 text-white font-bold shadow flex items-center gap-1.5">
+          <i data-lucide="qr-code" class="w-4 h-4 text-amber-400"></i> Generate Inbound Gate Pass(es)
+        </button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal: Request Additional Features (On Assigned Warehouse Lease) -->
+  <dialog id="featureRequestModal" class="rounded-2xl shadow-2xl p-0 w-full max-w-2xl border border-slate-200 backdrop:bg-slate-950/60">
+    <div class="p-5 border-b border-slate-200 flex items-center justify-between bg-navy text-white rounded-t-2xl">
+      <div>
+        <h3 class="font-bold text-base text-white">Request Additional Facility Features</h3>
+        <p class="text-xs text-slate-400" id="featReqModalSubtitle">Assigned Warehouse Lease</p>
+      </div>
+      <button type="button" onclick="document.getElementById('featureRequestModal').close()" class="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+    </div>
+    <form onsubmit="handleFeatureRequestSubmit(event)" class="p-6 space-y-4 text-xs max-h-[80vh] overflow-y-auto">
+      <input type="hidden" id="featReqBookingId">
+      <input type="hidden" id="featReqWarehouseId">
+      <div class="p-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-900">
+        <strong>Note on Billing:</strong> Additional features approved for your assigned warehouse (e.g., Security Guard, Office Space, Extra Racking, Forklift) are billed separately by KTM-WDC Admin / Accounts.
+      </div>
+      <div id="featureReqPickerBox"></div>
+      <div>
+        <label class="block font-bold text-navy mb-1">Additional Details / Quantity / Shift Notes</label>
+        <textarea id="featReqNotes" rows="2" placeholder="Specify hours, staff count, office desk needs, or equipment specifications..." class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"></textarea>
+      </div>
+      <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">
+        <button type="button" onclick="document.getElementById('featureRequestModal').close()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold">Cancel</button>
+        <button type="submit" id="btnSubmitFeatureReq" class="px-5 py-2.5 rounded-xl bg-navy hover:bg-slate-800 text-white font-bold shadow flex items-center gap-1.5">
+          <i data-lucide="send" class="w-4 h-4 text-amber-400"></i> Submit Feature Request
+        </button>
       </div>
     </form>
   </dialog>
@@ -1867,14 +2207,140 @@
       return String(msg);
     }
 
+    const FACILITY_PRESETS = [
+      { label: '24/7 Security', icon: 'shield' },
+      { label: 'CCTV Surveillance', icon: 'video' },
+      { label: 'Loading Dock', icon: 'truck' },
+      { label: 'Forklift', icon: 'forklift' },
+      { label: 'Pallet Jacks', icon: 'package' },
+      { label: 'Racking System', icon: 'layers' },
+      { label: 'Fire Protection', icon: 'flame' },
+      { label: 'Sprinkler System', icon: 'droplets' },
+      { label: 'Generator Backup', icon: 'zap' },
+      { label: 'High Speed Internet', icon: 'wifi' },
+      { label: 'Office Space', icon: 'briefcase' },
+      { label: 'Staff Room', icon: 'users' },
+      { label: 'Restroom Facilities', icon: 'user-check' },
+      { label: 'Parking Area', icon: 'square-parking' },
+      { label: 'Fenced Premises', icon: 'grid' },
+      { label: 'Lighting System', icon: 'lightbulb' },
+      { label: 'Climate Control', icon: 'thermometer' },
+      { label: 'Washroom', icon: 'bath' },
+      { label: 'Canteen', icon: 'utensils' },
+      { label: 'Security Guard', icon: 'shield-check' },
+      { label: 'Emergency Exit', icon: 'door-open' },
+      { label: 'First Aid Kit', icon: 'briefcase-medical' },
+      { label: 'Fire Alarm', icon: 'bell-ring' },
+      { label: 'Smoke Detector', icon: 'alarm-smoke' },
+      { label: 'Water Supply', icon: 'waves' },
+      { label: 'Electricity Backup', icon: 'zap' },
+      { label: 'Weight Bridge', icon: 'scale' },
+      { label: 'Security Fence', icon: 'shield-alert' }
+    ];
+
+    const selectedCatalogFeatures = new Set();
+    const selectedScheduleNeeds = new Set();
+    const selectedAdditionalFeatures = new Set();
+    let catalogViewMode = 'compact';
+    let expandedCatalogIds = new Set();
+    let expandedLeaseIds = new Set();
+    let currentOpSubTab = 'stock';
+    let lastLoggedStockBatch = null;
+    let insuredWarehouseIds = new Set();
+    let inventoryItemsCache = [];
+    let myBookingsCache = [];
+    let myFeatureRequestsCache = [];
+
+    function renderFacilityChipSelector(containerId, searchId, selectedSet, onChangeFn) {
+      const container = document.getElementById(containerId);
+      if (!container) return;
+      const existingInput = document.getElementById(searchId);
+      const q = (existingInput ? existingInput.value : '').trim().toLowerCase();
+
+      if (!existingInput) {
+        container.innerHTML = `
+          <div class="relative mb-3">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input type="text" id="${searchId}" placeholder="Filter facilities by keyword (e.g. CCTV, Security, Loading)..." class="w-full pl-10 pr-4 py-2 rounded-full border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-navy/20">
+          </div>
+          <div id="${containerId}_grid" class="flex flex-wrap gap-2"></div>
+        `;
+        document.getElementById(searchId).addEventListener('input', () => renderFacilityChipSelector(containerId, searchId, selectedSet, onChangeFn));
+      }
+
+      const grid = document.getElementById(`${containerId}_grid`);
+      if (!grid) return;
+      const filtered = FACILITY_PRESETS.filter(f => !q || f.label.toLowerCase().includes(q));
+      grid.innerHTML = filtered.map(f => {
+        const active = selectedSet.has(f.label);
+        return `
+          <button type="button" data-feat="${escapeHtml(f.label)}" class="px-3 py-1.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 transition ${active ? 'border-navy bg-navy text-white shadow-xs' : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'}">
+            <i data-lucide="${f.icon}" class="w-3.5 h-3.5 ${active ? 'text-amber-400' : 'text-slate-500'}"></i>
+            <span>${escapeHtml(f.label)}</span>
+          </button>
+        `;
+      }).join('');
+
+      grid.querySelectorAll('button[data-feat]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const val = btn.getAttribute('data-feat');
+          if (selectedSet.has(val)) selectedSet.delete(val);
+          else selectedSet.add(val);
+          renderFacilityChipSelector(containerId, searchId, selectedSet, onChangeFn);
+          if (typeof onChangeFn === 'function') onChangeFn();
+        });
+      });
+      lucide.createIcons();
+    }
+
+    function setOperationsSubTab(subTab) {
+      currentOpSubTab = subTab;
+      ['stock', 'insurance', 'gatepass'].forEach(st => {
+        const panel = document.getElementById('op-panel-' + st);
+        const btn = document.getElementById('op-tab-' + st);
+        if (panel) panel.classList.toggle('hidden', st !== subTab);
+        if (btn) {
+          if (st === subTab) {
+            btn.classList.add('bg-navy', 'text-white', 'shadow-xs');
+            btn.classList.remove('bg-slate-100', 'text-slate-700');
+          } else {
+            btn.classList.remove('bg-navy', 'text-white', 'shadow-xs');
+            btn.classList.add('bg-slate-100', 'text-slate-700');
+          }
+        }
+      });
+      const stepMap = { stock: 'flowStepCard1', insurance: 'flowStepCard2', gatepass: 'flowStepCard3' };
+      Object.entries(stepMap).forEach(([k, cardId]) => {
+        const card = document.getElementById(cardId);
+        if (card) {
+          card.classList.toggle('border-2', k === subTab);
+          card.classList.toggle('border-navy', k === subTab);
+          card.classList.toggle('bg-slate-50', k === subTab);
+          card.classList.toggle('border', k !== subTab);
+          card.classList.toggle('border-slate-200', k !== subTab);
+        }
+      });
+      if (subTab === 'stock') loadClientInventory();
+      if (subTab === 'insurance') { loadClientInsurance(); populateStepInsuranceSelect(); }
+      if (subTab === 'gatepass') loadClientGatePasses();
+      lucide.createIcons();
+    }
+
     function switchTab(tabId) {
-      ['catalog', 'bookings', 'inventory', 'calculator', 'equipment', 'gatepass', 'invoices', 'insurance', 'pickup-dispatch', 'pickup-drop'].forEach(id => {
+      let resolvedTab = tabId;
+      let targetOpSub = null;
+      if (tabId === 'inventory' || tabId === 'gatepass' || tabId === 'insurance') {
+        resolvedTab = 'operations';
+        targetOpSub = tabId === 'inventory' ? 'stock' : tabId;
+      }
+
+      ['catalog', 'bookings', 'schedule-request', 'operations', 'calculator', 'equipment', 'invoices', 'notifications', 'pickup-dispatch', 'pickup-drop'].forEach(id => {
         const view = document.getElementById('view-' + id);
         const nav = document.getElementById('nav-' + id);
         const mob = document.getElementById('mob-' + id);
-        if (view) view.classList.toggle('hidden', id !== tabId);
+        if (view) view.classList.toggle('hidden', id !== resolvedTab);
         if (nav) {
-          if (id === tabId) {
+          if (id === resolvedTab) {
             nav.classList.add('text-white', 'bg-white/10');
             nav.classList.remove('text-slate-300', 'hover:bg-white/5');
           } else {
@@ -1883,7 +2349,7 @@
           }
         }
         if (mob) {
-          if (id === tabId) {
+          if (id === resolvedTab) {
             mob.classList.add('text-amber-400');
             mob.classList.remove('hover:text-white');
           } else {
@@ -1894,13 +2360,19 @@
       });
       if (window.innerWidth < 1024) toggleDrawer(false);
 
-      if (tabId === 'catalog') loadCatalog();
-      if (tabId === 'bookings') loadMyBookings();
-      if (tabId === 'inventory') loadClientInventory();
-      if (tabId === 'equipment') loadClientEquipment();
-      if (tabId === 'gatepass') loadClientGatePasses();
-      if (tabId === 'insurance') loadClientInsurance();
-      if (tabId === 'pickup-dispatch' || tabId === 'pickup-drop') {
+      if (resolvedTab === 'catalog') loadCatalog();
+      if (resolvedTab === 'bookings') loadMyBookings();
+      if (resolvedTab === 'schedule-request') {
+        renderFacilityChipSelector('schedNeedsBox', 'schedNeedsSearch', selectedScheduleNeeds);
+        loadScheduleRequests();
+      }
+      if (resolvedTab === 'operations') {
+        setOperationsSubTab(targetOpSub || currentOpSubTab || 'stock');
+      }
+      if (resolvedTab === 'equipment') loadClientEquipment();
+      if (resolvedTab === 'invoices') loadClientInvoices();
+      if (resolvedTab === 'notifications') loadClientNotifications(false);
+      if (resolvedTab === 'pickup-dispatch' || resolvedTab === 'pickup-drop') {
         loadClientOrders();
         loadSavedAddresses();
         calcDirectTariff();
@@ -1931,6 +2403,57 @@
 
     let allWarehousesCache = [];
     let userGps = null;
+
+    function toggleCatalogFeaturesDrawer() {
+      const box = document.getElementById('catalogFeaturesDrawer');
+      if (!box) return;
+      box.classList.toggle('hidden');
+      if (!box.classList.contains('hidden')) {
+        renderFacilityChipSelector('catalogFeatureFilterBox', 'catalogFeatureSearch', selectedCatalogFeatures, () => {
+          const badge = document.getElementById('catalogSelectedFeatureCount');
+          if (badge) {
+            badge.textContent = selectedCatalogFeatures.size;
+            badge.classList.toggle('hidden', selectedCatalogFeatures.size === 0);
+          }
+        });
+      }
+    }
+
+    function setCatalogViewMode(mode) {
+      catalogViewMode = mode;
+      const bComp = document.getElementById('btnViewCompact');
+      const bFull = document.getElementById('btnViewFull');
+      if (bComp && bFull) {
+        if (mode === 'compact') {
+          bComp.classList.add('bg-white', 'text-navy', 'font-bold', 'shadow-xs');
+          bFull.classList.remove('bg-white', 'text-navy', 'font-bold', 'shadow-xs');
+        } else {
+          bFull.classList.add('bg-white', 'text-navy', 'font-bold', 'shadow-xs');
+          bComp.classList.remove('bg-white', 'text-navy', 'font-bold', 'shadow-xs');
+        }
+      }
+      renderCatalogCards(allWarehousesCache);
+    }
+
+    function toggleCatalogRowDetails(id) {
+      if (expandedCatalogIds.has(id)) expandedCatalogIds.delete(id);
+      else expandedCatalogIds.add(id);
+      renderCatalogCards(allWarehousesCache);
+    }
+
+    function resetCatalogFilters() {
+      if (document.getElementById('filterAreaInput')) document.getElementById('filterAreaInput').value = '';
+      if (document.getElementById('filterRadiusKm')) document.getElementById('filterRadiusKm').value = '0';
+      if (document.getElementById('filterType')) document.getElementById('filterType').value = 'ALL';
+      if (document.getElementById('filterMinSqft')) document.getElementById('filterMinSqft').value = '';
+      if (document.getElementById('filterMaxSqft')) document.getElementById('filterMaxSqft').value = '';
+      if (document.getElementById('filterMaxPrice')) document.getElementById('filterMaxPrice').value = '';
+      selectedCatalogFeatures.clear();
+      const badge = document.getElementById('catalogSelectedFeatureCount');
+      if (badge) badge.classList.add('hidden');
+      renderFacilityChipSelector('catalogFeatureFilterBox', 'catalogFeatureSearch', selectedCatalogFeatures);
+      loadCatalog();
+    }
 
     function useMyLocation() {
       if (!navigator.geolocation) {
@@ -1966,57 +2489,59 @@
     }
 
     async function loadCatalog() {
+      const grid = document.getElementById('catalogGrid');
       try {
         const area = document.getElementById('filterAreaInput')?.value?.trim() || '';
-        const radius = document.getElementById('filterRadiusKm')?.value || '';
-        const district = document.getElementById('filterDistrict')?.value || 'ALL';
+        const radius = document.getElementById('filterRadiusKm')?.value || '0';
         const type = document.getElementById('filterType')?.value || 'ALL';
         const minSqft = parseFloat(document.getElementById('filterMinSqft')?.value) || 0;
+        const maxSqft = parseFloat(document.getElementById('filterMaxSqft')?.value) || 0;
+        const maxPrice = parseFloat(document.getElementById('filterMaxPrice')?.value) || 0;
 
         const params = new URLSearchParams();
         if (type !== 'ALL') params.append('space_type', type);
         if (minSqft > 0) params.append('min_sqft', minSqft);
+        if (maxSqft > 0) params.append('max_sqft', maxSqft);
+        if (maxPrice > 0) params.append('max_price', maxPrice);
         if (area) params.append('area', area);
+        if (selectedCatalogFeatures.size > 0) {
+          params.append('features', Array.from(selectedCatalogFeatures).join(','));
+        }
         if (userGps && userGps.lat && userGps.lng) {
           params.append('lat', userGps.lat);
           params.append('lng', userGps.lng);
         }
-        if (radius && radius !== 'ALL') {
+        if (radius && radius !== '0' && radius !== 'ALL') {
           params.append('radius_km', radius);
         }
 
-        const res = await fetch(`/api/warehouses/catalog?${params.toString()}`);
-        const grid = document.getElementById('catalogGrid');
+        const res = await fetch(`/api/warehouses/catalog?${params.toString()}`, { headers: getAuthHeaders() });
         if (!res.ok) {
-          grid.innerHTML = `<div class="col-span-full p-8 text-center bg-white rounded-2xl border border-red-200 text-red-600 text-xs">Failed to load marketplace catalog.</div>`;
+          grid.innerHTML = `<div class="p-8 text-center bg-white rounded-2xl border border-red-200 text-red-600 text-xs">Failed to load marketplace catalog.</div>`;
           return;
         }
 
         allWarehousesCache = await res.json();
         document.getElementById('badgeCatalogCount').textContent = allWarehousesCache.length;
+        const sumEl = document.getElementById('catalogCountSummary');
+        if (sumEl) sumEl.textContent = `${allWarehousesCache.length} warehouse(s) available`;
         populateWarehouseSelect(allWarehousesCache);
-        
-        let filtered = allWarehousesCache;
-        if (district !== 'ALL') {
-          filtered = filtered.filter(w => w.district === district);
-        }
-        renderCatalogCards(filtered);
+        renderCatalogCards(allWarehousesCache);
       } catch (err) {
         console.error(err);
+        if (grid) grid.innerHTML = `<div class="p-8 text-center bg-white rounded-2xl border border-red-200 text-red-600 text-xs">Network error loading catalog.</div>`;
       }
     }
 
     function populateWarehouseSelect(warehouses) {
+      const opts = warehouses.map(w => `<option value="${w.id}">${escapeHtml(w.title)} (${escapeHtml(w.municipality || 'Kathmandu')})</option>`).join('');
       const select = document.getElementById('gpWarehouseId');
-      if (select) {
-        select.innerHTML = warehouses.map(w => `<option value="${w.id}">${escapeHtml(w.title)} (${escapeHtml(w.municipality || 'Kathmandu')})</option>`).join('');
-      }
+      if (select) select.innerHTML = opts || '<option value="">No warehouse available</option>';
       const whDispSelect = document.getElementById('whDispWarehouseSelect');
       if (whDispSelect) {
-        whDispSelect.innerHTML = '<option value="">Choose Contracted Warehouse...</option>' + warehouses.map(w => `
-          <option value="${w.id}">${escapeHtml(w.title)} (${escapeHtml(w.municipality || 'Kathmandu')})</option>
-        `).join('');
+        whDispSelect.innerHTML = '<option value="">Choose Contracted Warehouse...</option>' + opts;
       }
+      populateStepInsuranceSelect();
     }
 
     function applyFilters() {
@@ -2025,76 +2550,136 @@
 
     function renderCatalogCards(warehouses) {
       const grid = document.getElementById('catalogGrid');
+      if (!grid) return;
       if (warehouses.length === 0) {
+        grid.className = 'space-y-3';
         grid.innerHTML = `
-          <div class="col-span-full p-12 text-center bg-white rounded-2xl border border-slate-200">
+          <div class="p-12 text-center bg-white rounded-2xl border border-slate-200">
             <span class="w-12 h-12 rounded-2xl bg-amber/15 text-amber-600 grid place-items-center mx-auto mb-3">
               <i data-lucide="search" class="w-6 h-6"></i>
             </span>
             <h4 class="font-bold text-navy text-sm">No Warehouses Match Filter</h4>
-            <p class="text-xs text-slate-500 mt-1">Adjust your district or space classification filters to see available facilities.</p>
+            <p class="text-xs text-slate-500 mt-1">Reset filters or submit a custom requirement under Schedule Warehouse Request.</p>
           </div>
         `;
         lucide.createIcons();
         return;
       }
 
-      grid.innerHTML = warehouses.map(w => {
-        const ropani = (w.available_sqft / 5476).toFixed(1);
-        const aana = ((w.available_sqft % 5476) / 342.25).toFixed(1);
+      grid.className = catalogViewMode === 'full' ? 'grid sm:grid-cols-2 lg:grid-cols-3 gap-5' : 'space-y-3';
 
+      grid.innerHTML = warehouses.map(w => {
+        const rate = Number(w.monthly_rate_per_sqft ?? w.base_rate_per_sqft ?? 0);
+        const isExpanded = catalogViewMode === 'full' || expandedCatalogIds.has(w.id);
+        const features = Array.isArray(w.features) ? w.features : [];
+        const safeTitle = escapeHtml(w.title).replace(/'/g, "\\'");
+        const safeLoc = escapeHtml(w.municipality || 'Kathmandu').replace(/'/g, "\\'");
+
+        let actionBtnHtml = '';
+        if (w.sla_hold_by_me) {
+          actionBtnHtml = `<button type="button" disabled class="px-3.5 py-2 rounded-xl bg-amber-100 text-amber-800 border border-amber-300 font-bold text-xs cursor-not-allowed">Booked (In Active Leases)</button>`;
+        } else if (w.sla_hold_active) {
+          actionBtnHtml = `<button type="button" disabled class="px-3.5 py-2 rounded-xl bg-slate-200 text-slate-600 border border-slate-300 font-bold text-xs cursor-not-allowed">Booking in Progress</button>`;
+        } else {
+          actionBtnHtml = `<button type="button" onclick="openBookingModal(${w.id}, '${safeTitle}', '${safeLoc}', ${rate}, ${w.available_sqft})" class="px-4 py-2 rounded-xl bg-navy hover:bg-slate-800 text-white font-bold text-xs shadow transition inline-flex items-center gap-1.5"><i data-lucide="check" class="w-3.5 h-3.5 text-amber-400"></i> Contract Space</button>`;
+        }
+
+        const thumb = (w.photos && w.photos[0])
+          ? `<img src="${escapeHtml(w.photos[0])}" alt="Warehouse" class="w-16 h-14 object-cover rounded-xl border border-slate-200 shrink-0">`
+          : `<div class="w-16 h-14 rounded-xl bg-slate-100 border border-slate-200 grid place-items-center text-slate-400 shrink-0"><i data-lucide="warehouse" class="w-6 h-6"></i></div>`;
+
+        if (catalogViewMode === 'compact') {
+          return `
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs hover:shadow-md transition space-y-3">
+              <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div class="flex items-start gap-3.5 min-w-0">
+                  ${thumb}
+                  <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span class="text-[10px] font-mono font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 uppercase">${escapeHtml(w.space_type.replace(/_/g, ' '))}</span>
+                      ${w.sla_hold_active ? `<span class="text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded">⏳ ${escapeHtml(w.sla_hold_status_label || 'SLA Hold')}</span>` : `<span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">Available</span>`}
+                      ${w.distance_km !== null && w.distance_km !== undefined ? `<span class="text-[10px] font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded">📍 ${w.distance_km} km</span>` : ''}
+                    </div>
+                    <h4 class="font-bold text-navy text-sm sm:text-base mt-1 truncate">${escapeHtml(w.title)}</h4>
+                    <p class="text-xs text-slate-500">${escapeHtml(w.municipality || 'Kathmandu')}, ${escapeHtml(w.district || '')} &bull; ${escapeHtml(w.neighborhood_landmark || '')}</p>
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between md:justify-end gap-4 shrink-0">
+                  <div class="text-left md:text-right font-mono">
+                    <span class="block text-[10px] text-slate-400 uppercase">Available</span>
+                    <strong class="text-xs sm:text-sm text-emerald-700">${Number(w.available_sqft).toLocaleString('en-IN')} sq ft</strong>
+                  </div>
+                  <div class="text-left md:text-right font-mono">
+                    <span class="block text-[10px] text-slate-400 uppercase">Rate (VAT Inc.)</span>
+                    <strong class="text-sm sm:text-base text-navy">Rs. ${rate.toLocaleString('en-IN')}<span class="text-[11px] font-normal text-slate-500">/sq ft</span></strong>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <button type="button" onclick="toggleCatalogRowDetails(${w.id})" class="px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-navy font-semibold text-xs">
+                      ${isExpanded ? 'Hide Details' : 'View Details'}
+                    </button>
+                    ${actionBtnHtml}
+                  </div>
+                </div>
+              </div>
+
+              ${isExpanded ? `
+                <div class="pt-3 border-t border-slate-100 grid sm:grid-cols-3 gap-4 text-xs">
+                  <div class="space-y-1 font-mono text-slate-600">
+                    <p><span class="text-slate-400">Total Capacity:</span> <strong>${Number(w.total_sqft).toLocaleString('en-IN')} sq ft</strong></p>
+                    <p><span class="text-slate-400">Ceiling Height:</span> <strong>${w.ceiling_height_ft || 14} ft</strong></p>
+                    <p><span class="text-slate-400">Truck Road Access:</span> <strong>${w.road_access_width_ft || w.road_access_ft || 20} ft</strong></p>
+                    ${w.assigned_incharge_name ? `<p><span class="text-slate-400">Incharge:</span> <strong>${escapeHtml(w.assigned_incharge_name)}</strong></p>` : ''}
+                  </div>
+                  <div class="space-y-1.5">
+                    <span class="text-[10px] uppercase font-bold text-slate-400">Features &amp; Facilities</span>
+                    <div class="flex flex-wrap gap-1">
+                      ${features.length ? features.map(ft => `<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-medium">${escapeHtml(ft)}</span>`).join('') : '<span class="text-slate-400 text-[11px]">Standard verified storage</span>'}
+                    </div>
+                  </div>
+                  <div>
+                    ${(w.photos?.length || w.video_urls?.length) ? `
+                      <div class="flex flex-wrap gap-1.5">
+                        ${(w.photos || []).slice(0, 4).map(pu => `<a href="${escapeHtml(pu)}" target="_blank"><img src="${escapeHtml(pu)}" class="w-14 h-10 object-cover rounded-lg border border-slate-200"></a>`).join('')}
+                        ${(w.video_urls || []).map((vu, idx) => `<a href="${escapeHtml(vu)}" target="_blank" class="px-2 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">▶ Video ${idx + 1} ↗</a>`).join('')}
+                      </div>
+                    ` : '<p class="text-[11px] text-slate-400">Verified physical audit photos available upon inspection.</p>'}
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }
+
+        // Full Details Grid View
         return `
           <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-md transition flex flex-col justify-between">
             <div>
               <div class="flex items-start justify-between gap-3 mb-3">
                 <div>
                   <div class="flex items-center gap-2">
-                    <span class="text-[10px] font-mono font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 uppercase">${w.space_type.replace('_', ' ')}</span>
-                    ${w.distance_km !== null && w.distance_km !== undefined ? `
-                      <span class="text-[10px] font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded border border-sky-200">📍 ${w.distance_km} km</span>
-                    ` : ''}
+                    <span class="text-[10px] font-mono font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 uppercase">${escapeHtml(w.space_type.replace(/_/g, ' '))}</span>
+                    ${w.distance_km !== null && w.distance_km !== undefined ? `<span class="text-[10px] font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded border border-sky-200">📍 ${w.distance_km} km</span>` : ''}
                   </div>
                   <h4 class="font-bold text-navy text-base leading-snug mt-1.5">${escapeHtml(w.title)}</h4>
-                  <p class="text-xs text-slate-500 mt-0.5">${escapeHtml(w.municipality || 'Kathmandu')}, ${escapeHtml(w.district)}</p>
+                  <p class="text-xs text-slate-500 mt-0.5">${escapeHtml(w.municipality || 'Kathmandu')}, ${escapeHtml(w.district || '')}</p>
                 </div>
-                <div class="text-right">
-                  <span class="text-[10px] text-slate-400 uppercase font-bold">Client Tariff</span>
-                  <p class="text-base font-black text-navy font-mono">Rs. ${Number(w.monthly_rate_per_sqft ?? w.base_rate_per_sqft ?? 0).toLocaleString('en-IN')}<span class="text-xs font-normal text-slate-500">/sq ft</span></p>
+                <div class="text-right shrink-0">
+                  <span class="text-[10px] text-slate-400 uppercase font-bold">VAT Inc. Rate</span>
+                  <p class="text-base font-black text-navy font-mono">Rs. ${rate.toLocaleString('en-IN')}<span class="text-xs font-normal text-slate-500">/sq ft</span></p>
                 </div>
               </div>
 
               <div class="space-y-1.5 py-3 border-y border-slate-100 font-mono text-xs text-slate-600">
-                <div class="flex justify-between">
-                  <span class="text-slate-400">Available Continuous:</span>
-                  <span class="font-bold text-emerald-700">${Number(w.available_sqft).toLocaleString('en-IN')} sq ft</span>
-                </div>
-                <div class="flex justify-between">
-                  <span class="text-slate-400">Traditional Measure:</span>
-                  <span>${Math.floor(w.available_sqft / 5476)} Ropani, ${aana} Aana</span>
-                </div>
-                <div class="flex justify-between">
-                  <span class="text-slate-400">Ceiling Clearance:</span>
-                  <span>${w.ceiling_height_ft || 14} ft clear height</span>
-                </div>
-                <div class="flex justify-between">
-                  <span class="text-slate-400">Road Width:</span>
-                  <span>${w.road_access_width_ft || w.road_access_ft || 24} ft commercial access</span>
-                </div>
+                <div class="flex justify-between"><span class="text-slate-400">Available Continuous:</span><span class="font-bold text-emerald-700">${Number(w.available_sqft).toLocaleString('en-IN')} sq ft</span></div>
+                <div class="flex justify-between"><span class="text-slate-400">Total Area:</span><span>${Number(w.total_sqft).toLocaleString('en-IN')} sq ft</span></div>
+                <div class="flex justify-between"><span class="text-slate-400">Ceiling Clearance:</span><span>${w.ceiling_height_ft || 14} ft clear height</span></div>
+                <div class="flex justify-between"><span class="text-slate-400">Road Width:</span><span>${w.road_access_width_ft || w.road_access_ft || 24} ft access</span></div>
               </div>
 
-              <div class="mt-3 flex flex-wrap gap-1.5 text-[10px] text-slate-600">
-                ${w.has_three_phase_power ? '<span class="bg-slate-100 px-2 py-0.5 rounded">3-Phase Power</span>' : ''}
-                ${w.has_security_guard ? '<span class="bg-slate-100 px-2 py-0.5 rounded">24/7 Security</span>' : ''}
-                ${w.has_cctv ? '<span class="bg-slate-100 px-2 py-0.5 rounded">CCTV</span>' : ''}
-                ${w.has_raised_dock ? '<span class="bg-slate-100 px-2 py-0.5 rounded">Raised Dock</span>' : ''}
+              <div class="mt-3 flex flex-wrap gap-1 text-[10px] text-slate-600">
+                ${features.map(ft => `<span class="bg-slate-100 px-2 py-0.5 rounded">${escapeHtml(ft)}</span>`).join('')}
               </div>
-
-              ${w.assigned_incharge_name ? `
-                <div class="mt-2.5 px-2.5 py-1.5 rounded-lg bg-indigo-50/70 border border-indigo-200 flex items-center justify-between gap-2 text-[11px]">
-                  <span class="font-semibold text-indigo-900">Incharge: ${escapeHtml(w.assigned_incharge_name)}</span>
-                  ${w.assigned_incharge_phone ? `<a href="tel:${escapeHtml(w.assigned_incharge_phone)}" class="font-mono font-bold text-indigo-700 hover:underline">${escapeHtml(w.assigned_incharge_phone)}</a>` : ''}
-                </div>
-              ` : ''}
 
               ${(w.photos?.length || w.video_urls?.length) ? `
                 <div class="mt-3 flex flex-wrap items-center gap-1.5">
@@ -2105,12 +2690,10 @@
             </div>
 
             <div class="mt-5 pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
-              <span class="text-[11px] text-emerald-700 font-bold flex items-center gap-1">
-                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Live Verified
+              <span class="text-[11px] font-bold ${w.sla_hold_active ? 'text-amber-700' : 'text-emerald-700'}">
+                ${escapeHtml(w.sla_hold_status_label || 'Live Verified')}
               </span>
-              <button onclick="openBookingModal(${w.id}, '${escapeHtml(w.title).replace(/'/g, "\\'")}', '${escapeHtml(w.municipality || 'Kathmandu').replace(/'/g, "\\'")}', ${Number(w.monthly_rate_per_sqft ?? w.base_rate_per_sqft ?? 45)}, ${w.available_sqft})" class="px-4 py-2 rounded-xl bg-navy hover:bg-slate-800 text-white font-bold text-xs shadow transition flex items-center gap-1.5">
-                <i data-lucide="check" class="w-3.5 h-3.5 text-amber-400"></i> Contract Space
-              </button>
+              ${actionBtnHtml}
             </div>
           </div>
         `;
@@ -2126,6 +2709,8 @@
       document.getElementById('bookMaxAvailable').textContent = Number(available).toLocaleString('en-IN');
       document.getElementById('bookSqftInput').max = available;
       document.getElementById('bookSqftInput').value = Math.min(2500, available);
+      const chk = document.getElementById('bookAcceptTerms');
+      if (chk) chk.checked = false;
       recalcModalBooking();
       document.getElementById('bookSpaceModal').showModal();
       lucide.createIcons();
@@ -2168,31 +2753,36 @@
       const dtype = document.getElementById('bookDurationType')?.value || 'MONTHLY';
       const dval = Math.max(1, parseInt(document.getElementById('bookDurationInput')?.value) || 1);
 
-      let baseRent = 0;
+      let rentInclusive = 0;
+      let securityDeposit = 0;
       if (dtype === 'DAILY') {
         const dailyUnit = (rate / 30.0) * 1.25;
-        baseRent = Math.round(sqft * dailyUnit * dval);
-        document.getElementById('modalBaseRentLabel').textContent = `Daily Staging (${dval}d Base):`;
-        document.getElementById('modalTotalLabel').textContent = `100% Advance Total (${dval} Days):`;
+        rentInclusive = Math.round(sqft * dailyUnit * dval);
+        document.getElementById('modalBaseRentLabel').textContent = `Daily Staging (${dval}d VAT Inclusive):`;
+        document.getElementById('modalTotalLabel').textContent = `100% Prior Upfront Total (${dval} Days):`;
       } else if (dtype === 'WEEKLY') {
         const weeklyUnit = (rate / 4.0) * 1.10;
-        baseRent = Math.round(sqft * weeklyUnit * dval);
-        document.getElementById('modalBaseRentLabel').textContent = `Weekly Holding (${dval}w Base):`;
-        document.getElementById('modalTotalLabel').textContent = `100% Advance Total (${dval} Weeks):`;
+        rentInclusive = Math.round(sqft * weeklyUnit * dval);
+        document.getElementById('modalBaseRentLabel').textContent = `Weekly Holding (${dval}w VAT Inclusive):`;
+        document.getElementById('modalTotalLabel').textContent = `100% Prior Upfront Total (${dval} Weeks):`;
       } else {
-        baseRent = Math.round(sqft * rate);
-        document.getElementById('modalBaseRentLabel').textContent = 'Monthly Base Rent:';
-        document.getElementById('modalTotalLabel').textContent = '1st Month Advance Payable:';
+        rentInclusive = Math.round(sqft * rate);
+        securityDeposit = rentInclusive;
+        document.getElementById('modalBaseRentLabel').textContent = '1-Month Rent (13% VAT Inclusive):';
+        document.getElementById('modalTotalLabel').textContent = '1st Payable Now (1 Mo Advance + 1 Mo Deposit):';
       }
 
-      const platformFee = Math.round(baseRent * 0.10);
-      const vat = Math.round((baseRent + platformFee) * 0.13);
-      const total = baseRent + platformFee + vat;
+      const taxableBase = Math.round(rentInclusive / 1.13);
+      const vatIncluded = rentInclusive - taxableBase;
+      const totalPayable = rentInclusive + securityDeposit;
 
-      document.getElementById('modalBaseRent').textContent = 'Rs. ' + baseRent.toLocaleString('en-IN');
-      document.getElementById('modalPlatformFee').textContent = 'Rs. ' + platformFee.toLocaleString('en-IN');
-      document.getElementById('modalVat').textContent = 'Rs. ' + vat.toLocaleString('en-IN');
-      document.getElementById('modalTotalMonthly').textContent = 'Rs. ' + total.toLocaleString('en-IN');
+      const depRow = document.getElementById('modalDepositRow');
+      if (depRow) depRow.classList.toggle('hidden', securityDeposit <= 0);
+      if (document.getElementById('modalTaxableBase')) document.getElementById('modalTaxableBase').textContent = 'Rs. ' + taxableBase.toLocaleString('en-IN');
+      document.getElementById('modalVat').textContent = 'Rs. ' + vatIncluded.toLocaleString('en-IN');
+      document.getElementById('modalBaseRent').textContent = 'Rs. ' + rentInclusive.toLocaleString('en-IN');
+      if (document.getElementById('modalSecurityDeposit')) document.getElementById('modalSecurityDeposit').textContent = 'Rs. ' + securityDeposit.toLocaleString('en-IN');
+      document.getElementById('modalTotalMonthly').textContent = 'Rs. ' + totalPayable.toLocaleString('en-IN');
     }
 
     function handleBookCargoChange() {
@@ -2203,9 +2793,14 @@
 
     async function handleBookSubmit(e) {
       e.preventDefault();
+      const termsChecked = document.getElementById('bookAcceptTerms')?.checked;
+      if (!termsChecked) {
+        showToast("Please agree to the KTM-WDC Storage Terms & Conditions before submitting.", true);
+        return;
+      }
       const btn = document.getElementById('btnSubmitBook');
       btn.disabled = true;
-      btn.innerHTML = `<div class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div> Contracting...`;
+      btn.innerHTML = `<div class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div> Holding Space (2h SLA)...`;
 
       const rawCargo = document.getElementById('bookCargoType').value;
       const cargoDesc = (rawCargo === 'OTHER') ? (document.getElementById('bookCargoOther').value.trim() || 'Custom Cargo') : rawCargo;
@@ -2220,7 +2815,9 @@
         duration_months: dtype === 'MONTHLY' ? dval : 1,
         client_intended_use: cargoDesc,
         client_pan_vat: document.getElementById('bookPanInput').value.trim() || undefined,
-        buyer_pan: document.getElementById('bookPanInput').value.trim() || undefined
+        buyer_pan: document.getElementById('bookPanInput').value.trim() || undefined,
+        accepted_terms: true,
+        terms_accepted: true
       };
 
       try {
@@ -2231,9 +2828,11 @@
         });
         const data = await res.json();
         if (res.ok) {
-          showToast(data.message || "Booking submitted! Complete advance payment in Active Leases.");
+          showToast(data.message || "Moved to My Active Leases on 2-Hour SLA hold!");
           document.getElementById('bookSpaceModal').close();
+          await loadCatalog();
           switchTab('bookings');
+          loadClientNotificationsCount();
         } else {
           showToast(formatToastMessage(data.detail) || "Booking failed.", true);
         }
@@ -2601,49 +3200,84 @@
       document.getElementById('calcDisplaySqft').textContent = sqft.toLocaleString('en-IN') + ' sq ft';
       const lbl = document.getElementById('calcDurationLabel');
 
-      let baseRent = 0;
+      let rentInclusive = 0;
+      let securityDeposit = 0;
       let durLabel = '';
       if (dtype === 'DAILY') {
         if (lbl) lbl.textContent = 'Tenure (Days 1-6)';
-        baseRent = Math.round(sqft * ((rate / 30.0) * 1.25) * val);
-        durLabel = `${val}-Day Staging (100% Advance)`;
+        rentInclusive = Math.round(sqft * ((rate / 30.0) * 1.25) * val);
+        durLabel = `${val}-Day Staging (100% Upfront)`;
       } else if (dtype === 'WEEKLY') {
         if (lbl) lbl.textContent = 'Tenure (Weeks 1-3)';
-        baseRent = Math.round(sqft * ((rate / 4.0) * 1.10) * val);
-        durLabel = `${val}-Week Hold (100% Advance)`;
+        rentInclusive = Math.round(sqft * ((rate / 4.0) * 1.10) * val);
+        durLabel = `${val}-Week Hold (100% Upfront)`;
       } else {
         if (lbl) lbl.textContent = 'Tenure (Months)';
-        baseRent = Math.round(sqft * rate);
-        durLabel = `${val}-Month Contract Total`;
+        rentInclusive = Math.round(sqft * rate);
+        securityDeposit = rentInclusive;
+        durLabel = `${val}-Month Rent Total`;
       }
 
-      const platformFee = Math.round(baseRent * 0.10);
-      const vat = Math.round((baseRent + platformFee) * 0.13);
-      const totalBill = baseRent + platformFee + vat;
-      const contractTotal = (dtype === 'MONTHLY') ? (totalBill * val) : totalBill;
+      const taxable = Math.round(rentInclusive / 1.13);
+      const vat = rentInclusive - taxable;
+      const firstPayable = rentInclusive + securityDeposit;
+      const contractTotal = (dtype === 'MONTHLY') ? (rentInclusive * val) : rentInclusive;
 
-      document.getElementById('outBaseRent').textContent = 'Rs. ' + baseRent.toLocaleString('en-IN');
-      document.getElementById('outPlatformFee').textContent = 'Rs. ' + platformFee.toLocaleString('en-IN');
+      document.getElementById('outBaseRent').textContent = 'Rs. ' + taxable.toLocaleString('en-IN');
       document.getElementById('outVat').textContent = 'Rs. ' + vat.toLocaleString('en-IN');
-      document.getElementById('outTotalMonthly').textContent = 'Rs. ' + totalBill.toLocaleString('en-IN');
+      if (document.getElementById('outRentInclusive')) document.getElementById('outRentInclusive').textContent = 'Rs. ' + rentInclusive.toLocaleString('en-IN');
+      if (document.getElementById('outSecurityDeposit')) document.getElementById('outSecurityDeposit').textContent = 'Rs. ' + securityDeposit.toLocaleString('en-IN');
+      document.getElementById('outTotalMonthly').textContent = 'Rs. ' + firstPayable.toLocaleString('en-IN');
       document.getElementById('outContractDuration').textContent = durLabel;
       document.getElementById('outContractTotal').textContent = 'Rs. ' + contractTotal.toLocaleString('en-IN');
     }
 
+    let slaCountdownInterval = null;
+    function startSlaCountdownLoop() {
+      if (slaCountdownInterval) clearInterval(slaCountdownInterval);
+      const updateTimers = () => {
+        document.querySelectorAll('[data-sla-expires]').forEach(el => {
+          const iso = el.getAttribute('data-sla-expires');
+          if (!iso) return;
+          const expMs = new Date(iso.endsWith('Z') ? iso : iso + 'Z').getTime();
+          const diffSec = Math.max(0, Math.floor((expMs - Date.now()) / 1000));
+          if (diffSec <= 0) {
+            el.textContent = 'SLA Hold Expired — Refreshing...';
+            return;
+          }
+          const hrs = Math.floor(diffSec / 3600);
+          const mins = Math.floor((diffSec % 3600) / 60);
+          const secs = diffSec % 60;
+          el.textContent = `${hrs}h ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s left`;
+        });
+      };
+      updateTimers();
+      slaCountdownInterval = setInterval(updateTimers, 1000);
+    }
+
+    function toggleLeaseExpand(bookingId) {
+      if (expandedLeaseIds.has(bookingId)) expandedLeaseIds.delete(bookingId);
+      else expandedLeaseIds.add(bookingId);
+      renderMyBookingsList();
+    }
+
     async function loadMyBookings() {
+      const list = document.getElementById('clientBookingsList');
       try {
-        const res = await fetch('/api/warehouses/my-bookings', { headers: getAuthHeaders() });
-        const list = document.getElementById('clientBookingsList');
-        const alertBanner = document.getElementById('lienUrgentAlertBanner');
+        const [res, featRes] = await Promise.all([
+          fetch('/api/warehouses/my-bookings', { headers: getAuthHeaders() }),
+          fetch('/api/warehouses/feature-requests', { headers: getAuthHeaders() }).catch(() => null)
+        ]);
         if (!res.ok) {
           list.innerHTML = `<p class="text-xs text-slate-400 py-6 text-center">Sign in to view your commercial leases.</p>`;
           return;
         }
-        const data = await res.json();
-        document.getElementById('badgeActiveLeaseCount').textContent = data.length;
+        myBookingsCache = await res.json();
+        if (featRes && featRes.ok) myFeatureRequestsCache = await featRes.json();
+        document.getElementById('badgeActiveLeaseCount').textContent = myBookingsCache.length;
 
-        // Check for any overdue, gate-frozen, or imminent lien leases
-        const criticalLease = data.find(b => b.is_gate_frozen || (b.advance_payment_status && !['PAID', 'PAYMENT_DUE'].includes(b.advance_payment_status)));
+        const alertBanner = document.getElementById('lienUrgentAlertBanner');
+        const criticalLease = myBookingsCache.find(b => b.is_gate_frozen || (b.advance_payment_status && !['PAID', 'PAYMENT_DUE'].includes(b.advance_payment_status)));
         if (alertBanner) {
           if (criticalLease) {
             alertBanner.classList.remove('hidden');
@@ -2657,82 +3291,156 @@
             alertBanner.classList.add('hidden');
           }
         }
-
-        if (data.length === 0) {
-          list.innerHTML = `<p class="text-xs text-slate-400 py-8 text-center">No storage contracts currently active. Explore the catalog to contract space.</p>`;
-          return;
-        }
-
-        list.innerHTML = data.map(b => {
-          const isPaid = b.payment_status === 'paid' || b.advance_payment_status === 'PAID';
-          const tierLabel = b.booking_duration_type === 'DAILY' ? `${b.duration_value} Day(s)` : (b.booking_duration_type === 'WEEKLY' ? `${b.duration_value} Week(s)` : `${b.duration_value} Month(s)`);
-          return `
-          <div class="py-5 flex flex-col gap-3">
-            <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-              <div>
-                <div class="flex flex-wrap items-center gap-2">
-                  <h4 class="font-bold text-navy text-sm">${escapeHtml(b.warehouse_title)}</h4>
-                  <span class="px-2 py-0.5 rounded text-[10px] font-bold ${b.status === 'ACTIVE_LEASED' ? 'bg-emerald-100 text-emerald-800' : (b.is_forfeited ? 'bg-purple-100 text-purple-800' : 'bg-amber-100 text-amber-800')}">${escapeHtml(b.status)}</span>
-                  <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-100 text-slate-700 border border-slate-200">${escapeHtml(b.booking_duration_type)} • ${tierLabel}</span>
-                  ${b.is_gate_frozen ? `<span class="px-2 py-0.5 rounded text-[10px] font-black bg-red-600 text-white animate-pulse">🔒 OUTBOUND GATE FROZEN</span>` : ''}
-                </div>
-                <p class="text-xs text-slate-500 font-mono mt-1">
-                  Continuous Area: <strong>${Number(b.allocated_billed_sqft || 0).toLocaleString('en-IN')} sq ft</strong> • Base Rate: Rs. ${b.monthly_rate_per_sqft || 45}/sq ft
-                </p>
-                <p class="text-[11px] text-slate-400 font-mono mt-0.5">
-                  Cargo: ${escapeHtml(b.client_intended_use || 'Commercial Freight')} • Term: ${b.lease_start_date || 'Pending Advance'} &rarr; ${b.lease_end_date || '-'}
-                </p>
-                ${b.assigned_incharge_name ? `
-                  <p class="text-[11px] text-indigo-700 font-semibold mt-1">
-                    Facility Incharge: <strong>${escapeHtml(b.assigned_incharge_name)}</strong>
-                    ${b.assigned_incharge_phone ? `• <a href="tel:${escapeHtml(b.assigned_incharge_phone)}" class="font-mono underline">${escapeHtml(b.assigned_incharge_phone)}</a>` : ''}
-                  </p>
-                ` : ''}
-              </div>
-              <div class="text-right shrink-0">
-                <span class="text-[10px] text-slate-400 uppercase font-mono">${b.booking_duration_type === 'MONTHLY' ? 'Monthly Advance Bill' : 'Total Staging Advance'}</span>
-                <p class="text-base font-black text-navy font-mono">Rs. ${Number(b.total_monthly_bill || 0).toLocaleString('en-IN')}</p>
-                <span class="text-[10px] font-bold ${isPaid ? 'text-emerald-600' : 'text-red-600'}">
-                  ${isPaid ? '✓ ADVANCE PAID' : `⏳ ${escapeHtml(b.advance_payment_status)}`}
-                </span>
-              </div>
-            </div>
-
-            ${(b.lien_notifications && b.lien_notifications.length > 0 && !b.is_forfeited && !isPaid) ? `
-              <div class="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 flex items-center justify-between gap-2">
-                <span><strong>⚠️ ${escapeHtml(b.last_reminder_stage || 'OVERDUE')}:</strong> ${escapeHtml(b.lien_notifications[b.lien_notifications.length - 1].message)}</span>
-                ${b.days_to_forfeiture !== null ? `<span class="px-2 py-1 rounded bg-red-600 text-white font-mono font-bold shrink-0">${b.days_to_forfeiture}d to Auction</span>` : ''}
-              </div>
-            ` : ''}
-
-            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
-              <div class="flex flex-wrap items-center gap-2">
-                ${(!isPaid && !b.is_forfeited) ? `
-                  <button onclick="payAdvanceNow(${b.id}, ${b.total_monthly_bill})" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm flex items-center gap-1.5 transition">
-                    <i data-lucide="credit-card" class="w-3.5 h-3.5"></i> Pay Advance Now (Unlock Gate)
-                  </button>
-                ` : ''}
-                ${!b.is_forfeited ? `
-                  <button onclick="openModifyLeaseModal(${b.id}, '${escapeHtml(b.warehouse_title)}')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-navy font-bold text-xs flex items-center gap-1.5 transition">
-                    <i data-lucide="maximize-2" class="w-3.5 h-3.5 text-indigo-600"></i> Expand / Downsize / Renew
-                  </button>
-                ` : ''}
-                <button onclick="openLeaseContractModal(${b.id})" class="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-bold text-xs flex items-center gap-1.5 transition">
-                  <i data-lucide="file-text" class="w-3.5 h-3.5"></i> View Lease &amp; Lien Contract
-                </button>
-              </div>
-              <a href="/invoice" target="_blank" class="text-[11px] text-amber-600 font-bold hover:underline inline-flex items-center gap-1">
-                <i data-lucide="receipt" class="w-3 h-3"></i> IRD Tax Invoice (${escapeHtml(b.invoice_number)})
-              </a>
-            </div>
-          </div>
-          `;
-        }).join('');
-
-        lucide.createIcons();
+        renderMyBookingsList();
+        startSlaCountdownLoop();
       } catch (err) {
         console.error(err);
+        if (list) list.innerHTML = `<p class="text-xs text-red-600 py-6 text-center">Error loading leases.</p>`;
       }
+    }
+
+    function renderMyBookingsList() {
+      const list = document.getElementById('clientBookingsList');
+      if (!list) return;
+      if (myBookingsCache.length === 0) {
+        list.innerHTML = `<p class="text-xs text-slate-400 py-8 text-center">No storage contracts currently active. Explore the catalog to contract space.</p>`;
+        return;
+      }
+
+      list.innerHTML = myBookingsCache.map(b => {
+        const isPaid = b.payment_status === 'paid' || b.advance_payment_status === 'PAID';
+        const isAssigned = b.status === 'ACTIVE_LEASED' || b.status === 'APPROVED_CONTRACT_DISPATCHED';
+        const isSlaHold = b.status === 'PENDING_REVIEW' && b.sla_status === 'HOLD_ACTIVE';
+        const isExpanded = expandedLeaseIds.has(b.id);
+        const tierLabel = b.booking_duration_type === 'DAILY' ? `${b.duration_value} Day(s)` : (b.booking_duration_type === 'WEEKLY' ? `${b.duration_value} Week(s)` : `${b.duration_value} Month(s)`);
+        const depAmt = Number(b.security_deposit_npr || 0);
+        const firstPayable = Number(b.initial_payable_npr || (Number(b.total_monthly_bill || 0) + depAmt));
+        const features = Array.isArray(b.features) ? b.features : [];
+        const leaseFeatReqs = myFeatureRequestsCache.filter(fr => fr.booking_id === b.id);
+        const safeWhTitle = escapeHtml(b.warehouse_title).replace(/'/g, "\\'");
+
+        return `
+        <div class="py-5 flex flex-col gap-3">
+          <div onclick="toggleLeaseExpand(${b.id})" class="cursor-pointer rounded-xl p-2 -mx-2 hover:bg-slate-50 transition flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <h4 class="font-bold text-navy text-sm flex items-center gap-1.5">
+                  <span>${escapeHtml(b.warehouse_title)}</span>
+                  <i data-lucide="${isExpanded ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4 text-slate-400"></i>
+                </h4>
+                <span class="px-2 py-0.5 rounded text-[10px] font-bold ${isAssigned ? 'bg-emerald-100 text-emerald-800' : (b.status === 'CANCELLED' ? 'bg-slate-200 text-slate-700' : 'bg-amber-100 text-amber-800')}">${escapeHtml(b.status)}</span>
+                <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-100 text-slate-700 border border-slate-200">${escapeHtml(b.booking_duration_type)} &bull; ${tierLabel}</span>
+                ${isSlaHold && b.sla_expires_at ? `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-50 text-amber-900 border border-amber-300" data-sla-expires="${escapeHtml(b.sla_expires_at)}">2h SLA Hold</span>` : ''}
+                ${b.is_gate_frozen ? `<span class="px-2 py-0.5 rounded text-[10px] font-black bg-red-600 text-white animate-pulse">🔒 OUTBOUND GATE FROZEN</span>` : ''}
+              </div>
+              <p class="text-xs text-slate-500 font-mono mt-1">
+                Contracted Area: <strong>${Number(b.allocated_billed_sqft || 0).toLocaleString('en-IN')} sq ft</strong> &bull; Rate (VAT Inc.): Rs. ${b.monthly_rate_per_sqft || 45}/sq ft
+              </p>
+              <p class="text-[11px] text-slate-400 font-mono mt-0.5">
+                Cargo: ${escapeHtml(b.client_intended_use || 'Commercial Freight')} &bull; Term: ${b.lease_start_date || 'Pending Dual Confirmation'} &rarr; ${b.lease_end_date || '-'}
+              </p>
+              ${b.assigned_incharge_name ? `
+                <p class="text-[11px] text-indigo-700 font-semibold mt-1">
+                  Facility Incharge: <strong>${escapeHtml(b.assigned_incharge_name)}</strong>
+                  ${b.assigned_incharge_phone ? `&bull; <a href="tel:${escapeHtml(b.assigned_incharge_phone)}" onclick="event.stopPropagation()" class="font-mono underline">${escapeHtml(b.assigned_incharge_phone)}</a>` : ''}
+                </p>
+              ` : ''}
+            </div>
+            <div class="text-right shrink-0">
+              <span class="text-[10px] text-slate-400 uppercase font-mono">${b.booking_duration_type === 'MONTHLY' ? 'Monthly Rent (VAT Inc.)' : 'Total Staging (VAT Inc.)'}</span>
+              <p class="text-base font-black text-navy font-mono">Rs. ${Number(b.total_monthly_bill || 0).toLocaleString('en-IN')}</p>
+              ${depAmt > 0 ? `<span class="block text-[10px] font-mono text-sky-700">+ Rs. ${depAmt.toLocaleString('en-IN')} Deposit (${escapeHtml(b.deposit_status || 'DUE')})</span>` : ''}
+              <span class="text-[10px] font-bold ${isPaid ? 'text-emerald-600' : 'text-red-600'}">
+                ${isPaid ? (b.admin_confirmed ? '✓ PAID & CONFIRMED' : '✓ PAID • Awaiting Admin Confirm') : `⏳ ${escapeHtml(b.advance_payment_status)}`}
+              </span>
+            </div>
+          </div>
+
+          <!-- Expanded Warehouse Details & Request Additional Feature (#5) -->
+          ${isExpanded ? `
+            <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-4 text-xs">
+              <div class="grid sm:grid-cols-3 gap-4">
+                <div class="space-y-1 font-mono text-slate-600">
+                  <p class="text-[10px] font-sans font-bold uppercase text-slate-400">Facility Specifications</p>
+                  <p>Total Facility: <strong>${Number(b.warehouse_total_sqft || 0).toLocaleString('en-IN')} sq ft</strong></p>
+                  <p>Your Space: <strong>${Number(b.allocated_billed_sqft || 0).toLocaleString('en-IN')} sq ft</strong></p>
+                  <p>Ceiling Height: <strong>${b.ceiling_height_ft || 14} ft</strong> &bull; Road: <strong>${b.road_access_ft || 20} ft</strong></p>
+                  <p>Location: <strong>${escapeHtml(b.municipality || 'Kathmandu')}, ${escapeHtml(b.district || '')}</strong></p>
+                </div>
+                <div>
+                  <p class="text-[10px] font-bold uppercase text-slate-400 mb-1.5">Available Amenities &amp; Security</p>
+                  <div class="flex flex-wrap gap-1.5">
+                    ${features.length ? features.map(ft => `<span class="px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700 text-[11px] font-medium">${escapeHtml(ft)}</span>`).join('') : '<span class="text-slate-400">Standard verified storage specs</span>'}
+                  </div>
+                </div>
+                <div>
+                  <p class="text-[10px] font-bold uppercase text-slate-400 mb-1.5">Photos &amp; Walkthrough Videos</p>
+                  ${(b.photos?.length || b.video_urls?.length) ? `
+                    <div class="flex flex-wrap gap-1.5">
+                      ${(b.photos || []).map(pu => `<a href="${escapeHtml(pu)}" target="_blank"><img src="${escapeHtml(pu)}" class="w-16 h-12 object-cover rounded-lg border border-slate-200"></a>`).join('')}
+                      ${(b.video_urls || []).map((vu, idx) => `<a href="${escapeHtml(vu)}" target="_blank" class="px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold">▶ Video ${idx + 1} ↗</a>`).join('')}
+                    </div>
+                  ` : '<p class="text-slate-400">No media attachments uploaded yet.</p>'}
+                </div>
+              </div>
+
+              ${leaseFeatReqs.length ? `
+                <div class="pt-2 border-t border-slate-200 space-y-1">
+                  <p class="text-[10px] font-bold uppercase text-slate-400">Submitted Additional Feature Requests</p>
+                  <div class="flex flex-wrap gap-2">
+                    ${leaseFeatReqs.map(fr => `<span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px]"><strong>${escapeHtml((fr.requested_features || []).join(', '))}</strong> — <span class="font-mono font-bold text-navy">${escapeHtml(fr.status)}</span>${fr.estimated_addon_charge_npr > 0 ? ` (Add-on: Rs. ${Number(fr.estimated_addon_charge_npr).toLocaleString('en-IN')})` : ''}</span>`).join('')}
+                  </div>
+                </div>
+              ` : ''}
+
+              <div class="pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <span class="text-[11px] text-slate-500">Additional requested features are reviewed by Admin and billed separately.</span>
+                ${isAssigned ? `
+                  <button type="button" onclick="openFeatureRequestModal(${b.id}, ${b.warehouse_id}, '${safeWhTitle}')" class="px-3.5 py-2 rounded-xl bg-navy hover:bg-slate-800 text-white font-bold text-xs shadow flex items-center gap-1.5">
+                    <i data-lucide="plus-circle" class="w-3.5 h-3.5 text-amber-400"></i> Request Additional Feature
+                  </button>
+                ` : '<span class="text-[11px] font-bold text-amber-700">Additional features unlock once lease is assigned.</span>'}
+              </div>
+            </div>
+          ` : ''}
+
+          ${(b.lien_notifications && b.lien_notifications.length > 0 && !b.is_forfeited && !isPaid) ? `
+            <div class="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 flex items-center justify-between gap-2">
+              <span><strong>⚠️ ${escapeHtml(b.last_reminder_stage || 'OVERDUE')}:</strong> ${escapeHtml(b.lien_notifications[b.lien_notifications.length - 1].message)}</span>
+              ${b.days_to_forfeiture !== null ? `<span class="px-2 py-1 rounded bg-red-600 text-white font-mono font-bold shrink-0">${b.days_to_forfeiture}d to Auction</span>` : ''}
+            </div>
+          ` : ''}
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+            <div class="flex flex-wrap items-center gap-2">
+              ${(!isPaid && !b.is_forfeited && b.status !== 'CANCELLED') ? `
+                <button type="button" onclick="payAdvanceNow(${b.id}, ${firstPayable})" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm flex items-center gap-1.5 transition">
+                  <i data-lucide="credit-card" class="w-3.5 h-3.5"></i> Pay Rs. ${firstPayable.toLocaleString('en-IN')} Now
+                </button>
+              ` : ''}
+              ${(!b.is_forfeited && b.status !== 'CANCELLED') ? `
+                <button type="button" onclick="openModifyLeaseModal(${b.id}, '${safeWhTitle}')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-navy font-bold text-xs flex items-center gap-1.5 transition">
+                  <i data-lucide="maximize-2" class="w-3.5 h-3.5 text-indigo-600"></i> Expand / Downsize / Renew
+                </button>
+              ` : ''}
+              ${isAssigned ? `
+                <button type="button" onclick="openFeatureRequestModal(${b.id}, ${b.warehouse_id}, '${safeWhTitle}')" class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold text-xs flex items-center gap-1.5 transition">
+                  <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Request Feature
+                </button>
+              ` : ''}
+              <button type="button" onclick="openLeaseContractModal(${b.id})" class="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-bold text-xs flex items-center gap-1.5 transition">
+                <i data-lucide="file-text" class="w-3.5 h-3.5"></i> View Contract
+              </button>
+            </div>
+            <button type="button" onclick="toggleLeaseExpand(${b.id})" class="text-[11px] text-slate-600 font-bold hover:text-navy">
+              ${isExpanded ? 'Collapse Details ▲' : 'Inspect Photos & Features ▼'}
+            </button>
+          </div>
+        </div>
+        `;
+      }).join('');
+
+      lucide.createIcons();
     }
 
     async function loadClientGatePasses() {
@@ -2742,30 +3450,66 @@
         let passes = [];
         if (res.ok) passes = await res.json();
 
+        if (!tbody) return;
         if (passes.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="6" class="p-6 text-center text-slate-400 font-sans">No gate passes requested yet. Click "+ Request Truck Gate Pass" above.</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="6" class="p-6 text-center text-slate-400 font-sans">No gate passes requested yet. Use Multi-Vehicle or Quick Gate Pass above.</td></tr>';
           return;
         }
 
-        tbody.innerHTML = passes.map(p => `
-          <tr class="hover:bg-slate-50 transition">
-            <td class="p-3.5 font-bold text-navy">${escapeHtml(p.pass_token)}</td>
-            <td class="p-3.5 font-sans">${escapeHtml(p.vehicle_plate)}</td>
-            <td class="p-3.5 font-sans">${escapeHtml(p.driver_name)}</td>
-            <td class="p-3.5 font-sans">${escapeHtml(p.remarks || 'Commercial Cargo')}</td>
-            <td class="p-3.5 uppercase font-bold ${(p.pass_type || '').toUpperCase() === 'INWARD' || (p.pass_type || '').toUpperCase() === 'INBOUND' ? 'text-emerald-700' : 'text-blue-700'}">${escapeHtml(p.pass_type)}</td>
-            <td class="p-3.5">
-              <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">CLEARED</span>
-            </td>
-          </tr>
-        `).join('');
+        tbody.innerHTML = passes.map(p => {
+          const st = (p.status || 'PENDING').toUpperCase();
+          const badge = st === 'COMPLETED' ? 'bg-emerald-100 text-emerald-800' : (st === 'REJECTED' || st === 'CANCELLED' || st === 'EXPIRED' ? 'bg-slate-200 text-slate-700' : 'bg-amber-100 text-amber-800');
+          const linkedText = (p.linked_stock_entries && p.linked_stock_entries.length)
+            ? `<div class="mt-1 flex flex-wrap gap-1">${p.linked_stock_entries.map(lk => `<span class="px-1.5 py-0.5 rounded bg-purple-50 text-purple-800 border border-purple-200 text-[10px]">${escapeHtml(lk.sku_code)} (${lk.linked_quantity})</span>`).join('')}</div>`
+            : '<span class="block text-[10px] text-slate-400 mt-0.5">Unlinked (Incharge may link at dock)</span>';
+          return `
+            <tr class="hover:bg-slate-50 transition">
+              <td class="p-3.5 font-bold text-navy">
+                ${escapeHtml(p.pass_token)}
+                ${p.batch_group_id ? `<span class="block text-[9px] text-indigo-600 font-normal">Convoy Batch</span>` : ''}
+              </td>
+              <td class="p-3.5 font-sans">${escapeHtml(p.vehicle_plate)}</td>
+              <td class="p-3.5 font-sans">${escapeHtml(p.driver_name)}</td>
+              <td class="p-3.5 font-sans">${escapeHtml(p.remarks || 'Commercial Cargo')}${linkedText}</td>
+              <td class="p-3.5 uppercase font-bold ${(p.pass_type || '').toUpperCase().startsWith('IN') ? 'text-emerald-700' : 'text-blue-700'}">${escapeHtml(p.pass_type)}</td>
+              <td class="p-3.5">
+                <div class="flex items-center gap-2">
+                  <span class="px-2 py-0.5 rounded text-[10px] font-bold ${badge}">${escapeHtml(st)}</span>
+                  ${st === 'PENDING' ? `<button type="button" onclick="cancelPendingGatePass(${p.id})" class="px-2 py-0.5 rounded border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-[10px] font-bold">Cancel</button>` : ''}
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join('');
       } catch (err) {
         console.error(err);
       }
     }
 
+    async function cancelPendingGatePass(passId) {
+      if (!confirm("Cancel this pending gate pass? Any linked stock entries will be unlocked back to editable.")) return;
+      try {
+        const res = await fetch(`/api/incharge/gate-passes/${passId}/process`, {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({ status: 'CANCELLED', remarks: 'Cancelled by Client' })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          showToast(data.message || "Gate pass cancelled and stock unlocked.");
+          loadClientGatePasses();
+          loadClientInventory();
+          loadClientNotificationsCount();
+        } else {
+          showToast(formatToastMessage(data.detail), true);
+        }
+      } catch (e) {
+        showToast("Error cancelling gate pass: " + e.message, true);
+      }
+    }
+
     // -------------------------------------------------------------
-    // Stored Inventory, Lease Lifecycle, Live GPS, e-POD & KYC Helpers
+    // Stored Inventory, Whole Space Option, Edit/Delete Lock & Lease Lifecycle
     // -------------------------------------------------------------
     async function loadClientInventory() {
       const tbody = document.getElementById('clientInventoryTbody');
@@ -2775,6 +3519,8 @@
         const res = await fetch('/api/warehouses/my-inventory', { headers: getAuthHeaders() });
         if (!res.ok) return;
         const data = await res.json();
+        insuredWarehouseIds = new Set(data.insured_warehouse_ids || []);
+        inventoryItemsCache = data.items || [];
         const s = data.summary || {};
         document.getElementById('invTotalLeasedSqft').textContent = Number(s.total_leased_sqft || 0).toLocaleString('en-IN') + ' sq ft';
         document.getElementById('invOccupiedSqft').textContent = Number(s.estimated_occupied_sqft || 0).toLocaleString('en-IN') + ' sq ft';
@@ -2803,7 +3549,7 @@
           `).join('');
         }
 
-        const items = data.items || [];
+        const items = inventoryItemsCache;
         if (items.length === 0) {
           tbody.innerHTML = '<tr><td colspan="6" class="p-8 text-center text-slate-400 font-sans">No inventory batches logged yet. Click "+ Log Inward Stock Batch" above.</td></tr>';
         } else {
@@ -2813,6 +3559,7 @@
             const rsv = Number(it.reserved_quantity || 0);
             const disp = Number(it.dispatched_quantity || 0);
             const verified = it.verification_status === 'VERIFIED_IN_STORAGE';
+            const locked = !!it.is_locked;
             return `
               <tr class="hover:bg-slate-50 transition">
                 <td class="p-3.5 font-bold text-navy">${escapeHtml(it.sku_code)}</td>
@@ -2820,6 +3567,7 @@
                 <td class="p-3.5 font-sans text-slate-600">
                   ${escapeHtml(it.warehouse_title)}
                   <span class="block mt-0.5 text-[10px] font-bold ${verified ? 'text-emerald-700' : 'text-amber-700'}">${verified ? 'Incharge Verified ✓' : 'Pending Dock Verification'}</span>
+                  ${locked ? `<span class="inline-block mt-1 px-2 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-mono font-bold">🔒 Locked by ${escapeHtml(it.locked_by_pass_token || 'Gate Pass')} (${escapeHtml(it.locked_by_pass_status || 'LOCKED')})</span>` : `<span class="inline-block mt-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">Editable (No Gate Pass)</span>`}
                 </td>
                 <td class="p-3.5">
                   <span class="font-black text-emerald-700">${avail} Avail</span>
@@ -2827,15 +3575,21 @@
                 </td>
                 <td class="p-3.5">
                   <span class="px-2 py-0.5 rounded bg-purple-50 text-purple-800 border border-purple-200 text-[10px] font-bold">${escapeHtml(u.qr_hash || 'ISO-QR-VERIFIED')}</span>
-                  <span class="block text-[10px] text-slate-400 mt-0.5">${escapeHtml(it.bay_rack_location || u.bay_location || 'Zone A')}</span>
+                  <span class="block text-[10px] text-slate-600 font-bold mt-0.5">${it.allocation_scope === 'WHOLE_SPACE' ? '📦 Whole Leased Space' : escapeHtml(it.bay_rack_location || 'Zone A')}</span>
                   ${it.packing_list_doc_url ? `<a href="${escapeHtml(it.packing_list_doc_url)}" target="_blank" class="inline-block mt-1 text-[10px] font-bold text-sky-700 underline">Packing List / Invoice ↗</a>` : ''}
                 </td>
                 <td class="p-3.5 text-right">
-                  ${avail > 0 ? `
-                    <button type="button" onclick="openStockDispatchModal(${it.id}, ${it.booking_id || 'null'}, ${avail}, '${escapeHtml(it.item_name).replace(/'/g, "\\'")}', false)" class="px-2.5 py-1.5 rounded-lg bg-amber hover:bg-amber-400 text-navy font-bold text-[11px] shadow-xs">
-                      Dispatch / Clear
-                    </button>
-                  ` : '<span class="text-[10px] text-slate-400 font-sans">Cleared (0)</span>'}
+                  <div class="inline-flex flex-wrap items-center justify-end gap-1.5">
+                    ${!locked ? `
+                      <button type="button" onclick="openStockEntryModal(${it.id})" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-navy font-bold text-[11px]">Edit</button>
+                      <button type="button" onclick="deleteStockEntry(${it.id}, '${escapeHtml(it.sku_code)}')" class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold text-[11px]">Delete</button>
+                    ` : ''}
+                    ${avail > 0 && !it.has_active_lock ? `
+                      <button type="button" onclick="openStockDispatchModal(${it.id}, ${it.booking_id || 'null'}, ${avail}, '${escapeHtml(it.item_name).replace(/'/g, "\\'")}', false)" class="px-2.5 py-1 rounded-lg bg-amber hover:bg-amber-400 text-navy font-bold text-[11px] shadow-xs">
+                        Dispatch
+                      </button>
+                    ` : ''}
+                  </div>
                 </td>
               </tr>
             `;
@@ -2918,6 +3672,7 @@
           document.getElementById('stockDispatchModal').close();
           loadClientInventory();
           loadClientOrders();
+          loadClientGatePasses();
         } else {
           showToast(formatToastMessage(data.detail), true);
         }
@@ -2926,37 +3681,123 @@
       }
     }
 
-    function openStockEntryModal() {
-      const sel = document.getElementById('stkWarehouseId');
-      if (sel && allWarehousesCache.length > 0) {
-        sel.innerHTML = allWarehousesCache.map(w => `<option value="${w.id}">${escapeHtml(w.title)}</option>`).join('');
+    function toggleStockBayRackInputs() {
+      const scope = document.getElementById('stkAllocScope')?.value || 'BAY_RACK';
+      const isWhole = scope === 'WHOLE_SPACE';
+      const bayEl = document.getElementById('stkBaySelect');
+      const rackEl = document.getElementById('stkRackSelect');
+      if (bayEl) {
+        bayEl.disabled = isWhole;
+        bayEl.classList.toggle('opacity-50', isWhole);
       }
+      if (rackEl) {
+        rackEl.disabled = isWhole;
+        rackEl.classList.toggle('opacity-50', isWhole);
+      }
+    }
+
+    function openStockEntryModal(editItemId) {
+      const sel = document.getElementById('stkWarehouseId');
+      const leaseOpts = myBookingsCache.length > 0
+        ? myBookingsCache.filter(b => b.status === 'ACTIVE_LEASED').map(b => `<option value="${b.warehouse_id}">${escapeHtml(b.warehouse_title)}</option>`).join('')
+        : '';
+      if (sel) {
+        sel.innerHTML = leaseOpts || allWarehousesCache.map(w => `<option value="${w.id}">${escapeHtml(w.title)}</option>`).join('');
+      }
+      const existing = editItemId ? inventoryItemsCache.find(i => i.id === editItemId) : null;
+      document.getElementById('stkEditItemId').value = existing ? existing.id : '';
+      document.getElementById('stockEntryModalTitle').textContent = existing ? `Edit Stock Batch (${existing.sku_code})` : 'Log Stored Inventory Batch';
+      if (existing) {
+        if (sel) sel.value = existing.warehouse_id;
+        document.getElementById('stkSkuCode').value = existing.sku_code || '';
+        document.getElementById('stkItemName').value = existing.item_name || '';
+        document.getElementById('stkUnitType').value = existing.unit_type || 'CARTOON';
+        document.getElementById('stkQty').value = existing.available_quantity || 1;
+        document.getElementById('stkAllocScope').value = existing.allocation_scope || 'BAY_RACK';
+        if (existing.bay_code && document.getElementById('stkBaySelect')) document.getElementById('stkBaySelect').value = existing.bay_code;
+        if (existing.rack_code && document.getElementById('stkRackSelect')) document.getElementById('stkRackSelect').value = existing.rack_code;
+        document.getElementById('stkPackingListUrl').value = existing.packing_list_doc_url || '';
+      } else {
+        document.getElementById('stkSkuCode').value = '';
+        document.getElementById('stkItemName').value = '';
+        document.getElementById('stkQty').value = 50;
+        document.getElementById('stkAllocScope').value = 'BAY_RACK';
+        document.getElementById('stkPackingListUrl').value = '';
+      }
+      toggleStockBayRackInputs();
+      renderClientFilePreview('stkPackingListUrl');
       document.getElementById('stockEntryModal').showModal();
       lucide.createIcons();
     }
 
+    async function deleteStockEntry(itemId, skuCode) {
+      if (!confirm(`Delete unlocked stock entry ${skuCode}?`)) return;
+      try {
+        const res = await fetch(`/api/warehouses/my-inventory/${itemId}`, {
+          method: 'DELETE',
+          headers: getAuthHeaders()
+        });
+        const data = await res.json();
+        if (res.ok) {
+          showToast(data.message || 'Stock entry deleted.');
+          loadClientInventory();
+        } else {
+          showToast(formatToastMessage(data.detail), true);
+        }
+      } catch (e) {
+        showToast('Error deleting stock entry: ' + e.message, true);
+      }
+    }
+
     async function handleStockEntrySubmit(e) {
       e.preventDefault();
+      const editId = document.getElementById('stkEditItemId')?.value;
+      const scope = document.getElementById('stkAllocScope')?.value || 'BAY_RACK';
+      const bayVal = scope === 'WHOLE_SPACE' ? null : (document.getElementById('stkBaySelect')?.value || 'Zone A / Bay-01');
+      const rackVal = scope === 'WHOLE_SPACE' ? null : (document.getElementById('stkRackSelect')?.value || 'Rack-R1');
       const payload = {
         warehouse_id: parseInt(document.getElementById('stkWarehouseId').value),
         sku_code: document.getElementById('stkSkuCode').value.trim() || undefined,
         item_name: document.getElementById('stkItemName').value.trim(),
         unit_type: document.getElementById('stkUnitType').value,
         quantity: parseInt(document.getElementById('stkQty').value) || 1,
-        bay_rack_location: document.getElementById('stkBayLoc').value.trim() || 'Zone A',
+        allocation_scope: scope,
+        bay_code: bayVal,
+        rack_code: rackVal,
+        bay_rack_location: scope === 'WHOLE_SPACE' ? 'WHOLE_SPACE' : `${bayVal} / ${rackVal}`,
         packing_list_doc_url: document.getElementById('stkPackingListUrl')?.value.trim() || undefined
       };
       try {
-        const res = await fetch('/api/warehouses/my-inventory', {
-          method: 'POST',
+        const url = editId ? `/api/warehouses/my-inventory/${editId}` : '/api/warehouses/my-inventory';
+        const res = await fetch(url, {
+          method: editId ? 'PUT' : 'POST',
           headers: getAuthHeaders(),
           body: JSON.stringify(payload)
         });
         const data = await res.json();
         if (res.ok) {
           showToast(data.message);
+          lastLoggedStockBatch = {
+            stock_item_id: data.stock_item_id,
+            warehouse_id: payload.warehouse_id,
+            item_name: payload.item_name,
+            quantity: payload.quantity,
+            unit_type: payload.unit_type,
+            doc_url: payload.packing_list_doc_url || ''
+          };
           document.getElementById('stockEntryModal').close();
-          loadClientInventory();
+          await loadClientInventory();
+          if (window._stockSubmitNextFlow) {
+            window._stockSubmitNextFlow = false;
+            setOperationsSubTab('insurance');
+            if (document.getElementById('stepInsWarehouseId')) document.getElementById('stepInsWarehouseId').value = payload.warehouse_id;
+            if (document.getElementById('stepInsManifest')) document.getElementById('stepInsManifest').value = `${payload.quantity}x ${payload.unit_type} of ${payload.item_name}`;
+            if (document.getElementById('stepInsDocUrl') && payload.packing_list_doc_url) {
+              document.getElementById('stepInsDocUrl').value = payload.packing_list_doc_url;
+              renderClientFilePreview('stepInsDocUrl');
+            }
+            refreshAlreadyInsuredButton();
+          }
         } else {
           showToast(formatToastMessage(data.detail), true);
         }
@@ -2966,7 +3807,7 @@
     }
 
     async function payAdvanceNow(bookingId, amount) {
-      if (!confirm(`Confirm advance settlement of Rs. ${Number(amount).toLocaleString('en-IN')} via ConnectIPS / Digital Settlement? This will activate your lease and unlock gate passes.`)) return;
+      if (!confirm(`Confirm upfront settlement of Rs. ${Number(amount).toLocaleString('en-IN')} via ConnectIPS? Both Client Payment & SuperAdmin Confirmation complete your 2-hour SLA activation.`)) return;
       try {
         const res = await fetch(`/api/warehouses/bookings/${bookingId}/pay-advance?payment_method=CONNECT_IPS`, {
           method: 'POST',
@@ -2976,6 +3817,8 @@
         if (res.ok) {
           showToast(data.message);
           loadMyBookings();
+          loadCatalog();
+          loadClientNotificationsCount();
         } else {
           showToast(formatToastMessage(data.detail), true);
         }
@@ -3307,20 +4150,51 @@
       }
     }
 
+    function renderSingleGpStockLinks() {
+      const box = document.getElementById('gpSingleLinkedStockList');
+      if (!box) return;
+      const whId = parseInt(document.getElementById('gpWarehouseId')?.value || '0');
+      const eligible = inventoryItemsCache.filter(it => !it.has_active_lock && (!whId || it.warehouse_id === whId));
+      if (!eligible.length) {
+        box.innerHTML = '<span class="text-slate-400">No unlocked stock entries available. Leave blank so Incharge can link on dock.</span>';
+        return;
+      }
+      box.innerHTML = eligible.map(it => `
+        <label class="flex items-center justify-between gap-2 p-1.5 rounded hover:bg-white cursor-pointer">
+          <span class="flex items-center gap-2">
+            <input type="checkbox" class="gpSingleLinkChk rounded" value="${it.id}" data-qty="${it.available_quantity || 1}">
+            <span class="font-mono font-bold text-navy">${escapeHtml(it.sku_code)}</span>
+            <span>${escapeHtml(it.item_name)}</span>
+          </span>
+          <span class="font-mono text-slate-500">${it.available_quantity || 0} units</span>
+        </label>
+      `).join('');
+    }
+
     function openNewGatePassModal() {
+      const sel = document.getElementById('gpWarehouseId');
+      if (sel && allWarehousesCache.length > 0) {
+        sel.innerHTML = allWarehousesCache.map(w => `<option value="${w.id}">${escapeHtml(w.title)}</option>`).join('');
+      }
+      renderSingleGpStockLinks();
       document.getElementById('newGatePassModal').showModal();
       lucide.createIcons();
     }
 
     async function handleNewGatePassSubmit(e) {
       e.preventDefault();
+      const linked = Array.from(document.querySelectorAll('.gpSingleLinkChk:checked')).map(cb => ({
+        stock_item_id: parseInt(cb.value, 10),
+        quantity: parseInt(cb.getAttribute('data-qty') || '1', 10)
+      }));
       const payload = {
         warehouse_id: parseInt(document.getElementById('gpWarehouseId').value),
         movement_type: document.getElementById('gpMovementType').value,
         vehicle_plate: document.getElementById('gpPlate').value,
         driver_name: document.getElementById('gpDriver').value,
         cargo_manifest: document.getElementById('gpCargo').value,
-        pallet_count: parseInt(document.getElementById('gpUnits').value)
+        pallet_count: parseInt(document.getElementById('gpUnits').value),
+        linked_stock_entries: linked.length ? linked : undefined
       };
 
       try {
@@ -3334,8 +4208,10 @@
           showToast(`Gate Pass issued! Token: ${data.pass_token}`);
           document.getElementById('newGatePassModal').close();
           loadClientGatePasses();
+          loadClientInventory();
+          loadClientNotificationsCount();
         } else {
-          showToast(data.detail || "Failed to issue gate pass.", true);
+          showToast(formatToastMessage(data.detail) || "Failed to issue gate pass.", true);
         }
       } catch (err) {
         showToast("Network error issuing gate pass.", true);
@@ -3343,17 +4219,195 @@
     }
 
     // -------------------------------------------------------------
-    // Stock & Inventory Insurance Logic
+    // Multi-Vehicle Inbound / Outward Gate Pass Builder (Step 3)
     // -------------------------------------------------------------
-    function calcClientInsuranceEst() {
-      const val = parseFloat(document.getElementById('insDeclaredValuation').value) || 0;
-      const premium = Math.round(val * 0.0025); // 0.25% Beema Samiti standard tariff
-      const vat = Math.round(premium * 0.13); // 13% Nepal IRD VAT
-      const total = premium + vat;
+    function renderMultiVehicleStockLinkOptions() {
+      const box = document.getElementById('mvGpStockLinksContainer');
+      if (!box) return;
+      const whId = parseInt(document.getElementById('mvGpWarehouseId')?.value || '0');
+      const eligible = inventoryItemsCache.filter(it => !it.has_active_lock && (!whId || it.warehouse_id === whId));
+      if (!eligible.length) {
+        box.innerHTML = '<span class="text-slate-400">No unlocked stock entries for this facility. Leave blank to let Incharge link at dock.</span>';
+        return;
+      }
+      box.innerHTML = eligible.map(it => {
+        const precheck = lastLoggedStockBatch && lastLoggedStockBatch.stock_item_id === it.id;
+        return `
+          <div class="flex items-center justify-between gap-2 p-1.5 rounded bg-white border border-slate-200">
+            <label class="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
+              <input type="checkbox" class="mvGpStockChk rounded" value="${it.id}" ${precheck ? 'checked' : ''}>
+              <span class="font-mono font-bold text-navy">${escapeHtml(it.sku_code)}</span>
+              <span class="truncate">${escapeHtml(it.item_name)}</span>
+            </label>
+            <input type="number" id="mvGpStockQty_${it.id}" value="${it.available_quantity || 1}" min="1" max="${it.available_quantity || 99999}" class="w-20 px-2 py-1 rounded border border-slate-300 font-mono text-[11px]" title="Qty">
+          </div>
+        `;
+      }).join('');
+    }
 
-      document.getElementById('insEstPremium').textContent = 'Rs. ' + premium.toLocaleString('en-IN');
-      document.getElementById('insEstVat').textContent = 'Rs. ' + vat.toLocaleString('en-IN');
-      document.getElementById('insEstTotal').textContent = 'Rs. ' + total.toLocaleString('en-IN');
+    function addMultiVehicleRow(defaultManifest = '') {
+      const container = document.getElementById('mvVehiclesListContainer');
+      if (!container) return;
+      const idx = container.children.length + 1;
+      const row = document.createElement('div');
+      row.className = 'p-3 rounded-xl border border-slate-200 bg-slate-50 grid sm:grid-cols-12 gap-2 items-end mvVehicleRow';
+      row.innerHTML = `
+        <div class="sm:col-span-3">
+          <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Vehicle #${idx} Plate *</label>
+          <input type="text" required placeholder="Ba 2 Kha 492${idx}" class="mvPlate w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono bg-white uppercase">
+        </div>
+        <div class="sm:col-span-3">
+          <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Driver Name *</label>
+          <input type="text" required placeholder="Driver Name" class="mvDriver w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white">
+        </div>
+        <div class="sm:col-span-2">
+          <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Units *</label>
+          <input type="number" required min="1" value="${lastLoggedStockBatch ? lastLoggedStockBatch.quantity : 10}" class="mvUnits w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono bg-white">
+        </div>
+        <div class="sm:col-span-3">
+          <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1">Cargo Manifest</label>
+          <input type="text" value="${escapeHtml(defaultManifest)}" placeholder="Cartons / Pallets" class="mvManifest w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white">
+        </div>
+        <div class="sm:col-span-1 flex justify-end">
+          <button type="button" onclick="this.closest('.mvVehicleRow').remove()" class="p-1.5 rounded-lg text-red-600 hover:bg-red-100" title="Remove Vehicle">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+          </button>
+        </div>
+      `;
+      container.appendChild(row);
+      lucide.createIcons();
+    }
+
+    function openMultiVehicleGatePassModal(defaultType = 'INWARD') {
+      const sel = document.getElementById('mvGpWarehouseId');
+      if (sel) {
+        const leaseOpts = myBookingsCache.filter(b => b.status === 'ACTIVE_LEASED').map(b => `<option value="${b.warehouse_id}">${escapeHtml(b.warehouse_title)}</option>`).join('');
+        sel.innerHTML = leaseOpts || allWarehousesCache.map(w => `<option value="${w.id}">${escapeHtml(w.title)}</option>`).join('');
+        if (lastLoggedStockBatch && lastLoggedStockBatch.warehouse_id) sel.value = lastLoggedStockBatch.warehouse_id;
+      }
+      if (document.getElementById('mvGpMovementType')) document.getElementById('mvGpMovementType').value = defaultType;
+      renderMultiVehicleStockLinkOptions();
+      const vContainer = document.getElementById('mvVehiclesListContainer');
+      if (vContainer) {
+        vContainer.innerHTML = '';
+        const defManifest = lastLoggedStockBatch ? `${lastLoggedStockBatch.quantity}x ${lastLoggedStockBatch.unit_type} ${lastLoggedStockBatch.item_name}` : '';
+        addMultiVehicleRow(defManifest);
+      }
+      document.getElementById('multiVehicleGatePassModal').showModal();
+      lucide.createIcons();
+    }
+
+    async function handleMultiVehicleGatePassSubmit(e) {
+      e.preventDefault();
+      const whId = parseInt(document.getElementById('mvGpWarehouseId').value);
+      const mType = document.getElementById('mvGpMovementType').value;
+      const checkedLinks = Array.from(document.querySelectorAll('.mvGpStockChk:checked')).map(cb => {
+        const sid = parseInt(cb.value, 10);
+        const qtyEl = document.getElementById(`mvGpStockQty_${sid}`);
+        return { stock_item_id: sid, quantity: parseInt(qtyEl?.value || '1', 10) };
+      });
+      const rows = Array.from(document.querySelectorAll('.mvVehicleRow'));
+      if (!rows.length) {
+        showToast('Add at least one vehicle.', true);
+        return;
+      }
+      const vehicles = rows.map((row, idx) => ({
+        vehicle_plate: row.querySelector('.mvPlate').value.trim(),
+        driver_name: row.querySelector('.mvDriver').value.trim(),
+        pallet_count: parseInt(row.querySelector('.mvUnits').value, 10) || 1,
+        cargo_manifest: row.querySelector('.mvManifest').value.trim() || `${mType} Vehicle #${idx + 1}`,
+        linked_stock_entries: (checkedLinks.length && idx === 0) ? checkedLinks : undefined
+      }));
+
+      const btn = document.getElementById('btnSubmitMultiVehicleGp');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/warehouses/gate-passes/multi-vehicle', {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({
+            warehouse_id: whId,
+            movement_type: mType,
+            vehicles
+          })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          showToast(data.message);
+          document.getElementById('multiVehicleGatePassModal').close();
+          setOperationsSubTab('gatepass');
+          loadClientGatePasses();
+          loadClientInventory();
+          loadClientNotificationsCount();
+        } else {
+          showToast(formatToastMessage(data.detail), true);
+        }
+      } catch (err) {
+        showToast('Error creating multi-vehicle gate passes: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    // -------------------------------------------------------------
+    // Stock & Inventory Insurance Step (NO Fee Shown on Submission!)
+    // -------------------------------------------------------------
+    function populateStepInsuranceSelect() {
+      const sel = document.getElementById('stepInsWarehouseId');
+      if (!sel) return;
+      const leaseOpts = myBookingsCache.filter(b => b.status === 'ACTIVE_LEASED').map(b => `<option value="${b.warehouse_id}">${escapeHtml(b.warehouse_title)}</option>`).join('');
+      sel.innerHTML = leaseOpts || allWarehousesCache.map(w => `<option value="${w.id}">${escapeHtml(w.title)}</option>`).join('');
+      if (lastLoggedStockBatch && lastLoggedStockBatch.warehouse_id) sel.value = lastLoggedStockBatch.warehouse_id;
+      refreshAlreadyInsuredButton();
+    }
+
+    function refreshAlreadyInsuredButton() {
+      const whId = parseInt(document.getElementById('stepInsWarehouseId')?.value || '0');
+      const btn = document.getElementById('btnAlreadyInsuredContinue');
+      if (!btn) return;
+      const hasIns = insuredWarehouseIds.has(whId) || insuredWarehouseIds.size > 0;
+      btn.classList.toggle('hidden', !hasIns);
+    }
+
+    function continueAfterInsuranceToGatePass() {
+      setOperationsSubTab('gatepass');
+      openMultiVehicleGatePassModal('INWARD');
+    }
+
+    async function submitInlineInsuranceStep(e) {
+      e.preventDefault();
+      const btn = document.getElementById('btnProceedInsuranceStep');
+      btn.disabled = true;
+      const whId = parseInt(document.getElementById('stepInsWarehouseId').value);
+      const payload = {
+        warehouse_id: whId,
+        commodity_type: document.getElementById('stepInsCommodity').value.trim(),
+        declared_valuation_npr: parseFloat(document.getElementById('stepInsValuation').value),
+        stock_manifest_summary: document.getElementById('stepInsManifest').value.trim(),
+        manifest_summary: document.getElementById('stepInsManifest').value.trim(),
+        invoice_document_ref: document.getElementById('stepInsDocUrl')?.value.trim() || undefined
+      };
+      try {
+        const res = await fetch('/api/insurance/request', {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (res.ok) {
+          insuredWarehouseIds.add(whId);
+          showToast(`Insurance submitted (${data.policy_number}). Proceeding to Inbound Gate Pass!`);
+          await loadClientInsurance();
+          loadClientNotificationsCount();
+          continueAfterInsuranceToGatePass();
+        } else {
+          showToast(formatToastMessage(data.detail) || 'Insurance submission failed.', true);
+        }
+      } catch (err) {
+        showToast('Network error submitting insurance: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+      }
     }
 
     function renderClientFilePreview(inputId) {
@@ -3434,7 +4488,6 @@
       if (select && allWarehousesCache.length > 0) {
         select.innerHTML = '<option value="">Select Facility...</option>' + allWarehousesCache.map(w => `<option value="${w.id}">${escapeHtml(w.title)} (${escapeHtml(w.municipality || 'Kathmandu')})</option>`).join('');
       }
-      calcClientInsuranceEst();
       document.getElementById('insuranceModal').showModal();
       lucide.createIcons();
     }
@@ -3445,8 +4498,9 @@
       btn.disabled = true;
       btn.innerHTML = `<div class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div> Submitting...`;
 
+      const whId = parseInt(document.getElementById('insWarehouseId').value);
       const payload = {
-        warehouse_id: parseInt(document.getElementById('insWarehouseId').value),
+        warehouse_id: whId,
         commodity_type: document.getElementById('insCommodityType').value,
         declared_valuation_npr: parseFloat(document.getElementById('insDeclaredValuation').value),
         stock_manifest_summary: document.getElementById('insManifestSummary').value,
@@ -3462,17 +4516,20 @@
         });
         const data = await res.json();
         if (res.ok) {
+          insuredWarehouseIds.add(whId);
           showToast(`Insurance request submitted! Policy Ref: ${data.policy_number}`);
           document.getElementById('insuranceModal').close();
-          loadClientInsurance();
+          await loadClientInsurance();
+          loadClientNotificationsCount();
+          continueAfterInsuranceToGatePass();
         } else {
-          showToast(data.detail || "Failed to submit insurance request.", true);
+          showToast(formatToastMessage(data.detail) || "Failed to submit insurance request.", true);
         }
       } catch (err) {
         showToast("Network error submitting insurance request.", true);
       } finally {
         btn.disabled = false;
-        btn.innerHTML = `<i data-lucide="send" class="w-4 h-4"></i> Submit for Underwriting`;
+        btn.innerHTML = `<i data-lucide="send" class="w-4 h-4"></i> Proceed with Insurance`;
         lucide.createIcons();
       }
     }
@@ -3490,17 +4547,12 @@
         }
 
         const policies = await res.json();
+        const badgeIns = document.getElementById('badgeInsuranceCount');
+        if (badgeIns) badgeIns.textContent = policies.length;
         if (policies.length === 0) {
           container.innerHTML = `
-            <div class="p-12 text-center bg-white rounded-2xl border border-slate-200">
-              <span class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 grid place-items-center mx-auto mb-3">
-                <i data-lucide="shield-plus" class="w-6 h-6"></i>
-              </span>
-              <h4 class="font-bold text-navy text-sm">No Active Cargo Insurance Policies</h4>
-              <p class="text-xs text-slate-500 mt-1 max-w-md mx-auto">Protect your stored inventory against fire, flood, and transit perils. Request institutional cover note with licensed Nepal underwriters.</p>
-              <button onclick="openInsuranceModal()" class="mt-4 px-4 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow inline-flex items-center gap-1.5">
-                <i data-lucide="plus" class="w-4 h-4"></i> Request Stock Insurance
-              </button>
+            <div class="p-8 text-center bg-slate-50 rounded-2xl border border-slate-200">
+              <p class="text-xs text-slate-500">No insurance policies submitted yet. Use the form above to submit insurance before your first inbound gate pass.</p>
             </div>
           `;
           lucide.createIcons();
@@ -3513,10 +4565,10 @@
           const underwriter = p.underwriter_name || 'Pending Underwriter Assignment';
           const payBadge = (p.payment_status === 'PAID')
             ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-100 text-sky-800">PAID (${escapeHtml(p.payment_ref || 'VERIFIED')})</span>`
-            : `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600">UNPAID</span>`;
+            : `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600">UNDER REVIEW</span>`;
 
           return `
-            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
               <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
                 <div class="flex items-center gap-3">
                   <span class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 grid place-items-center font-bold">
@@ -3528,7 +4580,7 @@
                       <span class="px-2 py-0.5 rounded text-[10px] font-bold ${badgeClass}">${escapeHtml(p.status)}</span>
                       ${payBadge}
                     </div>
-                    <p class="text-xs text-slate-500 font-mono mt-0.5">Underwriter: <strong class="text-navy">${escapeHtml(underwriter)}</strong></p>
+                    <p class="text-xs text-slate-500 font-mono mt-0.5">${escapeHtml(p.warehouse_title)} &bull; Underwriter: <strong class="text-navy">${escapeHtml(underwriter)}</strong></p>
                   </div>
                 </div>
                 <div class="text-right">
@@ -3537,30 +4589,11 @@
                 </div>
               </div>
 
-              <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
-                <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200">
-                  <span class="text-[10px] text-slate-400 block uppercase">Commodity</span>
-                  <span class="font-bold text-navy truncate block">${escapeHtml(p.commodity_type)}</span>
-                </div>
-                <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200">
-                  <span class="text-[10px] text-slate-400 block uppercase">Premium (0.25%)</span>
-                  <span class="font-bold text-navy">Rs. ${Number(p.premium_amount_npr).toLocaleString('en-IN')}</span>
-                </div>
-                <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200">
-                  <span class="text-[10px] text-slate-400 block uppercase">13% IRD VAT</span>
-                  <span class="font-bold text-navy">Rs. ${Number(p.vat_13_percent).toLocaleString('en-IN')}</span>
-                </div>
-                <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200">
-                  <span class="text-[10px] text-slate-400 block uppercase">Total Payable</span>
-                  <span class="font-bold text-emerald-700">Rs. ${Number(p.total_payable_npr).toLocaleString('en-IN')}</span>
-                </div>
-              </div>
-
               <div class="text-[11px] text-slate-600 bg-slate-50/50 p-3 rounded-xl border border-dashed border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-                <span><strong>Perils Covered:</strong> ${escapeHtml(p.coverage_scope || 'Fire, Flood, Earthquake, Burglary')}</span>
+                <span><strong>Commodity:</strong> ${escapeHtml(p.commodity_type)} &bull; <strong>Perils:</strong> ${escapeHtml(p.coverage_scope || 'Fire, Flood, Earthquake, Burglary')}</span>
                 <div class="flex items-center gap-2 shrink-0">
-                  ${p.payment_status !== 'PAID' ? `<button onclick="payClientPolicyPremium(${p.id})" class="px-2.5 py-1 rounded-lg bg-navy hover:bg-slate-800 text-white font-bold text-[11px]">Pay Premium Proof</button>` : ''}
-                  ${isApproved ? `<button onclick="fileClientInsuranceClaim(${p.id})" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px]">File Damage Claim</button>` : ''}
+                  ${isApproved && p.payment_status !== 'PAID' ? `<button type="button" onclick="payClientPolicyPremium(${p.id})" class="px-2.5 py-1 rounded-lg bg-navy hover:bg-slate-800 text-white font-bold text-[11px]">Pay Premium (${Number(p.total_payable_npr || 0).toLocaleString('en-IN')} NPR)</button>` : ''}
+                  ${isApproved ? `<button type="button" onclick="fileClientInsuranceClaim(${p.id})" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px]">File Damage Claim</button>` : ''}
                 </div>
               </div>
             </div>
@@ -3639,6 +4672,252 @@
       } catch (e) {}
     }
 
+    // -------------------------------------------------------------
+    // Notifications Bell & Dashboard Center (#2)
+    // -------------------------------------------------------------
+    async function loadClientNotificationsCount() {
+      try {
+        const res = await fetch('/api/warehouses/notifications', { headers: getAuthHeaders() });
+        if (!res.ok) return;
+        const data = await res.json();
+        const cnt = Number(data.unread_count || 0);
+        const hBadge = document.getElementById('headerNotifBadge');
+        const sBadge = document.getElementById('badgeSidebarNotifCount');
+        if (hBadge) {
+          hBadge.textContent = cnt;
+          hBadge.classList.toggle('hidden', cnt <= 0);
+        }
+        if (sBadge) {
+          sBadge.textContent = cnt;
+          sBadge.classList.toggle('hidden', cnt <= 0);
+        }
+      } catch (e) {}
+    }
+
+    async function loadClientNotifications(unreadOnly = false) {
+      const box = document.getElementById('notificationsList');
+      if (!box) return;
+      const bAll = document.getElementById('btnNotifAll');
+      const bUnr = document.getElementById('btnNotifUnread');
+      if (bAll && bUnr) {
+        bAll.classList.toggle('bg-white', !unreadOnly); bAll.classList.toggle('font-bold', !unreadOnly);
+        bUnr.classList.toggle('bg-white', unreadOnly); bUnr.classList.toggle('font-bold', unreadOnly);
+      }
+      box.innerHTML = '<div class="p-8 text-center text-slate-400">Loading notifications...</div>';
+      try {
+        const res = await fetch(`/api/warehouses/notifications?unread_only=${unreadOnly}`, { headers: getAuthHeaders() });
+        if (!res.ok) {
+          box.innerHTML = '<div class="p-6 text-center text-red-600">Unable to load notifications. Please sign in.</div>';
+          return;
+        }
+        const data = await res.json();
+        const cnt = Number(data.unread_count || 0);
+        const hBadge = document.getElementById('headerNotifBadge');
+        if (hBadge) { hBadge.textContent = cnt; hBadge.classList.toggle('hidden', cnt <= 0); }
+
+        const list = data.notifications || [];
+        if (!list.length) {
+          box.innerHTML = '<div class="p-10 text-center text-slate-400">No notifications found.</div>';
+          return;
+        }
+        box.innerHTML = list.map(n => `
+          <div class="py-4 px-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${n.is_read ? 'opacity-75' : 'bg-amber-50/40 rounded-xl px-3'}">
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                ${!n.is_read ? '<span class="w-2 h-2 rounded-full bg-amber-500"></span>' : ''}
+                <span class="px-2 py-0.5 rounded bg-slate-100 text-navy font-mono text-[10px] font-bold">${escapeHtml(n.event_type.replace(/_/g, ' '))}</span>
+                <strong class="text-navy text-xs">${escapeHtml(n.title)}</strong>
+              </div>
+              <p class="text-slate-600 mt-1">${escapeHtml(n.message)}</p>
+              <span class="block text-[10px] font-mono text-slate-400 mt-1">${escapeHtml(n.created_at)}</span>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              ${!n.is_read ? `<button type="button" onclick="markNotificationRead(${n.id})" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-bold text-[11px] text-navy">Mark Read</button>` : '<span class="text-[10px] text-emerald-700 font-bold">Read</span>'}
+            </div>
+          </div>
+        `).join('');
+      } catch (e) {
+        box.innerHTML = '<div class="p-6 text-center text-red-600">Network error loading notifications.</div>';
+      }
+    }
+
+    async function markNotificationRead(id) {
+      await fetch(`/api/warehouses/notifications/${id}/read`, { method: 'POST', headers: getAuthHeaders() });
+      loadClientNotifications(false);
+    }
+
+    async function markAllNotificationsRead() {
+      await fetch('/api/warehouses/notifications/read-all', { method: 'POST', headers: getAuthHeaders() });
+      loadClientNotifications(false);
+    }
+
+    // -------------------------------------------------------------
+    // Schedule Warehouse Request (#3)
+    // -------------------------------------------------------------
+    async function loadScheduleRequests() {
+      const box = document.getElementById('scheduleRequestsList');
+      if (!box) return;
+      try {
+        const res = await fetch('/api/warehouses/schedule-requests', { headers: getAuthHeaders() });
+        if (!res.ok) {
+          box.innerHTML = '<div class="p-6 text-center text-slate-400">Sign in to view your requests.</div>';
+          return;
+        }
+        const rows = await res.json();
+        const badge = document.getElementById('badgeScheduleReqCount');
+        if (badge) badge.textContent = rows.length;
+        if (!rows.length) {
+          box.innerHTML = '<div class="p-6 text-center text-slate-400">No scheduled warehouse requests submitted yet.</div>';
+          return;
+        }
+        box.innerHTML = rows.map(r => `
+          <div class="p-4 rounded-xl border border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div class="flex items-center gap-2">
+                <strong class="text-navy">REQ #${r.id} &bull; ${Number(r.required_sqft).toLocaleString('en-IN')} sq ft in ${escapeHtml(r.location_preference)}</strong>
+                <span class="px-2 py-0.5 rounded text-[10px] font-bold ${r.status === 'APPROVED' || r.status === 'MATCHED' ? 'bg-emerald-100 text-emerald-800' : (r.status === 'REJECTED' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800')}">${escapeHtml(r.status)}</span>
+              </div>
+              <p class="text-slate-600 mt-1">Goods: ${escapeHtml(r.goods_type)} &bull; Tenure: ${r.duration_value} ${escapeHtml(r.duration_type)} &bull; Start: ${escapeHtml(r.preferred_start_date || 'Flexible')}</p>
+              ${(r.special_needs && r.special_needs.length) ? `<div class="mt-1.5 flex flex-wrap gap-1">${r.special_needs.map(n => `<span class="px-2 py-0.5 rounded bg-white border border-slate-200 text-[10px]">${escapeHtml(n)}</span>`).join('')}</div>` : ''}
+              ${r.admin_notes ? `<p class="mt-1 text-indigo-700 font-semibold">Admin Note: ${escapeHtml(r.admin_notes)}</p>` : ''}
+            </div>
+            <span class="text-[10px] font-mono text-slate-400 shrink-0">${escapeHtml(r.created_at)}</span>
+          </div>
+        `).join('');
+      } catch (e) {
+        box.innerHTML = '<div class="p-6 text-center text-red-600">Error loading scheduled requests.</div>';
+      }
+    }
+
+    async function handleScheduleRequestSubmit(e) {
+      e.preventDefault();
+      const btn = document.getElementById('btnSubmitSchedReq');
+      btn.disabled = true;
+      const payload = {
+        required_sqft: parseFloat(document.getElementById('schedReqSqft').value),
+        location_preference: document.getElementById('schedReqLocation').value.trim(),
+        preferred_start_date: document.getElementById('schedReqStartDate').value || undefined,
+        duration_type: document.getElementById('schedReqDurType').value,
+        duration_value: parseInt(document.getElementById('schedReqDurVal').value) || 3,
+        goods_type: document.getElementById('schedReqGoods').value.trim(),
+        special_needs: Array.from(selectedScheduleNeeds),
+        notes: document.getElementById('schedReqNotes').value.trim() || undefined
+      };
+      try {
+        const res = await fetch('/api/warehouses/schedule-requests', {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (res.ok) {
+          showToast(data.message);
+          selectedScheduleNeeds.clear();
+          renderFacilityChipSelector('schedNeedsBox', 'schedNeedsSearch', selectedScheduleNeeds);
+          document.getElementById('schedReqNotes').value = '';
+          loadScheduleRequests();
+          loadClientNotificationsCount();
+        } else {
+          showToast(formatToastMessage(data.detail), true);
+        }
+      } catch (err) {
+        showToast('Error submitting request: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    // -------------------------------------------------------------
+    // Request Additional Feature on Assigned Warehouse (#5)
+    // -------------------------------------------------------------
+    function openFeatureRequestModal(bookingId, warehouseId, warehouseTitle) {
+      document.getElementById('featReqBookingId').value = bookingId;
+      document.getElementById('featReqWarehouseId').value = warehouseId;
+      document.getElementById('featReqModalSubtitle').textContent = `${warehouseTitle} (Lease #${bookingId})`;
+      document.getElementById('featReqNotes').value = '';
+      selectedAdditionalFeatures.clear();
+      renderFacilityChipSelector('featureReqPickerBox', 'featureReqSearchInput', selectedAdditionalFeatures);
+      document.getElementById('featureRequestModal').showModal();
+      lucide.createIcons();
+    }
+
+    async function handleFeatureRequestSubmit(e) {
+      e.preventDefault();
+      if (selectedAdditionalFeatures.size === 0) {
+        showToast('Select at least one feature or facility to request.', true);
+        return;
+      }
+      const btn = document.getElementById('btnSubmitFeatureReq');
+      btn.disabled = true;
+      const payload = {
+        booking_id: parseInt(document.getElementById('featReqBookingId').value, 10),
+        warehouse_id: parseInt(document.getElementById('featReqWarehouseId').value, 10),
+        requested_features: Array.from(selectedAdditionalFeatures),
+        notes: document.getElementById('featReqNotes').value.trim() || undefined
+      };
+      try {
+        const res = await fetch('/api/warehouses/feature-requests', {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (res.ok) {
+          showToast(data.message);
+          document.getElementById('featureRequestModal').close();
+          loadMyBookings();
+          loadClientNotificationsCount();
+        } else {
+          showToast(formatToastMessage(data.detail), true);
+        }
+      } catch (err) {
+        showToast('Error submitting feature request: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    // -------------------------------------------------------------
+    // Live DB-backed IRD Tax Invoices
+    // -------------------------------------------------------------
+    async function loadClientInvoices() {
+      const box = document.getElementById('invoicesList');
+      if (!box) return;
+      try {
+        const res = await fetch('/api/warehouses/my-invoices', { headers: getAuthHeaders() });
+        if (!res.ok) {
+          box.innerHTML = '<div class="py-8 text-center text-slate-400">Sign in to view your IRD tax invoices.</div>';
+          return;
+        }
+        const rows = await res.json();
+        if (!rows.length) {
+          box.innerHTML = '<div class="py-8 text-center text-slate-400">No tax invoices issued yet. Book a storage space or freight haul to generate IRD Schedule 13 invoices.</div>';
+          return;
+        }
+        box.innerHTML = rows.map(inv => `
+          <div class="py-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="font-mono font-bold text-navy">${escapeHtml(inv.invoice_number)}</span>
+                <span class="px-2 py-0.5 rounded text-[10px] font-bold ${inv.payment_status === 'paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${escapeHtml(String(inv.payment_status).toUpperCase())}</span>
+              </div>
+              <p class="text-slate-600 mt-1 font-mono">${escapeHtml(inv.service_title)} ${inv.allocated_sqft ? `&bull; Area: ${Number(inv.allocated_sqft).toLocaleString('en-IN')} sq ft` : ''} &bull; Client PAN: ${escapeHtml(inv.buyer_pan_vat)}</p>
+              <p class="text-slate-400 text-[11px] font-mono mt-0.5">Issued: ${escapeHtml(inv.issued_at)} &bull; Taxable Base: Rs. ${Number(inv.taxable_base_amount).toLocaleString('en-IN')} + 13% VAT: Rs. ${Number(inv.vat_13_percent).toLocaleString('en-IN')}</p>
+            </div>
+            <div class="flex items-center gap-4">
+              <div class="text-right font-mono">
+                <span class="text-slate-400 text-[11px]">Total (13% VAT Inclusive)</span>
+                <p class="text-sm font-black text-navy">Rs. ${Number(inv.gross_total_npr).toLocaleString('en-IN')}</p>
+                ${inv.security_deposit_npr > 0 ? `<span class="text-[10px] text-sky-700">+ Rs. ${Number(inv.security_deposit_npr).toLocaleString('en-IN')} Refundable Deposit</span>` : ''}
+              </div>
+            </div>
+          </div>
+        `).join('');
+      } catch (e) {
+        box.innerHTML = '<div class="py-8 text-center text-red-600">Error loading invoices.</div>';
+      }
+    }
+
     function handleLogout() {
       fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
       localStorage.removeItem('kwdc_token');
@@ -3674,6 +4953,7 @@
       loadCatalog();
       loadMyBookings();
       loadSavedAddresses();
+      loadClientNotificationsCount();
       runQuickCalc();
       lucide.createIcons();
     });

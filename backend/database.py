@@ -154,6 +154,26 @@ def ensure_db_schema_extensions():
         add_col_if_missing("media_assets", "storage_provider", "VARCHAR(40) DEFAULT 'POSTGRES_FALLBACK'")
         add_col_if_missing("media_assets", "cloud_url", "VARCHAR(500)")
         add_col_if_missing("media_assets", "storage_path", "VARCHAR(500)")
+
+        # Client Portal Enhancements: Inclusive VAT, Security Deposit, 2h SLA, Whole Space & Gate Pass Locks
+        add_col_if_missing("warehouses", "amenities_json", "TEXT")
+        add_col_if_missing("warehouse_requests", "security_deposit_npr", "FLOAT DEFAULT 0.0")
+        add_col_if_missing("warehouse_requests", "deposit_status", "VARCHAR(30) DEFAULT 'NONE'")
+        add_col_if_missing("warehouse_requests", "vat_inclusive_rate", "FLOAT")
+        add_col_if_missing("warehouse_requests", "terms_accepted", "BOOLEAN DEFAULT 0" if is_sqlite else "BOOLEAN DEFAULT FALSE")
+        add_col_if_missing("warehouse_requests", "terms_accepted_at", "TIMESTAMP")
+        add_col_if_missing("warehouse_requests", "sla_expires_at", "TIMESTAMP")
+        add_col_if_missing("warehouse_requests", "sla_status", "VARCHAR(30) DEFAULT 'HOLD_ACTIVE'")
+        add_col_if_missing("warehouse_requests", "sla_warning_sent", "BOOLEAN DEFAULT 0" if is_sqlite else "BOOLEAN DEFAULT FALSE")
+        add_col_if_missing("warehouse_requests", "admin_confirmed", "BOOLEAN DEFAULT 0" if is_sqlite else "BOOLEAN DEFAULT FALSE")
+        add_col_if_missing("warehouse_requests", "admin_confirmed_at", "TIMESTAMP")
+        add_col_if_missing("stock_items", "allocation_scope", "VARCHAR(30) DEFAULT 'BAY_RACK'")
+        add_col_if_missing("stock_items", "bay_code", "VARCHAR(50)")
+        add_col_if_missing("stock_items", "rack_code", "VARCHAR(50)")
+        add_col_if_missing("gate_passes", "status", "VARCHAR(30) DEFAULT 'PENDING'")
+        add_col_if_missing("gate_passes", "batch_group_id", "VARCHAR(64)")
+        add_col_if_missing("gate_passes", "expires_at", "TIMESTAMP")
+        add_col_if_missing("gate_passes", "verified_at", "TIMESTAMP")
         if not is_sqlite:
             try:
                 with engine.begin() as conn:

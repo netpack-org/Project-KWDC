@@ -166,9 +166,10 @@ def test_freight_dual_driver_and_stock_flow():
         assert cat_item["base_rate_per_sqft"] == 35.0 and cat_item["monthly_rate_per_sqft"] == 35.0
 
         bk_id = client.post("/api/warehouses/book", headers=cli_h, json={
-            "warehouse_id": wh_id, "requested_sqft": 1000, "booking_duration_type": "MONTHLY", "duration_value": 2
+            "warehouse_id": wh_id, "requested_sqft": 1000, "booking_duration_type": "MONTHLY", "duration_value": 2, "accepted_terms": True
         }).json()["booking_id"]
         client.post(f"/api/warehouses/bookings/{bk_id}/pay-advance", headers=cli_h)
+        client.post(f"/api/admin/bookings/{bk_id}/activate", headers=admin_h)
 
         # Log 100 units inward -> Incharge verifies -> Partial dispatch 30 -> Clear remaining 70 -> Incharge clears outward
         stk = client.post("/api/warehouses/my-inventory", headers=cli_h, json={
@@ -186,14 +187,19 @@ def test_freight_dual_driver_and_stock_flow():
         it_mid = [i for i in inv_mid["items"] if i["id"] == stk_id][0]
         assert it_mid["available_quantity"] == 70 and it_mid["reserved_quantity"] == 30
 
+        # Incharge clears the partial outward gate pass before dispatching the second wave (One Active Lock rule)
+        gp1_id = p_disp.json()["gate_pass_id"]
+        assert client.post(f"/api/incharge/gate-passes/{gp1_id}/process", headers=inc_h, json={"status": "COMPLETED"}).status_code == 200
+
         # Clear remaining 70 via Clear All Stock
         full_disp = client.post("/api/warehouses/my-inventory/dispatch", headers=cli_h, json={
             "booking_id": bk_id, "dispatch_all": True, "dispatch_mode": "SELF_PICKUP"
         })
         assert full_disp.status_code == 200, full_disp.text
 
-        # Incharge clears reserved units at dock
-        assert client.post(f"/api/incharge/stock/{stk_id}/verify", headers=inc_h, json={}).status_code == 200
+        # Incharge completes the final outward gate pass at dock
+        gp2_id = full_disp.json()["gate_pass_id"]
+        assert client.post(f"/api/incharge/gate-passes/{gp2_id}/process", headers=inc_h, json={"status": "COMPLETED"}).status_code == 200
         inv_end = client.get("/api/warehouses/my-inventory", headers=cli_h).json()
         it_end = [i for i in inv_end["items"] if i["id"] == stk_id][0]
         assert it_end["available_quantity"] == 0 and it_end["reserved_quantity"] == 0 and it_end["dispatched_quantity"] == 100

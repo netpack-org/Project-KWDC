@@ -28,6 +28,7 @@ from backend.schemas import (
     InsurancePayPremiumRequest, InsuranceClaimCreate, InsuranceClaimProcessRequest
 )
 from backend.auth_utils import require_user, require_roles
+from backend.services.notification_sla_service import create_client_notification
 
 router = APIRouter(prefix="/api/insurance", tags=["Cargo & Stock Insurance"])
 
@@ -71,6 +72,17 @@ def request_stock_insurance(
     db.add(policy)
     db.commit()
     db.refresh(policy)
+
+    create_client_notification(
+        db,
+        user_id=current_user.id,
+        event_type="INSURANCE_SUBMITTED",
+        title=f"Stock Insurance Submitted: {policy.policy_number}",
+        message=f"Stock insurance application for {warehouse.title} ({policy.commodity_type}) is under underwriting review.",
+        related_type="INSURANCE",
+        related_id=policy.id,
+        commit=True,
+    )
 
     return {
         "message": "Stock insurance application submitted! SuperAdmin is binding with underwriter.",
@@ -167,6 +179,15 @@ def process_insurance_policy(
     if payload.status.upper() == "REJECTED":
         policy.status = "REJECTED"
         policy.admin_notes = payload.admin_notes or "Underwriting declined based on commodity risk."
+        create_client_notification(
+            db,
+            user_id=policy.client_id,
+            event_type="REQUEST_REJECTED",
+            title=f"Insurance Declined: {policy.policy_number}",
+            message=policy.admin_notes,
+            related_type="INSURANCE",
+            related_id=policy.id,
+        )
         db.commit()
         return {"message": "Insurance request declined.", "status": "REJECTED"}
 
@@ -200,6 +221,16 @@ def process_insurance_policy(
     policy.coverage_end_date = end_date
     policy.admin_notes = payload.admin_notes or f"Cover Note executed under master commercial agreement with {payload.underwriter_name}."
     policy.certificate_qr_payload = qr_str
+
+    create_client_notification(
+        db,
+        user_id=policy.client_id,
+        event_type="REQUEST_APPROVED",
+        title=f"Insurance Active: {policy_no}",
+        message=f"Stock insurance policy {policy_no} bound with {payload.underwriter_name}. Valid until {end_date.strftime('%Y-%m-%d')}.",
+        related_type="INSURANCE",
+        related_id=policy.id,
+    )
 
     db.commit()
     db.refresh(policy)

@@ -428,6 +428,66 @@
               </table>
             </div>
           </div>
+
+          <!-- Client Scheduled Warehouse Requests Queue -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="p-5 border-b border-slate-200 flex items-center justify-between gap-3">
+              <div>
+                <h3 class="font-bold text-navy text-base">Client Scheduled Warehouse Requests</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Custom storage space requirements submitted by commercial clients.</p>
+              </div>
+              <button type="button" onclick="loadAdminScheduleRequests()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-navy bg-slate-100 hover:bg-slate-200 transition">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Refresh
+              </button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-200 text-[11px]">
+                  <tr>
+                    <th class="px-5 py-3">Req ID</th>
+                    <th class="px-5 py-3">Client</th>
+                    <th class="px-5 py-3">Requirement &amp; Location</th>
+                    <th class="px-5 py-3">Special Needs</th>
+                    <th class="px-5 py-3">Status</th>
+                    <th class="px-5 py-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="adminScheduleRequestsBody" class="divide-y divide-slate-100">
+                  <tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">Loading schedule requests...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Client Additional Feature Requests Queue -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="p-5 border-b border-slate-200 flex items-center justify-between gap-3">
+              <div>
+                <h3 class="font-bold text-navy text-base">Client Additional Feature Requests (Separate Billing)</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Post-lease facility upgrade requests (Security Guards, Office Space, Extra Racks, etc.).</p>
+              </div>
+              <button type="button" onclick="loadAdminFeatureRequests()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-navy bg-slate-100 hover:bg-slate-200 transition">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Refresh
+              </button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-200 text-[11px]">
+                  <tr>
+                    <th class="px-5 py-3">Req ID</th>
+                    <th class="px-5 py-3">Client &amp; Facility</th>
+                    <th class="px-5 py-3">Requested Features</th>
+                    <th class="px-5 py-3">Notes / Charge</th>
+                    <th class="px-5 py-3">Status</th>
+                    <th class="px-5 py-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="adminFeatureRequestsBody" class="divide-y divide-slate-100">
+                  <tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">Loading feature requests...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
         </section>
 
         <!-- View 4: Warehouse Incharge Staff Provisioning (Internal Staff Under Admin) -->
@@ -2308,42 +2368,152 @@ Locks physical specs and dispatches contract.`)) return;
             </td>
             <td class="px-5 py-3 font-medium text-navy">${b.warehouse_title}</td>
             <td class="px-5 py-3 font-mono font-bold text-navy">${Number(b.allocated_billed_sqft || b.requested_sqft).toLocaleString('en-IN')} sq ft</td>
-            <td class="px-5 py-3 font-mono text-emerald-700 font-bold">Rs. ${Number(b.total_monthly_bill).toLocaleString('en-IN')}</td>
+            <td class="px-5 py-3 font-mono text-emerald-700 font-bold">
+              Rs. ${Number(b.total_monthly_bill).toLocaleString('en-IN')}
+              ${b.security_deposit_npr > 0 ? `<span class="block text-[10px] text-sky-700 font-normal">+ Deposit: Rs. ${Number(b.security_deposit_npr).toLocaleString('en-IN')} (${b.deposit_status})</span>` : ''}
+            </td>
             <td class="px-5 py-3">
               <span class="px-2 py-0.5 rounded text-[10px] font-bold ${
-                b.status === 'active_leased' || b.status === 'approved' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'
+                b.status === 'ACTIVE_LEASED' || b.status === 'active_leased' || b.status === 'approved' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : (b.status === 'CANCELLED' ? 'bg-slate-200 text-slate-700' : 'bg-amber-50 text-amber-700 border border-amber-200')
               }">${b.status.toUpperCase()}</span>
+              <span class="block text-[10px] font-mono mt-0.5 text-slate-500">Pay: ${b.advance_payment_status || 'DUE'} &bull; Admin: ${b.admin_confirmed ? 'OK' : 'Pending'}</span>
             </td>
             <td class="px-5 py-3 text-right">
-              ${b.status !== 'active_leased' && b.status !== 'approved' ? `
-                <button onclick="activateLease(${b.id})" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-sm transition flex items-center gap-1.5 ml-auto">
-                  <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> Activate Lease
-                </button>
-              ` : '<span class="text-xs text-slate-400 font-medium">Active</span>'}
+              ${(b.status !== 'ACTIVE_LEASED' && b.status !== 'active_leased' && b.status !== 'approved' && b.status !== 'CANCELLED') ? `
+                <div class="inline-flex items-center gap-1.5 justify-end">
+                  ${!b.admin_confirmed ? `<button onclick="activateLease(${b.id})" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-sm transition">Confirm SLA</button>` : '<span class="text-[11px] font-bold text-amber-700">Wait Client Pay</span>'}
+                  <button onclick="rejectLease(${b.id})" class="px-2.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-semibold text-xs shadow-sm transition">Reject</button>
+                </div>
+              ` : `<span class="text-xs text-slate-400 font-medium">${b.status === 'CANCELLED' ? 'Closed' : 'Active'}</span>`}
             </td>
           </tr>
         `).join('');
         lucide.createIcons();
+        loadAdminScheduleRequests();
+        loadAdminFeatureRequests();
       } catch (err) {
         tbody.innerHTML = `<tr><td colspan="7" class="px-5 py-8 text-center text-red-500">${err.message}</td></tr>`;
       }
     }
 
     async function activateLease(id) {
-      if (!confirm(`Activate commercial lease #${id}?
-Commences owner cashflow disbursements and reserves contracted continuous sq ft.`)) return;
+      if (!confirm(`Confirm commercial lease #${id} under the 2-Hour SLA? Once Client Payment + Admin Confirmation are both completed, space will be allocated.`)) return;
       try {
         const res = await fetch(`/api/admin/bookings/${id}/activate`, { method: 'POST', headers: getAuthHeaders() });
         const data = await res.json();
         if (res.ok) {
-          showToast(data.message || 'Lease activated successfully!');
+          showToast(data.message || 'Lease confirmed successfully!');
           refreshData();
         } else {
-          showToast(data.detail || 'Activation failed.', true);
+          showToast(data.detail || 'Confirmation failed.', true);
         }
       } catch (err) {
         showToast('Connection error: ' + err.message, true);
       }
+    }
+
+    async function rejectLease(id) {
+      const reason = prompt(`Reject booking #${id}? Enter reason (SLA hold will release):`, 'Facility unavailable per schedule');
+      if (reason === null) return;
+      try {
+        const res = await fetch(`/api/admin/bookings/${id}/reject?reason=${encodeURIComponent(reason || 'Declined by Admin')}`, { method: 'POST', headers: getAuthHeaders() });
+        const data = await res.json();
+        if (res.ok) { showToast(data.message); refreshData(); }
+        else showToast(data.detail || 'Reject failed.', true);
+      } catch (err) {
+        showToast('Error rejecting lease: ' + err.message, true);
+      }
+    }
+
+    async function loadAdminScheduleRequests() {
+      const tbody = document.getElementById('adminScheduleRequestsBody');
+      if (!tbody) return;
+      try {
+        const res = await fetch('/api/admin/schedule-requests', { headers: getAuthHeaders() });
+        const rows = res.ok ? await res.json() : [];
+        if (!rows.length) {
+          tbody.innerHTML = '<tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">No client scheduled warehouse requests yet.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = rows.map(r => `
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="px-5 py-3 font-mono font-bold text-navy">#SR-${r.id}</td>
+            <td class="px-5 py-3"><p class="font-medium text-slate-800">${r.client_name}</p><p class="text-[11px] font-mono text-slate-500">${r.client_phone}</p></td>
+            <td class="px-5 py-3"><p class="font-bold text-navy">${Number(r.required_sqft).toLocaleString('en-IN')} sq ft &bull; ${r.location_preference}</p><p class="text-[11px] text-slate-500">Goods: ${r.goods_type} (${r.duration_value} ${r.duration_type})</p></td>
+            <td class="px-5 py-3 text-[11px] text-slate-600">${(r.special_needs || []).join(', ') || 'None'} ${r.notes ? `| ${r.notes}` : ''}</td>
+            <td class="px-5 py-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800">${r.status}</span></td>
+            <td class="px-5 py-3 text-right">
+              ${r.status === 'PENDING_REVIEW' ? `
+                <div class="inline-flex gap-1.5">
+                  <button onclick="processAdminScheduleReq(${r.id}, 'APPROVED')" class="px-2 py-1 rounded bg-emerald-600 text-white text-[10px] font-bold">Approve</button>
+                  <button onclick="processAdminScheduleReq(${r.id}, 'REJECTED')" class="px-2 py-1 rounded bg-red-600 text-white text-[10px] font-bold">Reject</button>
+                </div>
+              ` : '<span class="text-[11px] text-slate-400">Processed</span>'}
+            </td>
+          </tr>
+        `).join('');
+      } catch (e) {}
+    }
+
+    async function processAdminScheduleReq(id, decision) {
+      const notes = prompt(`Admin response note for Request #${id} (${decision}):`, decision === 'APPROVED' ? 'Matched space ready for booking.' : 'Unable to match requested location.');
+      if (notes === null) return;
+      const res = await fetch(`/api/admin/schedule-requests/${id}/process`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ status: decision, admin_notes: notes })
+      });
+      const d = await res.json();
+      if (res.ok) { showToast(d.message); loadAdminScheduleRequests(); }
+      else showToast(d.detail || 'Update failed.', true);
+    }
+
+    async function loadAdminFeatureRequests() {
+      const tbody = document.getElementById('adminFeatureRequestsBody');
+      if (!tbody) return;
+      try {
+        const res = await fetch('/api/admin/feature-requests', { headers: getAuthHeaders() });
+        const rows = res.ok ? await res.json() : [];
+        if (!rows.length) {
+          tbody.innerHTML = '<tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">No client additional feature requests yet.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = rows.map(r => `
+          <tr class="hover:bg-slate-50/80 transition">
+            <td class="px-5 py-3 font-mono font-bold text-navy">#FR-${r.id}</td>
+            <td class="px-5 py-3"><p class="font-medium text-slate-800">${r.client_name}</p><p class="text-[11px] text-navy font-semibold">${r.warehouse_title} (Lease #${r.booking_id})</p></td>
+            <td class="px-5 py-3 font-semibold text-navy">${(r.requested_features || []).join(', ')}</td>
+            <td class="px-5 py-3 text-[11px] text-slate-600">${r.notes || '-'}${r.estimated_addon_charge_npr > 0 ? `<span class="block font-mono font-bold text-emerald-700">Separate Bill: Rs. ${Number(r.estimated_addon_charge_npr).toLocaleString('en-IN')}</span>` : ''}</td>
+            <td class="px-5 py-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-50 text-sky-800">${r.status}</span></td>
+            <td class="px-5 py-3 text-right">
+              ${r.status === 'PENDING_REVIEW' ? `
+                <div class="inline-flex gap-1.5">
+                  <button onclick="processAdminFeatureReq(${r.id}, 'BILLED_SEPARATELY')" class="px-2 py-1 rounded bg-emerald-600 text-white text-[10px] font-bold">Approve &amp; Bill</button>
+                  <button onclick="processAdminFeatureReq(${r.id}, 'REJECTED')" class="px-2 py-1 rounded bg-red-600 text-white text-[10px] font-bold">Reject</button>
+                </div>
+              ` : '<span class="text-[11px] text-slate-400">Processed</span>'}
+            </td>
+          </tr>
+        `).join('');
+      } catch (e) {}
+    }
+
+    async function processAdminFeatureReq(id, decision) {
+      let charge = 0;
+      if (decision !== 'REJECTED') {
+        const ch = prompt('Enter separate monthly/one-time add-on charge (NPR, 0 if TBD by Accounts):', '5000');
+        if (ch === null) return;
+        charge = parseFloat(ch) || 0;
+      }
+      const notes = prompt(`Admin note for Feature Request #${id}:`, decision === 'REJECTED' ? 'Not feasible at this facility.' : 'Approved; add-on billed separately by Accounts.') || '';
+      const res = await fetch(`/api/admin/feature-requests/${id}/process`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ status: decision, estimated_addon_charge_npr: charge, admin_notes: notes })
+      });
+      const d = await res.json();
+      if (res.ok) { showToast(d.message); loadAdminFeatureRequests(); }
+      else showToast(d.detail || 'Update failed.', true);
     }
 
     // -------------------------------------------------------------------------

@@ -317,7 +317,8 @@ def run_tests():
         "warehouse_id": wh_id,
         "requested_sqft": 1000,
         "booking_duration_type": "MONTHLY",
-        "duration_value": 1
+        "duration_value": 1,
+        "accepted_terms": True
     })
     assert r_book.status_code == 200, r_book.text
     r_my_b = client.get("/api/warehouses/my-bookings", headers=cli_headers)

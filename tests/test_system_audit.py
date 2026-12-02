@@ -509,7 +509,8 @@ def run_audit():
             "warehouse_id": target_wh,
             "requested_sqft": 2500.0,
             "client_intended_use": "Beverage Distribution & Packaged Commodities",
-            "client_pan_vat": "601289410"
+            "client_pan_vat": "601289410",
+            "accepted_terms": True
         }
         res = client.post("/api/warehouses/book", headers=client_headers, json=book_payload)
         if res.status_code == 200:

@@ -148,9 +148,14 @@ def generate_client_storage_contract(booking, client, warehouse) -> dict:
     wh_title = getattr(warehouse, "title", "KTM-WDC Commercial Facility") if warehouse else "KTM-WDC Commercial Facility"
     wh_loc = f"{getattr(warehouse, 'municipality', 'Kathmandu')}, {getattr(warehouse, 'district', 'Kathmandu')}" if warehouse else "Kathmandu Valley"
 
+    dep = float(getattr(booking, "security_deposit_npr", 0.0) or 0.0)
+
     if dtype in ("DAILY", "WEEKLY"):
         term_title = f"SHORT-TERM MICRO-STAGING AGREEMENT ({dval} {'DAY(S)' if dtype == 'DAILY' else 'WEEK(S)'})"
-        payment_clause = f"100% ADVANCE PAYMENT REQUIRED BEFORE GATE-IN: Total NPR {bill:,.2f} (inc. 13% IRD VAT) upfront for {ddays} day(s)."
+        payment_clause = (
+            f"100% PRIOR UPFRONT PAYMENT REQUIRED: Total NPR {bill:,.2f} (13% IRD VAT Inclusive) paid upfront for {ddays} day(s). "
+            f"2-HOUR SLA HOLD: Both upfront payment and SuperAdmin confirmation must complete within 2 hours of booking."
+        )
         lien_clause = (
             "SHORT-TERM OVERSTAY & LIEN: If cargo is not evacuated upon expiry of the staging period, "
             "daily demurrage of 1.5x applies immediately. Outbound gate passes lock until cleared. "
@@ -158,7 +163,12 @@ def generate_client_storage_contract(booking, client, warehouse) -> dict:
         )
     else:
         term_title = f"CONTINUOUS COMMERCIAL WAREHOUSE LEASE AGREEMENT ({dval} MONTH(S))"
-        payment_clause = f"ADVANCE MONTHLY RENT COVENANT: NPR {bill:,.2f}/month (inc. 13% IRD VAT) payable in advance on the 1st of each billing cycle."
+        initial_due = bill + dep
+        payment_clause = (
+            f"1ST PAYMENT (ADVANCE + REFUNDABLE DEPOSIT): NPR {bill:,.2f}/month (13% IRD VAT Inclusive) advance + "
+            f"NPR {dep:,.2f} (1-Month Refundable Security Deposit, 0% VAT) = Total Initial Payable NPR {initial_due:,.2f}. "
+            f"2-HOUR SLA HOLD: Space is held for 2 hours pending both Client Payment and SuperAdmin confirmation."
+        )
         lien_clause = (
             "60-DAY WAREHOUSEMAN'S LIEN & STOCK AUCTION (Muluki Civil Code 2074): "
             "If rent remains unpaid for 30 days (1 Month Overdue), KTM-WDC shall push formal overdue notices at "

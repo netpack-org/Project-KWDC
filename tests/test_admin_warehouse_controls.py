@@ -187,6 +187,7 @@ def test_admin_warehouse_controls():
                 "booking_duration_type": "MONTHLY",
                 "duration_value": 1,
                 "client_intended_use": "Hardware Stock",
+                "accepted_terms": True,
             },
         )
         assert book_res.status_code == 200, book_res.text

@@ -43,26 +43,30 @@ def calculate_flexible_storage_cost(
 
     if dtype == "DAILY":
         unit_rate = round((rate / 30.0) * 1.25, 2)
-        base_rent = round(sqft * unit_rate * val, 2)
+        gross_rent = round(sqft * unit_rate * val, 2)
         duration_days = val
-        billing_label = f"{val} Day(s) Micro-Staging (100% Advance)"
+        billing_label = f"{val} Day(s) Micro-Staging (100% Upfront Prior Payment, VAT Inc.)"
+        security_deposit = 0.0
     elif dtype == "WEEKLY":
         unit_rate = round((rate / 4.0) * 1.10, 2)
-        base_rent = round(sqft * unit_rate * val, 2)
+        gross_rent = round(sqft * unit_rate * val, 2)
         duration_days = val * 7
-        billing_label = f"{val} Week(s) Short-Term Hold (100% Advance)"
+        billing_label = f"{val} Week(s) Short-Term Hold (100% Upfront Prior Payment, VAT Inc.)"
+        security_deposit = 0.0
     else:
         dtype = "MONTHLY"
         unit_rate = rate
-        base_rent = round(sqft * rate, 2) # Monthly installment rate
+        gross_rent = round(sqft * rate, 2) # Monthly VAT-inclusive installment
         duration_days = val * 30
-        billing_label = f"{val} Month(s) Enterprise Lease (Advance Monthly)"
+        billing_label = f"{val} Month(s) Enterprise Lease (1st Mo Advance + 1 Mo Refundable Deposit)"
+        security_deposit = gross_rent
 
-    margin = round(base_rent * 0.10, 2)
-    taxable = base_rent + margin
-    vat_13 = round(taxable * 0.13, 2)
-    total_bill = round(taxable + vat_13, 2)
-
+    # 10% platform margin removed on storage; rate is already inclusive of 13% IRD VAT
+    margin = 0.0
+    total_bill = round(gross_rent, 2)
+    taxable = round(total_bill / 1.13, 2)
+    vat_13 = round(total_bill - taxable, 2)
+    initial_payable = round(total_bill + security_deposit, 2)
     total_contract_value = total_bill if dtype in ("DAILY", "WEEKLY") else round(total_bill * val, 2)
 
     return {
@@ -70,13 +74,17 @@ def calculate_flexible_storage_cost(
         "duration_value": val,
         "duration_days": duration_days,
         "unit_rate_per_sqft": unit_rate,
-        "base_rent": base_rent,
+        "base_rent": taxable,
+        "taxable_amount": taxable,
         "kwdc_margin_amount": margin,
         "vat_13_percent": vat_13,
         "total_bill": total_bill,
+        "security_deposit_npr": security_deposit,
+        "initial_payable_npr": initial_payable,
         "total_contract_value": total_contract_value,
         "billing_label": billing_label,
-        "advance_required_npr": total_bill
+        "advance_required_npr": initial_payable,
+        "vat_inclusive": True
     }
 
 

@@ -233,6 +233,7 @@ class Warehouse(Base):
     has_cold_storage = Column(Boolean, default=False)
     temp_min_c = Column(Float, nullable=True)
     temp_max_c = Column(Float, nullable=True)
+    amenities_json = Column(Text, nullable=True)
 
     # Physical Audit & Verification (On-Site inspection after registration)
     physical_audit_status = Column(Enum(PhysicalAuditStatus), default=PhysicalAuditStatus.PENDING_INSPECTION, nullable=False)
@@ -340,6 +341,18 @@ class WarehouseRequest(Base):
     duration_value = Column(Integer, default=3)                    # e.g. 3 days, 2 weeks, 6 months
     duration_days = Column(Integer, default=90)                    # Total days normalized
     client_intended_use = Column(String(255), default="Commercial Freight")
+
+    # 1-Month Refundable Deposit, Inclusive VAT & 2-Hour SLA Hold Governance
+    security_deposit_npr = Column(Float, default=0.0)
+    deposit_status = Column(String(30), default="NONE") # NONE, DUE, HELD, REFUNDED, FORFEITED
+    vat_inclusive_rate = Column(Float, nullable=True)
+    terms_accepted = Column(Boolean, default=False)
+    terms_accepted_at = Column(DateTime, nullable=True)
+    sla_expires_at = Column(DateTime, nullable=True)
+    sla_status = Column(String(30), default="HOLD_ACTIVE") # HOLD_ACTIVE, CONFIRMED, EXPIRED, CANCELLED
+    sla_warning_sent = Column(Boolean, default=False)
+    admin_confirmed = Column(Boolean, default=False)
+    admin_confirmed_at = Column(DateTime, nullable=True)
 
     # 60-Day Advance Payment, Escalating Lien Alerts & Auction Forfeiture
     advance_payment_status = Column(String(50), default="PAYMENT_DUE") # PAID, PAYMENT_DUE, OVERDUE_MONTH_1, NOTICE_15_DAYS, NOTICE_7_DAYS, GATE_FROZEN_5_DAYS, FINAL_NOTICE_48_HOURS, FORFEITED_AUCTION
@@ -560,6 +573,9 @@ class StockItem(Base):
     reserved_quantity = Column(Integer, default=0)     # Units reserved on pending outward passes/dispatches
     dispatched_quantity = Column(Integer, default=0)   # Cumulative dispatched units cleared outward
     verification_status = Column(String(40), default="PENDING_DOCK_VERIFICATION")
+    allocation_scope = Column(String(30), default="BAY_RACK") # WHOLE_SPACE or BAY_RACK
+    bay_code = Column(String(50), nullable=True)
+    rack_code = Column(String(50), nullable=True)
     bay_rack_location = Column(String(100), default="Zone A / Bay-1")
     packing_list_doc_url = Column(String(500), nullable=True)
     inward_date = Column(DateTime, default=datetime.utcnow)
@@ -623,12 +639,17 @@ class GatePass(Base):
     driver_name = Column(String(255), nullable=False)
     unit_type = Column(Enum(InventoryUnitType), default=InventoryUnitType.CARTOON)
     scanned_units_count = Column(Integer, default=0)
+    status = Column(String(30), default="PENDING") # PENDING, COMPLETED, REJECTED, CANCELLED, EXPIRED
+    batch_group_id = Column(String(64), nullable=True, index=True)
+    expires_at = Column(DateTime, nullable=True)
+    verified_at = Column(DateTime, nullable=True)
     remarks = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     warehouse = relationship("Warehouse")
     client = relationship("User", foreign_keys=[client_id])
     incharge = relationship("User", foreign_keys=[incharge_id])
+    stock_links = relationship("GatePassStockLink", back_populates="gate_pass", cascade="all, delete-orphan")
 
 
 # ---------------------------------------------------------------------------
@@ -1055,3 +1076,101 @@ class SecurityPatrolLog(Base):
     agency = relationship("SecurityAgency", foreign_keys=[agency_id])
     guard = relationship("GuardPersonnel", foreign_keys=[guard_id])
     warehouse = relationship("Warehouse", foreign_keys=[warehouse_id])
+
+
+# ---------------------------------------------------------------------------
+# Module 10: Client Portal Workflows (Gate Pass Stock Locks, Notifications, Scheduled Requests, Feature Requests)
+# ---------------------------------------------------------------------------
+class GatePassStockLink(Base):
+    """
+    Links a GatePass (inward/outward, including multi-vehicle passes) to specific StockItem batches.
+    Enforces:
+    - One active lock per StockItem while a gate pass is PENDING/IN_PROGRESS
+    - Unlock on REJECTED / CANCELLED / EXPIRED
+    - Completed gate-pass entries stay locked read-only
+    """
+    __tablename__ = "gate_pass_stock_links"
+
+    id = Column(Integer, primary_key=True, index=True)
+    gate_pass_id = Column(Integer, ForeignKey("gate_passes.id"), nullable=False, index=True)
+    stock_item_id = Column(Integer, ForeignKey("stock_items.id"), nullable=False, index=True)
+    direction = Column(String(20), default="INWARD") # INWARD or OUTWARD
+    linked_quantity = Column(Integer, default=0)
+    actual_verified_quantity = Column(Integer, nullable=True)
+    lock_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    gate_pass = relationship("GatePass", back_populates="stock_links")
+    stock_item = relationship("StockItem")
+
+
+class ClientNotification(Base):
+    """
+    Client-facing operational & SLA notification stream surfaced in header bell & notifications view.
+    """
+    __tablename__ = "client_notifications"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    event_type = Column(String(60), nullable=False) # REQUEST_APPROVED, REQUEST_REJECTED, CONTRACT_READY, LEASE_ACTIVATED, SLA_EXPIRING, SLA_EXPIRED, FEATURE_UPDATE, GATE_PASS_UPDATE
+    title = Column(String(255), nullable=False)
+    message = Column(Text, nullable=False)
+    related_type = Column(String(60), nullable=True) # BOOKING, SCHEDULE_REQUEST, FEATURE_REQUEST, GATE_PASS, INSURANCE
+    related_id = Column(Integer, nullable=True)
+    is_read = Column(Boolean, default=False)
+    read_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    user = relationship("User")
+
+
+class ScheduledSpaceRequest(Base):
+    """
+    Client submits custom space requirements to Admin queue when scheduling a warehouse search/allocation.
+    """
+    __tablename__ = "scheduled_space_requests"
+
+    id = Column(Integer, primary_key=True, index=True)
+    client_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    required_sqft = Column(Float, nullable=False)
+    location_preference = Column(String(255), nullable=False)
+    duration_type = Column(String(20), default="MONTHLY") # DAILY, WEEKLY, MONTHLY
+    duration_value = Column(Integer, default=3)
+    preferred_start_date = Column(String(50), nullable=True)
+    goods_type = Column(String(255), nullable=False)
+    special_needs_json = Column(Text, nullable=True) # JSON list of selected facility chips
+    notes = Column(Text, nullable=True)
+
+    status = Column(String(40), default="PENDING_REVIEW") # PENDING_REVIEW, MATCHED, APPROVED, REJECTED
+    matched_warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=True)
+    admin_notes = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    processed_at = Column(DateTime, nullable=True)
+
+    client = relationship("User")
+    matched_warehouse = relationship("Warehouse")
+
+
+class ClientFeatureRequest(Base):
+    """
+    Additional facility/feature requests submitted by a client for an assigned/active warehouse lease.
+    Extra add-on charges are handled separately by Admin/Accounts.
+    """
+    __tablename__ = "client_feature_requests"
+
+    id = Column(Integer, primary_key=True, index=True)
+    client_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False)
+    booking_id = Column(Integer, ForeignKey("warehouse_requests.id"), nullable=False)
+    requested_features_json = Column(Text, nullable=False) # JSON list of selected feature tags
+    notes = Column(Text, nullable=True)
+
+    status = Column(String(40), default="PENDING_REVIEW") # PENDING_REVIEW, APPROVED, BILLED_SEPARATELY, REJECTED
+    estimated_addon_charge_npr = Column(Float, default=0.0)
+    admin_notes = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    processed_at = Column(DateTime, nullable=True)
+
+    client = relationship("User")
+    warehouse = relationship("Warehouse")
+    booking = relationship("WarehouseRequest")

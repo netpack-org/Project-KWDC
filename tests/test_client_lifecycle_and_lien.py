@@ -86,13 +86,14 @@ def test_client_lifecycle_and_lien_auction():
     assert est_weekly.json()["duration_days"] == 14
     assert est_weekly.json()["booking_duration_type"] == "WEEKLY"
 
-    # 3. Client Books DAILY (3 Days) and pays Advance ("Pay First")
+    # 3. Client Books DAILY (3 Days) and completes Option A dual confirmation (Pay + Admin Confirm)
     b_daily = client.post("/api/warehouses/book", headers=client_hdrs, json={
         "warehouse_id": wh_id,
         "requested_sqft": 1000.0,
         "booking_duration_type": "DAILY",
         "duration_value": 3,
-        "client_intended_use": "Dry Port Transshipment Cross-Dock"
+        "client_intended_use": "Dry Port Transshipment Cross-Dock",
+        "accepted_terms": True
     })
     assert b_daily.status_code == 200, b_daily.text
     daily_data = b_daily.json()
@@ -100,26 +101,31 @@ def test_client_lifecycle_and_lien_auction():
     assert "SHORT-TERM MICRO-STAGING AGREEMENT" in daily_data["contract_text"]
     daily_id = daily_data["booking_id"]
 
-    # Pay advance -> unlocks and activates lease!
+    # Pay advance + Admin confirm -> unlocks and activates lease!
     pay_res = client.post(f"/api/warehouses/bookings/{daily_id}/pay-advance", headers=client_hdrs)
     assert pay_res.status_code == 200, pay_res.text
     assert pay_res.json()["advance_payment_status"] == "PAID"
-    assert pay_res.json()["status"] == "ACTIVE_LEASED"
+    act_d = client.post(f"/api/admin/bookings/{daily_id}/activate", headers=admin_hdrs)
+    assert act_d.status_code == 200, act_d.text
+    assert act_d.json()["status"] == "ACTIVE"
 
-    # 4. Client Books MONTHLY (6 Months) & Tests Expand / Downsize / Renew + Contract
+    # 4. Client Books MONTHLY (6 Months) & Completes Option A + Expand / Downsize / Renew + Contract
     b_monthly = client.post("/api/warehouses/book", headers=client_hdrs, json={
         "warehouse_id": wh_id,
         "requested_sqft": 2000.0,
         "booking_duration_type": "MONTHLY",
         "duration_value": 6,
         "client_intended_use": "Consumer Appliances Inventory",
-        "buyer_pan": "601289410"
+        "buyer_pan": "601289410",
+        "accepted_terms": True
     })
     assert b_monthly.status_code == 200, b_monthly.text
     m_id = b_monthly.json()["booking_id"]
     assert "60-DAY WAREHOUSEMAN'S LIEN" in b_monthly.json()["contract_text"]
 
-    # Activate Monthly Lease
+    # Activate Monthly Lease (Option A: Client Pay + Admin Confirm)
+    pay_m = client.post(f"/api/warehouses/bookings/{m_id}/pay-advance", headers=client_hdrs)
+    assert pay_m.status_code == 200, pay_m.text
     act_res = client.post(f"/api/admin/bookings/{m_id}/activate", headers=admin_hdrs)
     assert act_res.status_code == 200, act_res.text
 

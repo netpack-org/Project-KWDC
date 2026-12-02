@@ -129,19 +129,22 @@ def test_property_owner_end_to_end():
     assert len(found) == 1
     assert len(found[0]["photos"]) == 2
 
-    # 2. Client Books 2,000 sq ft MONTHLY (40% occupancy) and pays advance -> active lease
+    # 2. Client Books 2,000 sq ft MONTHLY (40% occupancy) and completes Option A (Pay + Admin Confirm) -> active lease
     book_res = client.post("/api/warehouses/book", headers=client_hdrs, json={
         "warehouse_id": wh_id,
         "requested_sqft": 2000.0,
         "booking_duration_type": "MONTHLY",
         "duration_value": 1,
-        "client_intended_use": "Electronics & Appliances"
+        "client_intended_use": "Electronics & Appliances",
+        "accepted_terms": True
     })
     assert book_res.status_code == 200, book_res.text
     req_id = book_res.json()["booking_id"]
 
     b_app = client.post(f"/api/warehouses/bookings/{req_id}/pay-advance", headers=client_hdrs)
     assert b_app.status_code == 200, b_app.text
+    b_adm = client.post(f"/api/admin/bookings/{req_id}/activate", headers=admin_hdrs)
+    assert b_adm.status_code == 200, b_adm.text
 
     # 3. Verify /my-listings Occupancy & Revenue Yield Meter
     listings_res = client.get("/api/warehouses/my-listings", headers=owner_hdrs)
@@ -168,17 +171,18 @@ def test_property_owner_end_to_end():
     assert leases[0]["allocated_sqft"] == 2000.0
     assert leases[0]["rate_per_sqft"] == 50.0
     assert leases[0]["booking_duration_type"] == "MONTHLY"
-    assert leases[0]["monthly_rent_disbursement"] == 100000.0
+    expected_taxable_gross = round(100000.0 / 1.13, 2)
+    assert leases[0]["monthly_rent_disbursement"] == expected_taxable_gross
 
     payouts_res = client.get("/api/warehouses/my-payouts", headers=owner_hdrs)
     assert payouts_res.status_code == 200, payouts_res.text
     payouts = [p for p in payouts_res.json() if p["warehouse_title"] == f"Satungal Prime Bay #{rand_id}"]
     assert len(payouts) == 1
-    assert payouts[0]["monthly_gross_rent"] == 100000.0
-    assert payouts[0]["platform_fee_10pct"] == 10000.0
-    assert payouts[0]["net_payout_90pct"] == 90000.0
-    assert payouts[0]["tds_10pct"] == 10000.0
-    assert payouts[0]["net_bank_deposit_npr"] == 80000.0
+    assert payouts[0]["monthly_gross_rent"] == expected_taxable_gross
+    assert payouts[0]["platform_fee_10pct"] == round(expected_taxable_gross * 0.10, 2)
+    assert payouts[0]["net_payout_90pct"] == round(expected_taxable_gross - round(expected_taxable_gross * 0.10, 2), 2)
+    assert payouts[0]["tds_10pct"] == round(expected_taxable_gross * 0.10, 2)
+    assert payouts[0]["net_bank_deposit_npr"] == round(payouts[0]["net_payout_90pct"] - payouts[0]["tds_10pct"], 2)
     assert payouts[0]["tds_certificate_number"].startswith("TDS-2083-")
 
     # 6. Sanctioned 15-Day Delisting & Tariff Revision Workflow
