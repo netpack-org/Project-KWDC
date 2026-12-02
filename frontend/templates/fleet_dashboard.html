@@ -45,7 +45,7 @@
     }
   </style>
 </head>
-<body class="kwdc-dark bg-[#0b1326] text-[#dae2fd] antialiased font-sans pb-16 lg:pb-0">
+<body class="kwdc-dark bg-[#f8fafc] text-[#0f172a] antialiased font-sans pb-16 lg:pb-0">
   <!-- Mobile Drawer Backdrop -->
   <div id="drawerBackdrop" onclick="toggleDrawer()" class="fixed inset-0 bg-slate-950/70 z-40 hidden lg:hidden transition-opacity"></div>
 
@@ -55,7 +55,7 @@
       <!-- Brand & Role Header -->
       <div class="p-4 border-b border-[#2d3449]/70 flex items-center justify-between bg-[#060e20]/60">
         <a href="/" class="flex items-center gap-2.5">
-          <span class="w-9 h-9 rounded bg-[#f97316] text-[#582200] grid place-items-center font-bold shadow-[0_0_8px_rgba(249,115,22,0.28)]">
+          <span class="w-9 h-9 rounded bg-[#f97316] text-white grid place-items-center font-bold shadow-[0_0_8px_rgba(249,115,22,0.28)]">
             <i data-lucide="truck" class="w-5 h-5"></i>
           </span>
           <div>
@@ -152,7 +152,7 @@
             <i data-lucide="log-in" class="w-3.5 h-3.5"></i> <span id="fleetAuthTriggerText">Sign In</span>
           </button>
 
-          <button onclick="openVehicleModal()" class="inline-flex items-center gap-1.5 rounded bg-[#f97316] hover:bg-[#fb923c] text-[#0b1326] font-extrabold px-3.5 py-2 text-xs shadow-[0_0_8px_rgba(249,115,22,0.25)] transition">
+          <button onclick="openVehicleModal()" class="inline-flex items-center gap-1.5 rounded bg-[#f97316] hover:bg-[#ea580c] text-white font-bold px-3.5 py-2 text-xs shadow-[0_0_8px_rgba(249,115,22,0.25)] transition">
             <i data-lucide="plus" class="w-4 h-4"></i> <span data-i18n="btn_add_vehicle">Add Vehicle</span>
           </button>
         </div>
@@ -1046,7 +1046,7 @@
         <div>
           <div class="flex items-center justify-between mb-1">
             <label class="block text-xs font-semibold text-slate-700">Password</label>
-            <button type="button" onclick="const e=document.getElementById('fleetLoginEmail').value; document.getElementById('fleetAuthModal').close(); openKwdcForgotPasswordModal(e, false);" class="text-[11px] font-bold text-[#ffb690] hover:underline">Forgot Password?</button>
+            <button type="button" onclick="const e=document.getElementById('fleetLoginEmail').value; document.getElementById('fleetAuthModal').close(); openKwdcForgotPasswordModal(e, false);" class="text-[11px] font-bold text-[#ea580c] hover:text-[#f97316] hover:underline">Forgot Password?</button>
           </div>
           <input type="password" id="fleetLoginPassword" required placeholder="••••••••" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
         </div>

@@ -20,28 +20,28 @@
     };
   </script>
 </head>
-<body class="kwdc-dark bg-[#0b1326] text-[#dae2fd] font-sans antialiased">
+<body class="kwdc-dark bg-[#f8fafc] text-[#0f172a] font-sans antialiased">
   <div class="min-h-screen flex flex-col">
     <!-- Top Bar -->
-    <header class="backdrop-blur-[24px] bg-[rgba(11,19,38,0.9)] text-[#dae2fd] border-b border-[#2d3449]/70 px-6 py-3.5 sticky top-0 z-30 flex flex-wrap items-center justify-between gap-4">
+    <header class="backdrop-blur-[24px] bg-[#131b2e]/95 text-white border-b border-[#2d3449]/70 px-6 py-3.5 sticky top-0 z-30 flex flex-wrap items-center justify-between gap-4">
       <div class="flex items-center gap-3">
-        <span class="w-10 h-10 rounded bg-[#f97316] text-[#582200] font-black grid place-items-center text-sm shadow-[0_0_8px_rgba(249,115,22,0.28)]">EQ</span>
+        <span class="w-10 h-10 rounded bg-[#f97316] text-white font-black grid place-items-center text-sm shadow-[0_0_8px_rgba(249,115,22,0.28)]">EQ</span>
         <div>
           <div class="flex items-center gap-2">
-            <h1 class="text-base sm:text-lg font-bold tracking-tight text-[#dae2fd]" data-i18n="header_title">Heavy Equipment Owner Cockpit</h1>
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white" data-i18n="header_title">Heavy Equipment Owner Cockpit</h1>
             <span class="px-1.5 py-0.5 rounded-[2px] bg-[#2d3449] text-[#ffb690] font-mono text-[10px] tracking-[0.4px] uppercase">FLEET OPS</span>
           </div>
-          <p class="text-[11px] font-mono text-[#e0c0b1]" data-i18n="header_sub">Forklifts • Mobile Cranes • Reach-Stackers • 90/10 Settlement</p>
+          <p class="text-[11px] font-mono text-[#cbd5e1]" data-i18n="header_sub">Forklifts • Mobile Cranes • Reach-Stackers • 90/10 Settlement</p>
         </div>
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
-        <button onclick="switchEqPortalView('owner')" id="btnEqOwnerView" class="px-3 py-1.5 rounded bg-[#f97316] text-[#0b1326] text-xs font-extrabold transition">Owner Fleet</button>
+        <button onclick="switchEqPortalView('owner')" id="btnEqOwnerView" class="px-3 py-1.5 rounded bg-[#f97316] text-white text-xs font-bold transition">Owner Fleet</button>
         <button onclick="switchEqPortalView('operator')" id="btnEqOperatorView" class="px-3 py-1.5 rounded border border-[#2d3449] bg-[#131b2e] hover:bg-[#171f33] text-xs font-bold text-[#e0c0b1] transition">Operator PIN Terminal</button>
-        <button onclick="toggleLanguage()" id="langBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#2d3449] bg-[#131b2e] hover:border-[#f97316] text-xs font-mono font-semibold text-[#dae2fd] transition">
+        <button onclick="toggleLanguage()" id="langBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#2d3449] bg-[#131b2e] hover:border-[#f97316] text-xs font-mono font-semibold text-white transition">
           <span id="langFlag">🇳🇵</span> <span id="langLabel">नेपाली</span>
         </button>
-        <button onclick="openRegisterModal()" class="px-4 py-2 rounded bg-[#f97316] hover:bg-[#fb923c] text-[#0b1326] font-extrabold text-xs shadow-[0_0_10px_rgba(249,115,22,0.25)] flex items-center gap-1.5 transition">
+        <button onclick="openRegisterModal()" class="px-4 py-2 rounded bg-[#f97316] hover:bg-[#ea580c] text-white font-bold text-xs shadow-[0_0_10px_rgba(249,115,22,0.25)] flex items-center gap-1.5 transition">
           <i data-lucide="plus" class="w-4 h-4"></i> <span data-i18n="btn_add_eq">Register Machinery</span>
         </button>
         <button onclick="openKwdcPortalSignInModal({ title: 'Equipment Owner Sign In', subtitle: 'Sign in or reset your password via OTP' })" id="eqSignInBtn" class="px-3 py-2 rounded border border-[#2d3449] bg-[#131b2e] hover:border-[#f97316] text-xs font-bold text-[#ffb690] transition">
@@ -160,7 +160,7 @@
         </div>
         <button onclick="handleEqOperatorLogin()" class="w-full py-2.5 rounded-xl bg-navy hover:bg-slate-800 text-white font-bold text-xs">Launch Operator Terminal</button>
         <div class="text-center pt-1">
-          <button type="button" onclick="openKwdcForgotPinModal('equipment_operator', document.getElementById('eqOpLoginPhone').value)" class="text-xs font-bold text-[#ffb690] hover:underline">
+          <button type="button" onclick="openKwdcForgotPinModal('equipment_operator', document.getElementById('eqOpLoginPhone').value)" class="text-xs font-bold text-[#ea580c] hover:text-[#f97316] hover:underline">
             Forgot Operator PIN? Reset via SMS OTP
           </button>
         </div>

@@ -1,300 +1,426 @@
-/* ==========================================================================
-   KTM-WDC Obsidian & Orange Industrial Design System (Figma Parity Theme)
-   Tokens extracted from Figma Executive / Incharge / Fleet / Driver Frames
-   ========================================================================== */
+/* KTM-WDC Hybrid Dark-Chrome + Light-Workspace Design System
+ * Dark Obsidian Chrome (#131b2e sidebar/header/mobile-nav) + Crisp Light Workspace (#f8fafc canvas, #ffffff cards)
+ * Preserves .kwdc-dark selector compatibility across all live portals.
+ */
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
 
 :root {
-  --kwdc-bg: #0b1326;
-  --kwdc-surface-1: #131b2e;
-  --kwdc-surface-2: #171f33;
-  --kwdc-surface-3: #222a3d;
-  --kwdc-border: #2d3449;
-  --kwdc-border-subtle: rgba(45, 52, 73, 0.72);
-  --kwdc-orange: #f97316;
-  --kwdc-orange-soft: #ffb690;
-  --kwdc-orange-ink: #582200;
-  --kwdc-text-primary: #dae2fd;
-  --kwdc-text-muted: #e0c0b1;
-  --kwdc-text-dim: #94a3b8;
-  --kwdc-emerald: #4edea3;
-  --kwdc-emerald-dot: #00b07a;
-  --kwdc-sky: #89ceff;
-  --kwdc-red-bg: rgba(147, 0, 10, 0.8);
-  --kwdc-red-text: #ffb4ab;
+  --kwdc-chrome-bg: #131b2e;
+  --kwdc-chrome-inset: rgba(6, 14, 32, 0.55);
+  --kwdc-chrome-hover: #171f33;
+  --kwdc-chrome-border: rgba(88, 66, 55, 0.32);
+  --kwdc-chrome-text: #e0c0b1;
+  --kwdc-chrome-text-bright: #ffffff;
+  --kwdc-banner-dark: #222a3d;
+
+  --kwdc-canvas: #f8fafc;
+  --kwdc-card: #ffffff;
+  --kwdc-surface-muted: #f1f5f9;
+  --kwdc-border: #e2e8f0;
+  --kwdc-border-strong: #cbd5e1;
+
+  --kwdc-text-primary: #0f172a;
+  --kwdc-text-secondary: #334155;
+  --kwdc-text-muted: #64748b;
+
+  --kwdc-accent: #f97316;
+  --kwdc-accent-hover: #ea580c;
+  --kwdc-accent-soft: #fff7ed;
+  --kwdc-accent-border: #fed7aa;
+  --kwdc-emerald: #059669;
+  --kwdc-emerald-bright: #4edea3;
 }
 
-html, body.kwdc-dark {
-  background-color: var(--kwdc-bg) !important;
+/* Base Light Workspace Canvas */
+html,
+body.kwdc-dark {
+  background-color: var(--kwdc-canvas) !important;
   color: var(--kwdc-text-primary) !important;
-  font-family: 'Inter', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif !important;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
-body.kwdc-dark .font-mono,
-body.kwdc-dark code,
-body.kwdc-dark .mono-tag {
-  font-family: 'JetBrains Mono', monospace !important;
+.font-mono,
+code,
+.kwdc-mono {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace !important;
+  font-variant-numeric: tabular-nums;
 }
 
-/* Custom Dark Scrollbars */
-body.kwdc-dark ::-webkit-scrollbar { width: 6px; height: 6px; }
-body.kwdc-dark ::-webkit-scrollbar-track { background: var(--kwdc-bg); }
-body.kwdc-dark ::-webkit-scrollbar-thumb { background: var(--kwdc-border); border-radius: 4px; }
-body.kwdc-dark ::-webkit-scrollbar-thumb:hover { background: var(--kwdc-orange); }
+.kwdc-tab-nums {
+  font-variant-numeric: tabular-nums;
+}
 
-/* Sidebar & Top Header Frosted Glass */
+/* Scrollbar Styling */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+aside ::-webkit-scrollbar-track {
+  background: #0b1326;
+}
+aside ::-webkit-scrollbar-thumb {
+  background: #2d3449;
+}
+
+/* ==========================================================================
+   DARK OBSIDIAN CHROME: Sidebars, Top Bars, Mobile Nav & Waypoint Banners
+   ========================================================================== */
 body.kwdc-dark aside {
-  background-color: var(--kwdc-surface-1) !important;
-  border-color: var(--kwdc-border-subtle) !important;
-  box-shadow: 0 1px 12px rgba(0, 0, 0, 0.25) !important;
+  background-color: var(--kwdc-chrome-bg) !important;
+  border-color: var(--kwdc-chrome-border) !important;
+  color: var(--kwdc-chrome-text) !important;
 }
 
-body.kwdc-dark aside > div:first-child {
-  background-color: rgba(6, 14, 32, 0.6) !important;
-  border-color: var(--kwdc-border-subtle) !important;
+body.kwdc-dark aside h1,
+body.kwdc-dark aside h2,
+body.kwdc-dark aside h3,
+body.kwdc-dark aside .font-bold,
+body.kwdc-dark aside .font-semibold {
+  color: #ffffff;
 }
 
+body.kwdc-dark aside nav button,
+body.kwdc-dark aside nav a {
+  color: var(--kwdc-chrome-text);
+  border-radius: 6px;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+body.kwdc-dark aside nav button:hover,
+body.kwdc-dark aside nav a:hover {
+  background-color: var(--kwdc-chrome-hover) !important;
+  color: #ffffff !important;
+}
+
+body.kwdc-dark aside .bg-white\/10,
+body.kwdc-dark aside .kwdc-nav-active,
+body.kwdc-dark nav.kwdc-mobile-nav .kwdc-nav-active {
+  background-color: var(--kwdc-accent) !important;
+  color: #ffffff !important;
+  font-weight: 600 !important;
+  box-shadow: 0 4px 12px rgba(249, 115, 22, 0.28);
+}
+
+body.kwdc-dark aside .bg-white\/10 *,
+body.kwdc-dark aside .kwdc-nav-active *,
+body.kwdc-dark nav.kwdc-mobile-nav .kwdc-nav-active * {
+  color: #ffffff !important;
+}
+
+/* Dark Chrome Inset Blocks inside Aside */
+body.kwdc-dark aside .bg-slate-900,
+body.kwdc-dark aside .bg-navy,
+body.kwdc-dark aside .bg-\[\#060e20\] {
+  background-color: var(--kwdc-chrome-inset) !important;
+  border-color: var(--kwdc-chrome-border) !important;
+}
+
+body.kwdc-dark aside input,
+body.kwdc-dark aside select {
+  background-color: #060e20 !important;
+  border: 1px solid rgba(88, 66, 55, 0.4) !important;
+  color: #f8fafc !important;
+}
+
+/* Sticky Frosted Obsidian Top Header */
 body.kwdc-dark header {
-  background-color: rgba(11, 19, 38, 0.9) !important;
-  backdrop-filter: blur(24px) !important;
-  -webkit-backdrop-filter: blur(24px) !important;
-  border-color: var(--kwdc-border-subtle) !important;
-  box-shadow: 0 1px 8px rgba(0, 0, 0, 0.28) !important;
+  background-color: rgba(19, 27, 46, 0.95) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+  border-bottom: 1px solid var(--kwdc-chrome-border) !important;
+  color: #ffffff !important;
 }
 
-/* Sidebar Active & Hover Nav States */
-body.kwdc-dark aside nav button {
-  border-radius: 4px !important;
-  color: var(--kwdc-text-muted);
-}
-body.kwdc-dark aside nav button:hover {
-  background-color: var(--kwdc-surface-2) !important;
-  color: var(--kwdc-text-primary) !important;
-}
-body.kwdc-dark aside nav button.bg-white\/10,
-body.kwdc-dark aside nav button.kwdc-nav-active {
-  background-color: var(--kwdc-orange) !important;
-  color: var(--kwdc-orange-ink) !important;
-  font-weight: 700 !important;
-  box-shadow: 0 0 8px rgba(249, 115, 22, 0.28) !important;
-}
-body.kwdc-dark aside nav button.bg-white\/10 span,
-body.kwdc-dark aside nav button.kwdc-nav-active span {
-  color: var(--kwdc-orange-ink) !important;
+body.kwdc-dark header h1,
+body.kwdc-dark header h2,
+body.kwdc-dark header h3,
+body.kwdc-dark header .text-navy,
+body.kwdc-dark header .text-slate-900,
+body.kwdc-dark header .text-slate-800 {
+  color: #ffffff !important;
 }
 
-/* Surfaces & Dynamically Rendered Cards (protects JS template literals cleanly) */
-body.kwdc-dark .bg-white:not(.qr-safe),
-body.kwdc-dark .bg-slate-50,
-body.kwdc-dark .bg-slate-50\/80,
-body.kwdc-dark .bg-slate-100 {
-  background-color: var(--kwdc-surface-2) !important;
-  color: var(--kwdc-text-primary) !important;
+body.kwdc-dark header p,
+body.kwdc-dark header .text-slate-500,
+body.kwdc-dark header .text-slate-400,
+body.kwdc-dark header .text-slate-600 {
+  color: #cbd5e1 !important;
 }
 
-body.kwdc-dark .bg-slate-200 {
-  background-color: var(--kwdc-surface-3) !important;
-  color: var(--kwdc-text-primary) !important;
+body.kwdc-dark header input,
+body.kwdc-dark header select {
+  background-color: #060e20 !important;
+  border: 1px solid rgba(88, 66, 55, 0.4) !important;
+  color: #f8fafc !important;
 }
 
-body.kwdc-dark .bg-slate-900:not(dialog):not(.bg-slate-900\/80):not(button),
-body.kwdc-dark .bg-navy:not(button):not(.w-9):not(.w-10):not(.w-12) {
-  background-color: var(--kwdc-surface-1) !important;
+body.kwdc-dark header input::placeholder {
+  color: #94a3b8 !important;
 }
 
-/* Subtle Semantic Surface Tints (supports opacity modifiers like /40, /50, /70) */
-body.kwdc-dark [class*="bg-sky-50"],
-body.kwdc-dark [class*="bg-blue-50"],
-body.kwdc-dark [class*="bg-indigo-50"],
-body.kwdc-dark .bg-indigo-100,
-body.kwdc-dark .bg-sky-100 {
-  background-color: rgba(137, 206, 255, 0.09) !important;
-  border-color: rgba(137, 206, 255, 0.25) !important;
-  color: var(--kwdc-sky) !important;
+body.kwdc-dark header button.bg-slate-100,
+body.kwdc-dark header a.bg-slate-100,
+body.kwdc-dark header button#langBtn {
+  background-color: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  color: #f8fafc !important;
 }
 
-body.kwdc-dark [class*="bg-emerald-50"],
-body.kwdc-dark [class*="bg-green-50"],
-body.kwdc-dark .bg-emerald-100 {
-  background-color: rgba(78, 222, 163, 0.09) !important;
-  border-color: rgba(78, 222, 163, 0.28) !important;
-  color: var(--kwdc-emerald) !important;
+body.kwdc-dark header button.bg-slate-100:hover,
+body.kwdc-dark header a.bg-slate-100:hover,
+body.kwdc-dark header button#langBtn:hover {
+  background-color: rgba(255, 255, 255, 0.16) !important;
 }
 
-body.kwdc-dark [class*="bg-amber-50"],
-body.kwdc-dark [class*="bg-orange-50"],
-body.kwdc-dark .bg-amber-100 {
-  background-color: rgba(249, 115, 22, 0.11) !important;
-  border-color: rgba(249, 115, 22, 0.3) !important;
-  color: var(--kwdc-orange-soft) !important;
+/* Mobile Bottom Nav Chrome */
+body.kwdc-dark nav.fixed.bottom-0,
+body.kwdc-dark .kwdc-mobile-nav {
+  background-color: var(--kwdc-chrome-bg) !important;
+  border-top: 1px solid var(--kwdc-chrome-border) !important;
+  color: #cbd5e1 !important;
 }
 
-body.kwdc-dark [class*="bg-red-50"],
-body.kwdc-dark [class*="bg-rose-50"],
-body.kwdc-dark .bg-red-100 {
-  background-color: rgba(147, 0, 10, 0.26) !important;
-  border-color: rgba(255, 180, 171, 0.32) !important;
-  color: var(--kwdc-red-text) !important;
+/* Dark Feature / Waypoint Banner (e.g. Driver Cab Next Waypoint Banner) */
+.kwdc-dark-banner {
+  background-color: var(--kwdc-banner-dark) !important;
+  border: 1px solid #2d3449 !important;
+  color: #dae2fd !important;
 }
 
-/* Borders */
-body.kwdc-dark .border-slate-100,
-body.kwdc-dark .border-slate-200,
-body.kwdc-dark .border-slate-200\/80,
-body.kwdc-dark .border-slate-300 {
-  border-color: var(--kwdc-border-subtle) !important;
-}
-body.kwdc-dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
-body.kwdc-dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
-  border-color: var(--kwdc-border-subtle) !important;
+.kwdc-dark-banner .kwdc-banner-sub {
+  color: #ffb690 !important;
 }
 
-/* Text Contrast Mapping */
-body.kwdc-dark .text-navy,
-body.kwdc-dark .text-slate-900,
-body.kwdc-dark .text-slate-800 {
-  color: var(--kwdc-text-primary) !important;
-}
-body.kwdc-dark .text-slate-700,
-body.kwdc-dark .text-slate-600 {
-  color: var(--kwdc-text-muted) !important;
-}
-body.kwdc-dark .text-slate-500,
-body.kwdc-dark .text-slate-400 {
-  color: var(--kwdc-text-dim) !important;
-}
-body.kwdc-dark .text-emerald-700,
-body.kwdc-dark .text-emerald-800,
-body.kwdc-dark .text-emerald-900,
-body.kwdc-dark .text-green-700 {
-  color: var(--kwdc-emerald) !important;
-}
-body.kwdc-dark .text-sky-700,
-body.kwdc-dark .text-sky-800,
-body.kwdc-dark .text-blue-700,
-body.kwdc-dark .text-indigo-700,
-body.kwdc-dark .text-indigo-900 {
-  color: var(--kwdc-sky) !important;
-}
-body.kwdc-dark .text-amber-700,
-body.kwdc-dark .text-amber-800,
-body.kwdc-dark .text-amber-900,
-body.kwdc-dark .text-orange-700 {
-  color: var(--kwdc-orange-soft) !important;
-}
-body.kwdc-dark .text-red-700,
-body.kwdc-dark .text-red-800,
-body.kwdc-dark .text-red-900 {
-  color: var(--kwdc-red-text) !important;
+/* ==========================================================================
+   LIGHT WORKSPACE SURFACES: Cards, Typography, Badges & Controls
+   ========================================================================== */
+body.kwdc-dark main {
+  background-color: var(--kwdc-canvas);
+  color: var(--kwdc-text-primary);
 }
 
-/* Primary Navy / CTA Buttons Upgrade -> Crisp Orange / Elevated Cobalt */
-body.kwdc-dark button.bg-navy,
-body.kwdc-dark a.bg-navy {
-  background-color: var(--kwdc-orange) !important;
-  color: var(--kwdc-orange-ink) !important;
-  font-weight: 700 !important;
-  box-shadow: 0 0 10px rgba(249, 115, 22, 0.22);
-}
-body.kwdc-dark button.bg-navy:hover,
-body.kwdc-dark a.bg-navy:hover {
-  background-color: #fb923c !important;
+.kwdc-card,
+body.kwdc-dark main .bg-white,
+body.kwdc-dark section.bg-white {
+  background-color: var(--kwdc-card) !important;
+  border-color: var(--kwdc-border);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
 }
 
-/* Modals (<dialog>) */
-body.kwdc-dark dialog {
-  background-color: var(--kwdc-surface-1) !important;
-  color: var(--kwdc-text-primary) !important;
-  border: 1px solid var(--kwdc-border) !important;
+/* Neutral Soft Surfaces */
+body.kwdc-dark main .bg-slate-50 {
+  background-color: #f8fafc !important;
 }
-body.kwdc-dark dialog::backdrop {
-  background: rgba(5, 10, 22, 0.82) !important;
-  backdrop-filter: blur(6px);
+body.kwdc-dark main .bg-slate-100 {
+  background-color: #f1f5f9 !important;
 }
 
-/* Inputs, Selects & Textareas */
-body.kwdc-dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
-body.kwdc-dark select,
-body.kwdc-dark textarea {
-  background-color: var(--kwdc-bg) !important;
-  color: var(--kwdc-text-primary) !important;
-  border-color: var(--kwdc-border) !important;
+/* Typography Hierarchy inside Workspace */
+body.kwdc-dark main .text-navy,
+body.kwdc-dark main .text-slate-900,
+body.kwdc-dark main .text-slate-800 {
+  color: #0f172a !important;
 }
-body.kwdc-dark input:focus,
-body.kwdc-dark select:focus,
-body.kwdc-dark textarea:focus {
-  border-color: var(--kwdc-orange) !important;
-  outline: none !important;
-  box-shadow: 0 0 0 1px rgba(249, 115, 22, 0.35) !important;
+
+body.kwdc-dark main .text-slate-700,
+body.kwdc-dark main .text-slate-600 {
+  color: #334155 !important;
 }
-body.kwdc-dark input::placeholder,
-body.kwdc-dark textarea::placeholder {
+
+body.kwdc-dark main .text-slate-500,
+body.kwdc-dark main .text-slate-400 {
   color: #64748b !important;
 }
 
-/* Tables */
-body.kwdc-dark table thead {
-  background-color: var(--kwdc-surface-3) !important;
-}
-body.kwdc-dark table thead th {
-  font-family: 'JetBrains Mono', monospace !important;
-  font-size: 10px !important;
-  letter-spacing: 0.05em !important;
-  text-transform: uppercase !important;
-  color: var(--kwdc-text-muted) !important;
-}
-body.kwdc-dark table tbody tr:hover {
-  background-color: rgba(34, 42, 61, 0.45) !important;
+/* Preserve white text on dark/colored surfaces inside main */
+body.kwdc-dark main .bg-navy,
+body.kwdc-dark main .bg-slate-900,
+body.kwdc-dark main .bg-\[\#131b2e\],
+body.kwdc-dark main .bg-\[\#060e20\],
+body.kwdc-dark main .bg-\[\#222a3d\],
+body.kwdc-dark main .kwdc-dark-banner {
+  color: #ffffff !important;
 }
 
-/* Brand & Accent Utilities */
-.kwdc-card {
-  background-color: var(--kwdc-surface-2);
-  border: 1px solid var(--kwdc-border-subtle);
-  border-radius: 8px;
-}
-.kwdc-card-deep {
-  background-color: var(--kwdc-surface-1);
-  border: 1px solid var(--kwdc-border-subtle);
-  border-radius: 8px;
-}
-.kwdc-btn-orange {
-  background-color: var(--kwdc-orange);
-  color: #0b1326;
-  font-weight: 700;
-  box-shadow: 0 0 10px rgba(249, 115, 22, 0.25);
-}
-.kwdc-btn-orange:hover {
-  background-color: #fb923c;
-}
-.kwdc-badge-live {
-  background-color: rgba(78, 222, 163, 0.12);
-  color: var(--kwdc-emerald);
-  font-family: 'JetBrains Mono', monospace;
-}
-.kwdc-badge-info {
-  background-color: var(--kwdc-surface-3);
-  color: var(--kwdc-sky);
-  font-family: 'JetBrains Mono', monospace;
-}
-.kwdc-badge-orange {
-  background-color: rgba(249, 115, 22, 0.18);
-  color: var(--kwdc-orange-soft);
-  font-family: 'JetBrains Mono', monospace;
+body.kwdc-dark main .bg-navy .text-slate-400,
+body.kwdc-dark main .bg-slate-900 .text-slate-400,
+body.kwdc-dark main .bg-\[\#131b2e\] .text-slate-400,
+body.kwdc-dark main .bg-\[\#222a3d\] .text-slate-400 {
+  color: #cbd5e1 !important;
 }
 
-/* QR Code White Safe Backing */
-.qr-safe {
+/* Crisp White Text on Orange & Vibrant Primary CTAs */
+body.kwdc-dark .bg-orange-500,
+body.kwdc-dark .bg-orange-600,
+body.kwdc-dark .bg-amber,
+body.kwdc-dark .bg-amber-500,
+body.kwdc-dark .bg-amber-600,
+body.kwdc-dark .bg-\[\#f97316\],
+body.kwdc-dark .bg-\[\#ea580c\],
+body.kwdc-dark .kwdc-btn-primary {
+  background-color: #f97316 !important;
+  color: #ffffff !important;
+  border-color: transparent !important;
+}
+
+body.kwdc-dark .bg-orange-500:hover,
+body.kwdc-dark .bg-amber:hover,
+body.kwdc-dark .bg-amber-500:hover,
+body.kwdc-dark .bg-\[\#f97316\]:hover,
+body.kwdc-dark .kwdc-btn-primary:hover {
+  background-color: #ea580c !important;
+  color: #ffffff !important;
+}
+
+body.kwdc-dark .bg-emerald-600,
+body.kwdc-dark .bg-emerald-500,
+body.kwdc-dark .bg-blue-600,
+body.kwdc-dark .bg-indigo-600,
+body.kwdc-dark .bg-rose-600,
+body.kwdc-dark .bg-red-600 {
+  color: #ffffff !important;
+}
+
+/* Forms & Inputs in Main Workspace and Modals */
+body.kwdc-dark main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not(.bg-\[\#060e20\]),
+body.kwdc-dark main select:not(.bg-\[\#060e20\]),
+body.kwdc-dark main textarea:not(.bg-\[\#060e20\]),
+body.kwdc-dark dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+body.kwdc-dark dialog select,
+body.kwdc-dark dialog textarea {
   background-color: #ffffff !important;
-  color: #0b1326 !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #0f172a !important;
 }
 
-/* Dark Leaflet Popups */
-body.kwdc-dark .leaflet-popup-content-wrapper,
-body.kwdc-dark .leaflet-popup-tip {
-  background-color: var(--kwdc-surface-2) !important;
-  color: var(--kwdc-text-primary) !important;
-  border: 1px solid var(--kwdc-border);
+body.kwdc-dark main input::placeholder,
+body.kwdc-dark main textarea::placeholder,
+body.kwdc-dark dialog input::placeholder,
+body.kwdc-dark dialog textarea::placeholder {
+  color: #94a3b8 !important;
+}
+
+body.kwdc-dark main input:focus,
+body.kwdc-dark main select:focus,
+body.kwdc-dark main textarea:focus,
+body.kwdc-dark dialog input:focus,
+body.kwdc-dark dialog select:focus,
+body.kwdc-dark dialog textarea:focus {
+  border-color: #f97316 !important;
+  box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.16) !important;
+  outline: none !important;
+}
+
+/* Tables in Light Workspace */
+body.kwdc-dark main table thead tr {
+  background-color: #f8fafc !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+}
+
+body.kwdc-dark main table th {
+  color: #64748b !important;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+body.kwdc-dark main table tbody tr {
+  background-color: #ffffff !important;
+  border-bottom: 1px solid #f1f5f9 !important;
+}
+
+body.kwdc-dark main table tbody tr:hover {
+  background-color: #f8fafc !important;
+}
+
+body.kwdc-dark main table td {
+  color: #334155 !important;
+}
+
+/* Native <dialog> & Overlay Modals: Light Body + Dark Chrome Header */
+body.kwdc-dark dialog {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 10px;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.24) !important;
+}
+
+body.kwdc-dark dialog::backdrop {
+  background-color: rgba(15, 23, 42, 0.58) !important;
+  backdrop-filter: blur(4px) !important;
+}
+
+body.kwdc-dark dialog .kwdc-modal-header,
+body.kwdc-dark dialog > div:first-child.bg-navy,
+body.kwdc-dark dialog > form > div:first-child.bg-navy,
+body.kwdc-dark dialog .bg-\[\#131b2e\],
+body.kwdc-dark dialog .bg-\[\#060e20\] {
+  background-color: #131b2e !important;
+  color: #ffffff !important;
+  border-color: rgba(88, 66, 55, 0.3) !important;
+}
+
+body.kwdc-dark dialog .kwdc-modal-header *,
+body.kwdc-dark dialog .bg-navy h2,
+body.kwdc-dark dialog .bg-navy h3,
+body.kwdc-dark dialog .bg-\[\#131b2e\] h2,
+body.kwdc-dark dialog .bg-\[\#131b2e\] h3 {
+  color: #ffffff !important;
+}
+
+/* Live Status Dot & Telemetry Pill */
+.kwdc-status-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #059669;
+  background-color: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  padding: 0.25rem 0.625rem;
+  border-radius: 4px;
+}
+
+header .kwdc-status-live {
+  color: #4edea3;
+  background-color: rgba(78, 222, 163, 0.12);
+  border-color: rgba(78, 222, 163, 0.3);
+}
+
+.kwdc-status-live::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background-color: currentColor;
+  box-shadow: 0 0 8px currentColor;
+}
+
+/* Leaflet Popups in Light Workspace */
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.12) !important;
 }

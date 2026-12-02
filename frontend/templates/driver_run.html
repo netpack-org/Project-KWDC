@@ -41,60 +41,60 @@
     }
   </style>
 </head>
-<body class="kwdc-dark bg-[#0b1326] text-[#dae2fd] min-h-screen flex flex-col justify-between selection:bg-[#f97316] selection:text-[#0b1326]">
+<body class="kwdc-dark bg-[#f8fafc] text-[#0f172a] min-h-screen flex flex-col justify-between selection:bg-[#f97316] selection:text-white">
 
   <!-- Toast Notification HUD -->
   <div id="toastContainer" class="fixed top-4 inset-x-4 z-50 flex flex-col gap-2 max-w-sm mx-auto pointer-events-none"></div>
 
-  <!-- Screen 1: Driver Mobile & PIN Sign-In (High-Contrast Cab Login) -->
+  <!-- Screen 1: Driver Mobile & PIN Sign-In (Figma Light Workspace Cab Login) -->
   <div id="driverLoginScreen" class="flex-1 flex flex-col justify-center px-4 py-8 max-w-md w-full mx-auto">
     <div class="text-center mb-6">
-      <div class="w-16 h-16 rounded-xl bg-[#f97316] text-[#582200] font-black grid place-items-center mx-auto mb-3 shadow-[0_0_18px_rgba(249,115,22,0.3)]">
+      <div class="w-16 h-16 rounded-xl bg-[#f97316] text-white font-black grid place-items-center mx-auto mb-3 shadow-[0_6px_18px_rgba(249,115,22,0.28)]">
         <i data-lucide="truck" class="w-8 h-8"></i>
       </div>
       <div class="flex items-center justify-center gap-2">
-        <h1 class="text-2xl font-bold text-[#dae2fd] tracking-[-0.45px]">KTM-WDC</h1>
-        <span class="bg-[#2d3449] text-[#ffb690] text-[10px] font-mono font-semibold px-2 py-0.5 rounded-[2px] tracking-[0.4px] uppercase">CAB OS</span>
+        <h1 class="text-2xl font-bold text-[#0f172a] tracking-[-0.45px]">KTM-WDC</h1>
+        <span class="bg-[#131b2e] text-[#ffb690] text-[10px] font-mono font-semibold px-2 py-0.5 rounded-[2px] tracking-[0.4px] uppercase">CAB OS</span>
       </div>
-      <p class="text-[11px] font-mono text-[#ffb690] font-semibold uppercase tracking-[0.5px] mt-1.5" data-i18n="login_sub">Field Driver Cab Terminal</p>
-      <p class="text-xs text-[#e0c0b1] mt-1" data-i18n="login_hint">Enter your mobile phone number and 4-digit PIN provided by your fleet manager.</p>
+      <p class="text-[11px] font-mono text-[#ea580c] font-bold uppercase tracking-[0.5px] mt-1.5" data-i18n="login_sub">Field Driver Cab Terminal</p>
+      <p class="text-xs text-[#64748b] mt-1" data-i18n="login_hint">Enter your mobile phone number and 4-digit PIN provided by your fleet manager.</p>
     </div>
 
-    <form onsubmit="handleDriverLogin(event)" class="bg-[#171f33] border border-[#2d3449]/80 rounded-xl p-6 shadow-2xl space-y-4">
+    <form onsubmit="handleDriverLogin(event)" class="bg-white border border-[#e2e8f0] rounded-[8px] p-6 shadow-sm space-y-4">
       <div>
-        <label class="block text-[11px] font-mono uppercase tracking-[0.4px] font-medium text-[#e0c0b1] mb-1.5" data-i18n="label_mobile">Driver Mobile Number *</label>
+        <label class="block text-[11px] font-mono uppercase tracking-[0.4px] font-semibold text-[#334155] mb-1.5" data-i18n="label_mobile">Driver Mobile Number *</label>
         <div class="relative">
-          <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#ffb690] font-mono text-sm">+977</span>
-          <input type="tel" id="loginPhone" required pattern="[0-9]{10}" maxlength="10" placeholder="98XXXXXXXX" class="w-full pl-16 pr-4 py-3 rounded-lg border border-[#2d3449] bg-[#0b1326] text-[#dae2fd] font-mono text-base font-semibold focus:outline-none focus:border-[#f97316]">
+          <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#ea580c] font-mono text-sm font-bold">+977</span>
+          <input type="tel" id="loginPhone" required pattern="[0-9]{10}" maxlength="10" placeholder="98XXXXXXXX" class="w-full pl-16 pr-4 py-3 rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] font-mono text-base font-semibold focus:outline-none focus:border-[#f97316]">
         </div>
       </div>
 
       <div>
-        <label class="block text-[11px] font-mono uppercase tracking-[0.4px] font-medium text-[#e0c0b1] mb-1.5" data-i18n="label_pin">4-Digit Driver Security PIN *</label>
-        <input type="password" id="loginPin" required pattern="[0-9]{4,6}" maxlength="6" inputmode="numeric" placeholder="••••" class="w-full px-4 py-3 rounded-lg border border-[#2d3449] bg-[#0b1326] text-[#dae2fd] font-mono text-center text-2xl tracking-[0.4em] font-bold focus:outline-none focus:border-[#f97316]">
+        <label class="block text-[11px] font-mono uppercase tracking-[0.4px] font-semibold text-[#334155] mb-1.5" data-i18n="label_pin">4-Digit Driver Security PIN *</label>
+        <input type="password" id="loginPin" required pattern="[0-9]{4,6}" maxlength="6" inputmode="numeric" placeholder="••••" class="w-full px-4 py-3 rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] font-mono text-center text-2xl tracking-[0.4em] font-bold focus:outline-none focus:border-[#f97316]">
       </div>
 
       <div class="pt-2">
-        <button type="submit" id="btnSignIn" class="w-full py-3.5 rounded-lg bg-[#f97316] hover:bg-[#fb923c] text-[#0b1326] font-extrabold text-sm tracking-wide shadow-[0_0_14px_rgba(249,115,22,0.28)] flex items-center justify-center gap-2 transition active:scale-[0.98]">
+        <button type="submit" id="btnSignIn" class="w-full py-3.5 rounded-lg bg-[#f97316] hover:bg-[#ea580c] text-white font-bold text-sm tracking-wide shadow-sm flex items-center justify-center gap-2 transition active:scale-[0.98]">
           <i data-lucide="log-in" class="w-5 h-5"></i> <span data-i18n="btn_login">Sign In to Cab Terminal</span>
         </button>
       </div>
 
-      <div class="pt-3 border-t border-[#2d3449]/70 text-center space-y-2">
-        <button type="button" onclick="openKwdcForgotPinModal('driver', document.getElementById('loginPhone').value)" class="text-xs font-bold text-[#ffb690] hover:text-[#f97316] underline" data-i18n="forgot_pin_btn">
+      <div class="pt-3 border-t border-[#e2e8f0] text-center space-y-2">
+        <button type="button" onclick="openKwdcForgotPinModal('driver', document.getElementById('loginPhone').value)" class="text-xs font-bold text-[#ea580c] hover:text-[#f97316] underline" data-i18n="forgot_pin_btn">
           Forgot PIN? Reset via SMS OTP
         </button>
-        <p class="text-[11px] text-[#e0c0b1]/80">
+        <p class="text-[11px] text-[#64748b]">
           <span data-i18n="forgot_pin_text">Forgot your PIN? Reset via SMS OTP or contact your fleet manager.</span>
         </p>
       </div>
     </form>
 
     <div class="mt-6 flex items-center justify-center gap-3">
-      <button onclick="toggleDriverLang()" id="loginLangBtn" class="px-3.5 py-1.5 rounded border border-[#2d3449] bg-[#131b2e] text-xs font-mono font-medium text-[#dae2fd] hover:border-[#f97316] transition flex items-center gap-1.5">
+      <button onclick="toggleDriverLang()" id="loginLangBtn" class="px-3.5 py-1.5 rounded border border-[#cbd5e1] bg-white text-xs font-mono font-medium text-[#0f172a] hover:border-[#f97316] transition flex items-center gap-1.5 shadow-sm">
         <span id="loginLangFlag">🇳🇵</span> <span id="loginLangLabel">नेपाली</span>
       </button>
-      <a href="/fleet" class="text-xs font-mono text-[#89ceff] hover:underline transition">Fleet Manager Console ➔</a>
+      <a href="/fleet" class="text-xs font-mono font-semibold text-[#0284c7] hover:underline transition">Fleet Manager Console ➔</a>
     </div>
   </div>
 
@@ -123,25 +123,25 @@
       </div>
     </header>
 
-    <!-- Cockpit Main Scroll Area -->
-    <main class="flex-1 p-3 space-y-3 overflow-y-auto">
+    <!-- Cockpit Main Scroll Area (Figma Light Workspace) -->
+    <main class="flex-1 p-3 space-y-3 overflow-y-auto bg-[#f8fafc]">
 
-      <!-- Quick-Status Driver Ribbon (Figma 1:9517) -->
-      <div id="driverModeBanner" class="bg-[#171f33] rounded-lg p-3 shadow-md border border-[#2d3449]/60 flex items-center justify-between gap-2">
+      <!-- Quick-Status Driver Ribbon -->
+      <div id="driverModeBanner" class="bg-white rounded-[8px] p-3 shadow-sm border border-[#e2e8f0] flex items-center justify-between gap-2">
         <div class="flex items-center gap-2.5 min-w-0">
-          <div class="w-11 h-11 rounded-xl bg-[#2d3449] text-[#ffb690] font-bold grid place-items-center shrink-0 relative border border-[#2d3449]">
+          <div class="w-11 h-11 rounded-xl bg-[#f1f5f9] text-[#f97316] font-bold grid place-items-center shrink-0 relative border border-[#e2e8f0]">
             <i data-lucide="user-check" class="w-5 h-5"></i>
-            <span class="w-3 h-3 rounded-full bg-[#00b07a] border-2 border-[#171f33] absolute -bottom-0.5 -right-0.5"></span>
+            <span class="w-3 h-3 rounded-full bg-[#059669] border-2 border-white absolute -bottom-0.5 -right-0.5"></span>
           </div>
           <div class="min-w-0">
             <div class="flex items-center gap-1.5 min-w-0">
-              <h2 class="text-sm font-semibold text-[#dae2fd] truncate" id="hudDriverName">Driver Name</h2>
-              <span class="px-1.5 py-0.5 rounded-[2px] bg-[#2d3449] text-[#89ceff] font-mono text-[10px] whitespace-nowrap shrink-0" id="driverVehCatBadge">CAB-01</span>
+              <h2 class="text-sm font-bold text-[#0f172a] truncate" id="hudDriverName">Driver Name</h2>
+              <span class="px-1.5 py-0.5 rounded-[2px] bg-[#f0f9ff] border border-[#bae6fd] text-[#0284c7] font-mono text-[10px] font-semibold whitespace-nowrap shrink-0" id="driverVehCatBadge">CAB-01</span>
             </div>
-            <p class="text-[10px] font-mono font-medium uppercase tracking-[0.3px] text-[#4edea3] truncate mt-0.5" id="driverModeLabel">Driver Mode</p>
+            <p class="text-[10px] font-mono font-semibold uppercase tracking-[0.3px] text-[#059669] truncate mt-0.5" id="driverModeLabel">Driver Mode</p>
           </div>
         </div>
-        <button onclick="loadDriverCockpit()" class="p-2 rounded bg-[#222a3d] text-[#ffb690] hover:bg-[#2d3449] transition shrink-0" title="Refresh Dispatch">
+        <button onclick="loadDriverCockpit()" class="p-2 rounded-[6px] bg-[#f1f5f9] text-[#ea580c] border border-[#e2e8f0] hover:bg-[#e2e8f0] transition shrink-0" title="Refresh Dispatch">
           <i data-lucide="refresh-cw" class="w-4 h-4"></i>
         </button>
       </div>
@@ -149,114 +149,114 @@
       <!-- Independent Owner-Driver Available Jobs Load Board -->
       <div id="independentLoadBoardCard" class="hidden space-y-2.5">
         <div class="flex items-center justify-between px-1">
-          <h3 class="text-[10px] font-mono font-semibold uppercase tracking-[0.5px] text-[#ffb690]">Available Matching Loads</h3>
-          <button onclick="loadDriverCockpit()" class="text-[10px] font-mono font-semibold text-[#89ceff] hover:underline">REFRESH</button>
+          <h3 class="text-[10px] font-mono font-bold uppercase tracking-[0.5px] text-[#64748b]">Available Matching Loads</h3>
+          <button onclick="loadDriverCockpit()" class="text-[10px] font-mono font-bold text-[#0284c7] hover:underline">REFRESH</button>
         </div>
         <div id="driverAvailableJobsList" class="space-y-2.5"></div>
       </div>
 
       <!-- Standby Notice (When no trip is assigned) -->
-      <div id="standbyCard" class="hidden bg-[#171f33] border border-[#2d3449]/70 rounded-lg p-5 text-center shadow-lg space-y-3">
-        <div class="w-12 h-12 rounded-lg bg-[#222a3d] text-[#ffb690] grid place-items-center mx-auto">
+      <div id="standbyCard" class="hidden bg-white border border-[#e2e8f0] rounded-[8px] p-5 text-center shadow-sm space-y-3">
+        <div class="w-12 h-12 rounded-lg bg-[#fff7ed] border border-[#fed7aa] text-[#f97316] grid place-items-center mx-auto">
           <i data-lucide="coffee" class="w-6 h-6"></i>
         </div>
         <div>
-          <h3 class="font-semibold text-base text-[#dae2fd]" data-i18n="standby_title">On Standby Duty</h3>
-          <p class="text-xs text-[#e0c0b1] mt-1 max-w-xs mx-auto" id="standbySubText" data-i18n="standby_sub">
+          <h3 class="font-bold text-base text-[#0f172a]" data-i18n="standby_title">On Standby Duty</h3>
+          <p class="text-xs text-[#64748b] mt-1 max-w-xs mx-auto" id="standbySubText" data-i18n="standby_sub">
             No active freight trip assigned right now. Your fleet dispatcher will allocate your next corridor dispatch shortly.
           </p>
         </div>
         <div>
-          <button onclick="loadDriverCockpit()" class="px-4 py-2.5 rounded bg-[#222a3d] hover:bg-[#2d3449] text-[#ffb690] border border-[#2d3449] font-mono font-semibold text-xs flex items-center gap-2 mx-auto transition">
-            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> <span data-i18n="btn_check_dispatch">Check for New Dispatch</span>
+          <button onclick="loadDriverCockpit()" class="px-4 py-2.5 rounded-[6px] bg-[#f1f5f9] hover:bg-[#e2e8f0] text-[#1e293b] border border-[#cbd5e1] font-mono font-semibold text-xs flex items-center gap-2 mx-auto transition">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5 text-[#f97316]"></i> <span data-i18n="btn_check_dispatch">Check for New Dispatch</span>
           </button>
         </div>
       </div>
 
-      <!-- Active Assigned Freight Trip Card (Figma Waypoint & Mission Hero) -->
+      <!-- Active Assigned Freight Trip Card (Figma Waypoint & Light Mission Card) -->
       <div id="activeTripCard" class="hidden space-y-3">
 
-        <!-- High-Contrast Corridor Header Card (Figma 1:9541) -->
-        <div class="bg-[#222a3d] rounded-lg p-3 shadow-lg border border-[#2d3449] flex items-center justify-between gap-2.5">
+        <!-- High-Contrast Dark Waypoint Header Card (Figma #222a3d Banner) -->
+        <div class="kwdc-dark-banner bg-[#222a3d] rounded-[8px] p-3.5 shadow-md border border-[#2d3449] flex items-center justify-between gap-2.5">
           <div class="flex items-start gap-2.5 min-w-0">
-            <div class="w-12 h-12 rounded bg-[#f97316] text-[#0b1326] grid place-items-center shrink-0 shadow-[0_0_8px_rgba(249,115,22,0.3)]">
+            <div class="w-12 h-12 rounded-[6px] bg-[#f97316] text-white grid place-items-center shrink-0 shadow-[0_0_12px_rgba(249,115,22,0.35)]">
               <i data-lucide="navigation-2" class="w-5 h-5"></i>
             </div>
             <div class="min-w-0">
-              <p class="text-[10px] font-mono font-medium uppercase tracking-[0.5px] text-[#ffb690]">NEXT WAYPOINT &bull; DISPATCH</p>
-              <h3 class="text-base font-semibold text-[#dae2fd] truncate mt-0.5" id="tripDeliveryAddressHeading">Active Corridor</h3>
-              <p class="text-[11px] text-[#e0c0b1] truncate" id="tripOrderCorridorSub">Corridor Assignment</p>
+              <p class="text-[10px] font-mono font-semibold uppercase tracking-[0.5px] text-[#ffb690]">NEXT WAYPOINT &bull; DISPATCH</p>
+              <h3 class="text-base font-bold text-white truncate mt-0.5" id="tripDeliveryAddressHeading">Active Corridor</h3>
+              <p class="text-[11px] text-[#cbd5e1] truncate" id="tripOrderCorridorSub">Corridor Assignment</p>
             </div>
           </div>
           <div class="text-right shrink-0">
-            <p class="text-2xl font-bold text-[#dae2fd] leading-none" id="tripDistNum">--</p>
-            <p class="text-[10px] font-mono font-medium text-[#e0c0b1] tracking-[0.4px] mt-1">KM</p>
+            <p class="text-2xl font-bold text-white leading-none font-mono" id="tripDistNum">--</p>
+            <p class="text-[10px] font-mono font-semibold text-[#cbd5e1] tracking-[0.4px] mt-1">KM</p>
           </div>
         </div>
 
-        <!-- Mission Hero Card (Figma 1:9560) -->
-        <div class="bg-[#171f33] border border-[#2d3449]/70 rounded-lg p-3.5 shadow-md space-y-3">
+        <!-- Mission Hero Card (Light Workspace White Surface) -->
+        <div class="bg-white border border-[#e2e8f0] rounded-[8px] p-3.5 shadow-sm space-y-3">
           <div class="flex items-center justify-between gap-2 pb-1">
             <div class="flex items-center gap-2 min-w-0">
-              <span class="font-mono font-semibold text-sm text-[#ffb690] tracking-[0.28px]" id="tripOrderNumber">
+              <span class="font-mono font-bold text-sm text-[#ea580c] tracking-[0.28px]" id="tripOrderNumber">
                 FRT-ORDER
               </span>
-              <span class="px-2 py-0.5 rounded-[2px] text-[10px] font-mono font-medium uppercase tracking-[0.4px]" id="tripStatusBadge">
+              <span class="px-2 py-0.5 rounded-[2px] text-[10px] font-mono font-bold uppercase tracking-[0.4px]" id="tripStatusBadge">
                 ASSIGNED
               </span>
             </div>
-            <span class="text-[10px] font-mono text-[#89ceff]">● LIVE IRD SYNC</span>
+            <span class="text-[10px] font-mono font-semibold text-[#0284c7]">● LIVE IRD SYNC</span>
           </div>
 
-          <div class="bg-[#131b2e] rounded p-2.5 border border-[#2d3449]/60 space-y-2">
+          <div class="bg-[#f8fafc] rounded-[6px] p-3 border border-[#e2e8f0] space-y-2">
             <div>
-              <p class="text-[10px] font-mono uppercase tracking-[0.4px] text-[#e0c0b1]">CARGO CONSIGNMENT</p>
-              <h3 class="text-sm font-semibold text-[#dae2fd] mt-0.5" id="tripCargo">Assigned Freight Cargo</h3>
-              <p class="text-[11px] font-mono text-[#89ceff] mt-0.5" id="tripCorridorDistance">Distance &amp; Weight</p>
+              <p class="text-[10px] font-mono uppercase tracking-[0.4px] text-[#64748b] font-semibold">CARGO CONSIGNMENT</p>
+              <h3 class="text-sm font-bold text-[#0f172a] mt-0.5" id="tripCargo">Assigned Freight Cargo</h3>
+              <p class="text-[11px] font-mono text-[#0284c7] mt-0.5 font-medium" id="tripCorridorDistance">Distance &amp; Weight</p>
             </div>
-            <div class="pt-2 border-t border-[#2d3449]/60 flex items-center justify-between">
-              <span class="text-[10px] font-mono uppercase text-[#e0c0b1]">AGREED FARE (COD):</span>
-              <span class="text-sm font-mono font-bold text-[#4edea3]" id="tripAgreedFare">Rs. 0</span>
+            <div class="pt-2 border-t border-[#e2e8f0] flex items-center justify-between">
+              <span class="text-[10px] font-mono uppercase text-[#64748b] font-semibold">AGREED FARE (COD):</span>
+              <span class="text-sm font-mono font-bold text-[#059669]" id="tripAgreedFare">Rs. 0</span>
             </div>
           </div>
 
           <!-- Emergency Reassignment Notice if applicable -->
-          <div id="tripRescueAlert" class="hidden p-3 rounded bg-[#93000a]/60 border border-[#ffb4ab]/30 text-[#ffb4ab] text-xs flex items-center gap-2.5">
+          <div id="tripRescueAlert" class="hidden p-3 rounded bg-[#fef2f2] border border-[#fecaca] text-[#dc2626] text-xs font-medium flex items-center gap-2.5">
             <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0"></i>
             <span id="tripRescueText">Emergency Rescue Dispatch assigned due to vehicle breakdown.</span>
           </div>
 
           <!-- Corridors: Origin (Pickup) & Destination (Delivery) -->
           <div class="space-y-2 pt-1 font-sans">
-            <div class="flex items-start gap-2.5 bg-[#131b2e] p-2.5 rounded border border-[#2d3449]/60">
-              <span class="w-7 h-7 rounded bg-[#222a3d] text-[#4edea3] grid place-items-center shrink-0 mt-0.5">
+            <div class="flex items-start gap-2.5 bg-[#f8fafc] p-2.5 rounded-[6px] border border-[#e2e8f0]">
+              <span class="w-7 h-7 rounded bg-[#ecfdf5] border border-[#a7f3d0] text-[#059669] grid place-items-center shrink-0 mt-0.5">
                 <i data-lucide="warehouse" class="w-3.5 h-3.5"></i>
               </span>
               <div class="flex-1 min-w-0">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="text-[10px] font-mono font-medium text-[#4edea3] uppercase tracking-[0.4px]" data-i18n="tag_pickup">1. PICKUP WAREHOUSE</span>
-                  <a id="btnCallPickup" href="#" class="inline-flex items-center gap-1 text-[10px] font-mono text-[#4edea3] bg-[#222a3d] px-2 py-0.5 rounded-[2px] border border-[#2d3449]">
+                  <span class="text-[10px] font-mono font-bold text-[#059669] uppercase tracking-[0.4px]" data-i18n="tag_pickup">1. PICKUP WAREHOUSE</span>
+                  <a id="btnCallPickup" href="#" class="inline-flex items-center gap-1 text-[10px] font-mono font-semibold text-[#059669] bg-[#ecfdf5] px-2 py-0.5 rounded-[2px] border border-[#a7f3d0]">
                     <i data-lucide="phone" class="w-3 h-3"></i> Call
                   </a>
                 </div>
-                <h4 class="font-semibold text-[#dae2fd] text-xs mt-0.5 truncate" id="tripPickupName">Origin Hub</h4>
-                <p class="text-[11px] text-[#e0c0b1] mt-0.5" id="tripPickupAddress">Pickup Address</p>
+                <h4 class="font-bold text-[#0f172a] text-xs mt-0.5 truncate" id="tripPickupName">Origin Hub</h4>
+                <p class="text-[11px] text-[#334155] mt-0.5" id="tripPickupAddress">Pickup Address</p>
               </div>
             </div>
 
-            <div class="flex items-start gap-2.5 bg-[#131b2e] p-2.5 rounded border border-[#2d3449]/60">
-              <span class="w-7 h-7 rounded bg-[#222a3d] text-[#ffb690] grid place-items-center shrink-0 mt-0.5">
+            <div class="flex items-start gap-2.5 bg-[#f8fafc] p-2.5 rounded-[6px] border border-[#e2e8f0]">
+              <span class="w-7 h-7 rounded bg-[#fff7ed] border border-[#fed7aa] text-[#ea580c] grid place-items-center shrink-0 mt-0.5">
                 <i data-lucide="map-pin" class="w-3.5 h-3.5"></i>
               </span>
               <div class="flex-1 min-w-0">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="text-[10px] font-mono font-medium text-[#ffb690] uppercase tracking-[0.4px]" data-i18n="tag_delivery">2. DELIVERY DESTINATION</span>
-                  <a id="btnCallConsignee" href="#" class="inline-flex items-center gap-1 text-[10px] font-mono text-[#ffb690] bg-[#222a3d] px-2 py-0.5 rounded-[2px] border border-[#2d3449]">
+                  <span class="text-[10px] font-mono font-bold text-[#ea580c] uppercase tracking-[0.4px]" data-i18n="tag_delivery">2. DELIVERY DESTINATION</span>
+                  <a id="btnCallConsignee" href="#" class="inline-flex items-center gap-1 text-[10px] font-mono font-semibold text-[#ea580c] bg-[#fff7ed] px-2 py-0.5 rounded-[2px] border border-[#fed7aa]">
                     <i data-lucide="phone" class="w-3 h-3"></i> Call Consignee
                   </a>
                 </div>
-                <h4 class="font-semibold text-[#dae2fd] text-xs mt-0.5 truncate" id="tripConsigneeName">Consignee Receiver</h4>
-                <p class="text-[11px] text-[#e0c0b1] mt-0.5" id="tripDeliveryAddress">Delivery Address</p>
+                <h4 class="font-bold text-[#0f172a] text-xs mt-0.5 truncate" id="tripConsigneeName">Consignee Receiver</h4>
+                <p class="text-[11px] text-[#334155] mt-0.5" id="tripDeliveryAddress">Delivery Address</p>
               </div>
             </div>
 
@@ -264,36 +264,36 @@
             <div id="tripMultiStopsBox" class="hidden space-y-2 pt-1"></div>
           </div>
 
-          <!-- Checkpoint Action: Big Orange Gatepass QR + Maps (Figma 1:9675 CTA) -->
+          <!-- Checkpoint Action: Big Orange Gatepass QR + Maps -->
           <div class="space-y-2 pt-1">
-            <button onclick="openGatePassModal()" class="w-full py-3.5 px-4 rounded bg-[#f97316] hover:bg-[#fb923c] text-[#0b1326] font-extrabold text-sm tracking-wide shadow-[0_0_12px_rgba(249,115,22,0.28)] flex items-center justify-center gap-2 transition active:scale-[0.98]">
+            <button onclick="openGatePassModal()" class="w-full py-3.5 px-4 rounded-[6px] bg-[#f97316] hover:bg-[#ea580c] text-white font-bold text-sm tracking-wide shadow-sm flex items-center justify-center gap-2 transition active:scale-[0.98]">
               <i data-lucide="qr-code" class="w-5 h-5"></i> <span data-i18n="btn_qr_pass">SHOW GATEPASS QR TO MARSHAL</span>
             </button>
-            <a id="btnGoogleMapsNav" href="#" target="_blank" class="w-full py-2.5 px-3 rounded bg-[#222a3d] hover:bg-[#2d3449] text-[#89ceff] border border-[#2d3449] font-mono font-semibold text-xs flex items-center justify-center gap-1.5 transition">
-              <i data-lucide="navigation" class="w-4 h-4"></i> <span data-i18n="btn_gmaps">Navigate Route (Google Maps)</span>
+            <a id="btnGoogleMapsNav" href="#" target="_blank" class="w-full py-2.5 px-3 rounded-[6px] bg-[#f1f5f9] hover:bg-[#e2e8f0] text-[#1e293b] border border-[#cbd5e1] font-mono font-semibold text-xs flex items-center justify-center gap-1.5 transition">
+              <i data-lucide="navigation" class="w-4 h-4 text-[#0284c7]"></i> <span data-i18n="btn_gmaps">Navigate Route (Google Maps)</span>
             </a>
           </div>
         </div>
 
         <!-- Dynamic Action Controls: Start Trip vs Complete Delivery -->
         <div class="space-y-2.5">
-          <button id="btnStartTrip" onclick="handleStartTrip()" class="w-full py-3.5 rounded-lg bg-[#00b07a] hover:bg-emerald-400 text-[#0b1326] font-extrabold text-sm tracking-wide shadow-lg flex items-center justify-center gap-2 transition active:scale-[0.98]">
+          <button id="btnStartTrip" onclick="handleStartTrip()" class="w-full py-3.5 rounded-[8px] bg-[#059669] hover:bg-[#047857] text-white font-bold text-sm tracking-wide shadow-sm flex items-center justify-center gap-2 transition active:scale-[0.98]">
             <i data-lucide="play" class="w-5 h-5 fill-current"></i> <span data-i18n="btn_start_trip">START TRANSIT & GPS STREAM</span>
           </button>
 
           <div id="inTransitActions" class="hidden space-y-2.5">
-            <div class="p-3 bg-[#171f33] border border-[#4edea3]/30 rounded-lg flex items-center justify-between text-xs text-[#4edea3]">
+            <div class="p-3 bg-[#ecfdf5] border border-[#a7f3d0] rounded-[8px] flex items-center justify-between text-xs text-[#047857]">
               <span class="flex items-center gap-2">
-                <span class="w-2.5 h-2.5 rounded-full bg-[#4edea3] animate-pulse"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-[#059669] animate-pulse"></span>
                 <span>
-                  <span data-i18n="telemetry_active_msg">Live GPS Corridors Broadcasting</span>
-                  <span id="gpsAccuracyBadge" class="block text-[10px] font-mono text-[#89ceff]">Acquiring GPS lock...</span>
+                  <span class="font-semibold" data-i18n="telemetry_active_msg">Live GPS Corridors Broadcasting</span>
+                  <span id="gpsAccuracyBadge" class="block text-[10px] font-mono text-[#0284c7]">Acquiring GPS lock...</span>
                 </span>
               </span>
-              <button onclick="pingLiveLocation(true)" class="text-[#ffb690] font-mono underline font-bold text-[11px]" data-i18n="btn_sync_gps">Ping Location</button>
+              <button onclick="pingLiveLocation(true)" class="text-[#ea580c] font-mono underline font-bold text-[11px]" data-i18n="btn_sync_gps">Ping Location</button>
             </div>
 
-            <button onclick="openCompleteDeliveryModal()" class="w-full py-3.5 rounded-lg bg-[#f97316] hover:bg-[#fb923c] text-[#0b1326] font-extrabold text-sm tracking-wide shadow-[0_0_14px_rgba(249,115,22,0.3)] flex items-center justify-center gap-2 transition active:scale-[0.98]">
+            <button onclick="openCompleteDeliveryModal()" class="w-full py-3.5 rounded-[8px] bg-[#f97316] hover:bg-[#ea580c] text-white font-bold text-sm tracking-wide shadow-sm flex items-center justify-center gap-2 transition active:scale-[0.98]">
               <i data-lucide="check-circle-2" class="w-5 h-5"></i> <span data-i18n="btn_complete_trip">DELIVER CARGO & VERIFY OTP</span>
             </button>
           </div>
@@ -326,69 +326,69 @@
     </nav>
   </div>
 
-  <!-- Modal 1: Warehouse QR Gate Pass (Full Screen View for Gate Guards) -->
-  <dialog id="gatePassModal" class="rounded-2xl shadow-2xl p-0 w-full max-w-sm border border-[#2d3449] bg-[#131b2e] text-[#dae2fd] backdrop:bg-black/80">
-    <div class="p-4 border-b border-[#2d3449] flex items-center justify-between bg-[#171f33] rounded-t-2xl">
+  <!-- Modal 1: Warehouse QR Gate Pass (Dark Header + Light Body) -->
+  <dialog id="gatePassModal" class="rounded-xl shadow-2xl p-0 w-full max-w-sm border border-[#e2e8f0] bg-white text-[#0f172a] backdrop:bg-slate-900/60">
+    <div class="kwdc-modal-header p-4 border-b border-[#2d3449] flex items-center justify-between bg-[#131b2e] rounded-t-xl">
       <div class="flex items-center gap-2">
         <i data-lucide="shield-check" class="w-5 h-5 text-[#4edea3]"></i>
-        <h3 class="font-bold text-sm text-[#dae2fd]" data-i18n="gate_pass_title">Warehouse Security Gate Pass</h3>
+        <h3 class="font-bold text-sm text-white" data-i18n="gate_pass_title">Warehouse Security Gate Pass</h3>
       </div>
-      <button onclick="document.getElementById('gatePassModal').close()" class="p-1 rounded-lg text-[#e0c0b1] hover:text-white">
+      <button onclick="document.getElementById('gatePassModal').close()" class="p-1 rounded-lg text-[#cbd5e1] hover:text-white">
         <i data-lucide="x" class="w-5 h-5"></i>
       </button>
     </div>
-    <div class="p-6 text-center space-y-4">
-      <p class="text-xs text-[#e0c0b1]" data-i18n="gate_pass_sub">Present this QR Gate Pass to the Warehouse Incharge or Security Guard for inward/outward clearance.</p>
+    <div class="p-6 text-center space-y-4 bg-white">
+      <p class="text-xs text-[#64748b]" data-i18n="gate_pass_sub">Present this QR Gate Pass to the Warehouse Incharge or Security Guard for inward/outward clearance.</p>
 
       <!-- QR Code Display Canvas -->
-      <div class="qr-safe bg-white p-4 rounded-xl inline-block shadow-inner">
+      <div class="qr-safe bg-white p-4 rounded-xl inline-block border border-[#e2e8f0] shadow-inner">
         <img id="gatePassQrImg" src="" alt="Gate Pass QR" class="w-48 h-48 mx-auto object-contain">
       </div>
 
       <div class="space-y-1 font-mono text-xs">
-        <p class="text-[#ffb690] font-bold" id="gatePassTokenText">GP-FRT-ACTIVE</p>
-        <p class="text-[#e0c0b1]" id="gatePassVehicleText">Cab Active</p>
+        <p class="text-[#ea580c] font-bold" id="gatePassTokenText">GP-FRT-ACTIVE</p>
+        <p class="text-[#334155]" id="gatePassVehicleText">Cab Active</p>
       </div>
 
-      <button type="button" onclick="document.getElementById('gatePassModal').close()" class="w-full py-2.5 rounded-lg bg-[#222a3d] hover:bg-[#2d3449] text-[#dae2fd] font-bold text-xs" data-i18n="btn_close">
+      <button type="button" onclick="document.getElementById('gatePassModal').close()" class="w-full py-2.5 rounded-lg bg-[#f1f5f9] hover:bg-[#e2e8f0] border border-[#cbd5e1] text-[#1e293b] font-bold text-xs" data-i18n="btn_close">
         Close Gate Pass
       </button>
     </div>
   </dialog>
 
   <!-- Modal 2: Delivery Completion & e-POD with Consignee OTP -->
-  <dialog id="completeDeliveryModal" class="rounded-2xl shadow-2xl p-0 w-full max-w-sm border border-[#2d3449] bg-[#131b2e] text-[#dae2fd] backdrop:bg-black/80">
-    <div class="p-4 border-b border-[#2d3449] flex items-center justify-between bg-[#171f33] text-[#4edea3] rounded-t-2xl">
+  <dialog id="completeDeliveryModal" class="rounded-xl shadow-2xl p-0 w-full max-w-sm border border-[#e2e8f0] bg-white text-[#0f172a] backdrop:bg-slate-900/60">
+    <div class="kwdc-modal-header p-4 border-b border-[#2d3449] flex items-center justify-between bg-[#131b2e] text-white rounded-t-xl">
       <div class="flex items-center gap-2">
         <i data-lucide="package-check" class="w-5 h-5 text-[#4edea3]"></i>
-        <h3 class="font-bold text-sm text-[#dae2fd]" data-i18n="modal_epod_title">Complete Delivery (e-POD)</h3>
+        <h3 class="font-bold text-sm text-white" data-i18n="modal_epod_title">Complete Delivery (e-POD)</h3>
       </div>
-      <button onclick="document.getElementById('completeDeliveryModal').close()" class="p-1 rounded-lg text-[#e0c0b1] hover:text-white">
+      <button onclick="document.getElementById('completeDeliveryModal').close()" class="p-1 rounded-lg text-[#cbd5e1] hover:text-white">
         <i data-lucide="x" class="w-5 h-5"></i>
       </button>
     </div>
-    <form onsubmit="handleDeliveryComplete(event)" class="p-5 space-y-4 text-xs">
-      <div class="p-3 rounded-xl bg-[#171f33] border border-[#2d3449] space-y-1">
-        <span class="text-[10px] font-mono uppercase font-bold text-[#ffb690]" data-i18n="label_otp_step">Step 1: Consignee 4-Digit Handover OTP *</span>
-        <p class="text-[11px] text-[#e0c0b1]" data-i18n="otp_instruction">Ask the receiving consignee for their secret delivery OTP code sent to their phone.</p>
-        <input type="text" id="deliveryOtpInput" required pattern="[0-9]{4,6}" maxlength="6" inputmode="numeric" placeholder="e.g. 5821" class="w-full mt-2 px-3 py-2.5 rounded-lg border border-[#f97316]/70 bg-[#0b1326] text-center font-mono text-xl tracking-[0.3em] font-black text-[#ffb690] focus:outline-none">
+    <form onsubmit="handleDeliveryComplete(event)" class="p-5 space-y-4 text-xs bg-white">
+      <div class="p-3 rounded-lg bg-[#f8fafc] border border-[#e2e8f0] space-y-1">
+        <span class="text-[10px] font-mono uppercase font-bold text-[#ea580c]" data-i18n="label_otp_step">Step 1: Consignee 4-Digit Handover OTP *</span>
+        <p class="text-[11px] text-[#64748b]" data-i18n="otp_instruction">Ask the receiving consignee for their secret delivery OTP code sent to their phone.</p>
+        <input type="text" id="deliveryOtpInput" required pattern="[0-9]{4,6}" maxlength="6" inputmode="numeric" placeholder="e.g. 5821" class="w-full mt-2 px-3 py-2.5 rounded-lg border border-[#cbd5e1] bg-white text-center font-mono text-xl tracking-[0.3em] font-black text-[#0f172a] focus:outline-none focus:border-[#f97316]">
       </div>
 
       <div>
-        <label class="block font-bold text-[#e0c0b1] mb-1" data-i18n="label_remarks">Receiver Name / Consignee Remarks</label>
-        <input type="text" id="consigneeRemarksInput" placeholder="e.g. Received by Store Incharge (No damage)" class="w-full px-3 py-2 rounded-lg border border-[#2d3449] bg-[#0b1326] text-[#dae2fd] text-xs">
+        <label class="block font-bold text-[#334155] mb-1" data-i18n="label_remarks">Receiver Name / Consignee Remarks</label>
+        <input type="text" id="consigneeRemarksInput" placeholder="e.g. Received by Store Incharge (No damage)" class="w-full px-3 py-2 rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] text-xs">
       </div>
 
       <div>
-        <label class="block font-bold text-[#e0c0b1] mb-1" data-i18n="label_proof_photo">Unloading Proof Photo (Doc Ref / URL)</label>
-        <input type="text" id="proofPhotoInput" placeholder="Optional photo URL or invoice reference" class="w-full px-3 py-2 rounded-lg border border-[#2d3449] bg-[#0b1326] text-[#dae2fd] text-xs font-mono">
+        <label class="block font-bold text-[#334155] mb-1" data-i18n="label_proof_photo">Unloading Proof Photo (Doc Ref / URL)</label>
+        <input type="text" id="proofPhotoInput" placeholder="Optional photo URL or invoice reference" class="w-full px-3 py-2 rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] text-xs font-mono">
       </div>
 
       <div class="pt-2 flex items-center justify-end gap-2">
-        <button type="button" onclick="document.getElementById('completeDeliveryModal').close()" class="px-4 py-2 rounded-lg border border-[#2d3449] text-[#e0c0b1] hover:text-white text-xs font-bold" data-i18n="btn_cancel">
+        <button type="button" onclick="document.getElementById('completeDeliveryModal').close()" class="px-4 py-2 rounded-lg border border-[#cbd5e1] bg-[#f1f5f9] text-[#334155] hover:bg-[#e2e8f0] text-xs font-bold" data-i18n="btn_cancel">
           Cancel
         </button>
-        <button type="submit" class="px-5 py-2 rounded-lg bg-[#f97316] hover:bg-[#fb923c] text-[#0b1326] font-extrabold text-xs shadow flex items-center gap-1.5 transition">
+        <button type="submit" class="px-5 py-2 rounded-lg bg-[#f97316] hover:bg-[#ea580c] text-white font-bold text-xs shadow-sm flex items-center gap-1.5 transition">
           <i data-lucide="check" class="w-4 h-4"></i> <span data-i18n="btn_confirm_delivery">Confirm Delivery</span>
         </button>
       </div>
@@ -653,13 +653,13 @@
         const badge = document.getElementById('tripStatusBadge');
         if (stUpper === 'IN_TRANSIT') {
           badge.textContent = 'IN TRANSIT';
-          badge.className = 'px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-sky-500/20 text-sky-400 border border-sky-500/30';
+          badge.className = 'px-2.5 py-0.5 rounded-[4px] text-[10px] font-mono font-bold uppercase tracking-wider bg-[#f0f9ff] text-[#0284c7] border border-[#bae6fd]';
           document.getElementById('btnStartTrip').classList.add('hidden');
           document.getElementById('inTransitActions').classList.remove('hidden');
           startGpsTracking();
         } else {
           badge.textContent = stUpper || 'ASSIGNED';
-          badge.className = 'px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-amber-500/20 text-amber-400 border border-amber-500/30';
+          badge.className = 'px-2.5 py-0.5 rounded-[4px] text-[10px] font-mono font-bold uppercase tracking-wider bg-[#fff7ed] text-[#ea580c] border border-[#fed7aa]';
           document.getElementById('btnStartTrip').classList.remove('hidden');
           document.getElementById('inTransitActions').classList.add('hidden');
           if (gpsStreamInterval) clearInterval(gpsStreamInterval);
@@ -687,15 +687,15 @@
         if (stopsBox) {
           if (stops.length > 1) {
             stopsBox.classList.remove('hidden');
-            stopsBox.innerHTML = '<p class="text-[10px] font-bold text-amber-300 uppercase tracking-wider">Multi-Drop Route (' + stops.length + ' Stops)</p>' +
+            stopsBox.innerHTML = '<p class="text-[10px] font-mono font-bold text-[#ea580c] uppercase tracking-wider">Multi-Drop Route (' + stops.length + ' Stops)</p>' +
               stops.map(s => `
-                <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-700 flex items-center justify-between gap-2 text-[11px]">
+                <div class="p-2.5 rounded-[6px] bg-[#f8fafc] border border-[#e2e8f0] flex items-center justify-between gap-2 text-[11px]">
                   <div>
-                    <p class="font-bold text-white">#${s.stop_sequence}: ${s.destination_address}</p>
-                    <p class="text-slate-400">${s.consignee_name} (${s.consignee_phone})</p>
+                    <p class="font-bold text-[#0f172a]">#${s.stop_sequence}: ${s.destination_address}</p>
+                    <p class="text-[#64748b]">${s.consignee_name} (${s.consignee_phone})</p>
                   </div>
-                  ${s.is_completed ? '<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold">Done ✓</span>' :
-                    `<button onclick="completeStopItem(${trip.id}, ${s.id})" class="px-2.5 py-1 rounded bg-sky-600 text-white font-bold">Complete Drop</button>`}
+                  ${s.is_completed ? '<span class="px-2 py-0.5 rounded bg-[#ecfdf5] border border-[#a7f3d0] text-[#059669] font-bold">Done ✓</span>' :
+                    `<button onclick="completeStopItem(${trip.id}, ${s.id})" class="px-2.5 py-1 rounded bg-[#0284c7] text-white font-bold">Complete Drop</button>`}
                 </div>
               `).join('');
           } else {
@@ -752,22 +752,22 @@
         box.classList.remove('hidden');
         const jobs = data.jobs || [];
         if (jobs.length === 0) {
-          list.innerHTML = '<div class="p-4 rounded-2xl bg-slate-800/70 border border-slate-700 text-xs text-slate-400 text-center">No open matching dispatch requests right now.</div>';
+          list.innerHTML = '<div class="p-4 rounded-[8px] bg-white border border-[#e2e8f0] text-xs text-[#64748b] text-center shadow-sm">No open matching dispatch requests right now.</div>';
           return;
         }
         list.innerHTML = jobs.map(j => `
-          <div class="bg-[#171f33] border border-[#2d3449]/80 rounded-lg p-3.5 space-y-2.5 text-xs shadow-md">
+          <div class="bg-white border border-[#e2e8f0] rounded-[8px] p-3.5 space-y-2.5 text-xs shadow-sm">
             <div class="flex items-center justify-between gap-2">
-              <span class="font-mono font-bold text-[#ffb690]">${j.order_number}</span>
-              <span class="font-mono font-bold text-[#4edea3] bg-[#222a3d] px-2 py-0.5 rounded-[2px]">Trip Fare: Rs. ${Number(j.agreed_fare_npr).toLocaleString('en-IN')}</span>
+              <span class="font-mono font-bold text-[#ea580c]">${j.order_number}</span>
+              <span class="font-mono font-bold text-[#059669] bg-[#ecfdf5] border border-[#a7f3d0] px-2 py-0.5 rounded-[2px]">Trip Fare: Rs. ${Number(j.agreed_fare_npr).toLocaleString('en-IN')}</span>
             </div>
-            <p class="font-semibold text-[#dae2fd] text-sm">${j.cargo_description}</p>
-            <p class="text-[11px] text-[#e0c0b1]">${j.pickup_address} &rarr; ${j.delivery_address} <span class="text-[#89ceff] font-mono">(${j.total_distance_km} KM)</span></p>
-            <p class="text-[10px] text-[#e0c0b1] font-mono">Net Retained after 10% Commission: <span class="text-[#4edea3]">Rs. ${Number(j.net_retained_npr).toLocaleString('en-IN')}</span></p>
+            <p class="font-bold text-[#0f172a] text-sm">${j.cargo_description}</p>
+            <p class="text-[11px] text-[#334155]">${j.pickup_address} &rarr; ${j.delivery_address} <span class="text-[#0284c7] font-mono font-semibold">(${j.total_distance_km} KM)</span></p>
+            <p class="text-[10px] text-[#64748b] font-mono">Net Retained after 10% Commission: <span class="text-[#059669] font-bold">Rs. ${Number(j.net_retained_npr).toLocaleString('en-IN')}</span></p>
             <div class="grid grid-cols-3 gap-2 pt-1">
-              <button onclick="driverAcceptJob(${j.id})" class="py-2 rounded bg-[#00b07a] hover:bg-emerald-400 text-[#0b1326] font-extrabold">Accept</button>
-              <button onclick="driverBidJob(${j.id}, ${j.agreed_fare_npr})" class="py-2 rounded bg-[#f97316] hover:bg-[#fb923c] text-[#0b1326] font-extrabold">Raise Fare</button>
-              <button onclick="driverDeclineJob(${j.id})" class="py-2 rounded bg-[#222a3d] hover:bg-[#2d3449] text-[#e0c0b1] border border-[#2d3449] font-semibold">Decline</button>
+              <button onclick="driverAcceptJob(${j.id})" class="py-2 rounded bg-[#059669] hover:bg-[#047857] text-white font-bold">Accept</button>
+              <button onclick="driverBidJob(${j.id}, ${j.agreed_fare_npr})" class="py-2 rounded bg-[#f97316] hover:bg-[#ea580c] text-white font-bold">Raise Fare</button>
+              <button onclick="driverDeclineJob(${j.id})" class="py-2 rounded bg-[#f1f5f9] hover:bg-[#e2e8f0] text-[#334155] border border-[#cbd5e1] font-semibold">Decline</button>
             </div>
           </div>
         `).join('');

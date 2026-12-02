@@ -21,7 +21,7 @@
     }
   </script>
 </head>
-<body class="kwdc-dark bg-[#0b1326] text-[#dae2fd] antialiased font-sans">
+<body class="kwdc-dark bg-[#f8fafc] text-[#0f172a] antialiased font-sans">
   <div id="drawerBackdrop" onclick="toggleDrawer()" class="fixed inset-0 bg-slate-950/70 z-40 hidden lg:hidden"></div>
 
   <div class="flex h-screen overflow-hidden">
@@ -29,7 +29,7 @@
     <aside id="leftDrawer" class="fixed inset-y-0 left-0 z-50 w-64 bg-[#131b2e] text-[#e0c0b1] flex flex-col border-r border-[#2d3449]/70 transform -translate-x-full lg:translate-x-0 lg:static transition-transform duration-300">
       <div class="p-4 border-b border-[#2d3449]/70 flex items-center justify-between bg-[#060e20]/60">
         <a href="/" class="flex items-center gap-2.5">
-          <span class="w-9 h-9 rounded bg-[#f97316] text-[#582200] grid place-items-center font-bold shadow-[0_0_8px_rgba(249,115,22,0.28)]">
+          <span class="w-9 h-9 rounded bg-[#f97316] text-white grid place-items-center font-bold shadow-[0_0_8px_rgba(249,115,22,0.28)]">
             <i data-lucide="shield-alert" class="w-5 h-5"></i>
           </span>
           <div>
@@ -91,7 +91,7 @@
           <button type="button" id="langBtn" onclick="toggleLanguage()" class="inline-flex items-center gap-1.5 rounded border border-[#2d3449] bg-[#131b2e] px-3 py-1.5 text-xs font-mono font-semibold text-[#dae2fd] hover:border-[#f97316]">
             <span id="langLabel">नेपाली</span>
           </button>
-          <button type="button" onclick="loadSecurityDashboard()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#f97316] text-[#0b1326] text-xs font-extrabold hover:bg-[#fb923c]">
+          <button type="button" onclick="loadSecurityDashboard()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#f97316] text-white text-xs font-bold hover:bg-[#ea580c]">
             <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> <span data-i18n="btn_refresh">Refresh</span>
           </button>
         </div>

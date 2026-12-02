@@ -55,19 +55,19 @@
   @media (prefers-reduced-motion: reduce) { .pin-pulse { animation: none; } html { scroll-behavior: auto; } #signup[open] { animation: none; } }
 </style>
 </head>
-<body class="kwdc-dark bg-[#0b1326] text-[#dae2fd] antialiased">
+<body class="kwdc-dark bg-[#f8fafc] text-[#0f172a] antialiased">
 
-<!-- Header -->
+<!-- Header (Dark Obsidian Chrome) -->
 <header class="sticky top-0 z-[1000] border-b border-[#2d3449]/70">
   <div class="mx-auto max-w-7xl px-4 sm:px-6">
     <div class="flex h-16 items-center justify-between gap-4">
       <a href="#" class="flex items-center gap-2.5 shrink-0" aria-label="KTM-WDC home">
-        <span class="grid h-9 w-9 place-items-center rounded bg-[#f97316] text-[#582200] shadow-[0_0_8px_rgba(249,115,22,0.3)]">
+        <span class="grid h-9 w-9 place-items-center rounded bg-[#f97316] text-white shadow-[0_0_8px_rgba(249,115,22,0.3)]">
           <i data-lucide="warehouse" class="h-5 w-5"></i>
         </span>
         <span class="flex flex-col leading-none">
-          <span class="text-[#dae2fd] font-bold tracking-[-0.45px]">KTM-WDC</span>
-          <span class="text-[10px] font-mono uppercase tracking-[0.5px] text-[#e0c0b1] mt-1">Warehousing Exchange</span>
+          <span class="text-white font-bold tracking-[-0.45px]">KTM-WDC</span>
+          <span class="text-[10px] font-mono uppercase tracking-[0.5px] text-[#cbd5e1] mt-1">Warehousing Exchange</span>
         </span>
         <span class="ml-1 rounded-[2px] bg-[#2d3449] px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-widest text-[#ffb690]">NEPAL</span>
       </a>
@@ -80,14 +80,14 @@
 
       <div class="flex items-center gap-2" id="v0AuthArea">
         <!-- Bilingual Switcher Pill -->
-        <button onclick="toggleLanguage()" id="langBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#2d3449] bg-[#131b2e] hover:border-[#f97316] text-xs font-mono font-semibold text-[#dae2fd] transition mr-1" title="भाषा परिवर्तन गर्नुहोस् / Switch Language">
+        <button onclick="toggleLanguage()" id="langBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-white/15 bg-white/10 hover:border-[#f97316] text-xs font-mono font-semibold text-white transition mr-1" title="भाषा परिवर्तन गर्नुहोस् / Switch Language">
           <span id="langFlag">🇳🇵</span> <span id="langLabel">नेपाली</span>
         </button>
         
-        <button type="button" onclick="openPartnerModal()" data-open-signup class="hidden sm:inline-flex items-center gap-2 rounded bg-[#f97316] px-4 py-2 text-xs font-extrabold text-[#0b1326] hover:bg-[#fb923c] shadow-[0_0_8px_rgba(249,115,22,0.25)]">
+        <button type="button" onclick="openPartnerModal()" data-open-signup class="hidden sm:inline-flex items-center gap-2 rounded bg-[#f97316] px-4 py-2 text-xs font-bold text-white hover:bg-[#ea580c] shadow-[0_0_8px_rgba(249,115,22,0.25)]">
           <i data-lucide="handshake" class="h-4 w-4"></i> Partner With Us
         </button>
-        <button type="button" onclick="openSignInModal()" data-open-signin class="hidden sm:inline-flex items-center gap-2 rounded border border-[#2d3449] bg-[#171f33] px-4 py-2 text-xs font-bold text-[#dae2fd] hover:bg-[#222a3d]">
+        <button type="button" onclick="openSignInModal()" data-open-signin class="hidden sm:inline-flex items-center gap-2 rounded border border-white/15 bg-[#171f33] px-4 py-2 text-xs font-bold text-white hover:bg-[#222a3d]">
           <i data-lucide="log-in" class="h-4 w-4 text-[#89ceff]"></i> Sign In
         </button>
         <button id="menuBtn" class="lg:hidden grid h-10 w-10 place-items-center rounded text-[#e0c0b1] hover:bg-[#171f33]" aria-expanded="false" aria-controls="mobileNav">
@@ -99,14 +99,14 @@
   </div>
   <nav id="mobileNav" aria-label="Mobile" class="hidden lg:hidden border-t border-[#2d3449] bg-[#131b2e]">
     <div class="mx-auto max-w-7xl px-4 py-3 flex flex-col text-sm gap-1">
-      <a href="#available-storage" class="rounded px-3 py-2.5 text-[#dae2fd] hover:bg-[#171f33] font-medium"><span data-i18n="nav_storage">Available Storage</span></a>
-      <a href="#calculator" class="rounded px-3 py-2.5 text-[#dae2fd] hover:bg-[#171f33] font-medium"><span data-i18n="nav_calculator">Storage Calculator</span></a>
-      <a href="#map-section" class="rounded px-3 py-2.5 text-[#dae2fd] hover:bg-[#171f33] font-medium"><span data-i18n="nav_network">Logistics Network</span></a>
+      <a href="#available-storage" class="rounded px-3 py-2.5 text-white hover:bg-[#171f33] font-medium"><span data-i18n="nav_storage">Available Storage</span></a>
+      <a href="#calculator" class="rounded px-3 py-2.5 text-white hover:bg-[#171f33] font-medium"><span data-i18n="nav_calculator">Storage Calculator</span></a>
+      <a href="#map-section" class="rounded px-3 py-2.5 text-white hover:bg-[#171f33] font-medium"><span data-i18n="nav_network">Logistics Network</span></a>
       <div id="mobileAuthArea" class="pt-2 border-t border-[#2d3449] flex flex-col gap-2 mt-2">
-        <button type="button" onclick="openPartnerModal()" data-open-signup class="inline-flex items-center justify-center gap-2 rounded bg-[#f97316] px-4 py-2.5 font-extrabold text-[#0b1326]">
+        <button type="button" onclick="openPartnerModal()" data-open-signup class="inline-flex items-center justify-center gap-2 rounded bg-[#f97316] px-4 py-2.5 font-bold text-white hover:bg-[#ea580c]">
           <i data-lucide="handshake" class="h-4 w-4"></i> Partner With Us
         </button>
-        <button type="button" onclick="openSignInModal()" data-open-signin class="inline-flex items-center justify-center gap-2 rounded border border-[#2d3449] bg-[#171f33] px-4 py-2.5 font-bold text-[#dae2fd]">
+        <button type="button" onclick="openSignInModal()" data-open-signin class="inline-flex items-center justify-center gap-2 rounded border border-white/15 bg-[#171f33] px-4 py-2.5 font-bold text-white">
           <i data-lucide="log-in" class="h-4 w-4"></i> Sign In
         </button>
       </div>

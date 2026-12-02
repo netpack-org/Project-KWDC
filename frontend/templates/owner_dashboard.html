@@ -30,7 +30,7 @@
     }
   </script>
 </head>
-<body class="kwdc-dark bg-[#0b1326] text-[#dae2fd] antialiased font-sans">
+<body class="kwdc-dark bg-[#f8fafc] text-[#0f172a] antialiased font-sans">
   <!-- Mobile Drawer Backdrop -->
   <div id="drawerBackdrop" onclick="toggleDrawer()" class="fixed inset-0 bg-slate-950/70 z-40 hidden lg:hidden transition-opacity"></div>
 
@@ -40,7 +40,7 @@
       <!-- Brand & Role Header -->
       <div class="p-4 border-b border-[#2d3449]/70 flex items-center justify-between bg-[#060e20]/60">
         <a href="/" class="flex items-center gap-2.5">
-          <span class="w-9 h-9 rounded bg-[#f97316] text-[#582200] grid place-items-center font-bold shadow-[0_0_8px_rgba(249,115,22,0.28)]">
+          <span class="w-9 h-9 rounded bg-[#f97316] text-white grid place-items-center font-bold shadow-[0_0_8px_rgba(249,115,22,0.28)]">
             <i data-lucide="home" class="w-5 h-5"></i>
           </span>
           <div>
@@ -134,7 +134,7 @@
             <span id="langFlag">🇳🇵</span> <span id="langLabel">नेपाली</span>
           </button>
 
-          <button onclick="openListingModal()" class="inline-flex items-center gap-1.5 rounded bg-[#f97316] hover:bg-[#fb923c] text-[#0b1326] font-extrabold px-4 py-2 text-xs shadow-[0_0_8px_rgba(249,115,22,0.25)] transition">
+          <button onclick="openListingModal()" class="inline-flex items-center gap-1.5 rounded bg-[#f97316] hover:bg-[#ea580c] text-white font-bold px-4 py-2 text-xs shadow-[0_0_8px_rgba(249,115,22,0.25)] transition">
             <i data-lucide="plus" class="w-4 h-4"></i> <span data-i18n="btn_list_new">List New Storage</span>
           </button>
         </div>
@@ -522,7 +522,7 @@
         <div>
           <div class="flex items-center justify-between mb-1">
             <label class="block text-xs font-bold text-navy">Password *</label>
-            <button type="button" onclick="const e=document.getElementById('ownerAuthEmail').value; document.getElementById('ownerAuthModal').close(); openKwdcForgotPasswordModal(e, false);" class="text-[11px] font-bold text-[#ffb690] hover:underline">Forgot Password?</button>
+            <button type="button" onclick="const e=document.getElementById('ownerAuthEmail').value; document.getElementById('ownerAuthModal').close(); openKwdcForgotPasswordModal(e, false);" class="text-[11px] font-bold text-[#ea580c] hover:text-[#f97316] hover:underline">Forgot Password?</button>
           </div>
           <input type="password" id="ownerAuthPassword" required placeholder="••••••••" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-navy focus:outline-none" />
         </div>

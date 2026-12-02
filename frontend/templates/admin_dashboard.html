@@ -50,7 +50,7 @@
     }
   </style>
 </head>
-<body class="kwdc-dark bg-[#0b1326] text-[#dae2fd] antialiased font-sans">
+<body class="kwdc-dark bg-[#f8fafc] text-[#0f172a] antialiased font-sans">
   <div class="min-h-screen flex flex-col lg:flex-row">
 
     <!-- ===================================================================== -->
@@ -60,7 +60,7 @@
       <!-- Brand & Role Header (Figma 1:6605) -->
       <div class="p-4 border-b border-[#2d3449]/70 flex items-center justify-between bg-[#060e20]/60">
         <a href="/" class="flex items-center gap-2.5">
-          <span class="w-9 h-9 rounded bg-[#f97316] text-[#582200] grid place-items-center font-bold shadow-[0_0_8px_rgba(249,115,22,0.28)]">
+          <span class="w-9 h-9 rounded bg-[#f97316] text-white grid place-items-center font-bold shadow-[0_0_8px_rgba(249,115,22,0.28)]">
             <i data-lucide="shield-check" class="w-5 h-5"></i>
           </span>
           <div>
@@ -205,25 +205,25 @@
     <!-- ===================================================================== -->
     <div class="flex-1 flex flex-col min-w-0 overflow-y-auto">
       <!-- Top Workspace Bar (Figma 1:6565) -->
-      <header class="h-16 border-b px-4 sm:px-6 flex items-center justify-between sticky top-0 z-30">
-        <div class="flex items-center gap-3">
-          <button onclick="toggleDrawer()" class="lg:hidden p-2 rounded text-[#e0c0b1] hover:bg-[#171f33]">
+      <header class="h-16 border-b px-4 sm:px-6 flex items-center justify-between gap-2 sticky top-0 z-30">
+        <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+          <button onclick="toggleDrawer()" class="lg:hidden p-2 rounded text-[#e0c0b1] hover:bg-[#171f33] shrink-0">
             <i data-lucide="menu" class="w-5 h-5"></i>
           </button>
-          <div>
-            <h1 class="text-sm sm:text-base font-bold text-[#dae2fd]" id="pageTitle">Executive Governance Console</h1>
-            <p class="text-[11px] font-mono text-[#e0c0b1] hidden sm:block">Zero Holding Liability • Continuous Sq Ft Contracting • 13% IRD VAT Audited</p>
+          <div class="min-w-0">
+            <h1 class="text-sm sm:text-base font-bold text-[#dae2fd] truncate" id="pageTitle">Executive Governance Console</h1>
+            <p class="text-[11px] font-mono text-[#e0c0b1] hidden sm:block truncate">Zero Holding Liability • Continuous Sq Ft Contracting • 13% IRD VAT Audited</p>
           </div>
         </div>
 
-        <div class="flex items-center gap-2.5">
-          <div class="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-[2px] bg-[#131b2e] border border-[#2d3449] text-[10px] font-mono text-[#4edea3]">
+        <div class="flex items-center gap-2 shrink-0">
+          <div class="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-[2px] bg-[#131b2e] border border-[#2d3449] text-[10px] font-mono text-[#4edea3] whitespace-nowrap shrink-0">
             <span class="w-1.5 h-1.5 rounded-full bg-[#4edea3]"></span> IRD CBMS SYNCED
           </div>
-          <button onclick="const u=JSON.parse(localStorage.getItem('kwdc_user')||'null'); if(!localStorage.getItem('kwdc_admin_token')){ openKwdcPortalSignInModal({title:'SuperAdmin Sign In', subtitle:'Sign in or reset admin password via OTP'}); } else { openKwdcForgotPasswordModal((u&&u.email)||'admin@kwdc.com.np', false); }" id="adminAuthTopBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#2d3449] bg-[#131b2e] hover:border-[#f97316] text-xs font-mono font-semibold text-[#ffb690] transition">
-            <i data-lucide="key-round" class="w-3.5 h-3.5"></i> <span id="adminAuthTopLabel">Sign In / Reset PW</span>
+          <button onclick="const u=JSON.parse(localStorage.getItem('kwdc_user')||'null'); if(!localStorage.getItem('kwdc_admin_token')){ openKwdcPortalSignInModal({title:'SuperAdmin Sign In', subtitle:'Sign in or reset admin password via OTP'}); } else { openKwdcForgotPasswordModal((u&&u.email)||'admin@kwdc.com.np', false); }" id="adminAuthTopBtn" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded border border-[#2d3449] bg-[#131b2e] hover:border-[#f97316] text-xs font-mono font-semibold text-[#ffb690] whitespace-nowrap shrink-0 transition">
+            <i data-lucide="key-round" class="w-3.5 h-3.5 shrink-0"></i> <span id="adminAuthTopLabel">Sign In / Reset PW</span>
           </button>
-          <button onclick="toggleLanguage()" id="langBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#2d3449] bg-[#131b2e] hover:border-[#f97316] text-xs font-mono font-semibold text-[#dae2fd] transition" title="भाषा परिवर्तन गर्नुहोस् / Switch Language">
+          <button onclick="toggleLanguage()" id="langBtn" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded border border-[#2d3449] bg-[#131b2e] hover:border-[#f97316] text-xs font-mono font-semibold text-[#dae2fd] whitespace-nowrap shrink-0 transition" title="भाषा परिवर्तन गर्नुहोस् / Switch Language">
             <span id="langFlag">🇳🇵</span> <span id="langLabel">नेपाली</span>
           </button>
           <!-- Live DB Health Badge -->

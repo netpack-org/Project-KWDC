@@ -74,64 +74,64 @@
     if (!document.getElementById("kwdcSharedAuthDialog")) {
       const dlg = document.createElement("dialog");
       dlg.id = "kwdcSharedAuthDialog";
-      dlg.className = "rounded-2xl shadow-2xl p-0 w-full max-w-md border border-[#2d3449] bg-[#131b2e] text-[#dae2fd] backdrop:bg-slate-950/75";
+      dlg.className = "rounded-xl shadow-2xl p-0 w-full max-w-md border border-[#e2e8f0] bg-white text-[#0f172a] backdrop:bg-slate-900/60";
       dlg.innerHTML = `
-        <div class="p-5 border-b border-[#2d3449] flex items-center justify-between bg-[#060e20] rounded-t-2xl">
+        <div class="kwdc-modal-header p-5 border-b border-[#2d3449] flex items-center justify-between bg-[#131b2e] rounded-t-xl">
           <div>
-            <h3 id="kwdcSharedAuthTitle" class="font-bold text-base text-[#dae2fd]"></h3>
-            <p id="kwdcSharedAuthSub" class="text-xs text-[#e0c0b1] mt-0.5"></p>
+            <h3 id="kwdcSharedAuthTitle" class="font-bold text-base text-white"></h3>
+            <p id="kwdcSharedAuthSub" class="text-xs text-[#cbd5e1] mt-0.5"></p>
           </div>
-          <button type="button" onclick="document.getElementById('kwdcSharedAuthDialog').close()" class="p-1.5 rounded-lg text-[#e0c0b1] hover:text-white hover:bg-white/10" aria-label="Close">✕</button>
+          <button type="button" onclick="document.getElementById('kwdcSharedAuthDialog').close()" class="p-1.5 rounded-lg text-[#cbd5e1] hover:text-white hover:bg-white/10" aria-label="Close">✕</button>
         </div>
-        <div class="p-6 text-xs space-y-4">
-          <div id="kwdcSharedAuthAlert" class="hidden rounded-xl px-3.5 py-2.5 border text-xs"></div>
+        <div class="p-6 text-xs space-y-4 bg-white text-[#0f172a]">
+          <div id="kwdcSharedAuthAlert" class="hidden rounded-lg px-3.5 py-2.5 border text-xs"></div>
 
           <!-- View 1: Sign In -->
           <form id="kwdcSharedSignInForm" class="space-y-4 hidden">
             <div>
-              <label id="kwdcLblEmail" class="block font-semibold text-[#e0c0b1] mb-1.5"></label>
-              <input id="kwdcLoginEmail" type="email" required placeholder="user@kwdc.com.np" class="w-full px-3.5 py-2.5 rounded-xl border border-[#2d3449] bg-[#0b1326] text-[#dae2fd] text-xs focus:outline-none focus:border-[#f97316]" />
+              <label id="kwdcLblEmail" class="block font-semibold text-[#334155] mb-1.5"></label>
+              <input id="kwdcLoginEmail" type="email" required placeholder="user@kwdc.com.np" class="w-full px-3.5 py-2.5 rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] text-xs focus:outline-none focus:border-[#f97316]" />
             </div>
             <div>
               <div class="flex items-center justify-between mb-1.5">
-                <label id="kwdcLblPw" class="block font-semibold text-[#e0c0b1]"></label>
-                <button type="button" id="kwdcBtnSwitchForgot" class="text-[11px] font-bold text-[#ffb690] hover:text-[#f97316] underline"></button>
+                <label id="kwdcLblPw" class="block font-semibold text-[#334155]"></label>
+                <button type="button" id="kwdcBtnSwitchForgot" class="text-[11px] font-bold text-[#ea580c] hover:text-[#f97316] underline"></button>
               </div>
-              <input id="kwdcLoginPassword" type="password" required placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-xl border border-[#2d3449] bg-[#0b1326] text-[#dae2fd] text-xs focus:outline-none focus:border-[#f97316]" />
+              <input id="kwdcLoginPassword" type="password" required placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] text-xs focus:outline-none focus:border-[#f97316]" />
             </div>
-            <button type="submit" id="kwdcBtnSignInSubmit" class="w-full py-2.5 rounded-xl bg-[#f97316] hover:bg-[#fb923c] text-[#0b1326] font-extrabold text-xs transition shadow"></button>
+            <button type="submit" id="kwdcBtnSignInSubmit" class="w-full py-2.5 rounded-lg bg-[#f97316] hover:bg-[#ea580c] text-white font-bold text-xs transition shadow-sm"></button>
           </form>
 
           <!-- View 2: Forgot Password Step 1 (Send OTP) -->
           <form id="kwdcForgotStep1Form" class="space-y-4 hidden">
             <div>
-              <label id="kwdcLblForgotEmail" class="block font-semibold text-[#e0c0b1] mb-1.5"></label>
-              <input id="kwdcForgotEmail" type="email" required placeholder="registered@email.com" class="w-full px-3.5 py-2.5 rounded-xl border border-[#2d3449] bg-[#0b1326] text-[#dae2fd] text-xs focus:outline-none focus:border-[#f97316]" />
+              <label id="kwdcLblForgotEmail" class="block font-semibold text-[#334155] mb-1.5"></label>
+              <input id="kwdcForgotEmail" type="email" required placeholder="registered@email.com" class="w-full px-3.5 py-2.5 rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] text-xs focus:outline-none focus:border-[#f97316]" />
             </div>
-            <button type="submit" id="kwdcBtnSendOtp" class="w-full py-2.5 rounded-xl bg-[#f97316] hover:bg-[#fb923c] text-[#0b1326] font-extrabold text-xs transition shadow"></button>
+            <button type="submit" id="kwdcBtnSendOtp" class="w-full py-2.5 rounded-lg bg-[#f97316] hover:bg-[#ea580c] text-white font-bold text-xs transition shadow-sm"></button>
             <div class="text-center pt-1">
-              <button type="button" id="kwdcBtnBackToSignIn1" class="text-[11px] font-semibold text-[#89ceff] hover:underline"></button>
+              <button type="button" id="kwdcBtnBackToSignIn1" class="text-[11px] font-semibold text-[#0284c7] hover:underline"></button>
             </div>
           </form>
 
           <!-- View 3: Forgot Password Step 2 (Verify OTP & New Password) -->
           <form id="kwdcForgotStep2Form" class="space-y-3.5 hidden">
             <div>
-              <label id="kwdcLblOtp" class="block font-semibold text-[#e0c0b1] mb-1"></label>
-              <input id="kwdcResetOtp" type="text" required maxlength="6" pattern="[0-9]{6}" inputmode="numeric" placeholder="6-digit OTP (sandbox: 123456)" class="w-full px-3.5 py-2.5 rounded-xl border border-[#2d3449] bg-[#0b1326] text-[#dae2fd] font-mono text-center tracking-[0.25em] text-sm focus:outline-none focus:border-[#f97316]" />
+              <label id="kwdcLblOtp" class="block font-semibold text-[#334155] mb-1"></label>
+              <input id="kwdcResetOtp" type="text" required maxlength="6" pattern="[0-9]{6}" inputmode="numeric" placeholder="6-digit OTP (sandbox: 123456)" class="w-full px-3.5 py-2.5 rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] font-mono text-center tracking-[0.25em] text-sm focus:outline-none focus:border-[#f97316]" />
             </div>
             <div>
-              <label id="kwdcLblNewPw" class="block font-semibold text-[#e0c0b1] mb-1"></label>
-              <input id="kwdcResetNewPw" type="password" required minlength="6" placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-xl border border-[#2d3449] bg-[#0b1326] text-[#dae2fd] text-xs focus:outline-none focus:border-[#f97316]" />
+              <label id="kwdcLblNewPw" class="block font-semibold text-[#334155] mb-1"></label>
+              <input id="kwdcResetNewPw" type="password" required minlength="6" placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] text-xs focus:outline-none focus:border-[#f97316]" />
             </div>
             <div>
-              <label id="kwdcLblConfirmPw" class="block font-semibold text-[#e0c0b1] mb-1"></label>
-              <input id="kwdcResetConfirmPw" type="password" required minlength="6" placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-xl border border-[#2d3449] bg-[#0b1326] text-[#dae2fd] text-xs focus:outline-none focus:border-[#f97316]" />
+              <label id="kwdcLblConfirmPw" class="block font-semibold text-[#334155] mb-1"></label>
+              <input id="kwdcResetConfirmPw" type="password" required minlength="6" placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] text-xs focus:outline-none focus:border-[#f97316]" />
             </div>
-            <button type="submit" id="kwdcBtnResetSubmit" class="w-full py-2.5 rounded-xl bg-[#4edea3] hover:bg-emerald-400 text-[#0b1326] font-extrabold text-xs transition shadow"></button>
+            <button type="submit" id="kwdcBtnResetSubmit" class="w-full py-2.5 rounded-lg bg-[#059669] hover:bg-[#047857] text-white font-bold text-xs transition shadow-sm"></button>
             <div class="flex items-center justify-between pt-1">
-              <button type="button" id="kwdcBtnResendOtp" class="text-[11px] font-semibold text-[#ffb690] hover:underline">Resend OTP</button>
-              <button type="button" id="kwdcBtnBackToSignIn2" class="text-[11px] font-semibold text-[#89ceff] hover:underline"></button>
+              <button type="button" id="kwdcBtnResendOtp" class="text-[11px] font-semibold text-[#ea580c] hover:underline">Resend OTP</button>
+              <button type="button" id="kwdcBtnBackToSignIn2" class="text-[11px] font-semibold text-[#0284c7] hover:underline"></button>
             </div>
           </form>
         </div>
@@ -143,42 +143,42 @@
     if (!document.getElementById("kwdcSharedPinDialog")) {
       const pdlg = document.createElement("dialog");
       pdlg.id = "kwdcSharedPinDialog";
-      pdlg.className = "rounded-2xl shadow-2xl p-0 w-full max-w-sm border border-[#2d3449] bg-[#131b2e] text-[#dae2fd] backdrop:bg-slate-950/75";
+      pdlg.className = "rounded-xl shadow-2xl p-0 w-full max-w-sm border border-[#e2e8f0] bg-white text-[#0f172a] backdrop:bg-slate-900/60";
       pdlg.innerHTML = `
-        <div class="p-5 border-b border-[#2d3449] flex items-center justify-between bg-[#060e20] rounded-t-2xl">
+        <div class="kwdc-modal-header p-5 border-b border-[#2d3449] flex items-center justify-between bg-[#131b2e] rounded-t-xl">
           <div>
-            <h3 id="kwdcPinTitle" class="font-bold text-base text-[#dae2fd]"></h3>
-            <p id="kwdcPinSub" class="text-xs text-[#e0c0b1] mt-0.5"></p>
+            <h3 id="kwdcPinTitle" class="font-bold text-base text-white"></h3>
+            <p id="kwdcPinSub" class="text-xs text-[#cbd5e1] mt-0.5"></p>
           </div>
-          <button type="button" onclick="document.getElementById('kwdcSharedPinDialog').close()" class="p-1.5 rounded-lg text-[#e0c0b1] hover:text-white hover:bg-white/10" aria-label="Close">✕</button>
+          <button type="button" onclick="document.getElementById('kwdcSharedPinDialog').close()" class="p-1.5 rounded-lg text-[#cbd5e1] hover:text-white hover:bg-white/10" aria-label="Close">✕</button>
         </div>
-        <div class="p-6 text-xs space-y-4">
-          <div id="kwdcPinAlert" class="hidden rounded-xl px-3.5 py-2.5 border text-xs"></div>
+        <div class="p-6 text-xs space-y-4 bg-white text-[#0f172a]">
+          <div id="kwdcPinAlert" class="hidden rounded-lg px-3.5 py-2.5 border text-xs"></div>
 
           <form id="kwdcPinStep1Form" class="space-y-4">
             <div>
-              <label id="kwdcLblPinPhone" class="block font-semibold text-[#e0c0b1] mb-1.5"></label>
-              <input id="kwdcPinPhone" type="tel" required placeholder="98XXXXXXXX" class="w-full px-3.5 py-2.5 rounded-xl border border-[#2d3449] bg-[#0b1326] text-[#dae2fd] font-mono text-sm focus:outline-none focus:border-[#f97316]" />
+              <label id="kwdcLblPinPhone" class="block font-semibold text-[#334155] mb-1.5"></label>
+              <input id="kwdcPinPhone" type="tel" required placeholder="98XXXXXXXX" class="w-full px-3.5 py-2.5 rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] font-mono text-sm focus:outline-none focus:border-[#f97316]" />
             </div>
-            <button type="submit" id="kwdcBtnSendPinOtp" class="w-full py-2.5 rounded-xl bg-[#f97316] hover:bg-[#fb923c] text-[#0b1326] font-extrabold text-xs transition shadow"></button>
+            <button type="submit" id="kwdcBtnSendPinOtp" class="w-full py-2.5 rounded-lg bg-[#f97316] hover:bg-[#ea580c] text-white font-bold text-xs transition shadow-sm"></button>
           </form>
 
           <form id="kwdcPinStep2Form" class="space-y-3.5 hidden">
             <div>
-              <label id="kwdcLblPinOtp" class="block font-semibold text-[#e0c0b1] mb-1"></label>
-              <input id="kwdcPinOtp" type="text" required maxlength="6" pattern="[0-9]{6}" inputmode="numeric" placeholder="6-digit OTP (sandbox: 123456)" class="w-full px-3.5 py-2.5 rounded-xl border border-[#2d3449] bg-[#0b1326] text-[#dae2fd] font-mono text-center tracking-[0.25em] text-sm focus:outline-none focus:border-[#f97316]" />
+              <label id="kwdcLblPinOtp" class="block font-semibold text-[#334155] mb-1"></label>
+              <input id="kwdcPinOtp" type="text" required maxlength="6" pattern="[0-9]{6}" inputmode="numeric" placeholder="6-digit OTP (sandbox: 123456)" class="w-full px-3.5 py-2.5 rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] font-mono text-center tracking-[0.25em] text-sm focus:outline-none focus:border-[#f97316]" />
             </div>
             <div>
-              <label id="kwdcLblNewPin" class="block font-semibold text-[#e0c0b1] mb-1"></label>
-              <input id="kwdcNewPin" type="password" required minlength="4" maxlength="6" pattern="[0-9]{4,6}" inputmode="numeric" placeholder="••••" class="w-full px-3.5 py-2.5 rounded-xl border border-[#2d3449] bg-[#0b1326] text-[#dae2fd] font-mono text-center tracking-[0.35em] text-base focus:outline-none focus:border-[#f97316]" />
+              <label id="kwdcLblNewPin" class="block font-semibold text-[#334155] mb-1"></label>
+              <input id="kwdcNewPin" type="password" required minlength="4" maxlength="6" pattern="[0-9]{4,6}" inputmode="numeric" placeholder="••••" class="w-full px-3.5 py-2.5 rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] font-mono text-center tracking-[0.35em] text-base focus:outline-none focus:border-[#f97316]" />
             </div>
             <div>
-              <label id="kwdcLblConfirmPin" class="block font-semibold text-[#e0c0b1] mb-1"></label>
-              <input id="kwdcConfirmPin" type="password" required minlength="4" maxlength="6" pattern="[0-9]{4,6}" inputmode="numeric" placeholder="••••" class="w-full px-3.5 py-2.5 rounded-xl border border-[#2d3449] bg-[#0b1326] text-[#dae2fd] font-mono text-center tracking-[0.35em] text-base focus:outline-none focus:border-[#f97316]" />
+              <label id="kwdcLblConfirmPin" class="block font-semibold text-[#334155] mb-1"></label>
+              <input id="kwdcConfirmPin" type="password" required minlength="4" maxlength="6" pattern="[0-9]{4,6}" inputmode="numeric" placeholder="••••" class="w-full px-3.5 py-2.5 rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] font-mono text-center tracking-[0.35em] text-base focus:outline-none focus:border-[#f97316]" />
             </div>
-            <button type="submit" id="kwdcBtnPinResetSubmit" class="w-full py-2.5 rounded-xl bg-[#4edea3] hover:bg-emerald-400 text-[#0b1326] font-extrabold text-xs transition shadow"></button>
+            <button type="submit" id="kwdcBtnPinResetSubmit" class="w-full py-2.5 rounded-lg bg-[#059669] hover:bg-[#047857] text-white font-bold text-xs transition shadow-sm"></button>
             <div class="text-center pt-1">
-              <button type="button" id="kwdcBtnPinChangePhone" class="text-[11px] font-semibold text-[#89ceff] hover:underline">Change Number / Resend</button>
+              <button type="button" id="kwdcBtnPinChangePhone" class="text-[11px] font-semibold text-[#0284c7] hover:underline">Change Number / Resend</button>
             </div>
           </form>
         </div>
@@ -202,9 +202,9 @@
     el.textContent = msg;
     el.classList.remove("hidden");
     if (isError) {
-      el.className = "rounded-xl px-3.5 py-2.5 border text-xs bg-[#93000a]/40 border-[#ffb4ab]/40 text-[#ffb4ab]";
+      el.className = "rounded-lg px-3.5 py-2.5 border text-xs bg-[#fef2f2] border-[#fecaca] text-[#dc2626] font-medium";
     } else {
-      el.className = "rounded-xl px-3.5 py-2.5 border text-xs bg-emerald-950/60 border-[#4edea3]/40 text-[#4edea3]";
+      el.className = "rounded-lg px-3.5 py-2.5 border text-xs bg-[#ecfdf5] border-[#a7f3d0] text-[#059669] font-medium";
     }
   }
 
