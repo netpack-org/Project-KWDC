@@ -1053,13 +1053,6 @@
         <button type="submit" id="btnFleetSignInSubmit" class="w-full py-2.5 bg-navy text-white font-bold rounded-xl hover:bg-slate-800 transition text-xs shadow flex items-center justify-center gap-1.5">
           <i data-lucide="log-in" class="w-4 h-4 text-amber-400"></i> Sign In to Fleet Cockpit
         </button>
-
-        <div class="pt-2 border-t border-slate-100 flex items-center justify-between">
-          <span class="text-[11px] text-slate-400">Quick Testing:</span>
-          <button type="button" onclick="demoFleetLogin()" class="text-xs font-bold text-amber-600 hover:text-amber-700 flex items-center gap-1">
-            <i data-lucide="zap" class="w-3.5 h-3.5"></i> One-Click Demo Fleet Login
-          </button>
-        </div>
       </form>
 
       <!-- Tab 2: Register Fleet Partner -->
@@ -2645,33 +2638,6 @@
       }
     }
 
-    async function demoFleetLogin() {
-      try {
-        const res = await fetch('/api/auth/login', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({ email: 'fleet_audit@kwdc.com.np', password: 'Fleet@123' })
-        });
-        const data = await res.json();
-        if (res.ok) {
-          localStorage.setItem('kwdc_token', data.access_token);
-          localStorage.setItem('kwdc_user', JSON.stringify(data));
-          const modal = document.getElementById('fleetAuthModal');
-          if (modal && modal.open) modal.close();
-          updateFleetUiAuth(data, data.access_token);
-          showToast(`Signed in as verified Fleet Partner (${data.full_name})!`);
-          loadOperatorProfile();
-          loadMyFleet();
-          loadDispatchOrders();
-          loadFleetEarnings();
-        } else {
-          showToast('Demo login failed: ' + (data.detail || 'Error'), true);
-        }
-      } catch (err) {
-        showToast('Network error: ' + err.message, true);
-      }
-    }
-
     function updateFleetUiAuth(user, token) {
       const authTrigger = document.getElementById('fleetAuthTriggerBtn');
       if (user && token) {
@@ -2689,19 +2655,23 @@
     }
 
     function handleLogout() {
+      fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
       localStorage.removeItem('kwdc_token');
+      localStorage.removeItem('kwdc_admin_token');
       localStorage.removeItem('kwdc_user');
       localStorage.removeItem('kwdc_fleet_classified');
       sessionStorage.clear();
-      updateFleetUiAuth(null, null);
-      showToast('Signed out of Fleet Cockpit.');
-      openFleetAuthModal('signin');
+      window.location.replace('/login');
     }
 
     // Initialize Page
     document.addEventListener('DOMContentLoaded', () => {
       const user = JSON.parse(localStorage.getItem('kwdc_user') || 'null');
       const token = localStorage.getItem('kwdc_token') || sessionStorage.getItem('kwdc_token') || localStorage.getItem('kwdc_admin_token');
+      if (!token) {
+        window.location.replace('/login');
+        return;
+      }
       updateFleetUiAuth(user, token);
 
       const savedLang = localStorage.getItem('kwdc_lang') || 'en';

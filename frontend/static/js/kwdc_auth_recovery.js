@@ -118,7 +118,7 @@
           <form id="kwdcForgotStep2Form" class="space-y-3.5 hidden">
             <div>
               <label id="kwdcLblOtp" class="block font-semibold text-[#334155] mb-1"></label>
-              <input id="kwdcResetOtp" type="text" required maxlength="6" pattern="[0-9]{6}" inputmode="numeric" placeholder="6-digit OTP (sandbox: 123456)" class="w-full px-3.5 py-2.5 rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] font-mono text-center tracking-[0.25em] text-sm focus:outline-none focus:border-[#f97316]" />
+              <input id="kwdcResetOtp" type="text" required maxlength="6" pattern="[0-9]{6}" inputmode="numeric" placeholder="6-digit OTP" class="w-full px-3.5 py-2.5 rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] font-mono text-center tracking-[0.25em] text-sm focus:outline-none focus:border-[#f97316]" />
             </div>
             <div>
               <label id="kwdcLblNewPw" class="block font-semibold text-[#334155] mb-1"></label>
@@ -166,7 +166,7 @@
           <form id="kwdcPinStep2Form" class="space-y-3.5 hidden">
             <div>
               <label id="kwdcLblPinOtp" class="block font-semibold text-[#334155] mb-1"></label>
-              <input id="kwdcPinOtp" type="text" required maxlength="6" pattern="[0-9]{6}" inputmode="numeric" placeholder="6-digit OTP (sandbox: 123456)" class="w-full px-3.5 py-2.5 rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] font-mono text-center tracking-[0.25em] text-sm focus:outline-none focus:border-[#f97316]" />
+              <input id="kwdcPinOtp" type="text" required maxlength="6" pattern="[0-9]{6}" inputmode="numeric" placeholder="6-digit OTP" class="w-full px-3.5 py-2.5 rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] font-mono text-center tracking-[0.25em] text-sm focus:outline-none focus:border-[#f97316]" />
             </div>
             <div>
               <label id="kwdcLblNewPin" class="block font-semibold text-[#334155] mb-1"></label>
@@ -419,7 +419,7 @@
         _pinState.phone = data.phone_number || phone;
         document.getElementById("kwdcPinStep1Form").classList.add("hidden");
         document.getElementById("kwdcPinStep2Form").classList.remove("hidden");
-        showAlert("kwdcPinAlert", `${data.message} (${data.sms_provider || "SANDBOX"})`, false);
+        showAlert("kwdcPinAlert", data.message || "OTP sent to registered mobile number.", false);
       } catch (err) {
         showAlert("kwdcPinAlert", "Connection error: " + err.message, true);
       } finally {

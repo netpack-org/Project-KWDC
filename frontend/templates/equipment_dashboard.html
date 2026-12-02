@@ -592,9 +592,14 @@
     }
 
     function handleLogout() {
-      localStorage.clear();
+      fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+      localStorage.removeItem('kwdc_token');
+      localStorage.removeItem('kwdc_admin_token');
+      localStorage.removeItem('kwdc_user');
+      localStorage.removeItem('kwdc_eq_op_token');
+      localStorage.removeItem('kwdc_eq_op_profile');
       sessionStorage.clear();
-      window.location.href = '/';
+      window.location.replace('/login');
     }
 
     const I18N_EQ = {
@@ -613,8 +618,14 @@
     }
 
     document.addEventListener('DOMContentLoaded', () => {
+      const hasOwnerToken = localStorage.getItem('kwdc_token') || sessionStorage.getItem('kwdc_token');
+      const hasOpToken = localStorage.getItem('kwdc_eq_op_token');
+      if (!hasOwnerToken && !hasOpToken && !window.location.search.includes('view=operator')) {
+        window.location.replace('/login');
+        return;
+      }
       const eqBtn = document.getElementById('eqSignInBtn');
-      if (eqBtn && (localStorage.getItem('kwdc_token') || sessionStorage.getItem('kwdc_token'))) {
+      if (eqBtn && hasOwnerToken) {
         eqBtn.textContent = 'Reset Password';
         eqBtn.onclick = () => {
           const u = JSON.parse(localStorage.getItem('kwdc_user') || 'null');

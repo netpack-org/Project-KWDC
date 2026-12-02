@@ -4,8 +4,8 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="theme-color" content="#0f172a" />
-<title>KTM-WDC — Kathmandu Warehousing & Distribution Center</title>
-<meta name="description" content="Nepal's open marketplace for decentralized community storage and smart freight telemetry." />
+<title>KTM-WDC | Warehouse &amp; Distribution Connect</title>
+<meta name="description" content="KTM-WDC connects commercial warehouse space, freight deliveries, heavy equipment, and trusted teams across Nepal." />
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="/static/css/kwdc_obsidian.css" />
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
@@ -16,7 +16,7 @@
   tailwind.config = {
     theme: {
       extend: {
-        colors: { navy: '#0b1326', ink: '#060e20', amber: { DEFAULT: '#f97316' }, brand: '#89ceff', nepal: '#dc2626' },
+        colors: { navy: '#131b2e', ink: '#0f172a', amber: { DEFAULT: '#ea580c' }, brand: '#ea580c', nepal: '#dc2626' },
         fontFamily: { sans: ['Inter', 'Noto Sans Devanagari', 'system-ui', 'sans-serif'], mono: ['JetBrains Mono', 'ui-monospace', 'monospace'] }
       }
     }
@@ -24,419 +24,280 @@
 </script>
 <style>
   html { scroll-behavior: smooth; }
-  body { font-family: 'Inter', 'Noto Sans Devanagari', system-ui, sans-serif; }
-  .grid-bg { background-image: linear-gradient(rgba(148,163,184,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,.07) 1px, transparent 1px); background-size: 40px 40px; }
-  input[type=range] { -webkit-appearance: none; appearance: none; height: 8px; border-radius: 999px; background: linear-gradient(90deg, #f97316 var(--p, 0%), #2d3449 var(--p, 0%)); outline: none; }
-  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%; background: #ffb690; border: 3px solid #f97316; cursor: grab; box-shadow: 0 2px 6px rgba(0,0,0,.45); }
-  input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: #ffb690; border: 3px solid #f97316; cursor: grab; }
-  input[type=range]:focus-visible::-webkit-slider-thumb { outline: 3px solid #f97316; outline-offset: 2px; }
+  body {
+    font-family: 'Inter', 'Noto Sans Devanagari', system-ui, sans-serif;
+    background-color: #FAF9F6;
+    background-image:
+      radial-gradient(circle at 12% 10%, rgba(217, 107, 67, 0.04) 0%, transparent 40%),
+      radial-gradient(circle at 88% 18%, rgba(184, 115, 42, 0.03) 0%, transparent 45%);
+    color: #1E293B;
+  }
+  .hero-veil {
+    background: linear-gradient(90deg, #FAF8F5 0%, rgba(250,248,245,0.97) 34%, rgba(250,248,245,0.78) 54%, rgba(250,248,245,0) 74%);
+  }
+  @media (max-width: 900px) {
+    .hero-veil {
+      background: linear-gradient(180deg, rgba(250,248,245,0.98) 0%, rgba(250,248,245,0.94) 55%, rgba(250,248,245,0.75) 100%);
+    }
+  }
+  input[type=range] { -webkit-appearance: none; appearance: none; height: 8px; border-radius: 999px; background: linear-gradient(90deg, #ea580c var(--p, 0%), #E8E2D8 var(--p, 0%)); outline: none; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 3px solid #ea580c; cursor: grab; box-shadow: 0 2px 6px rgba(15,23,42,.18); }
+  input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 3px solid #ea580c; cursor: grab; }
+  input[type=range]:focus-visible::-webkit-slider-thumb { outline: 3px solid #ea580c; outline-offset: 2px; }
 
   #map { background: #0b1326; }
   .leaflet-container { font-family: 'Inter', system-ui, sans-serif; }
-  .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: #171f33; color: #dae2fd; border: 1px solid #2d3449; }
+  .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: #ffffff; color: #0f172a; border: 1px solid #e2e8f0; }
   .leaflet-popup-content { margin: 12px 14px; }
-  .leaflet-control-zoom a { background: #131b2e !important; color: #dae2fd !important; border-color: #2d3449 !important; }
-  .leaflet-control-attribution { background: rgba(11,19,38,.85) !important; color: #94a3b8 !important; }
-  .pin { width: 18px; height: 18px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(249,115,22,.28); }
+  .leaflet-control-zoom a { background: #ffffff !important; color: #0f172a !important; border-color: #cbd5e1 !important; }
+  .leaflet-control-attribution { background: rgba(255,255,255,.9) !important; color: #475569 !important; }
+  .pin { width: 18px; height: 18px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(234,88,12,.28); }
   .pin.full { box-shadow: 0 0 0 6px rgba(148,163,184,.2); }
   .pin-pulse { animation: pulse 2s infinite; }
-  @keyframes pulse { 0%,100% { box-shadow: 0 0 0 4px rgba(249,115,22,.4); } 50% { box-shadow: 0 0 0 12px rgba(249,115,22,0); } }
-  #signup::backdrop { background: rgba(6,14,32,.8); backdrop-filter: blur(6px); }
+  @keyframes pulse { 0%,100% { box-shadow: 0 0 0 4px rgba(234,88,12,.4); } 50% { box-shadow: 0 0 0 12px rgba(234,88,12,0); } }
+  #signup::backdrop { background: rgba(15,23,42,.58); backdrop-filter: blur(6px); }
   #signup[open] { animation: pop .22s ease-out; }
   @keyframes pop { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: none; } }
-  .field { width: 100%; border-radius: .5rem; border: 1px solid #2d3449; background: #0b1326; padding: .65rem .8rem; font-size: .9rem; color: #dae2fd; transition: border-color .15s, box-shadow .15s; }
-  .field::placeholder { color: #64748b; }
-  .field:focus { outline: none; border-color: #f97316; box-shadow: 0 0 0 2px rgba(249,115,22,.25); }
+  .field { width: 100%; border-radius: .65rem; border: 1px solid #cbd5e1; background: #ffffff; padding: .65rem .85rem; font-size: .9rem; color: #1E293B; transition: border-color .15s, box-shadow .15s; }
+  .field::placeholder { color: #94a3b8; }
+  .field:focus { outline: none; border-color: #ea580c; box-shadow: 0 0 0 2px rgba(234,88,12,.18); }
   .field[aria-invalid="true"] { border-color: #ef4444; box-shadow: 0 0 0 3px rgba(239,68,68,.2); }
-  .otp { width: 3rem; height: 3.5rem; text-align: center; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 1.5rem; font-weight: 600; border-radius: .5rem; border: 1.5px solid #2d3449; background: #0b1326; color: #ffb690; transition: border-color .15s, box-shadow .15s; }
-  .otp:focus { outline: none; border-color: #f97316; box-shadow: 0 0 0 2px rgba(249,115,22,.25); }
-  .otp.filled { border-color: #4edea3; }
+  .otp { width: 3rem; height: 3.5rem; text-align: center; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 1.5rem; font-weight: 600; border-radius: .65rem; border: 1.5px solid #cbd5e1; background: #ffffff; color: #0f172a; transition: border-color .15s, box-shadow .15s; }
+  .otp:focus { outline: none; border-color: #ea580c; box-shadow: 0 0 0 2px rgba(234,88,12,.18); }
+  .otp.filled { border-color: #059669; }
   @media (max-width: 400px) { .otp { width: 2.5rem; height: 3rem; font-size: 1.25rem; } }
   @media (prefers-reduced-motion: reduce) { .pin-pulse { animation: none; } html { scroll-behavior: auto; } #signup[open] { animation: none; } }
 </style>
 </head>
-<body class="kwdc-dark bg-[#f8fafc] text-[#0f172a] antialiased">
+<body class="bg-[#FAF9F6] text-[#1E293B] antialiased">
 
-<!-- Header (Dark Obsidian Chrome) -->
-<header class="sticky top-0 z-[1000] border-b border-[#2d3449]/70">
+<!-- Header (Cupertino Warm Ivory & Terracotta Wordmark + Slogan beside Partner With Us) -->
+<header class="sticky top-0 z-[1000] border-b border-[#E8E2D8] bg-[#FAF8F5]/95 backdrop-blur-md">
   <div class="mx-auto max-w-7xl px-4 sm:px-6">
-    <div class="flex h-16 items-center justify-between gap-4">
-      <a href="#" class="flex items-center gap-2.5 shrink-0" aria-label="KTM-WDC home">
-        <span class="grid h-9 w-9 place-items-center rounded bg-[#f97316] text-white shadow-[0_0_8px_rgba(249,115,22,0.3)]">
+    <div class="flex h-[74px] items-center justify-between gap-4">
+      <a href="/" class="flex items-center gap-3 shrink-0" aria-label="KTM-WDC home">
+        <span class="grid h-9 w-9 place-items-center rounded-xl bg-[#EA580C] text-white shadow-[0_4px_12px_rgba(234,88,12,0.28)]">
           <i data-lucide="warehouse" class="h-5 w-5"></i>
         </span>
         <span class="flex flex-col leading-none">
-          <span class="text-white font-bold tracking-[-0.45px]">KTM-WDC</span>
-          <span class="text-[10px] font-mono uppercase tracking-[0.5px] text-[#cbd5e1] mt-1">Warehousing Exchange</span>
+          <span class="flex items-center gap-2">
+            <span class="text-[#1E293B] font-bold text-lg tracking-tight">KTM-WDC</span>
+            <span class="hidden md:inline-flex items-center rounded-full bg-[#FFF7ED] border border-[#FED7AA] px-2.5 py-0.5 text-[11px] font-semibold text-[#EA580C]" data-i18n="brand_slogan">Space to grow. Room to move.</span>
+          </span>
+          <span class="text-[10px] font-mono uppercase tracking-[0.6px] text-[#64748B] mt-1">Warehouse &amp; Distribution Connect</span>
         </span>
-        <span class="ml-1 rounded-[2px] bg-[#2d3449] px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-widest text-[#ffb690]">NEPAL</span>
       </a>
 
-      <nav aria-label="Primary" class="hidden lg:flex items-center gap-2 text-sm">
-        <a href="#available-storage" class="rounded px-3 py-2 text-[#e0c0b1] hover:text-white hover:bg-[#171f33] font-medium flex items-center gap-1.5"><i data-lucide="building-2" class="h-4 w-4 text-[#ffb690]"></i> Available Storage</a>
-        <a href="#calculator" class="rounded px-3 py-2 text-[#e0c0b1] hover:text-white hover:bg-[#171f33] font-medium flex items-center gap-1.5"><i data-lucide="calculator" class="h-4 w-4 text-[#89ceff]"></i> Storage Calculator</a>
-        <a href="#map-section" class="rounded px-3 py-2 text-[#e0c0b1] hover:text-white hover:bg-[#171f33] font-medium flex items-center gap-1.5"><i data-lucide="map-pin" class="h-4 w-4 text-[#4edea3]"></i> Logistics Network</a>
+      <nav aria-label="Primary" class="hidden lg:flex items-center gap-6 text-sm font-semibold text-[#475569]">
+        <a href="#available-storage" class="hover:text-[#EA580C] transition" data-i18n="nav_storage">Available Storage</a>
+        <a href="#services" class="hover:text-[#EA580C] transition">Services</a>
+        <a href="#calculator" class="hover:text-[#EA580C] transition" data-i18n="nav_calculator">Storage Calculator</a>
+        <a href="#map-section" class="hover:text-[#EA580C] transition" data-i18n="nav_network">Logistics Network</a>
       </nav>
 
-      <div class="flex items-center gap-2" id="v0AuthArea">
-        <!-- Bilingual Switcher Pill -->
-        <button onclick="toggleLanguage()" id="langBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-white/15 bg-white/10 hover:border-[#f97316] text-xs font-mono font-semibold text-white transition mr-1" title="भाषा परिवर्तन गर्नुहोस् / Switch Language">
+      <div class="flex items-center gap-2 sm:gap-2.5 shrink-0" id="v0AuthArea">
+        <button onclick="toggleLanguage()" id="langBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[#E8E2D8] bg-white hover:border-[#EA580C] text-xs font-semibold text-[#1E293B] transition shadow-xs" title="भाषा परिवर्तन गर्नुहोस् / Switch Language">
           <span id="langFlag">🇳🇵</span> <span id="langLabel">नेपाली</span>
         </button>
-        
-        <button type="button" onclick="openPartnerModal()" data-open-signup class="hidden sm:inline-flex items-center gap-2 rounded bg-[#f97316] px-4 py-2 text-xs font-bold text-white hover:bg-[#ea580c] shadow-[0_0_8px_rgba(249,115,22,0.25)]">
-          <i data-lucide="handshake" class="h-4 w-4"></i> Partner With Us
+        <button type="button" onclick="openSignInModal()" data-open-signin class="hidden sm:inline-flex items-center gap-2 rounded-full border border-[#D6CCC0] bg-white px-4 py-2 text-xs font-bold text-[#1E293B] hover:bg-[#F5F2ED] transition shadow-xs">
+          <i data-lucide="log-in" class="h-3.5 w-3.5 text-[#EA580C]"></i> <span data-i18n="btn_signin">Sign In</span>
         </button>
-        <button type="button" onclick="openSignInModal()" data-open-signin class="hidden sm:inline-flex items-center gap-2 rounded border border-white/15 bg-[#171f33] px-4 py-2 text-xs font-bold text-white hover:bg-[#222a3d]">
-          <i data-lucide="log-in" class="h-4 w-4 text-[#89ceff]"></i> Sign In
+        <button type="button" onclick="openPartnerModal()" data-open-signup class="hidden sm:inline-flex items-center gap-2 rounded-full bg-[#EA580C] px-5 py-2 text-xs font-bold text-white hover:bg-[#C2410C] shadow-[0_4px_14px_rgba(234,88,12,0.28)] transition">
+          <span data-i18n="btn_partner">Partner With Us</span> <i data-lucide="arrow-right" class="h-3.5 w-3.5"></i>
         </button>
-        <button id="menuBtn" class="lg:hidden grid h-10 w-10 place-items-center rounded text-[#e0c0b1] hover:bg-[#171f33]" aria-expanded="false" aria-controls="mobileNav">
+        <button id="menuBtn" class="lg:hidden grid h-10 w-10 place-items-center rounded-full text-[#475569] hover:bg-[#F5F2ED]" aria-expanded="false" aria-controls="mobileNav">
           <span class="sr-only">Toggle menu</span>
           <i data-lucide="menu" class="h-5 w-5"></i>
         </button>
       </div>
     </div>
   </div>
-  <nav id="mobileNav" aria-label="Mobile" class="hidden lg:hidden border-t border-[#2d3449] bg-[#131b2e]">
+  <nav id="mobileNav" aria-label="Mobile" class="hidden lg:hidden border-t border-[#E8E2D8] bg-[#FAF8F5]">
     <div class="mx-auto max-w-7xl px-4 py-3 flex flex-col text-sm gap-1">
-      <a href="#available-storage" class="rounded px-3 py-2.5 text-white hover:bg-[#171f33] font-medium"><span data-i18n="nav_storage">Available Storage</span></a>
-      <a href="#calculator" class="rounded px-3 py-2.5 text-white hover:bg-[#171f33] font-medium"><span data-i18n="nav_calculator">Storage Calculator</span></a>
-      <a href="#map-section" class="rounded px-3 py-2.5 text-white hover:bg-[#171f33] font-medium"><span data-i18n="nav_network">Logistics Network</span></a>
-      <div id="mobileAuthArea" class="pt-2 border-t border-[#2d3449] flex flex-col gap-2 mt-2">
-        <button type="button" onclick="openPartnerModal()" data-open-signup class="inline-flex items-center justify-center gap-2 rounded bg-[#f97316] px-4 py-2.5 font-bold text-white hover:bg-[#ea580c]">
-          <i data-lucide="handshake" class="h-4 w-4"></i> Partner With Us
+      <a href="#available-storage" class="rounded-lg px-3 py-2.5 text-[#1E293B] hover:bg-[#F5F2ED] font-medium"><span data-i18n="nav_storage">Available Storage</span></a>
+      <a href="#services" class="rounded-lg px-3 py-2.5 text-[#1E293B] hover:bg-[#F5F2ED] font-medium">Services</a>
+      <a href="#calculator" class="rounded-lg px-3 py-2.5 text-[#1E293B] hover:bg-[#F5F2ED] font-medium"><span data-i18n="nav_calculator">Storage Calculator</span></a>
+      <a href="#map-section" class="rounded-lg px-3 py-2.5 text-[#1E293B] hover:bg-[#F5F2ED] font-medium"><span data-i18n="nav_network">Logistics Network</span></a>
+      <div id="mobileAuthArea" class="pt-2 border-t border-[#E8E2D8] flex flex-col gap-2 mt-2">
+        <button type="button" onclick="openPartnerModal()" data-open-signup class="inline-flex items-center justify-center gap-2 rounded-full bg-[#EA580C] px-4 py-2.5 font-bold text-white">
+          <span data-i18n="btn_partner">Partner With Us</span> <i data-lucide="arrow-right" class="h-4 w-4"></i>
         </button>
-        <button type="button" onclick="openSignInModal()" data-open-signin class="inline-flex items-center justify-center gap-2 rounded border border-white/15 bg-[#171f33] px-4 py-2.5 font-bold text-white">
-          <i data-lucide="log-in" class="h-4 w-4"></i> Sign In
+        <button type="button" onclick="openSignInModal()" data-open-signin class="inline-flex items-center justify-center gap-2 rounded-full border border-[#D6CCC0] bg-white px-4 py-2.5 font-bold text-[#1E293B]">
+          <i data-lucide="log-in" class="h-4 w-4 text-[#EA580C]"></i> <span data-i18n="btn_signin">Sign In</span>
         </button>
       </div>
     </div>
   </nav>
 </header>
 
-<main>
-<!-- Hero -->
-<section class="relative overflow-hidden bg-gradient-to-br from-[#0b1326] via-[#131b2e] to-[#171f33]">
-  <div class="absolute inset-0 grid-bg" aria-hidden="true"></div>
-  <div class="relative mx-auto max-w-7xl px-4 sm:px-6 py-20 sm:py-28 grid lg:grid-cols-[1.25fr_1fr] gap-12 items-center">
-    <div>
-      <p class="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-slate-300">
-        <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span> 1,240+ community warehouses live across 7 provinces
+<main id="main">
+<!-- Hero (kwdc.vercel.app Warm Ivory Campus Showcase) -->
+<section class="relative overflow-hidden bg-[#FAF8F5] border-b border-[#E8E2D8] min-h-[540px] lg:min-h-[620px] flex items-center">
+  <img src="/static/images/logistics-campus.png" alt="Illustrated warehouse campus with delivery vehicles" class="absolute inset-0 w-full h-full object-cover object-right lg:object-[88%_center]" width="1536" height="1024" />
+  <div class="hero-veil absolute inset-0 pointer-events-none" aria-hidden="true"></div>
+  <div class="relative z-10 mx-auto max-w-7xl w-full px-4 sm:px-6 py-16 sm:py-24">
+    <div class="max-w-xl">
+      <p class="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.08em] text-[#EA580C]">
+        <i data-lucide="sparkles" class="h-3.5 w-3.5"></i> Warehouse &amp; Distribution Connect
       </p>
-      <h1 class="mt-6 text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-white text-balance leading-[1.05]">
-        Kathmandu Warehousing &amp; Distribution Center
+      <h1 class="mt-3 text-5xl sm:text-6xl font-bold tracking-tight text-[#1E293B] leading-[1.06]">
+        KTM-WDC
       </h1>
-      <p class="mt-6 max-w-xl text-lg text-slate-300 text-pretty leading-relaxed">
-        The open marketplace for decentralized community storage and smart freight telemetry across Nepal.
+      <p class="mt-2.5 text-2xl sm:text-3xl font-medium text-[#1E293B] tracking-tight" data-i18n="brand_slogan">
+        Space to grow. Room to move.
       </p>
-      <div class="mt-9 flex flex-col sm:flex-row gap-3">
-        <a href="#available-storage" class="inline-flex items-center justify-center gap-2 rounded-lg bg-amber px-6 py-3.5 font-semibold text-navy hover:bg-amber-400 shadow-lg shadow-amber-500/20">
-          <i data-lucide="building-2" class="h-5 w-5"></i> Browse Available Storage
+      <p class="mt-4 max-w-md text-base text-[#475569] leading-relaxed" data-i18n="hero_sub">
+        Commercial warehousing, live freight dispatch and trusted fleet operations across Nepal.
+      </p>
+      <div class="mt-7 flex flex-wrap items-center gap-3">
+        <a href="#available-storage" class="inline-flex items-center justify-center gap-2 rounded-full bg-[#EA580C] hover:bg-[#C2410C] px-6 py-3 text-sm font-semibold text-white shadow-[0_4px_14px_rgba(234,88,12,0.3)] transition">
+          <span data-i18n="hero_btn_explore">Browse Available Storage</span> <i data-lucide="arrow-right" class="h-4 w-4"></i>
         </a>
-        <a href="#" onclick="openPartnerModal(); return false;" class="inline-flex items-center justify-center gap-2 rounded-lg border border-white/30 px-6 py-3.5 font-semibold text-white hover:bg-white/10">
-          <i data-lucide="plus-square" class="h-5 w-5"></i> List Empty Space
-        </a>
+        <button type="button" onclick="openPartnerModal()" class="inline-flex items-center justify-center gap-2 rounded-full border border-[#D6CCC0] bg-white hover:bg-[#F5F2ED] px-6 py-3 text-sm font-semibold text-[#1E293B] shadow-xs transition">
+          <i data-lucide="handshake" class="h-4 w-4 text-[#EA580C]"></i> <span data-i18n="hero_btn_partner">Partner With Us</span>
+        </button>
       </div>
-      <dl class="mt-12 grid grid-cols-3 gap-6 max-w-lg border-t border-white/10 pt-8">
-        <div><dt class="text-xs text-slate-400">Floor space listed</dt><dd class="mt-1 text-2xl font-semibold text-white">2.8M <span class="text-sm text-slate-400 font-normal">sq ft</span></dd></div>
-        <div><dt class="text-xs text-slate-400">Fleet partners</dt><dd class="mt-1 text-2xl font-semibold text-white">460+</dd></div>
-        <div><dt class="text-xs text-slate-400">Avg. rent</dt><dd class="mt-1 text-2xl font-semibold text-white">Rs. 18 <span class="text-sm text-slate-400 font-normal">/sq ft</span></dd></div>
+      <dl class="mt-10 grid grid-cols-3 gap-6 max-w-md border-t border-[#E8E2D8] pt-6">
+        <div>
+          <dt class="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Listed Facilities</dt>
+          <dd class="mt-1 text-xl font-bold text-[#1E293B] font-mono" id="heroLiveSpacesCount">0</dd>
+        </div>
+        <div>
+          <dt class="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Available Space</dt>
+          <dd class="mt-1 text-xl font-bold text-[#1E293B] font-mono" id="heroLiveSqftCount">0 <span class="text-xs font-normal text-[#64748B]">sq ft</span></dd>
+        </div>
+        <div>
+          <dt class="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">Starting Rate</dt>
+          <dd class="mt-1 text-xl font-bold text-[#059669] font-mono" id="heroLiveMinRate">—</dd>
+        </div>
       </dl>
-    </div>
-
-    <!-- Hero telemetry card -->
-    <div class="rounded-2xl border border-white/10 bg-white/[0.04] p-5 backdrop-blur" aria-label="Live freight telemetry sample">
-      <div class="flex items-center justify-between">
-        <p class="text-sm font-medium text-white">Live Freight Telemetry</p>
-        <span class="inline-flex items-center gap-1.5 text-xs text-emerald-400"><span class="h-1.5 w-1.5 rounded-full bg-emerald-400 pin-pulse"></span>Streaming</span>
-      </div>
-      <ul class="mt-4 space-y-3">
-        <li class="rounded-xl bg-navy/70 border border-white/5 p-4">
-          <div class="flex items-center justify-between text-sm"><span class="font-mono text-slate-300">BA 2 KHA 4471</span><span class="rounded bg-amber/15 px-2 py-0.5 text-xs text-amber">In transit</span></div>
-          <p class="mt-2 text-sm text-white">Birgunj ICD → Teku, Kathmandu</p>
-          <div class="mt-3 h-1.5 rounded-full bg-white/10"><div class="h-full w-[64%] rounded-full bg-amber"></div></div>
-          <div class="mt-2 flex justify-between text-xs text-slate-400"><span>4.2°C cold chain</span><span>ETA 3h 10m</span></div>
-        </li>
-        <li class="rounded-xl bg-navy/70 border border-white/5 p-4">
-          <div class="flex items-center justify-between text-sm"><span class="font-mono text-slate-300">NA 5 KHA 1198</span><span class="rounded bg-emerald-500/15 px-2 py-0.5 text-xs text-emerald-400">Docked</span></div>
-          <p class="mt-2 text-sm text-white">Satdobato Hub, Lalitpur · Bay 3</p>
-          <div class="mt-3 h-1.5 rounded-full bg-white/10"><div class="h-full w-full rounded-full bg-emerald-400"></div></div>
-          <div class="mt-2 flex justify-between text-xs text-slate-400"><span>Unloading 12 pallets</span><span>Arrived 09:42</span></div>
-        </li>
-      </ul>
     </div>
   </div>
 </section>
 
-<!-- Value proposition -->
-
-<!-- Available Storage Listings with Direct Booking -->
+<!-- Live Warehouses Listed in the System -->
 <section id="available-storage" class="mx-auto max-w-7xl px-4 sm:px-6 py-16 sm:py-20">
   <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
     <div class="max-w-2xl">
-      <p class="text-sm font-semibold uppercase tracking-widest text-amber-600 flex items-center gap-1.5">
-        <i data-lucide="badge-check" class="h-4 w-4"></i> Audited Community Warehouses
+      <p class="text-xs font-bold uppercase tracking-[0.08em] text-[#EA580C] flex items-center gap-1.5">
+        <i data-lucide="badge-check" class="h-4 w-4"></i> Verified System Facilities
       </p>
-      <h2 class="mt-2 text-3xl sm:text-4xl font-bold tracking-tight text-navy">
-        Verified Storage Spaces in Nepal
+      <h2 class="mt-2 text-3xl sm:text-4xl font-bold tracking-tight text-[#1E293B]">
+        Available Warehouses Across Nepal
       </h2>
-      <p class="mt-2 text-slate-600 text-pretty leading-relaxed">
-        Explore verified commercial basements, shutters, and godowns across Nepal. Every space is verified for heavy vehicle access, 3-phase power, CCTV security, and 13% IRD VAT audit compliance.
+      <p class="mt-2 text-[#475569] text-pretty leading-relaxed">
+        All storage facilities shown below are directly registered, audited, and published by verified property owners in the live KTM-WDC catalog.
       </p>
     </div>
-    <div class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 shadow-sm shrink-0">
-      <span class="h-2 w-2 rounded-full bg-emerald-500"></span> 6 Spaces Live &bull; Instant Allocation
+    <div class="flex items-center gap-2 shrink-0">
+      <span id="publicSpacesBadge" class="inline-flex items-center gap-2 rounded-full border border-[#E8E2D8] bg-white px-4 py-2 text-xs font-semibold text-[#1E293B] shadow-xs">
+        <span class="h-2 w-2 rounded-full bg-[#059669]"></span> Checking catalog...
+      </span>
+      <button type="button" onclick="loadPublicCatalog()" class="inline-flex items-center gap-1.5 rounded-full border border-[#E8E2D8] bg-white hover:bg-[#F5F2ED] px-3.5 py-2 text-xs font-semibold text-[#475569] shadow-xs transition" title="Refresh catalog">
+        <i data-lucide="refresh-cw" class="h-3.5 w-3.5"></i>
+      </button>
     </div>
   </div>
 
-  <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-    <!-- Card 1: Teku Bazaar -->
-    <article class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm hover:shadow-md transition flex flex-col justify-between">
-      <div>
-        <div class="flex items-start justify-between gap-3 mb-3">
-          <span class="w-10 h-10 rounded-xl bg-navy text-amber-400 grid place-items-center">
-            <i data-lucide="arrow-down-to-line" class="w-5 h-5"></i>
-          </span>
-          <span class="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Available Now</span>
-        </div>
-        <h3 class="font-bold text-lg text-navy leading-snug">Dry Basement, Teku Bazaar</h3>
-        <p class="text-sm text-slate-600 flex items-start gap-1.5 mt-1.5">
-          <i data-lucide="map-pin" class="w-4 h-4 mt-0.5 shrink-0 text-slate-400"></i>
-          Behind Teku Hospital, near Bishnumati bridge, Kathmandu
-        </p>
-        <p class="text-xs text-slate-700 font-medium flex items-center gap-1.5 mt-1">
-          <i data-lucide="truck" class="w-3.5 h-3.5 text-slate-400"></i> 12 ft pickup lane access
-        </p>
-        <div class="flex flex-wrap gap-1.5 mt-3">
-          <span class="inline-flex items-center gap-1 text-xs font-medium bg-slate-100 rounded-md px-2 py-0.5 text-slate-700"><i data-lucide="zap" class="w-3 h-3 text-amber-600"></i> 3-Phase</span>
-          <span class="inline-flex items-center gap-1 text-xs font-medium bg-slate-100 rounded-md px-2 py-0.5 text-slate-700"><i data-lucide="cctv" class="w-3 h-3 text-slate-500"></i> CCTV</span>
-        </div>
-      </div>
-      <div class="mt-5 pt-4 border-t border-slate-100">
-        <div class="grid grid-cols-3 gap-2 text-center py-2 mb-3 bg-slate-50 rounded-xl">
-          <div><p class="text-[10px] uppercase tracking-wider text-slate-500">Total</p><p class="font-mono text-xs font-bold text-navy">1,369 sq ft</p></div>
-          <div><p class="text-[10px] uppercase tracking-wider text-slate-500">Available</p><p class="font-mono text-xs font-bold text-navy">1,369 sq ft</p></div>
-          <div><p class="text-[10px] uppercase tracking-wider text-slate-500">Tariff</p><p class="font-mono text-xs font-bold text-emerald-700">Rs. 22/sq ft</p></div>
-        </div>
-        <button type="button" onclick="bookStorageSpace('KW-2081-0142', 'Dry Basement, Teku Bazaar', 1369, 22)" class="w-full h-11 rounded-xl bg-amber hover:bg-amber-400 text-navy font-semibold flex items-center justify-center gap-2 shadow-sm transition">
-          <i data-lucide="calendar-check" class="w-4 h-4"></i> Book Space
-        </button>
-      </div>
+  <div id="publicWarehousesGrid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+    <div class="col-span-full rounded-[22px] border border-[#E8E2D8] bg-white p-10 text-center text-sm text-[#64748B]">
+      Loading verified warehouses from system catalog...
+    </div>
+  </div>
+</section>
+
+<!-- Integrated Operations (kwdc.vercel.app Glass Service Cards) -->
+<section id="services" class="mx-auto max-w-7xl px-4 sm:px-6 pb-20">
+  <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+    <div>
+      <p class="text-xs font-bold uppercase tracking-[0.08em] text-[#EA580C]">Integrated Operations</p>
+      <h2 class="mt-2 text-3xl sm:text-4xl font-bold tracking-tight text-[#1E293B]">Every move, in one place.</h2>
+    </div>
+    <button type="button" onclick="openSignInModal()" class="inline-flex items-center gap-2 text-sm font-semibold text-[#EA580C] hover:text-[#C2410C] transition">
+      Open your portal <i data-lucide="arrow-right" class="h-4 w-4"></i>
+    </button>
+  </div>
+
+  <div class="grid gap-6 md:grid-cols-3">
+    <article class="rounded-[22px] border border-[#E8E2D8] bg-white/85 backdrop-blur-md p-8 shadow-sm hover:shadow-md hover:border-[#EA580C]/30 transition">
+      <span class="grid h-12 w-12 place-items-center rounded-2xl bg-[#ECFDF5] text-[#059669]"><i data-lucide="warehouse" class="h-6 w-6"></i></span>
+      <h3 class="mt-5 text-xl font-bold text-[#1E293B]" data-i18n="card_continuous_title">Commercial Storage</h3>
+      <p class="mt-2.5 text-sm text-[#475569] leading-relaxed" data-i18n="card_continuous_sub">Contract exact continuous square feet with loading docks, CCTV oversight, and Nepal IRD 13% VAT tax invoicing.</p>
+      <button type="button" onclick="openPartnerModal('commercial_client')" class="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-[#EA580C] hover:text-[#C2410C]">
+        Explore warehousing <i data-lucide="arrow-right" class="h-4 w-4"></i>
+      </button>
     </article>
 
-    <!-- Card 2: Balkhu Ring Road -->
-    <article class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm hover:shadow-md transition flex flex-col justify-between">
-      <div>
-        <div class="flex items-start justify-between gap-3 mb-3">
-          <span class="w-10 h-10 rounded-xl bg-navy text-amber-400 grid place-items-center">
-            <i data-lucide="store" class="w-5 h-5"></i>
-          </span>
-          <span class="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Available Now</span>
-        </div>
-        <h3 class="font-bold text-lg text-navy leading-snug">Twin Shutters, Balkhu Ring Road</h3>
-        <p class="text-sm text-slate-600 flex items-start gap-1.5 mt-1.5">
-          <i data-lucide="map-pin" class="w-4 h-4 mt-0.5 shrink-0 text-slate-400"></i>
-          Opposite Balkhu Fruit &amp; Veg Wholesale Market, Lalitpur
-        </p>
-        <p class="text-xs text-slate-700 font-medium flex items-center gap-1.5 mt-1">
-          <i data-lucide="truck" class="w-3.5 h-3.5 text-slate-400"></i> 20 ft truck road
-        </p>
-        <div class="flex flex-wrap gap-1.5 mt-3">
-          <span class="inline-flex items-center gap-1 text-xs font-medium bg-slate-100 rounded-md px-2 py-0.5 text-slate-700"><i data-lucide="forklift" class="w-3 h-3 text-slate-700"></i> Forklift Ramp</span>
-          <span class="inline-flex items-center gap-1 text-xs font-medium bg-slate-100 rounded-md px-2 py-0.5 text-slate-700"><i data-lucide="cctv" class="w-3 h-3 text-slate-500"></i> CCTV</span>
-        </div>
-      </div>
-      <div class="mt-5 pt-4 border-t border-slate-100">
-        <div class="grid grid-cols-3 gap-2 text-center py-2 mb-3 bg-slate-50 rounded-xl">
-          <div><p class="text-[10px] uppercase tracking-wider text-slate-500">Total</p><p class="font-mono text-xs font-bold text-navy">2,200 sq ft</p></div>
-          <div><p class="text-[10px] uppercase tracking-wider text-slate-500">Available</p><p class="font-mono text-xs font-bold text-navy">2,200 sq ft</p></div>
-          <div><p class="text-[10px] uppercase tracking-wider text-slate-500">Tariff</p><p class="font-mono text-xs font-bold text-emerald-700">Rs. 18/sq ft</p></div>
-        </div>
-        <button type="button" onclick="bookStorageSpace('KW-2081-0177', 'Twin Shutters, Balkhu Ring Road', 2200, 18)" class="w-full h-11 rounded-xl bg-amber hover:bg-amber-400 text-navy font-semibold flex items-center justify-center gap-2 shadow-sm transition">
-          <i data-lucide="calendar-check" class="w-4 h-4"></i> Book Space
-        </button>
-      </div>
+    <article class="rounded-[22px] border border-[#E8E2D8] bg-white/85 backdrop-blur-md p-8 shadow-sm hover:shadow-md hover:border-[#EA580C]/30 transition">
+      <span class="grid h-12 w-12 place-items-center rounded-2xl bg-[#FFFBEB] text-[#D97706]"><i data-lucide="truck" class="h-6 w-6"></i></span>
+      <h3 class="mt-5 text-xl font-bold text-[#1E293B]">Live Freight Dispatch</h3>
+      <p class="mt-2.5 text-sm text-[#475569] leading-relaxed">Multi-stop route planning, Bluebook-verified carriers, driver PIN security, and real-time GPS tracking.</p>
+      <button type="button" onclick="openPartnerModal('commercial_client')" class="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-[#EA580C] hover:text-[#C2410C]">
+        Plan a delivery <i data-lucide="arrow-right" class="h-4 w-4"></i>
+      </button>
     </article>
 
-    <!-- Card 3: Kalimati Cold Chain -->
-    <article class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm hover:shadow-md transition flex flex-col justify-between">
-      <div>
-        <div class="flex items-start justify-between gap-3 mb-3">
-          <span class="w-10 h-10 rounded-xl bg-navy text-amber-400 grid place-items-center">
-            <i data-lucide="snowflake" class="w-5 h-5"></i>
-          </span>
-          <span class="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Available Now</span>
-        </div>
-        <h3 class="font-bold text-lg text-navy leading-snug">Cold Chain Godown, Kalimati</h3>
-        <p class="text-sm text-slate-600 flex items-start gap-1.5 mt-1.5">
-          <i data-lucide="map-pin" class="w-4 h-4 mt-0.5 shrink-0 text-slate-400"></i>
-          500m from Kalimati Wholesale Market, Kathmandu
-        </p>
-        <p class="text-xs text-slate-700 font-medium flex items-center gap-1.5 mt-1">
-          <i data-lucide="truck" class="w-3.5 h-3.5 text-slate-400"></i> 24 ft truck road
-        </p>
-        <div class="flex flex-wrap gap-1.5 mt-3">
-          <span class="inline-flex items-center gap-1 text-xs font-medium bg-sky-50 text-sky-700 rounded-md px-2 py-0.5"><i data-lucide="snowflake" class="w-3 h-3 text-sky-500"></i> Cold Storage</span>
-          <span class="inline-flex items-center gap-1 text-xs font-medium bg-slate-100 rounded-md px-2 py-0.5 text-slate-700"><i data-lucide="zap" class="w-3 h-3 text-amber-600"></i> 3-Phase</span>
-        </div>
-      </div>
-      <div class="mt-5 pt-4 border-t border-slate-100">
-        <div class="grid grid-cols-3 gap-2 text-center py-2 mb-3 bg-slate-50 rounded-xl">
-          <div><p class="text-[10px] uppercase tracking-wider text-slate-500">Total</p><p class="font-mono text-xs font-bold text-navy">4,800 sq ft</p></div>
-          <div><p class="text-[10px] uppercase tracking-wider text-slate-500">Available</p><p class="font-mono text-xs font-bold text-navy">4,800 sq ft</p></div>
-          <div><p class="text-[10px] uppercase tracking-wider text-slate-500">Tariff</p><p class="font-mono text-xs font-bold text-emerald-700">Rs. 34/sq ft</p></div>
-        </div>
-        <button type="button" onclick="bookStorageSpace('KW-2081-0203', 'Cold Chain Godown, Kalimati', 4800, 34)" class="w-full h-11 rounded-xl bg-amber hover:bg-amber-400 text-navy font-semibold flex items-center justify-center gap-2 shadow-sm transition">
-          <i data-lucide="calendar-check" class="w-4 h-4"></i> Book Space
-        </button>
-      </div>
-    </article>
-
-    <!-- Card 4: Birgunj ICD -->
-    <article class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm hover:shadow-md transition flex flex-col justify-between">
-      <div>
-        <div class="flex items-start justify-between gap-3 mb-3">
-          <span class="w-10 h-10 rounded-xl bg-navy text-amber-400 grid place-items-center">
-            <i data-lucide="warehouse" class="w-5 h-5"></i>
-          </span>
-          <span class="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Available Now</span>
-        </div>
-        <h3 class="font-bold text-lg text-navy leading-snug">Bonded Godown, Birgunj ICD</h3>
-        <p class="text-sm text-slate-600 flex items-start gap-1.5 mt-1.5">
-          <i data-lucide="map-pin" class="w-4 h-4 mt-0.5 shrink-0 text-slate-400"></i>
-          Adjacent to Sirsiya Dry Port Gate 2, Birgunj
-        </p>
-        <p class="text-xs text-slate-700 font-medium flex items-center gap-1.5 mt-1">
-          <i data-lucide="truck" class="w-3.5 h-3.5 text-slate-400"></i> 40 ft container road
-        </p>
-        <div class="flex flex-wrap gap-1.5 mt-3">
-          <span class="inline-flex items-center gap-1 text-xs font-medium bg-slate-100 rounded-md px-2 py-0.5 text-slate-700"><i data-lucide="forklift" class="w-3 h-3 text-slate-700"></i> Forklift Ramp</span>
-          <span class="inline-flex items-center gap-1 text-xs font-medium bg-slate-100 rounded-md px-2 py-0.5 text-slate-700"><i data-lucide="zap" class="w-3 h-3 text-amber-600"></i> 3-Phase</span>
-        </div>
-      </div>
-      <div class="mt-5 pt-4 border-t border-slate-100">
-        <div class="grid grid-cols-3 gap-2 text-center py-2 mb-3 bg-slate-50 rounded-xl">
-          <div><p class="text-[10px] uppercase tracking-wider text-slate-500">Total</p><p class="font-mono text-xs font-bold text-navy">10,950 sq ft</p></div>
-          <div><p class="text-[10px] uppercase tracking-wider text-slate-500">Available</p><p class="font-mono text-xs font-bold text-navy">10,950 sq ft</p></div>
-          <div><p class="text-[10px] uppercase tracking-wider text-slate-500">Tariff</p><p class="font-mono text-xs font-bold text-emerald-700">Rs. 12/sq ft</p></div>
-        </div>
-        <button type="button" onclick="bookStorageSpace('KW-2081-0219', 'Bonded Godown, Birgunj ICD', 10950, 12)" class="w-full h-11 rounded-xl bg-amber hover:bg-amber-400 text-navy font-semibold flex items-center justify-center gap-2 shadow-sm transition">
-          <i data-lucide="calendar-check" class="w-4 h-4"></i> Book Space
-        </button>
-      </div>
-    </article>
-
-    <!-- Card 5: Satdobato Shutter -->
-    <article class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm hover:shadow-md transition flex flex-col justify-between">
-      <div>
-        <div class="flex items-start justify-between gap-3 mb-3">
-          <span class="w-10 h-10 rounded-xl bg-navy text-amber-400 grid place-items-center">
-            <i data-lucide="store" class="w-5 h-5"></i>
-          </span>
-          <span class="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Available Now</span>
-        </div>
-        <h3 class="font-bold text-lg text-navy leading-snug">Corner Shutter, Satdobato</h3>
-        <p class="text-sm text-slate-600 flex items-start gap-1.5 mt-1.5">
-          <i data-lucide="map-pin" class="w-4 h-4 mt-0.5 shrink-0 text-slate-400"></i>
-          Satdobato chowk, beside ANFA complex, Lalitpur
-        </p>
-        <p class="text-xs text-slate-700 font-medium flex items-center gap-1.5 mt-1">
-          <i data-lucide="truck" class="w-3.5 h-3.5 text-slate-400"></i> 16 ft mini-truck road
-        </p>
-        <div class="flex flex-wrap gap-1.5 mt-3">
-          <span class="inline-flex items-center gap-1 text-xs font-medium bg-slate-100 rounded-md px-2 py-0.5 text-slate-700"><i data-lucide="cctv" class="w-3 h-3 text-slate-500"></i> CCTV</span>
-        </div>
-      </div>
-      <div class="mt-5 pt-4 border-t border-slate-100">
-        <div class="grid grid-cols-3 gap-2 text-center py-2 mb-3 bg-slate-50 rounded-xl">
-          <div><p class="text-[10px] uppercase tracking-wider text-slate-500">Total</p><p class="font-mono text-xs font-bold text-navy">684 sq ft</p></div>
-          <div><p class="text-[10px] uppercase tracking-wider text-slate-500">Available</p><p class="font-mono text-xs font-bold text-navy">684 sq ft</p></div>
-          <div><p class="text-[10px] uppercase tracking-wider text-slate-500">Tariff</p><p class="font-mono text-xs font-bold text-emerald-700">Rs. 26/sq ft</p></div>
-        </div>
-        <button type="button" onclick="bookStorageSpace('KW-2081-0231', 'Corner Shutter, Satdobato', 684, 26)" class="w-full h-11 rounded-xl bg-amber hover:bg-amber-400 text-navy font-semibold flex items-center justify-center gap-2 shadow-sm transition">
-          <i data-lucide="calendar-check" class="w-4 h-4"></i> Book Space
-        </button>
-      </div>
-    </article>
-
-    <!-- Card 6: Maharajgunj Pharma -->
-    <article class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm hover:shadow-md transition flex flex-col justify-between">
-      <div>
-        <div class="flex items-start justify-between gap-3 mb-3">
-          <span class="w-10 h-10 rounded-xl bg-navy text-amber-400 grid place-items-center">
-            <i data-lucide="arrow-down-to-line" class="w-5 h-5"></i>
-          </span>
-          <span class="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Available Now</span>
-        </div>
-        <h3 class="font-bold text-lg text-navy leading-snug">Pharma Basement, Maharajgunj</h3>
-        <p class="text-sm text-slate-600 flex items-start gap-1.5 mt-1.5">
-          <i data-lucide="map-pin" class="w-4 h-4 mt-0.5 shrink-0 text-slate-400"></i>
-          Near T.U. Teaching Hospital back gate, Kathmandu
-        </p>
-        <p class="text-xs text-slate-700 font-medium flex items-center gap-1.5 mt-1">
-          <i data-lucide="truck" class="w-3.5 h-3.5 text-slate-400"></i> 14 ft pickup road
-        </p>
-        <div class="flex flex-wrap gap-1.5 mt-3">
-          <span class="inline-flex items-center gap-1 text-xs font-medium bg-sky-50 text-sky-700 rounded-md px-2 py-0.5"><i data-lucide="snowflake" class="w-3 h-3 text-sky-500"></i> Cold Storage</span>
-          <span class="inline-flex items-center gap-1 text-xs font-medium bg-slate-100 rounded-md px-2 py-0.5 text-slate-700"><i data-lucide="zap" class="w-3 h-3 text-amber-600"></i> 3-Phase</span>
-          <span class="inline-flex items-center gap-1 text-xs font-medium bg-slate-100 rounded-md px-2 py-0.5 text-slate-700"><i data-lucide="cctv" class="w-3 h-3 text-slate-500"></i> CCTV</span>
-        </div>
-      </div>
-      <div class="mt-5 pt-4 border-t border-slate-100">
-        <div class="grid grid-cols-3 gap-2 text-center py-2 mb-3 bg-slate-50 rounded-xl">
-          <div><p class="text-[10px] uppercase tracking-wider text-slate-500">Total</p><p class="font-mono text-xs font-bold text-navy">1,711 sq ft</p></div>
-          <div><p class="text-[10px] uppercase tracking-wider text-slate-500">Available</p><p class="font-mono text-xs font-bold text-navy">1,711 sq ft</p></div>
-          <div><p class="text-[10px] uppercase tracking-wider text-slate-500">Tariff</p><p class="font-mono text-xs font-bold text-emerald-700">Rs. 38/sq ft</p></div>
-        </div>
-        <button type="button" onclick="bookStorageSpace('KW-2081-0248', 'Pharma Basement, Maharajgunj', 1711, 38)" class="w-full h-11 rounded-xl bg-amber hover:bg-amber-400 text-navy font-semibold flex items-center justify-center gap-2 shadow-sm transition">
-          <i data-lucide="calendar-check" class="w-4 h-4"></i> Book Space
-        </button>
-      </div>
+    <article class="rounded-[22px] border border-[#E8E2D8] bg-white/85 backdrop-blur-md p-8 shadow-sm hover:shadow-md hover:border-[#EA580C]/30 transition">
+      <span class="grid h-12 w-12 place-items-center rounded-2xl bg-[#FFF7ED] text-[#EA580C]"><i data-lucide="shield-check" class="h-6 w-6"></i></span>
+      <h3 class="mt-5 text-xl font-bold text-[#1E293B]" data-i18n="card_liability_title">Equipment &amp; Security</h3>
+      <p class="mt-2.5 text-sm text-[#475569] leading-relaxed" data-i18n="card_liability_sub">Certified forklifts &amp; cranes, licensed security guard posts, and Rs. 0 platform holding liability for property owners.</p>
+      <button type="button" onclick="openPartnerModal('property_owner')" class="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-[#EA580C] hover:text-[#C2410C]">
+        Connect your team <i data-lucide="arrow-right" class="h-4 w-4"></i>
+      </button>
     </article>
   </div>
 </section>
 
-<section id="marketplace" class="mx-auto max-w-7xl px-4 sm:px-6 py-20 sm:py-24">
-  <div class="max-w-2xl">
-    <p class="text-sm font-semibold uppercase tracking-widest text-brand">Why KTM-WDC</p>
-    <h2 class="mt-3 text-3xl sm:text-4xl font-bold tracking-tight text-balance">Built for how Nepal actually stores and moves goods</h2>
-    <p class="mt-4 text-slate-600 text-pretty leading-relaxed">Fair economics for space owners, predictable layouts for tenants, and tax-ready paperwork for everyone.</p>
-  </div>
-
-  <div class="mt-12 grid gap-6 md:grid-cols-3">
-    <article class="group rounded-2xl border border-slate-200 bg-white p-7 hover:border-amber hover:shadow-xl hover:shadow-slate-200/60 transition">
-      <span class="grid h-12 w-12 place-items-center rounded-xl bg-amber/15 text-amber-600"><i data-lucide="shield-check" class="h-6 w-6"></i></span>
-      <h3 class="mt-6 text-xl font-semibold tracking-tight">Rs. 0 KWDC Holding Liability</h3>
-      <p class="mt-3 text-slate-600 leading-relaxed">Payouts are guaranteed only when your space is rented. No listing fees, no subscriptions — zero platform burn while idle.</p>
-      <div class="mt-6 flex items-baseline gap-2 border-t border-slate-100 pt-5">
-        <span class="text-3xl font-bold text-navy">Rs. 0</span><span class="text-sm text-slate-500">charged on idle space</span>
+<!-- Network Roles Section (kwdc.vercel.app Warm Sand Panel) -->
+<section id="partners" class="bg-[#F4EFEB] border-y border-[#E8E2D8] py-20">
+  <div class="mx-auto max-w-7xl px-4 sm:px-6 grid lg:grid-cols-[1fr_1.1fr] gap-12 lg:gap-20 items-center">
+    <div>
+      <p class="text-xs font-bold uppercase tracking-[0.08em] text-[#EA580C]">Commercial Network</p>
+      <h2 class="mt-2 text-3xl sm:text-4xl font-bold tracking-tight text-[#1E293B] leading-tight">
+        Your expertise.<br>A shared workspace.
+      </h2>
+      <p class="mt-4 text-base text-[#475569] leading-relaxed">
+        Register as an enterprise partner or commercial operator across warehousing, freight, heavy machinery, and security.
+      </p>
+      <div class="mt-6">
+        <button type="button" onclick="openPartnerModal()" class="inline-flex items-center gap-2 rounded-full bg-[#EA580C] hover:bg-[#C2410C] px-6 py-3 text-sm font-semibold text-white shadow-sm transition">
+          <span data-i18n="btn_partner">Partner With Us</span> <i data-lucide="arrow-right" class="h-4 w-4"></i>
+        </button>
       </div>
-    </article>
+    </div>
 
-    <article class="group rounded-2xl border border-slate-200 bg-white p-7 hover:border-brand hover:shadow-xl hover:shadow-slate-200/60 transition">
-      <span class="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand"><i data-lucide="scale" class="h-6 w-6"></i></span>
-      <h3 class="mt-6 text-xl font-semibold tracking-tight">Continuous Square Footage Contracting</h3>
-      <p class="mt-3 text-slate-600 leading-relaxed">Contract the exact commercial floor space you need in continuous square feet. Transparent monthly tariffs, clear pickup access, and no arbitrary minimum block lock-in.</p>
-      <code class="mt-6 block rounded-lg bg-navy px-4 py-3 font-mono text-[13px] leading-relaxed text-blue-200 overflow-x-auto whitespace-nowrap">Gross Rent = Required Sq Ft × Base Tariff / Month</code>
-    </article>
-
-    <article class="group rounded-2xl border border-slate-200 bg-white p-7 hover:border-nepal hover:shadow-xl hover:shadow-slate-200/60 transition">
-      <span class="grid h-12 w-12 place-items-center rounded-xl bg-red-50 text-nepal"><i data-lucide="receipt-text" class="h-6 w-6"></i></span>
-      <h3 class="mt-6 text-xl font-semibold tracking-tight">Nepal IRD 13% VAT FinTech</h3>
-      <p class="mt-3 text-slate-600 leading-relaxed">Every rental generates a Schedule 13 compliant tax invoice with a verification QR, ready for IRD audit.</p>
-      <div class="mt-6 flex items-center justify-between gap-3 border-t border-slate-100 pt-5">
-        <div class="text-sm">
-          <p class="font-mono text-slate-500">INV-2083-00418</p>
-          <p class="mt-0.5 font-medium text-slate-900">VAT 13% · PAN verified</p>
-        </div>
-        <span class="grid h-12 w-12 place-items-center rounded-lg bg-slate-900 text-white"><i data-lucide="qr-code" class="h-7 w-7"></i></span>
-      </div>
-    </article>
+    <div class="rounded-[22px] border border-[#E8E2D8] bg-white/85 backdrop-blur-md px-6 py-2 shadow-sm divide-y divide-[#F0EAE1]">
+      <button type="button" onclick="openPartnerModal('property_owner')" class="w-full flex items-center gap-4 py-5 text-left font-semibold text-[15px] text-[#1E293B] hover:text-[#EA580C] transition">
+        <i data-lucide="building-2" class="h-5 w-5 text-[#EA580C] shrink-0"></i>
+        <span>Warehouse Facility Owners</span>
+        <i data-lucide="arrow-up-right" class="h-4 w-4 ml-auto text-[#94A3B8]"></i>
+      </button>
+      <button type="button" onclick="openPartnerModal('commercial_client')" class="w-full flex items-center gap-4 py-5 text-left font-semibold text-[15px] text-[#1E293B] hover:text-[#EA580C] transition">
+        <i data-lucide="package-check" class="h-5 w-5 text-[#EA580C] shrink-0"></i>
+        <span>Commercial Clients &amp; Importers</span>
+        <i data-lucide="arrow-up-right" class="h-4 w-4 ml-auto text-[#94A3B8]"></i>
+      </button>
+      <button type="button" onclick="openPartnerModal('fleet_partner')" class="w-full flex items-center gap-4 py-5 text-left font-semibold text-[15px] text-[#1E293B] hover:text-[#EA580C] transition">
+        <i data-lucide="truck" class="h-5 w-5 text-[#EA580C] shrink-0"></i>
+        <span>Drivers &amp; Fleet Owners</span>
+        <i data-lucide="arrow-up-right" class="h-4 w-4 ml-auto text-[#94A3B8]"></i>
+      </button>
+      <button type="button" onclick="openPartnerModal('equipment_owner')" class="w-full flex items-center gap-4 py-5 text-left font-semibold text-[15px] text-[#1E293B] hover:text-[#EA580C] transition">
+        <i data-lucide="forklift" class="h-5 w-5 text-[#EA580C] shrink-0"></i>
+        <span>Machinery &amp; Equipment Owners</span>
+        <i data-lucide="arrow-up-right" class="h-4 w-4 ml-auto text-[#94A3B8]"></i>
+      </button>
+      <button type="button" onclick="openPartnerModal('security_agency')" class="w-full flex items-center gap-4 py-5 text-left font-semibold text-[15px] text-[#1E293B] hover:text-[#EA580C] transition">
+        <i data-lucide="shield" class="h-5 w-5 text-[#EA580C] shrink-0"></i>
+        <span>Licensed Security Agencies</span>
+        <i data-lucide="arrow-up-right" class="h-4 w-4 ml-auto text-[#94A3B8]"></i>
+      </button>
+    </div>
   </div>
 </section>
 
 <!-- Storage Area & Tariff Calculator -->
-<section id="calculator" class="bg-white border-y border-slate-200 py-20 sm:py-24">
+<section id="calculator" class="bg-white border-b border-[#E8E2D8] py-20 sm:py-24">
   <div class="mx-auto max-w-7xl px-4 sm:px-6">
     <div class="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6 mb-12">
       <div class="max-w-2xl">
@@ -582,10 +443,39 @@
 </section>
 </main>
 
-<footer class="bg-ink text-slate-400">
-  <div class="mx-auto max-w-7xl px-4 sm:px-6 py-10 flex flex-col sm:flex-row gap-4 justify-between text-sm">
-    <p>© 2026 KTM-WDC · Kathmandu Warehousing &amp; Distribution Center</p>
-    <p>Teku Road, Kathmandu 44600 · VAT reg. under Nepal IRD</p>
+<footer class="border-t border-[#E8E2D8] bg-[#FAF8F5] text-[#475569]">
+  <div class="mx-auto max-w-7xl px-4 sm:px-6 pt-14 pb-8 grid md:grid-cols-[1.8fr_1fr_1fr] gap-10">
+    <div>
+      <a href="/" class="inline-flex items-center gap-2.5 text-[#1E293B] font-bold text-lg">
+        <span class="grid h-8 w-8 place-items-center rounded-lg bg-[#EA580C] text-white"><i data-lucide="warehouse" class="h-4 w-4"></i></span>
+        <span>KTM-WDC</span>
+      </a>
+      <p class="mt-3 text-sm leading-relaxed max-w-sm">
+        Space to grow. Room to move. Connecting verified warehousing capacity, GPS freight dispatch, heavy machinery, and site security across Nepal.
+      </p>
+      <p class="mt-3 text-xs text-[#64748B]">
+        Teku &amp; Baluwatar Freight Corridors, Kathmandu 44600 &bull; Nepal IRD Schedule 13 Compliant
+      </p>
+    </div>
+    <div>
+      <h4 class="text-xs font-bold uppercase tracking-wider text-[#1E293B] mb-3">Solutions</h4>
+      <ul class="space-y-2 text-sm">
+        <li><a href="#available-storage" class="hover:text-[#EA580C]">Verified Storage Catalog</a></li>
+        <li><a href="#calculator" class="hover:text-[#EA580C]">Tariff Estimator</a></li>
+        <li><a href="#map-section" class="hover:text-[#EA580C]">Logistics Network Map</a></li>
+      </ul>
+    </div>
+    <div>
+      <h4 class="text-xs font-bold uppercase tracking-wider text-[#1E293B] mb-3">Network Access</h4>
+      <ul class="space-y-2 text-sm">
+        <li><a href="/login" class="hover:text-[#EA580C]">Partner Portal Sign In</a></li>
+        <li><a href="#" onclick="openPartnerModal(); return false;" class="hover:text-[#EA580C]">Partner With Us</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="mx-auto max-w-7xl px-4 sm:px-6 py-6 border-t border-[#F0EAE1] flex flex-col sm:flex-row gap-3 justify-between text-xs text-[#64748B]">
+    <p>© 2026 KTM-WDC · Warehouse &amp; Distribution Connect. All rights reserved.</p>
+    <p>Kathmandu, Nepal &bull; 13% IRD VAT Auditing</p>
   </div>
 </footer>
 
@@ -635,11 +525,6 @@
     <button type="submit" id="loginSubmitBtn" class="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-navy px-5 py-3 font-semibold text-white shadow-sm hover:bg-slate-800">
       <i data-lucide="log-in" class="h-4 w-4"></i> Sign In
     </button>
-
-    <div class="rounded-xl border border-amber/30 bg-amber/5 p-3 text-xs text-slate-600">
-      <span class="font-bold text-navy">Master SuperAdmin Access:</span><br>
-      Email: <code class="font-mono text-emerald-800 font-bold">admin@kwdc.com.np</code> &bull; Password: <code class="font-mono text-emerald-800 font-bold">Admin@123</code>
-    </div>
 
     <p class="text-center text-sm text-slate-600">
       New to KTM-WDC? <a href="#" onclick="openPartnerModal(); return false;" class="font-semibold text-emerald-700 hover:underline"><span data-i18n="btn_partner">Partner With Us</span></a>
@@ -797,13 +682,17 @@
     }
   }
 
-  window.openPartnerModal = function() {
+  window.openPartnerModal = function(presetRole) {
     if (mobileNav) mobileNav.classList.add('hidden');
     const title = document.getElementById('signupTitle');
     if (title) title.textContent = 'Create Your KTM-WDC Account';
     const banner = document.getElementById('bookingBannerContainer');
     if (banner) banner.classList.add('hidden');
     if (sSignIn) sSignIn.classList.add('hidden');
+    if (role && typeof presetRole === 'string' && presetRole) {
+      role.value = presetRole;
+      role.dispatchEvent(new Event('change'));
+    }
     showStep(1);
     if (dlg) {
       if (typeof dlg.showModal === 'function') {
@@ -931,10 +820,39 @@
   // Initial calculation trigger
   setTimeout(updateStorageCalc, 100);
 
-  // Map Initialization (Defensively Wrapped)
+  // Map Initialization (Live System Nodes)
+  let landingMapInstance = null;
+  let landingMarkersLayer = null;
+  window.renderLandingMapNodes = function(warehouses) {
+    if (!landingMapInstance || !landingMarkersLayer) return;
+    landingMarkersLayer.clearLayers();
+    (warehouses || []).forEach(w => {
+      const lat = Number(w.latitude || 27.7172);
+      const lng = Number(w.longitude || 85.3240);
+      const avail = Number(w.available_sqft || 0);
+      const total = Number(w.total_sqft || avail || 1);
+      const full = avail <= 0;
+      const pct = Math.max(0, Math.min(100, Math.round((1 - avail / total) * 100)));
+      const icon = L.divIcon({
+        className: '',
+        html: `<div class="pin ${full ? 'full' : 'pin-pulse'}" style="background:${full ? '#94a3b8' : '#ea580c'}"></div>`,
+        iconSize: [18, 18],
+        iconAnchor: [9, 9]
+      });
+      const city = [w.municipality, w.district].filter(Boolean).join(', ') || 'Nepal';
+      L.marker([lat, lng], { icon, title: `${w.title}, ${city}`, keyboard: true }).addTo(landingMarkersLayer).bindPopup(`
+        <p style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#64748b;margin:0">${city}</p>
+        <p style="font-weight:700;font-size:14px;color:#0f172a;margin:4px 0 8px">${w.title}</p>
+        <div style="height:6px;border-radius:9px;background:#e2e8f0;overflow:hidden"><div style="height:100%;width:${pct}%;background:${full ? '#94a3b8' : '#ea580c'}"></div></div>
+        <p style="font-size:12px;color:#334155;margin:8px 0 0">${full ? 'Fully booked' : `<b style="color:#ea580c">${fmt(avail)} sq ft</b> free of ${fmt(total)}`}</p>`);
+    });
+  };
+
   try {
     if (typeof L !== 'undefined' && document.getElementById('map')) {
       const map = L.map('map', { zoomControl: true, scrollWheelZoom: false, attributionControl: true, minZoom: 6, maxZoom: 15 });
+      landingMapInstance = map;
+      landingMarkersLayer = L.layerGroup().addTo(map);
       map.attributionControl.setPrefix(false).addAttribution('Boundaries: Survey Dept. Nepal / OCHA');
       const nepal = L.geoJSON(window.NEPAL_PROVINCES, {
         style: f => ({ color: '#334155', weight: 1, fillColor: f.properties.name === 'Bagmati' || f.properties.name === 'Madhesh' ? '#1e3a8a' : '#1e293b', fillOpacity: 0.9 }),
@@ -944,32 +862,8 @@
       map.fitBounds(nepalBounds, { padding: [10, 10] });
       map.setMaxBounds(nepalBounds.pad(0.6));
 
-      const sites = [
-        { name: 'Teku Community Warehouse', city: 'Kathmandu', lat: 27.6950, lng: 85.3060, free: 6000, total: 10000 },
-        { name: 'Balaju Industrial Store', city: 'Kathmandu', lat: 27.7350, lng: 85.3010, free: 2400, total: 8000 },
-        { name: 'Koteshwor Cold Hub', city: 'Kathmandu', lat: 27.6785, lng: 85.3490, free: 0, total: 5000 },
-        { name: 'Kalimati Agro Depot', city: 'Kathmandu', lat: 27.6985, lng: 85.2930, free: 1500, total: 6000 },
-        { name: 'Patan Industrial Estate', city: 'Lalitpur', lat: 27.6660, lng: 85.3140, free: 4200, total: 12000 },
-        { name: 'Satdobato Hub', city: 'Lalitpur', lat: 27.6580, lng: 85.3260, free: 3000, total: 7000 },
-        { name: 'Imadol Micro-Storage', city: 'Lalitpur', lat: 27.6620, lng: 85.3450, free: 0, total: 2500 },
-        { name: 'Sirsiya ICD Dry Port', city: 'Birgunj', lat: 27.0330, lng: 84.8580, free: 18000, total: 40000 },
-        { name: 'Birgunj Bypass Godown', city: 'Birgunj', lat: 27.0050, lng: 84.8900, free: 5000, total: 15000 },
-        { name: 'Parwanipur Logistics Yard', city: 'Birgunj', lat: 27.0620, lng: 84.9300, free: 7500, total: 20000 },
-      ];
-
       L.polyline([[27.033, 84.858], [27.43, 85.03], [27.70, 85.17], [27.695, 85.306]], { color: '#3b82f6', weight: 3, dashArray: '6 8', opacity: 0.9 }).addTo(map)
         .bindTooltip('Birgunj – Kathmandu freight corridor (~135 km)', { sticky: true });
-
-      sites.forEach(s => {
-        const full = s.free === 0;
-        const icon = L.divIcon({ className: '', html: `<div class="pin ${full ? 'full' : 'pin-pulse'}" style="background:${full ? '#94a3b8' : '#f59e0b'}"></div>`, iconSize: [18, 18], iconAnchor: [9, 9] });
-        const pct = Math.round((1 - s.free / s.total) * 100);
-        L.marker([s.lat, s.lng], { icon, title: `${s.name}, ${s.city}`, keyboard: true }).addTo(map).bindPopup(`
-          <p style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#94a3b8;margin:0">${s.city}</p>
-          <p style="font-weight:600;font-size:14px;color:#fff;margin:4px 0 8px">${s.name}</p>
-          <div style="height:6px;border-radius:9px;background:#1e293b;overflow:hidden"><div style="height:100%;width:${pct}%;background:${full ? '#94a3b8' : '#3b82f6'}"></div></div>
-          <p style="font-size:12px;color:#cbd5e1;margin:8px 0 0">${full ? 'Fully booked' : `<b style="color:#f59e0b">${fmt(s.free)} sq ft</b> free of ${fmt(s.total)}`}</p>`);
-      });
 
       const views = {
         nepal: () => map.flyToBounds(nepalBounds, { padding: [10, 10], duration: 1 }),
@@ -1238,7 +1132,7 @@
           else window.location.href = '/marketplace';
         }, 1500);
       } else {
-        otpErr.textContent = data.detail || 'Invalid verification code. Please check your email or use test code 123456.';
+        otpErr.textContent = data.detail || 'Invalid verification code. Please check your email.';
         otpErr.classList.remove('hidden');
       }
     } catch (ex) {
@@ -1286,10 +1180,13 @@
       else if (user.user_role === 'warehouse_incharge') { dest = '/incharge'; label = '📋 Incharge'; }
 
       const desktopHtml = `
-        <a href="${dest}" class="inline-flex items-center gap-2 rounded-lg bg-amber px-3 py-1.5 text-xs font-bold text-navy hover:bg-amber-400">
+        <button onclick="toggleLanguage()" id="langBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[#E8E2D8] bg-white hover:border-[#EA580C] text-xs font-semibold text-[#1E293B] transition shadow-xs" title="भाषा परिवर्तन गर्नुहोस् / Switch Language">
+          <span id="langFlag">🇳🇵</span> <span id="langLabel">नेपाली</span>
+        </button>
+        <a href="${dest}" class="inline-flex items-center gap-2 rounded-full bg-[#EA580C] hover:bg-[#C2410C] px-4 py-2 text-xs font-bold text-white shadow-xs transition">
           ${label}
         </a>
-        <button onclick="handleLogout()" class="text-xs text-slate-400 hover:text-white px-2 py-1">
+        <button onclick="handleLogout()" class="rounded-full border border-[#D6CCC0] bg-white hover:bg-[#F5F2ED] text-xs font-semibold text-[#475569] hover:text-[#1E293B] px-3.5 py-1.5 transition">
           Sign Out
         </button>
       `;
@@ -1391,42 +1288,159 @@
     // -------------------------------------------------------------
     const I18N_HOME = {
       en: {
+        brand_slogan: "Space to grow. Room to move.",
         nav_storage: "Available Storage",
         nav_calculator: "Storage Calculator",
         nav_network: "Logistics Network",
         btn_partner: "Partner With Us",
         btn_signin: "Sign In",
-        hero_tag: "1,240+ community warehouses live across 7 provinces",
-        hero_title: "Kathmandu Warehousing & Distribution Center",
-        hero_sub: "The open marketplace for decentralized community storage and smart freight telemetry across Nepal.",
-        hero_btn_explore: "Explore Storage Spaces",
-        hero_btn_partner: "Monetize Empty Space",
-        card_liability_title: "Rs. 0 KWDC Holding Liability",
-        card_liability_sub: "Payouts are guaranteed only when your space is rented. No listing fees, no subscriptions — zero platform burn while idle.",
-        card_continuous_title: "Continuous Square Footage Contracting",
-        card_continuous_sub: "Contract the exact commercial floor space you need in continuous square feet. Transparent monthly tariffs, clear pickup access, and no arbitrary minimum block lock-in.",
+        hero_title: "KTM-WDC",
+        hero_sub: "Commercial warehousing, live freight dispatch and trusted fleet operations across Nepal.",
+        hero_btn_explore: "Browse Available Storage",
+        hero_btn_partner: "Partner With Us",
+        card_liability_title: "Equipment & Security",
+        card_liability_sub: "Certified forklifts & cranes, licensed security guard posts, and Rs. 0 platform holding liability for property owners.",
+        card_continuous_title: "Commercial Storage",
+        card_continuous_sub: "Contract exact continuous square feet with loading docks, CCTV oversight, and Nepal IRD 13% VAT tax invoicing.",
         card_vat_title: "Nepal IRD 13% VAT FinTech",
         card_vat_sub: "Every rental generates a Schedule 13 compliant tax invoice with a verification QR, ready for IRD audit."
       },
       ne: {
+        brand_slogan: "बढ्ने ठाउँ। अघि बढ्ने बाटो।",
         nav_storage: "उपलब्ध गोदामहरू",
         nav_calculator: "दर क्यालकुलेटर",
         nav_network: "लजिस्टिक्स सञ्जाल",
         btn_partner: "साझेदार बन्नुहोस्",
         btn_signin: "लगइन",
-        hero_tag: "७ वटै प्रदेशमा १,२४०+ सामुदायिक गोदामहरू प्रत्यक्ष सञ्चालनमा",
-        hero_title: "काठमाडौं भण्डारण तथा वितरण केन्द्र",
-        hero_sub: "नेपालभर विकेन्द्रीकृत सामुदायिक भण्डारण र स्मार्ट ढुवानी टेलिमेट्रीको खुला बजार।",
-        hero_btn_explore: "गोदाम स्थानहरू हेर्नुहोस्",
-        hero_btn_partner: "खाली गोदामबाट आम्दानी",
-        card_liability_title: "रु. ० शून्य होल्डिङ दायित्व",
-        card_liability_sub: "गोदाम भाडामा लागेपछि मात्र भुक्तानी। कुनै दर्ता शुल्क वा मासिक सब्स्क्रिप्सन छैन — खाली रहँदा शून्य खर्च।",
-        card_continuous_title: "निरन्तर वर्ग फिट भाडा सम्झौता",
-        card_continuous_sub: "आवश्यक क्षेत्रफल ठ्याक्कै निरन्तर वर्ग फिटमा भाडामा लिनुहोस्। पारदर्शी मासिक दर, लोडिङ डक र कुनै कृत्रिम ब्लक बन्देज छैन।",
+        hero_title: "KTM-WDC",
+        hero_sub: "नेपालभर व्यावसायिक गोदाम, प्रत्यक्ष ढुवानी डिस्प्याच र विश्वसनीय फ्लीट सेवा।",
+        hero_btn_explore: "उपलब्ध गोदाम हेर्नुहोस्",
+        hero_btn_partner: "साझेदार बन्नुहोस्",
+        card_liability_title: "मेसिनरी र सुरक्षा",
+        card_liability_sub: "प्रमाणित फर्कलिफ्ट र क्रेन, इजाजतपत्र प्राप्त सुरक्षा गार्ड र खाली गोदाममा रु. ० होल्डिङ दायित्व।",
+        card_continuous_title: "व्यावसायिक भण्डारण",
+        card_continuous_sub: "आवश्यक क्षेत्रफल ठ्याक्कै निरन्तर वर्ग फिटमा भाडामा लिनुहोस् — लोडिङ डक, सीसीटीभी र १३% भ्याट बिलिङसहित।",
         card_vat_title: "नेपाल आन्तरिक राजस्व १३% भ्याट",
         card_vat_sub: "प्रत्येक सम्झौतामा आन्तरिक राजस्व विभागको अनुसूची १३ बमोजिम क्युआर कोडसहितको विद्युतीय कर बिजक जारी हुन्छ।"
       }
     };
+
+    function escapeHomeHtml(str) {
+      if (!str) return '';
+      return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m]);
+    }
+
+    async function loadPublicCatalog() {
+      const grid = document.getElementById('publicWarehousesGrid');
+      const badge = document.getElementById('publicSpacesBadge');
+      const countEl = document.getElementById('heroLiveSpacesCount');
+      const sqftEl = document.getElementById('heroLiveSqftCount');
+      const rateEl = document.getElementById('heroLiveMinRate');
+      try {
+        const res = await fetch('/api/warehouses/catalog');
+        const items = res.ok ? await res.json() : [];
+        const list = Array.isArray(items) ? items : [];
+
+        const totalAvail = list.reduce((sum, w) => sum + Number(w.available_sqft || 0), 0);
+        const rates = list.map(w => Number(w.monthly_rate_per_sqft ?? w.base_rate_per_sqft ?? 0)).filter(r => r > 0);
+        const minRate = rates.length ? Math.min(...rates) : 0;
+
+        if (countEl) countEl.textContent = list.length.toLocaleString('en-IN');
+        if (sqftEl) sqftEl.innerHTML = `${totalAvail.toLocaleString('en-IN')} <span class="text-xs font-normal text-[#64748B]">sq ft</span>`;
+        if (rateEl) rateEl.textContent = minRate > 0 ? `Rs. ${minRate}/sq ft` : '—';
+        if (badge) {
+          badge.innerHTML = `<span class="h-2 w-2 rounded-full ${list.length ? 'bg-[#059669]' : 'bg-amber-500'}"></span> ${list.length} ${list.length === 1 ? 'Facility' : 'Facilities'} Live`;
+        }
+
+        if (typeof window.renderLandingMapNodes === 'function') {
+          window.renderLandingMapNodes(list);
+        }
+
+        if (!grid) return;
+        if (!list.length) {
+          grid.innerHTML = `
+            <div class="col-span-full rounded-[22px] border border-[#E8E2D8] bg-white p-10 text-center space-y-3 shadow-xs">
+              <div class="w-12 h-12 rounded-2xl bg-[#FFF7ED] border border-[#FED7AA] text-[#EA580C] grid place-items-center mx-auto">
+                <i data-lucide="warehouse" class="w-6 h-6"></i>
+              </div>
+              <h3 class="text-lg font-bold text-[#1E293B]">No Storage Facilities Listed Yet</h3>
+              <p class="text-sm text-[#475569] max-w-md mx-auto">
+                Verified warehouses registered by property owners and approved by SuperAdmin automatically appear here for live booking.
+              </p>
+              <div class="pt-2">
+                <button type="button" onclick="openPartnerModal('property_owner')" class="inline-flex items-center gap-2 rounded-full bg-[#EA580C] hover:bg-[#C2410C] px-5 py-2.5 text-xs font-bold text-white shadow-xs transition">
+                  <i data-lucide="plus" class="w-4 h-4"></i> List Your Storage Space
+                </button>
+              </div>
+            </div>
+          `;
+          if (window.lucide) lucide.createIcons();
+          return;
+        }
+
+        grid.innerHTML = list.map(w => {
+          const rate = Number(w.monthly_rate_per_sqft ?? w.base_rate_per_sqft ?? 0);
+          const totalSqft = Number(w.total_sqft || 0);
+          const availSqft = Number(w.available_sqft || 0);
+          const city = [w.municipality, w.district].filter(Boolean).join(', ') || 'Nepal';
+          const addr = w.neighborhood_landmark ? `${w.neighborhood_landmark}, ${city}` : city;
+          const coverPhoto = (Array.isArray(w.photos) && w.photos.length > 0) ? w.photos[0] : '';
+          const safeTitle = escapeHomeHtml(w.title || 'Storage Facility');
+          const safeTitleArg = (w.title || 'Storage Facility').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+
+          const tags = [];
+          if (w.has_cold_storage) tags.push(`<span class="inline-flex items-center gap-1 text-xs font-medium bg-sky-50 text-sky-700 border border-sky-200 rounded-full px-2.5 py-0.5"><i data-lucide="snowflake" class="w-3 h-3"></i> Cold Storage</span>`);
+          if (w.has_three_phase_power) tags.push(`<span class="inline-flex items-center gap-1 text-xs font-medium bg-[#FFF7ED] text-[#C2410C] border border-[#FED7AA] rounded-full px-2.5 py-0.5"><i data-lucide="zap" class="w-3 h-3"></i> 3-Phase</span>`);
+          if (w.has_forklift_ramp) tags.push(`<span class="inline-flex items-center gap-1 text-xs font-medium bg-slate-100 text-[#334155] rounded-full px-2.5 py-0.5"><i data-lucide="forklift" class="w-3 h-3"></i> Forklift Ramp</span>`);
+          if (w.has_cctv) tags.push(`<span class="inline-flex items-center gap-1 text-xs font-medium bg-slate-100 text-[#334155] rounded-full px-2.5 py-0.5"><i data-lucide="cctv" class="w-3 h-3"></i> CCTV</span>`);
+
+          const inchargeLine = w.assigned_incharge_name
+            ? `<div class="mt-3 px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#E8E2D8] flex items-center justify-between gap-2 text-[11px]">
+                <span class="font-semibold text-[#1E293B] truncate"><i data-lucide="user-check" class="w-3.5 h-3.5 inline text-[#059669] mr-1"></i>Incharge: ${escapeHomeHtml(w.assigned_incharge_name)}</span>
+                <span class="font-mono text-[#0284c7] shrink-0">${escapeHomeHtml(w.assigned_incharge_phone || '')}</span>
+              </div>`
+            : '';
+
+          return `
+            <article class="rounded-[22px] border border-[#E8E2D8] bg-white p-6 shadow-sm hover:shadow-md hover:border-[#EA580C]/40 transition flex flex-col justify-between">
+              <div>
+                ${coverPhoto ? `<div class="mb-4 rounded-xl overflow-hidden h-36 bg-[#F5F2ED] border border-[#E8E2D8]"><img src="${escapeHomeHtml(coverPhoto)}" alt="${safeTitle}" class="w-full h-full object-cover" loading="lazy"></div>` : ''}
+                <div class="flex items-start justify-between gap-3 mb-3">
+                  <span class="px-2.5 py-1 rounded-full bg-[#FAF8F5] border border-[#E8E2D8] text-[10px] font-mono font-bold uppercase text-[#475569]">${escapeHomeHtml(String(w.space_type || 'GODOWN').replace(/_/g, ' '))}</span>
+                  <span class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-[#ECFDF5] text-[#059669] border border-[#A7F3D0]"><span class="w-1.5 h-1.5 rounded-full bg-[#059669]"></span> ${availSqft > 0 ? 'Available Now' : 'Booked'}</span>
+                </div>
+                <h3 class="font-bold text-lg text-[#1E293B] leading-snug">${safeTitle}</h3>
+                <p class="text-sm text-[#475569] flex items-start gap-1.5 mt-1.5">
+                  <i data-lucide="map-pin" class="w-4 h-4 mt-0.5 shrink-0 text-[#94A3B8]"></i>
+                  <span>${escapeHomeHtml(addr)}</span>
+                </p>
+                <p class="text-xs text-[#334155] font-medium flex items-center gap-1.5 mt-1">
+                  <i data-lucide="truck" class="w-3.5 h-3.5 text-[#94A3B8]"></i> ${Number(w.road_access_ft || w.road_access_width_ft || 14)} ft road access
+                </p>
+                ${tags.length ? `<div class="flex flex-wrap gap-1.5 mt-3">${tags.join('')}</div>` : ''}
+                ${inchargeLine}
+              </div>
+              <div class="mt-5 pt-4 border-t border-[#F0EAE1]">
+                <div class="grid grid-cols-3 gap-2 text-center py-2.5 mb-3 bg-[#FAF8F5] border border-[#F0EAE1] rounded-xl">
+                  <div><p class="text-[10px] uppercase tracking-wider text-[#64748B]">Total</p><p class="font-mono text-xs font-bold text-[#1E293B]">${totalSqft.toLocaleString('en-IN')} sq ft</p></div>
+                  <div><p class="text-[10px] uppercase tracking-wider text-[#64748B]">Available</p><p class="font-mono text-xs font-bold text-[#1E293B]">${availSqft.toLocaleString('en-IN')} sq ft</p></div>
+                  <div><p class="text-[10px] uppercase tracking-wider text-[#64748B]">Tariff</p><p class="font-mono text-xs font-bold text-[#059669]">Rs. ${rate}/sq ft</p></div>
+                </div>
+                <button type="button" onclick="bookStorageSpace('WH-${w.id}', '${safeTitleArg}', ${availSqft || totalSqft}, ${rate})" class="w-full h-11 rounded-full bg-[#EA580C] hover:bg-[#C2410C] text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-sm transition">
+                  <i data-lucide="calendar-check" class="w-4 h-4"></i> Book Space
+                </button>
+              </div>
+            </article>
+          `;
+        }).join('');
+        if (window.lucide) lucide.createIcons();
+      } catch (e) {
+        console.warn('Public catalog fetch notice:', e);
+        if (grid) {
+          grid.innerHTML = `<div class="col-span-full rounded-[22px] border border-[#E8E2D8] bg-white p-8 text-center text-sm text-[#64748B]">Unable to load live catalog right now.</div>`;
+        }
+      }
+    }
 
     function toggleLanguage() {
       const cur = localStorage.getItem('kwdc_lang') === 'ne' ? 'en' : 'ne';
@@ -1458,6 +1472,7 @@
     const savedLang = localStorage.getItem('kwdc_lang') || 'en';
     applyTranslations(savedLang);
     if (typeof updateV0AuthHeader === 'function') updateV0AuthHeader();
+    loadPublicCatalog();
   });
 </script>
 <script>

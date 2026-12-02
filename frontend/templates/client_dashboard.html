@@ -3640,38 +3640,26 @@
     }
 
     function handleLogout() {
+      fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
       localStorage.removeItem('kwdc_token');
+      localStorage.removeItem('kwdc_admin_token');
       localStorage.removeItem('kwdc_user');
       sessionStorage.clear();
-      window.location.href = '/login';
-    }
-
-    async function demoClientLogin() {
-      try {
-        const res = await fetch('/api/auth/login', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({email: 'client_audit@kwdc.com.np', password: 'Client@123'})
-        });
-        const data = await res.json();
-        if (res.ok) {
-          localStorage.setItem('kwdc_token', data.access_token);
-          localStorage.setItem('kwdc_user', JSON.stringify(data));
-          window.location.reload();
-        }
-      } catch (e) {
-        console.error(e);
-      }
+      window.location.replace('/login');
     }
 
     // Initialize Page
     document.addEventListener('DOMContentLoaded', () => {
       const user = JSON.parse(localStorage.getItem('kwdc_user') || 'null');
       const token = localStorage.getItem('kwdc_token') || sessionStorage.getItem('kwdc_token');
-      if (user && token) {
-        document.getElementById('clientName').textContent = user.full_name || 'Commercial Client';
-        document.getElementById('clientEmail').textContent = user.email || 'client@kwdc.com.np';
-        document.getElementById('clientAvatar').textContent = (user.full_name || 'CC').substring(0, 2).toUpperCase();
+      if (!token && window.location.pathname.toLowerCase() === '/client') {
+        window.location.replace('/login');
+        return;
+      }
+      if (token) {
+        document.getElementById('clientName').textContent = (user && user.full_name) || 'Commercial Client';
+        document.getElementById('clientEmail').textContent = (user && user.email) || 'client@kwdc.com.np';
+        document.getElementById('clientAvatar').textContent = ((user && user.full_name) || 'CC').substring(0, 2).toUpperCase();
         const topLbl = document.getElementById('clientAuthTopLabel');
         if (topLbl) topLbl.textContent = 'Reset Password';
       } else {

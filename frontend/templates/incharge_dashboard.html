@@ -1005,14 +1005,21 @@
     }
 
     function handleLogout() {
+      fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
       localStorage.removeItem('kwdc_token');
+      localStorage.removeItem('kwdc_admin_token');
       localStorage.removeItem('kwdc_user');
-      window.location.href = '/';
+      sessionStorage.clear();
+      window.location.replace('/login');
     }
 
     document.addEventListener('DOMContentLoaded', () => {
       const user = JSON.parse(localStorage.getItem('kwdc_user') || 'null');
       const token = localStorage.getItem('kwdc_token') || sessionStorage.getItem('kwdc_token');
+      if (!token) {
+        window.location.replace('/login');
+        return;
+      }
       if (user) {
         document.getElementById('inchargeName').textContent = user.full_name || 'Facility Incharge';
         document.getElementById('inchargeEmail').textContent = user.email || 'incharge@kwdc.com.np';

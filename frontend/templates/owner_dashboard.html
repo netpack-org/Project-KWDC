@@ -147,7 +147,6 @@
           <span>You are browsing in guest mode. Sign in or register to submit storage spaces, complete KYC, and receive 90% monthly rental disbursements.</span>
         </div>
         <div class="flex items-center gap-2">
-          <button onclick="demoOwnerLogin()" class="px-2.5 py-1 bg-amber-100 text-amber-900 font-bold rounded-lg hover:bg-amber-200 transition text-[11px]">Demo Login</button>
           <button onclick="openOwnerAuthModal()" class="px-3 py-1 bg-navy text-white font-bold rounded-lg hover:bg-slate-800 transition text-[11px]">Sign In / Register</button>
         </div>
       </div>
@@ -568,24 +567,16 @@
       <form id="ownerOtpForm" onsubmit="handleOwnerVerifyOtp(event)" class="space-y-4 hidden">
         <div class="p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-800">
           <p class="font-bold">6-digit verification code sent to <span id="ownerOtpTargetEmail" class="font-mono text-navy"></span></p>
-          <p class="mt-1 text-[11px] text-slate-600">Check your inbox or spam. (Sandbox test code: <strong class="text-navy font-mono">123456</strong>)</p>
+          <p class="mt-1 text-[11px] text-slate-600">Check your inbox or spam folder for the verification code.</p>
         </div>
         <div>
           <label class="block text-xs font-bold text-navy mb-1">Enter 6-Digit Code *</label>
-          <input type="text" id="ownerOtpInput" required maxlength="6" placeholder="123456" class="w-full px-3.5 py-2.5 text-center tracking-widest font-mono text-base border border-slate-300 rounded-xl focus:ring-2 focus:ring-navy focus:outline-none" />
+          <input type="text" id="ownerOtpInput" required maxlength="6" placeholder="••••••" class="w-full px-3.5 py-2.5 text-center tracking-widest font-mono text-base border border-slate-300 rounded-xl focus:ring-2 focus:ring-navy focus:outline-none" />
         </div>
         <button type="submit" id="btnOwnerVerifyOtp" class="w-full py-3 bg-emerald-600 text-white text-xs font-bold rounded-xl hover:bg-emerald-700 transition flex items-center justify-center gap-2">
           <i data-lucide="shield-check" class="w-4 h-4"></i> Verify &amp; Activate Space Owner
         </button>
       </form>
-
-      <!-- Instant Demo Login Button -->
-      <div class="mt-5 pt-4 border-t border-slate-200">
-        <p class="text-[11px] text-slate-500 text-center mb-2">Audit &amp; Testing Quick Access:</p>
-        <button type="button" onclick="demoOwnerLogin()" class="w-full py-2 bg-amber-50 text-amber-800 border border-amber-200 rounded-xl text-xs font-bold hover:bg-amber-100 transition flex items-center justify-center gap-1.5">
-          <i data-lucide="user-check" class="w-4 h-4 text-amber-600"></i> Fast Demo Login (Ram Bahadur Shrestha)
-        </button>
-      </div>
     </div>
   </dialog>
 
@@ -2493,32 +2484,6 @@
       }
     }
 
-    async function demoOwnerLogin() {
-      try {
-        const res = await fetch('/api/auth/login', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({email: 'owner_audit@kwdc.com.np', password: 'Owner@123'})
-        });
-        const data = await res.json();
-        if (res.ok) {
-          localStorage.setItem('kwdc_token', data.access_token);
-          localStorage.setItem('kwdc_user', JSON.stringify(data));
-          const modal = document.getElementById('ownerAuthModal');
-          if (modal && modal.open) modal.close();
-          updateOwnerUiAuth(data);
-          showToast(`Signed in as verified Property Owner (${data.full_name})!`);
-          loadMyListings();
-          loadActiveLeases();
-          loadOwnerKyc();
-        } else {
-          showToast('Demo login failed: ' + (data.detail || 'Error'), true);
-        }
-      } catch (err) {
-        showToast('Network error: ' + err.message, true);
-      }
-    }
-
     function updateOwnerUiAuth(user) {
       const banner = document.getElementById('guestBanner');
       if (user && (user.user_role === 'property_owner' || user.role === 'property_owner')) {
@@ -2535,22 +2500,30 @@
     }
 
     function handleLogout() {
+      fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
       localStorage.removeItem('kwdc_token');
+      localStorage.removeItem('kwdc_admin_token');
       localStorage.removeItem('kwdc_user');
       sessionStorage.clear();
-      updateOwnerUiAuth(null);
-      showToast('Signed out successfully.');
-      loadMyListings();
+      window.location.replace('/login');
     }
 
     // Initialize Page
     document.addEventListener('DOMContentLoaded', () => {
       const user = JSON.parse(localStorage.getItem('kwdc_user') || 'null');
       const token = localStorage.getItem('kwdc_token') || sessionStorage.getItem('kwdc_token');
-      if (user && token && (user.user_role === 'property_owner' || user.role === 'property_owner')) {
+      if (!token) {
+        window.location.replace('/login');
+        return;
+      }
+      if (user && (user.user_role === 'property_owner' || user.role === 'property_owner')) {
         updateOwnerUiAuth(user);
       } else {
-        updateOwnerUiAuth(null);
+        document.getElementById('ownerName').textContent = (user && user.full_name) || 'Property Owner';
+        document.getElementById('ownerEmail').textContent = (user && user.email) || 'owner@kwdc.com.np';
+        document.getElementById('ownerAvatar').textContent = ((user && user.full_name) || 'PO').substring(0, 2).toUpperCase();
+        const banner = document.getElementById('guestBanner');
+        if (banner) banner.classList.add('hidden');
       }
 
       const savedLang = localStorage.getItem('kwdc_lang') || 'en';

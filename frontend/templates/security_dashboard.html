@@ -504,12 +504,19 @@
     }
 
     function handleLogout() {
+      fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
       localStorage.removeItem('kwdc_token');
+      localStorage.removeItem('kwdc_admin_token');
       localStorage.removeItem('kwdc_user');
-      window.location.href = '/';
+      sessionStorage.clear();
+      window.location.replace('/login');
     }
 
     document.addEventListener('DOMContentLoaded', () => {
+      if (!(localStorage.getItem('kwdc_token') || sessionStorage.getItem('kwdc_token'))) {
+        window.location.replace('/login');
+        return;
+      }
       if (localStorage.getItem('kwdc_token') || sessionStorage.getItem('kwdc_token')) {
         const lbl = document.getElementById('secAuthTopLabel');
         if (lbl) lbl.textContent = 'Reset Password';
