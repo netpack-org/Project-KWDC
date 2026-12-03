@@ -29,7 +29,7 @@ from backend.models import (
     WarehouseInchargeAssignment, KycStatus, Vehicle, Driver, GatePass, IncidentReport, UserKycProfile,
     PlatformConfig, StockAuctionItem, LienNotificationLog, WarehouseChangeRequest, PhysicalAuditStatus,
     SmsOutboxLog, SecurityAgency, StockItem, HeavyEquipment, StockInsurancePolicy,
-    ScheduledSpaceRequest, ClientFeatureRequest
+    ScheduledSpaceRequest, ClientFeatureRequest, ClientNotification
 )
 from backend.schemas import ScheduledSpaceRequestProcess, ClientFeatureRequestProcess
 from backend.services.notification_sla_service import (
@@ -113,12 +113,27 @@ def get_admin_overview_summary(
         WarehouseRequest.status.in_(active_statuses)
     ).scalar() or 0
 
+    pending_schedule = db.query(func.count(ScheduledSpaceRequest.id)).filter(
+        ScheduledSpaceRequest.status == "PENDING_REVIEW"
+    ).scalar() or 0
+    pending_feature = db.query(func.count(ClientFeatureRequest.id)).filter(
+        ClientFeatureRequest.status == "PENDING_REVIEW"
+    ).scalar() or 0
+    unread_notif = db.query(func.count(ClientNotification.id)).filter(
+        ClientNotification.user_id == current_user.id,
+        ClientNotification.is_read == False
+    ).scalar() or 0
+
     return {
         "pending_audits": db.query(func.count(Warehouse.id)).filter(Warehouse.is_approved == False).scalar() or 0,
         "total_warehouses": db.query(func.count(Warehouse.id)).scalar() or 0,
         "bookings_count": db.query(func.count(WarehouseRequest.id)).scalar() or 0,
         "active_leases": int(active_leases_count),
         "total_contracted_sqft": float(total_contracted_sqft),
+        "pending_schedule_requests": int(pending_schedule),
+        "pending_feature_requests": int(pending_feature),
+        "client_requests_count": int(pending_schedule + pending_feature),
+        "unread_notifications_count": int(unread_notif),
         "incharges_count": db.query(func.count(User.id)).filter(User.role == UserRole.WAREHOUSE_INCHARGE).scalar() or 0,
         "vehicles_count": db.query(func.count(Vehicle.id)).scalar() or 0,
         "machineries_count": db.query(func.count(HeavyEquipment.id)).scalar() or 0,
@@ -1902,3 +1917,94 @@ def process_client_feature_request(
     )
     db.commit()
     return {"message": f"Feature request #{req.id} updated to {decision}.", "status": req.status}
+
+
+# ---------------------------------------------------------------------------
+# 13. ADMIN PRIORITY NOTIFICATIONS (CLIENT PRIOR SERVICES POPUP & DRAWER)
+# ---------------------------------------------------------------------------
+@router.get("/notifications")
+def get_admin_notifications(
+    current_user: User = Depends(require_roles([UserRole.SUPERADMIN])),
+    db: Session = Depends(get_db)
+):
+    """Returns persistent SuperAdmin priority notifications plus pending client prior request counts."""
+    sweep_expired_sla_and_gate_passes(db)
+    rows = (
+        db.query(ClientNotification)
+        .filter(ClientNotification.user_id == current_user.id)
+        .order_by(ClientNotification.created_at.desc(), ClientNotification.id.desc())
+        .limit(60)
+        .all()
+    )
+    unread_count = (
+        db.query(func.count(ClientNotification.id))
+        .filter(
+            ClientNotification.user_id == current_user.id,
+            ClientNotification.is_read == False
+        )
+        .scalar() or 0
+    )
+    pending_schedule = (
+        db.query(func.count(ScheduledSpaceRequest.id))
+        .filter(ScheduledSpaceRequest.status == "PENDING_REVIEW")
+        .scalar() or 0
+    )
+    pending_feature = (
+        db.query(func.count(ClientFeatureRequest.id))
+        .filter(ClientFeatureRequest.status == "PENDING_REVIEW")
+        .scalar() or 0
+    )
+    return {
+        "unread_count": int(unread_count),
+        "pending_schedule_count": int(pending_schedule),
+        "pending_feature_count": int(pending_feature),
+        "total_pending_client_requests": int(pending_schedule + pending_feature),
+        "notifications": [
+            {
+                "id": n.id,
+                "event_type": n.event_type,
+                "title": n.title,
+                "message": n.message,
+                "related_type": n.related_type,
+                "related_id": n.related_id,
+                "is_read": bool(n.is_read),
+                "created_at": n.created_at.strftime("%Y-%m-%d %H:%M") if n.created_at else "",
+            }
+            for n in rows
+        ],
+    }
+
+
+@router.post("/notifications/{notif_id}/read")
+def mark_admin_notification_read(
+    notif_id: int,
+    current_user: User = Depends(require_roles([UserRole.SUPERADMIN])),
+    db: Session = Depends(get_db)
+):
+    notif = db.query(ClientNotification).filter(
+        ClientNotification.id == notif_id,
+        ClientNotification.user_id == current_user.id
+    ).first()
+    if not notif:
+        raise HTTPException(status_code=404, detail="Notification not found.")
+    notif.is_read = True
+    notif.read_at = datetime.utcnow()
+    db.commit()
+    return {"message": "Notification marked read.", "id": notif.id}
+
+
+@router.post("/notifications/read-all")
+def mark_all_admin_notifications_read(
+    current_user: User = Depends(require_roles([UserRole.SUPERADMIN])),
+    db: Session = Depends(get_db)
+):
+    unread = db.query(ClientNotification).filter(
+        ClientNotification.user_id == current_user.id,
+        ClientNotification.is_read == False
+    ).all()
+    now_dt = datetime.utcnow()
+    for n in unread:
+        n.is_read = True
+        n.read_at = now_dt
+    db.commit()
+    return {"message": f"Marked {len(unread)} admin notifications read.", "marked": len(unread)}

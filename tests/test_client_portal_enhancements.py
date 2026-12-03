@@ -173,23 +173,32 @@ def run_tests():
     cat_full = [w for w in client.get("/api/warehouses/catalog").json() if w["id"] == wh_id]
     assert len(cat_full) == 0
 
-    # 3. Additional Feature Request on Assigned Lease -> Admin Bill Separately
+    # 3. Additional Feature Request on Assigned Lease -> Admin Bill Separately + SuperAdmin Priority Notification
     fr_res = client.post("/api/warehouses/feature-requests", headers=cli1_hdrs, json={
         "warehouse_id": wh_id, "booking_id": b2_id, "requested_features": ["Security Guard", "Office Space"], "notes": "24/7 guard + 1 desk"
     })
     assert fr_res.status_code == 200, fr_res.text
     fr_id = fr_res.json()["request_id"]
+    adm_notifs_before = client.get("/api/admin/notifications", headers=admin_hdrs).json()
+    assert adm_notifs_before["pending_feature_count"] >= 1
+    assert any(n["event_type"] == "ADMIN_FEATURE_REQUEST" and not n["is_read"] for n in adm_notifs_before["notifications"])
     assert client.post(f"/api/admin/feature-requests/{fr_id}/process", headers=admin_hdrs, json={
         "status": "BILLED_SEPARATELY", "estimated_addon_charge_npr": 15000.0, "admin_notes": "Billed separately on accounts invoice."
     }).status_code == 200
 
-    # 4. Schedule Warehouse Request -> Admin Approve
+    # 4. Schedule Warehouse Request -> Admin Approve + SuperAdmin Priority Notification
     sr_res = client.post("/api/warehouses/schedule-requests", headers=cli1_hdrs, json={
         "required_sqft": 4000.0, "location_preference": "Chobhar Dry Port", "duration_type": "MONTHLY", "duration_value": 6,
         "goods_type": "FMCG", "special_needs": ["CCTV Surveillance", "Loading Dock"]
     })
     assert sr_res.status_code == 200, sr_res.text
     sr_id = sr_res.json()["request_id"]
+    adm_notifs_after = client.get("/api/admin/notifications", headers=admin_hdrs).json()
+    assert adm_notifs_after["pending_schedule_count"] >= 1
+    assert adm_notifs_after["total_pending_client_requests"] >= 1
+    assert any(n["event_type"] == "ADMIN_SCHEDULE_REQUEST" and not n["is_read"] for n in adm_notifs_after["notifications"])
+    assert client.post("/api/admin/notifications/read-all", headers=admin_hdrs).status_code == 200
+    assert client.get("/api/admin/notifications", headers=admin_hdrs).json()["unread_count"] == 0
     assert client.post(f"/api/admin/schedule-requests/{sr_id}/process", headers=admin_hdrs, json={
         "status": "APPROVED", "admin_notes": "Chobhar Unit #2 reserved."
     }).status_code == 200

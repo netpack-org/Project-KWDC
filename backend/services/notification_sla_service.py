@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from backend.models import (
     WarehouseRequest, BookingStatus, ClientNotification,
-    GatePass, GatePassStockLink
+    GatePass, GatePassStockLink, User, UserRole
 )
 
 
@@ -40,6 +40,38 @@ def create_client_notification(
         db.commit()
         db.refresh(notif)
     return notif
+
+
+def notify_superadmins(
+    db: Session,
+    event_type: str,
+    title: str,
+    message: str,
+    related_type: Optional[str] = None,
+    related_id: Optional[int] = None,
+    commit: bool = False,
+) -> list[ClientNotification]:
+    """Fan out persistent priority alerts to all active SuperAdmin accounts."""
+    admins = db.query(User).filter(User.role == UserRole.SUPERADMIN).all()
+    created: list[ClientNotification] = []
+    for adm in admins:
+        created.append(
+            create_client_notification(
+                db,
+                user_id=adm.id,
+                event_type=event_type,
+                title=title,
+                message=message,
+                related_type=related_type,
+                related_id=related_id,
+                commit=False,
+            )
+        )
+    if commit and created:
+        db.commit()
+        for n in created:
+            db.refresh(n)
+    return created
 
 
 def _to_naive_utc(dt: Optional[datetime]) -> Optional[datetime]:

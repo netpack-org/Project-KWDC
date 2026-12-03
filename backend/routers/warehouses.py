@@ -37,7 +37,7 @@ from backend.services.unit_converter import to_sqft, from_sqft_to_all, get_wareh
 from backend.services.vat_service import generate_ird_tax_invoice
 from backend.services.overdue_monitor import calculate_flexible_storage_cost
 from backend.services.notification_sla_service import (
-    create_client_notification, try_activate_booking_option_a, sweep_expired_sla_and_gate_passes
+    create_client_notification, notify_superadmins, try_activate_booking_option_a, sweep_expired_sla_and_gate_passes
 )
 from backend.services.fare_service import calculate_freight_benchmark, get_platform_config
 from backend.services.contract_service import generate_client_storage_contract, generate_master_lease_contract
@@ -815,6 +815,17 @@ def book_warehouse_space(
         message=(
             f"Booking #{booking.id} ({allocated_sqft:,.0f} sq ft) is held for 2 hours. "
             f"Pay Rs. {calc['initial_payable_npr']:,.2f} and await SuperAdmin confirmation to activate."
+        ),
+        related_type="BOOKING",
+        related_id=booking.id,
+    )
+    notify_superadmins(
+        db,
+        event_type="CLIENT_SLA_BOOKING",
+        title=f"Prior SLA Booking #{booking.id}: {warehouse.title}",
+        message=(
+            f"Client {current_user.full_name} booked {allocated_sqft:,.0f} sq ft at {warehouse.title}. "
+            f"2-Hour SLA confirmation required."
         ),
         related_type="BOOKING",
         related_id=booking.id,
@@ -2237,6 +2248,18 @@ def submit_scheduled_space_request(
         related_id=req.id,
         commit=True,
     )
+    notify_superadmins(
+        db,
+        event_type="ADMIN_SCHEDULE_REQUEST",
+        title=f"Prior Client Space Request #SR-{req.id}",
+        message=(
+            f"{current_user.full_name} requested {req.required_sqft:,.0f} sq ft in {req.location_preference} "
+            f"for {req.goods_type} ({req.duration_value} {req.duration_type.lower()})."
+        ),
+        related_type="SCHEDULE_REQUEST",
+        related_id=req.id,
+        commit=True,
+    )
     return {
         "message": f"Schedule Warehouse Request #{req.id} submitted to SuperAdmin queue.",
         "request_id": req.id,
@@ -2325,6 +2348,18 @@ def submit_client_feature_request(
         title=f"Feature Request #{req.id} Sent: {wh_title}",
         message=(
             f"Requested: {', '.join(cleaned)}. Any applicable add-on charges will be billed separately by Admin/Accounts."
+        ),
+        related_type="FEATURE_REQUEST",
+        related_id=req.id,
+        commit=True,
+    )
+    notify_superadmins(
+        db,
+        event_type="ADMIN_FEATURE_REQUEST",
+        title=f"Prior Facility Feature Request #FR-{req.id}: {wh_title}",
+        message=(
+            f"Client {current_user.full_name} requested additional facilities for Lease #{payload.booking_id}: "
+            f"{', '.join(cleaned)}."
         ),
         related_type="FEATURE_REQUEST",
         related_id=req.id,
