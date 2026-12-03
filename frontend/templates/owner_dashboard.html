@@ -93,6 +93,11 @@
           <span class="flex items-center gap-2.5"><i data-lucide="shield-check" class="w-4 h-4 text-[#4edea3]"></i> <span data-i18n="nav_kyc">KYC &amp; Bank Verification</span></span>
           <span id="badgeKycStatus" class="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded-[2px] bg-[#f97316]/20 text-[#ffb690]">Pending</span>
         </button>
+
+        <button type="button" onclick="switchTab('notifications')" id="nav-notifications" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
+          <span class="flex items-center gap-2.5"><i data-lucide="bell" class="w-4 h-4 text-[#f97316]"></i> <span>Notifications</span></span>
+          <span id="badgeOwnerNotifSidebar" class="hidden text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded-[2px] bg-[#f97316] text-white">0</span>
+        </button>
       </nav>
 
       <!-- Drawer Footer: User Profile & Sign Out -->
@@ -129,6 +134,11 @@
         </div>
 
         <div class="flex items-center gap-2">
+          <button type="button" onclick="switchTab('notifications')" id="ownerNotifBtn" class="relative inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded border border-[#2d3449] bg-[#131b2e] hover:border-[#f97316] text-xs font-mono font-semibold text-[#dae2fd] transition" title="Notifications">
+            <i data-lucide="bell" class="w-4 h-4 text-[#f97316]"></i>
+            <span id="ownerNotifBadge" class="hidden px-1.5 py-0.5 rounded-full bg-[#f97316] text-white text-[10px] font-bold leading-none">0</span>
+          </button>
+
           <!-- Bilingual Switcher Pill -->
           <button onclick="toggleLanguage()" id="langBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#2d3449] bg-[#131b2e] hover:border-[#f97316] text-xs font-mono font-semibold text-[#dae2fd] transition" title="भाषा परिवर्तन गर्नुहोस् / Switch Language">
             <span id="langFlag">🇳🇵</span> <span id="langLabel">नेपाली</span>
@@ -188,6 +198,29 @@
             <div class="col-span-full py-12 text-center text-slate-400">
               <div class="inline-block w-8 h-8 border-2 border-navy border-t-transparent rounded-full animate-spin mb-3"></div>
               <p class="text-sm" data-i18n="loading_spaces">Loading your registered properties...</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- View 1B: Property Owner Notifications -->
+        <section id="view-notifications" class="hidden space-y-4">
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 class="text-base font-bold text-navy flex items-center gap-2">
+                  <i data-lucide="bell" class="w-4 h-4 text-[#f97316]"></i> Property Owner Notifications
+                </h3>
+                <p class="text-xs text-slate-500 mt-0.5">KYC updates, space approvals, new bookings, payouts, and Terms updates.</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="setOwnerNotifFilter('ALL')" id="ownerNotifFilterAll" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-navy text-white">All</button>
+                <button type="button" onclick="setOwnerNotifFilter('UNREAD')" id="ownerNotifFilterUnread" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 text-slate-700">Unread</button>
+                <button type="button" onclick="markAllOwnerNotificationsRead()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-navy">Mark All Read</button>
+                <button type="button" onclick="loadOwnerNotifications()" class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:text-navy">Refresh</button>
+              </div>
+            </div>
+            <div id="ownerNotificationsList" class="divide-y divide-slate-100">
+              <div class="p-8 text-center text-xs text-slate-400">Loading notifications...</div>
             </div>
           </div>
         </section>
@@ -369,39 +402,62 @@
               </div>
             </div>
 
+            <!-- KYC Re-submission Alert Banner -->
+            <div id="ownerKycResubmitBanner" class="hidden mt-4 p-4 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 space-y-1">
+              <p class="font-bold flex items-center gap-1.5"><i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600"></i> Action Required: KYC Re-submission Requested</p>
+              <p id="ownerKycResubmitReason" class="text-amber-900"></p>
+              <p id="ownerKycResubmitFieldsText" class="font-mono text-[11px] font-bold text-amber-800"></p>
+            </div>
+
             <!-- KYC Form -->
             <form onsubmit="submitOwnerKyc(event)" class="mt-6 space-y-6 max-w-3xl">
               <!-- Block 1: Citizenship Details -->
               <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-4">
                 <div class="flex items-center gap-2 text-xs font-bold text-navy uppercase tracking-wider">
                   <i data-lucide="id-card" class="w-4 h-4 text-sky-600"></i>
-                  <span data-i18n="kyc_ctz_section">1. Nepalese Citizenship Document (नागरिकता प्रमाणपत्र)</span>
+                  <span data-i18n="kyc_ctz_section">1. Nepalese Citizenship Document &amp; Optional PAN</span>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label class="block text-xs font-bold text-navy mb-1" data-i18n="kyc_label_ctz_no">Citizenship Certificate Number *</label>
                     <input type="text" id="ownerCtzNo" required placeholder="e.g. 27-01-78-01234" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono bg-white">
                   </div>
-                  <div>
+                  <div id="kycWrap_citizenship_front_url" class="rounded-xl p-1 transition">
                     <label class="block text-xs font-bold text-navy mb-1" data-i18n="kyc_label_ctz_front">Citizenship Front (Photo / PDF) *</label>
                     <div class="flex gap-1.5">
-                      <input type="text" id="ownerCtzFront" required placeholder="https://... or upload below" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono bg-white" oninput="renderOwnerFilePreview('ownerCtzFront')">
+                      <input type="text" id="ownerCtzFront" required placeholder="https://... or upload below" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono bg-white" oninput="renderOwnerFilePreview('ownerCtzFront'); syncOwnerKycSubmitBtn()">
                       <label class="px-3 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold cursor-pointer shrink-0 flex items-center">
-                        Upload <input type="file" accept="image/*,.pdf" class="hidden" onchange="handleOwnerDocUpload(this, 'ownerCtzFront', 'KYC_DOCUMENT')">
+                        Upload <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf" class="hidden" onchange="handleOwnerDocUpload(this, 'ownerCtzFront', 'KYC_DOCUMENT')">
                       </label>
                     </div>
+                    <div id="ownerCtzFront_progress" class="mt-1.5"></div>
                     <div id="ownerCtzFront_preview" class="mt-1.5"></div>
                   </div>
                 </div>
-                <div>
-                  <label class="block text-xs font-bold text-navy mb-1" data-i18n="kyc_label_ctz_back">Citizenship Back (Photo / PDF) *</label>
-                  <div class="flex gap-1.5">
-                    <input type="text" id="ownerCtzBack" required placeholder="https://... or upload below" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono bg-white" oninput="renderOwnerFilePreview('ownerCtzBack')">
-                    <label class="px-3 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold cursor-pointer shrink-0 flex items-center">
-                      Upload <input type="file" accept="image/*,.pdf" class="hidden" onchange="handleOwnerDocUpload(this, 'ownerCtzBack', 'KYC_DOCUMENT')">
-                    </label>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div id="kycWrap_citizenship_back_url" class="rounded-xl p-1 transition">
+                    <label class="block text-xs font-bold text-navy mb-1" data-i18n="kyc_label_ctz_back">Citizenship Back (Photo / PDF) *</label>
+                    <div class="flex gap-1.5">
+                      <input type="text" id="ownerCtzBack" required placeholder="https://... or upload below" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono bg-white" oninput="renderOwnerFilePreview('ownerCtzBack'); syncOwnerKycSubmitBtn()">
+                      <label class="px-3 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold cursor-pointer shrink-0 flex items-center">
+                        Upload <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf" class="hidden" onchange="handleOwnerDocUpload(this, 'ownerCtzBack', 'KYC_DOCUMENT')">
+                      </label>
+                    </div>
+                    <div id="ownerCtzBack_progress" class="mt-1.5"></div>
+                    <div id="ownerCtzBack_preview" class="mt-1.5"></div>
                   </div>
-                  <div id="ownerCtzBack_preview" class="mt-1.5"></div>
+                  <div id="kycWrap_owner_pan_doc_url" class="rounded-xl p-1 transition">
+                    <label class="block text-xs font-bold text-navy mb-1">Personal / Firm PAN (Optional)</label>
+                    <div class="flex gap-1.5 mb-1.5">
+                      <input type="text" id="ownerPanNo" placeholder="Optional 9-digit PAN #" class="w-36 px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono bg-white">
+                      <input type="text" id="ownerPanDoc" placeholder="Optional PAN scan URL" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono bg-white" oninput="renderOwnerFilePreview('ownerPanDoc')">
+                      <label class="px-3 py-2 rounded-xl bg-slate-700 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer shrink-0 flex items-center">
+                        Upload <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf" class="hidden" onchange="handleOwnerDocUpload(this, 'ownerPanDoc', 'KYC_DOCUMENT')">
+                      </label>
+                    </div>
+                    <div id="ownerPanDoc_progress" class="mt-1"></div>
+                    <div id="ownerPanDoc_preview" class="mt-1"></div>
+                  </div>
                 </div>
               </div>
 
@@ -457,26 +513,34 @@
                     <input type="text" id="ownerBranch" required placeholder="e.g. Balaju / New Road / Putalisadak" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white">
                   </div>
                 </div>
-                <div>
+                <div id="kycWrap_bank_proof_doc_url" class="rounded-xl p-1 transition">
                   <label class="block text-xs font-bold text-navy mb-1" data-i18n="kyc_label_bank_proof">Cheque Leaf / Account Statement Proof (Photo / PDF) *</label>
                   <div class="flex gap-1.5">
-                    <input type="text" id="ownerBankProof" required placeholder="e.g. CHQ-LEAF-PROOF-2083 or upload" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono bg-white" oninput="renderOwnerFilePreview('ownerBankProof')">
+                    <input type="text" id="ownerBankProof" required placeholder="e.g. CHQ-LEAF-PROOF-2083 or upload" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono bg-white" oninput="renderOwnerFilePreview('ownerBankProof'); syncOwnerKycSubmitBtn()">
                     <label class="px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer shrink-0 flex items-center">
-                      Upload Proof <input type="file" accept="image/*,.pdf" class="hidden" onchange="handleOwnerDocUpload(this, 'ownerBankProof', 'KYC_DOCUMENT')">
+                      Upload Proof <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf" class="hidden" onchange="handleOwnerDocUpload(this, 'ownerBankProof', 'KYC_DOCUMENT')">
                     </label>
                   </div>
+                  <div id="ownerBankProof_progress" class="mt-1.5"></div>
                   <div id="ownerBankProof_preview" class="mt-1.5"></div>
-                  <p class="text-[10px] text-slate-400 mt-1">Upload crossed cheque photo or bank statement PDF directly to Cloud Storage.</p>
+                  <p class="text-[10px] text-slate-400 mt-1">Allowed: JPG, PNG, WebP, PDF. Max file size enforced prior to upload.</p>
                 </div>
               </div>
 
-              <div class="pt-2 flex items-center justify-end">
-                <button type="submit" id="btnSubmitOwnerKyc" class="px-5 py-2.5 rounded-xl bg-navy hover:bg-slate-800 text-white font-bold text-xs shadow flex items-center gap-2 transition">
+              <div class="pt-2 flex flex-wrap items-center justify-between gap-3">
+                <span id="ownerKycUploadGuardMsg" class="text-[11px] text-slate-500">All required Citizenship &amp; Bank Proof uploads must complete before submission.</span>
+                <button type="submit" id="btnSubmitOwnerKyc" class="px-5 py-2.5 rounded-xl bg-navy hover:bg-slate-800 text-white font-bold text-xs shadow flex items-center gap-2 transition disabled:opacity-50 disabled:cursor-not-allowed">
                   <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400"></i>
                   <span data-i18n="btn_submit_kyc">Submit Space Owner Verification</span>
                 </button>
               </div>
             </form>
+
+            <!-- KYC Status History Log -->
+            <div id="ownerKycHistoryBox" class="hidden mt-6 max-w-3xl p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-2 text-xs">
+              <p class="font-bold text-navy">Compliance Status History</p>
+              <div id="ownerKycHistoryList" class="space-y-1.5"></div>
+            </div>
           </div>
         </section>
 
@@ -621,7 +685,9 @@
         </div>
         <div>
           <label class="block text-xs font-bold text-navy mb-1" data-i18n="label_expected_rate">Expected Monthly Rate (Rs./sq ft) *</label>
-          <input type="number" id="propBaseRate" required min="5" max="500" step="any" value="45" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-navy/20 font-mono">
+          <input type="number" id="propBaseRate" required min="5" max="500" step="any" value="45" oninput="evaluateOwnerRateWarning()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-navy/20 font-mono">
+          <p id="propRateSuggestionHint" class="text-[11px] text-sky-700 mt-1 font-medium">Enter a reasonable rate for quicker approval by KTM-WDC.</p>
+          <p id="propRateOutlierWarn" class="hidden text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1 mt-1 font-semibold"></p>
         </div>
       </div>
 
@@ -728,23 +794,54 @@
         <div id="ownerPinMap" class="w-full h-52 rounded-xl border border-slate-300 bg-slate-200"></div>
         <input type="hidden" id="propLat" value="27.7172">
         <input type="hidden" id="propLng" value="85.3240">
-        <div>
-          <label class="block text-[11px] font-bold text-navy mb-1">Facility Photos (Upload Multiple Images or Paste URLs)</label>
-          <div class="flex gap-1.5">
-            <input type="text" id="propPhotoUrls" placeholder="https://... (auto-filled when you upload)" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white font-mono">
-            <label class="px-3 py-2 rounded-lg bg-navy hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer shrink-0 flex items-center">
-              Upload Photos <input type="file" accept="image/*" multiple class="hidden" onchange="handleOwnerMultiUpload(this, 'propPhotoUrls', 'WAREHOUSE_PHOTO')">
+        <!-- Multiple Photos Manager (Cover, Reorder, Delete, Per-file Progress) -->
+        <div class="p-3 rounded-xl bg-white border border-slate-200 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <label class="block text-[11px] font-bold text-navy">Facility Photos (Max 10 photos) &mdash; <span id="propPhotoCounter" class="text-sky-700 font-mono">0/10 photos</span></label>
+              <p class="text-[10px] text-slate-400">Choose a Cover Photo and reorder thumbnails before submitting.</p>
+            </div>
+            <label class="px-3 py-1.5 rounded-lg bg-navy hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer shrink-0 flex items-center gap-1">
+              <i data-lucide="image-plus" class="w-3.5 h-3.5"></i> Add Photos
+              <input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple class="hidden" onchange="handleGalleryPhotoFiles(this, 'listing')">
             </label>
+          </div>
+          <div id="listingPhotoProgress" class="space-y-1.5"></div>
+          <div id="listingPhotoGallery" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+          <input type="hidden" id="propPhotoUrls">
+        </div>
+
+        <!-- Multiple Videos Manager (Max 3 videos, Per-file Progress) -->
+        <div class="p-3 rounded-xl bg-white border border-slate-200 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <label class="block text-[11px] font-bold text-navy">Walkthrough Videos (Max 3 videos, MP4/MOV/WebM) &mdash; <span id="propVideoCounter" class="text-indigo-700 font-mono">0/3 videos</span></label>
+              <p class="text-[10px] text-slate-400">Or paste an external video URL below if larger than direct upload limit.</p>
+            </div>
+            <label class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold cursor-pointer shrink-0 flex items-center gap-1">
+              <i data-lucide="video" class="w-3.5 h-3.5"></i> Add Video(s)
+              <input type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.mov,.webm" multiple class="hidden" onchange="handleGalleryVideoFiles(this, 'listing')">
+            </label>
+          </div>
+          <div id="listingVideoProgress" class="space-y-1.5"></div>
+          <div id="listingVideoList" class="space-y-1.5"></div>
+          <div class="flex gap-1.5">
+            <input type="text" id="propVideoUrls" placeholder="https://... (optional video link or auto-filled)" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-slate-50 font-mono" oninput="syncVideoStateFromInput('listing')">
           </div>
         </div>
-        <div>
-          <label class="block text-[11px] font-bold text-navy mb-1">Warehouse Walkthrough Video (MP4 / MOV / WebM)</label>
+
+        <!-- Optional Per-Warehouse Property Document -->
+        <div class="p-3 rounded-xl bg-white border border-slate-200 space-y-2">
+          <label class="block text-[11px] font-bold text-navy">Property Ownership / Lalpurja / Tax Document (Optional)</label>
+          <p class="text-[10px] text-slate-500">Not mandatory now &mdash; Warehouse Incharge may inspect and request property documents later.</p>
           <div class="flex gap-1.5">
-            <input type="text" id="propVideoUrls" placeholder="https://... (auto-filled when video finishes uploading)" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white font-mono">
-            <label class="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold cursor-pointer shrink-0 flex items-center">
-              Upload Video <input type="file" accept="video/*" class="hidden" onchange="handleOwnerMultiUpload(this, 'propVideoUrls', 'WAREHOUSE_VIDEO')">
+            <input type="text" id="propPropertyDocUrl" placeholder="https://... (optional property doc)" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-mono bg-slate-50" oninput="renderOwnerFilePreview('propPropertyDocUrl')">
+            <label class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer shrink-0 flex items-center">
+              Upload Doc <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf" class="hidden" onchange="handleOwnerDocUpload(this, 'propPropertyDocUrl', 'PROPERTY_DOC')">
             </label>
           </div>
+          <div id="propPropertyDocUrl_progress"></div>
+          <div id="propPropertyDocUrl_preview"></div>
         </div>
       </div>
 
@@ -800,25 +897,40 @@
         <i data-lucide="x" class="w-5 h-5"></i>
       </button>
     </div>
-    <form onsubmit="submitOwnerMediaForm(event)" class="p-5 space-y-4 text-xs">
+    <form onsubmit="submitOwnerMediaForm(event)" class="p-5 space-y-4 text-xs max-h-[80vh] overflow-y-auto">
       <input type="hidden" id="ownerMediaWhId" />
-      <div>
-        <label class="block font-bold text-navy mb-1">Upload Facility Photos (Multiple JPG / PNG / WebP)</label>
-        <div class="flex gap-1.5">
-          <input type="text" id="ownerModalPhotoUrls" placeholder="https://... (auto-filled when you upload)" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono">
-          <label class="px-3 py-2 rounded-xl bg-navy hover:bg-slate-800 text-white font-bold cursor-pointer shrink-0 flex items-center">
-            Upload Photos <input type="file" accept="image/*" multiple class="hidden" onchange="handleOwnerMultiUpload(this, 'ownerModalPhotoUrls', 'WAREHOUSE_PHOTO')">
+      <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <label class="block font-bold text-navy">Facility Photos &mdash; <span id="ownerModalPhotoCounter" class="text-sky-700 font-mono">0/10 photos</span></label>
+          <label class="px-3 py-1.5 rounded-xl bg-navy hover:bg-slate-800 text-white font-bold cursor-pointer shrink-0 flex items-center">
+            Upload Photos <input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple class="hidden" onchange="handleGalleryPhotoFiles(this, 'modal')">
           </label>
         </div>
+        <div id="modalPhotoProgress" class="space-y-1.5"></div>
+        <div id="modalPhotoGallery" class="grid grid-cols-2 sm:grid-cols-3 gap-2"></div>
+        <input type="hidden" id="ownerModalPhotoUrls">
+      </div>
+      <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <label class="block font-bold text-navy">Walkthrough Videos &mdash; <span id="ownerModalVideoCounter" class="text-indigo-700 font-mono">0/3 videos</span></label>
+          <label class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer shrink-0 flex items-center">
+            Upload Video(s) <input type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.mov,.webm" multiple class="hidden" onchange="handleGalleryVideoFiles(this, 'modal')">
+          </label>
+        </div>
+        <div id="modalVideoProgress" class="space-y-1.5"></div>
+        <div id="modalVideoList" class="space-y-1.5"></div>
+        <input type="text" id="ownerModalVideoUrls" placeholder="https://... (optional video link or auto-filled)" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono bg-white" oninput="syncVideoStateFromInput('modal')">
       </div>
       <div>
-        <label class="block font-bold text-navy mb-1">Upload Walkthrough Video (MP4 / MOV / WebM)</label>
+        <label class="block font-bold text-navy mb-1">Property Document (Optional Lalpurja / Tax Clearance)</label>
         <div class="flex gap-1.5">
-          <input type="text" id="ownerModalVideoUrls" placeholder="https://... (auto-filled after cloud upload)" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono">
-          <label class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer shrink-0 flex items-center">
-            Upload Video <input type="file" accept="video/*" class="hidden" onchange="handleOwnerMultiUpload(this, 'ownerModalVideoUrls', 'WAREHOUSE_VIDEO')">
+          <input type="text" id="ownerModalPropertyDocUrl" placeholder="https://... (optional)" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono">
+          <label class="px-3 py-2 rounded-xl bg-slate-700 hover:bg-slate-800 text-white font-bold cursor-pointer shrink-0 flex items-center">
+            Upload Doc <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf" class="hidden" onchange="handleOwnerDocUpload(this, 'ownerModalPropertyDocUrl', 'PROPERTY_DOC')">
           </label>
         </div>
+        <div id="ownerModalPropertyDocUrl_progress" class="mt-1"></div>
+        <div id="ownerModalPropertyDocUrl_preview" class="mt-1"></div>
       </div>
       <div>
         <label class="block font-bold text-navy mb-1">Photo / Video Caption or Notes</label>
@@ -826,7 +938,7 @@
       </div>
       <div class="pt-3 border-t border-slate-200 flex justify-end gap-2">
         <button type="button" onclick="document.getElementById('ownerMediaModal').close()" class="px-4 py-2 rounded-xl border border-slate-300 font-semibold text-slate-700">Cancel</button>
-        <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow">Save Photos &amp; Video</button>
+        <button type="submit" id="btnSubmitOwnerMedia" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow disabled:opacity-50">Save Media &amp; Docs</button>
       </div>
     </form>
   </dialog>
@@ -863,22 +975,22 @@
     </form>
   </dialog>
 
-  <!-- Modal: Executed Master Lease Agreement Viewer -->
+  <!-- Modal: Property Owner Terms & Conditions Viewer -->
   <dialog id="ownerContractModal" class="rounded-2xl shadow-2xl p-0 w-full max-w-2xl border border-slate-200 backdrop:bg-slate-950/60">
     <div class="p-5 border-b border-slate-200 flex items-center justify-between bg-navy text-white rounded-t-2xl">
       <div class="flex items-center gap-2.5">
-        <i data-lucide="file-check-2" class="w-5 h-5 text-amber-400"></i>
-        <h3 class="font-bold text-base text-white" id="ownerContractHeader">Master Commercial Agreement</h3>
+        <i data-lucide="file-text" class="w-5 h-5 text-amber-400"></i>
+        <h3 class="font-bold text-base text-white" id="ownerContractHeader">KTM-WDC Terms &amp; Conditions</h3>
       </div>
       <button onclick="document.getElementById('ownerContractModal').close()" class="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10">
         <i data-lucide="x" class="w-5 h-5"></i>
       </button>
     </div>
     <div class="p-6 space-y-4">
-      <pre id="ownerContractBody" class="bg-slate-900 text-slate-100 p-4 rounded-xl font-mono text-xs whitespace-pre-wrap leading-relaxed max-h-[60vh] overflow-y-auto"></pre>
+      <pre id="ownerContractBody" class="bg-slate-50 border border-slate-200 text-slate-800 p-4 rounded-xl font-sans text-xs whitespace-pre-wrap leading-relaxed max-h-[60vh] overflow-y-auto"></pre>
       <div class="flex justify-end gap-2">
-        <button onclick="window.print()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-navy font-bold text-xs flex items-center gap-1.5">
-          <i data-lucide="printer" class="w-4 h-4"></i> Print / Save PDF
+        <button type="button" id="btnDownloadTermsPdf" onclick="downloadOwnerTermsPdf()" class="hidden px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5">
+          <i data-lucide="download" class="w-4 h-4"></i> Download PDF
         </button>
         <button onclick="document.getElementById('ownerContractModal').close()" class="px-4 py-2 rounded-xl bg-navy text-white font-bold text-xs">Close</button>
       </div>
@@ -1159,7 +1271,7 @@
     }
 
     function switchTab(tabId) {
-      ['properties', 'leases', 'payouts', 'maintenance', 'health', 'governance', 'kyc'].forEach(id => {
+      ['properties', 'leases', 'payouts', 'maintenance', 'health', 'governance', 'kyc', 'notifications'].forEach(id => {
         const view = document.getElementById('view-' + id);
         const nav = document.getElementById('nav-' + id);
         if (view) view.classList.toggle('hidden', id !== tabId);
@@ -1181,6 +1293,7 @@
       if (tabId === 'leases') loadActiveLeases();
       if (tabId === 'properties') loadMyListings();
       if (tabId === 'kyc') loadOwnerKyc();
+      if (tabId === 'notifications') loadOwnerNotifications();
     }
 
     window.ownerKycStatus = 'PENDING_SUBMISSION';
@@ -1204,9 +1317,12 @@
         } else if (kycStatus === 'UNDER_REVIEW') {
           badgeClass = 'bg-yellow-50 text-yellow-800 border-yellow-300';
           badgeText = 'UNDER COMPLIANCE REVIEW';
+        } else if (kycStatus === 'RESUBMISSION_REQUESTED') {
+          badgeClass = 'bg-orange-50 text-orange-800 border-orange-300';
+          badgeText = 'RE-SUBMISSION REQUESTED';
         } else if (kycStatus === 'REJECTED') {
           badgeClass = 'bg-red-50 text-red-700 border-red-300';
-          badgeText = 'REJECTED (PLEASE RESUBMIT)';
+          badgeText = 'REJECTED';
         }
 
         if (stateBadgeEl) {
@@ -1214,20 +1330,63 @@
           stateBadgeEl.textContent = badgeText;
         }
         if (badgeEl) {
-          badgeEl.textContent = kycStatus === 'VERIFIED' ? 'Verified' : (kycStatus === 'UNDER_REVIEW' ? 'Review' : 'Pending');
-          badgeEl.className = `text-[10px] font-bold px-2 py-0.5 rounded-full ${kycStatus === 'VERIFIED' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}`;
+          badgeEl.textContent = kycStatus === 'VERIFIED' ? 'Verified' : (kycStatus === 'UNDER_REVIEW' ? 'Review' : (kycStatus === 'RESUBMISSION_REQUESTED' ? 'Action' : (kycStatus === 'REJECTED' ? 'Rejected' : 'Pending')));
+          badgeEl.className = `text-[10px] font-bold px-2 py-0.5 rounded-full ${kycStatus === 'VERIFIED' ? 'bg-emerald-500/20 text-emerald-300' : (kycStatus === 'REJECTED' ? 'bg-red-500/20 text-red-300' : 'bg-amber-500/20 text-amber-300')}`;
         }
+
+        // Clear any prior highlights
+        ['citizenship_front_url', 'citizenship_back_url', 'bank_proof_doc_url', 'owner_pan_doc_url'].forEach(fk => {
+          const w = document.getElementById(`kycWrap_${fk}`);
+          if (w) w.className = 'rounded-xl p-1 transition';
+        });
+        const resubBanner = document.getElementById('ownerKycResubmitBanner');
+        const histBox = document.getElementById('ownerKycHistoryBox');
+        const histList = document.getElementById('ownerKycHistoryList');
 
         if (data.profile) {
           const p = data.profile;
           if (p.citizenship_number) document.getElementById('ownerCtzNo').value = p.citizenship_number;
           if (p.citizenship_front_url) { document.getElementById('ownerCtzFront').value = p.citizenship_front_url; renderOwnerFilePreview('ownerCtzFront'); }
           if (p.citizenship_back_url) { document.getElementById('ownerCtzBack').value = p.citizenship_back_url; renderOwnerFilePreview('ownerCtzBack'); }
+          if (p.owner_pan_number && document.getElementById('ownerPanNo')) document.getElementById('ownerPanNo').value = p.owner_pan_number;
+          if (p.owner_pan_doc_url && document.getElementById('ownerPanDoc')) { document.getElementById('ownerPanDoc').value = p.owner_pan_doc_url; renderOwnerFilePreview('ownerPanDoc'); }
           if (p.bank_name) document.getElementById('ownerBankName').value = p.bank_name;
           if (p.bank_account_name) document.getElementById('ownerAccountName').value = p.bank_account_name;
           if (p.bank_account_number) document.getElementById('ownerAccountNo').value = p.bank_account_number;
           if (p.bank_branch) document.getElementById('ownerBranch').value = p.bank_branch;
           if (p.bank_proof_doc_url) { document.getElementById('ownerBankProof').value = p.bank_proof_doc_url; renderOwnerFilePreview('ownerBankProof'); }
+
+          if (kycStatus === 'RESUBMISSION_REQUESTED' && resubBanner) {
+            resubBanner.classList.remove('hidden');
+            document.getElementById('ownerKycResubmitReason').textContent = p.admin_review_notes || 'Please re-upload the flagged document(s).';
+            const fl = p.resubmission_fields || [];
+            document.getElementById('ownerKycResubmitFieldsText').textContent = fl.length ? `Flagged Documents: ${fl.join(', ')}` : 'Review flagged fields below.';
+            fl.forEach(fk => {
+              const w = document.getElementById(`kycWrap_${fk}`);
+              if (w) w.className = 'rounded-xl p-2 bg-amber-50 border-2 border-amber-400 transition';
+            });
+          } else if (resubBanner) {
+            resubBanner.classList.add('hidden');
+          }
+
+          if (histBox && histList) {
+            const h = p.kyc_history || [];
+            if (h.length) {
+              histBox.classList.remove('hidden');
+              histList.innerHTML = h.slice().reverse().map(ev => `
+                <div class="p-2 rounded-lg bg-white border border-slate-200 flex items-start justify-between gap-2">
+                  <div>
+                    <span class="font-bold text-navy">${escapeHtml(ev.status)}</span>
+                    <span class="text-slate-600 ml-1">${escapeHtml(ev.reason || '')}</span>
+                    ${(ev.flagged_fields && ev.flagged_fields.length) ? `<span class="block text-[10px] font-mono text-amber-700">Flagged: ${escapeHtml(ev.flagged_fields.join(', '))}</span>` : ''}
+                  </div>
+                  <span class="text-[10px] font-mono text-slate-400 shrink-0">${escapeHtml(ev.at || '')}</span>
+                </div>
+              `).join('');
+            } else {
+              histBox.classList.add('hidden');
+            }
+          }
 
           if (kycStatus === 'VERIFIED') {
             const btn = document.getElementById('btnSubmitOwnerKyc');
@@ -1238,6 +1397,7 @@
             }
           }
         }
+        syncOwnerKycSubmitBtn();
         lucide.createIcons();
       } catch (err) {
         console.error("Failed to load KYC dossier:", err);
@@ -1268,7 +1428,9 @@
         bank_account_name: document.getElementById('ownerAccountName').value.trim(),
         bank_account_number: document.getElementById('ownerAccountNo').value.trim(),
         bank_branch: document.getElementById('ownerBranch').value.trim(),
-        bank_proof_doc_url: document.getElementById('ownerBankProof').value.trim()
+        bank_proof_doc_url: document.getElementById('ownerBankProof').value.trim(),
+        owner_pan_number: document.getElementById('ownerPanNo')?.value.trim() || undefined,
+        owner_pan_doc_url: document.getElementById('ownerPanDoc')?.value.trim() || undefined,
       };
 
       try {
@@ -1404,8 +1566,10 @@
         return;
       }
       ownerPinManualOverride = false;
+      resetListingMediaState();
       document.getElementById('listSpaceModal').showModal();
       convertUnits();
+      updateOwnerRateGuidance();
       setTimeout(() => {
         if (!ownerPinMapInst) {
           ownerPinMapInst = L.map('ownerPinMap').setView([27.7172, 85.3240], 13);
@@ -1755,10 +1919,10 @@
               <div class="mt-4 pt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100">
                 <div class="flex flex-wrap items-center gap-1.5">
                   <button onclick="openOwnerContractModal(${w.id})" class="text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 transition flex items-center gap-1">
-                    <i data-lucide="file-check-2" class="w-3.5 h-3.5"></i> Contract
+                    <i data-lucide="file-text" class="w-3.5 h-3.5"></i> Terms &amp; Conditions
                   </button>
                   <button onclick="openOwnerMediaModal(${w.id}, '${escapeHtml(w.title).replace(/'/g, "\\'")}')" class="text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200 transition flex items-center gap-1">
-                    <i data-lucide="camera" class="w-3.5 h-3.5"></i> Add Photos / Video
+                    <i data-lucide="camera" class="w-3.5 h-3.5"></i> Media / Docs
                   </button>
                 </div>
                 <div class="flex flex-wrap items-center gap-1.5">
@@ -1782,54 +1946,228 @@
       }
     }
 
-    async function uploadKwdcFile(file, category) {
-      const token = localStorage.getItem('kwdc_token');
-      const authHeader = token ? { 'Authorization': `Bearer ${token}` } : {};
-      try {
-        const signRes = await fetch('/api/uploads/signed-url', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...authHeader },
-          body: JSON.stringify({
-            filename: file.name,
-            content_type: file.type || 'application/octet-stream',
-            category: category || 'GENERAL',
-            file_size_bytes: file.size || 0
-          })
-        });
-        if (signRes.ok) {
-          const signData = await signRes.json();
-          if (signData.direct_upload && signData.upload_url) {
-            const putRes = await fetch(signData.upload_url, {
-              method: 'PUT',
-              headers: { 'Content-Type': file.type || 'application/octet-stream' },
-              body: file
-            });
-            if (putRes.ok) {
-              const confRes = await fetch('/api/uploads/confirm', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', ...authHeader },
-                body: JSON.stringify({
-                  filename: file.name,
-                  content_type: file.type || 'application/octet-stream',
-                  category: category || 'GENERAL',
-                  storage_path: signData.storage_path,
-                  cloud_url: signData.cloud_url,
-                  file_size_bytes: file.size || 0
-                })
-              });
-              if (confRes.ok) return (await confRes.json()).url;
-            }
-          }
-        }
-      } catch (e) {}
+    const MAX_GALLERY_PHOTOS = 10;
+    const MAX_GALLERY_VIDEOS = 3;
+    let _activeUploadCount = 0;
+    let _storageCaps = null;
+    const _galleryState = {
+      listing: { photos: [], coverUrl: null, videos: [] },
+      modal: { photos: [], coverUrl: null, videos: [] },
+    };
 
-      const fd = new FormData();
-      fd.append('file', file);
-      fd.append('category', category || 'GENERAL');
-      const res = await fetch('/api/uploads/file', { method: 'POST', headers: authHeader, body: fd });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || 'Cloud upload failed');
-      return data.url;
+    function formatFileBytes(bytes) {
+      const b = Number(bytes || 0);
+      if (b < 1024) return `${b} B`;
+      if (b < 1048576) return `${(b / 1024).toFixed(1)} KB`;
+      return `${(b / 1048576).toFixed(2)} MB`;
+    }
+
+    async function ensureUploadCaps() {
+      if (_storageCaps) return _storageCaps;
+      try {
+        const res = await fetch('/api/uploads/status');
+        if (res.ok) _storageCaps = await res.json();
+      } catch (_) {}
+      if (!_storageCaps) _storageCaps = { cloud_enabled: false, max_file_mb: 3.8 };
+      return _storageCaps;
+    }
+
+    function syncOwnerKycSubmitBtn() {
+      const btn = document.getElementById('btnSubmitOwnerKyc');
+      const guardMsg = document.getElementById('ownerKycUploadGuardMsg');
+      if (!btn) return;
+      const reqFilled = ['ownerCtzFront', 'ownerCtzBack', 'ownerBankProof'].every(
+        id => (document.getElementById(id)?.value || '').trim().length > 0
+      );
+      const hasActive = _activeUploadCount > 0;
+      btn.disabled = hasActive || !reqFilled;
+      if (guardMsg) {
+        if (hasActive) guardMsg.textContent = 'Wait for active document upload(s) to finish before submitting...';
+        else if (!reqFilled) guardMsg.textContent = 'Complete all required Citizenship & Bank Proof uploads to enable submission.';
+        else guardMsg.textContent = 'All required uploads completed. Ready to submit KYC.';
+      }
+      const lBtn = document.getElementById('btnSubmitListing');
+      if (lBtn) lBtn.disabled = hasActive;
+      const mBtn = document.getElementById('btnSubmitOwnerMedia');
+      if (mBtn) mBtn.disabled = hasActive;
+    }
+
+    function xhrRequestWithProgress(url, method, headers, body, onProgress, registerAbort) {
+      return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        if (registerAbort) registerAbort(() => { try { xhr.abort(); } catch (_) {} });
+        xhr.open(method, url, true);
+        Object.entries(headers || {}).forEach(([k, v]) => xhr.setRequestHeader(k, v));
+        if (xhr.upload && onProgress) {
+          xhr.upload.onprogress = (ev) => {
+            if (ev.lengthComputable && ev.total > 0) {
+              onProgress(Math.min(99, Math.round((ev.loaded / ev.total) * 100)));
+            }
+          };
+        }
+        xhr.onload = () => {
+          const text = xhr.responseText || '';
+          let parsed = null;
+          try { parsed = text ? JSON.parse(text) : {}; } catch (_) { parsed = null; }
+          if (xhr.status >= 200 && xhr.status < 300) {
+            if (onProgress) onProgress(100);
+            resolve(parsed || {});
+          } else if (xhr.status === 413 || /Request Entity Too Large/i.test(text)) {
+            reject(new Error('File is too large for fallback server limit (~4 MB). Enable Supabase Cloud Storage or use a smaller file / URL.'));
+          } else {
+            reject(new Error((parsed && (parsed.detail || parsed.message)) || text.slice(0, 120) || `Upload failed (HTTP ${xhr.status})`));
+          }
+        };
+        xhr.onerror = () => reject(new Error('Network connection interrupted during upload.'));
+        xhr.onabort = () => reject(new Error('__ABORTED__'));
+        xhr.send(body);
+      });
+    }
+
+    function validateFileBeforeUpload(file, kind) {
+      const name = (file.name || '').toLowerCase();
+      const mime = (file.type || '').toLowerCase();
+      const docExts = ['.jpg', '.jpeg', '.png', '.webp', '.pdf'];
+      const imgExts = ['.jpg', '.jpeg', '.png', '.webp'];
+      const vidExts = ['.mp4', '.mov', '.webm'];
+      if (kind === 'IMAGE') {
+        const ok = mime.startsWith('image/') || imgExts.some(e => name.endsWith(e));
+        if (!ok) return 'Invalid image type. Allowed: JPG, PNG, WebP.';
+      } else if (kind === 'VIDEO') {
+        const ok = mime.startsWith('video/') || vidExts.some(e => name.endsWith(e));
+        if (!ok) return 'Invalid video format. Allowed: MP4, MOV, WebM.';
+      } else {
+        const ok = mime.startsWith('image/') || mime === 'application/pdf' || docExts.some(e => name.endsWith(e));
+        if (!ok) return 'Unsupported document format. Allowed: JPG, PNG, WebP, PDF.';
+      }
+      return null;
+    }
+
+    async function uploadFileWithWidget(file, category, kind, progressHostEl, onSuccess, allowMaxFallbackOverride = null) {
+      const rowId = 'up_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+      const sizeStr = formatFileBytes(file.size);
+      const row = document.createElement('div');
+      row.id = rowId;
+      row.className = 'p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-[11px] space-y-1.5';
+      if (progressHostEl) progressHostEl.appendChild(row);
+
+      const renderState = (pct, state, errMsg = '') => {
+        const barColor = state === 'done' ? 'bg-emerald-500' : (state === 'error' ? 'bg-red-500' : 'bg-sky-600');
+        row.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold text-navy truncate">${escapeHtml(file.name)} <span class="font-normal text-slate-500">(${sizeStr})</span></span>
+            <div class="flex items-center gap-2 shrink-0">
+              ${state === 'uploading' ? `<span class="font-mono font-bold text-sky-700">${pct}%</span><button type="button" id="${rowId}_cancel" class="px-2 py-0.5 rounded bg-red-50 text-red-700 border border-red-200 font-bold text-[10px]">Cancel</button>` : ''}
+              ${state === 'done' ? `<span class="font-bold text-emerald-700 flex items-center gap-1">&#10003; Uploaded</span>` : ''}
+              ${state === 'error' ? `<button type="button" id="${rowId}_retry" class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-bold text-[10px]">Retry</button>` : ''}
+            </div>
+          </div>
+          <div class="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden">
+            <div class="h-full ${barColor} transition-all" style="width:${pct}%"></div>
+          </div>
+          ${errMsg ? `<p class="text-[10px] font-semibold text-red-600">${escapeHtml(errMsg)}</p>` : ''}
+        `;
+      };
+
+      const validationErr = validateFileBeforeUpload(file, kind);
+      if (validationErr) {
+        renderState(0, 'error', validationErr);
+        showToast(validationErr, true);
+        return null;
+      }
+
+      const startUpload = async () => {
+        let abortFn = null;
+        _activeUploadCount++;
+        syncOwnerKycSubmitBtn();
+        renderState(5, 'uploading');
+        const wireCancel = () => {
+          const cb = document.getElementById(`${rowId}_cancel`);
+          if (cb) cb.onclick = () => { if (abortFn) abortFn(); };
+        };
+        wireCancel();
+
+        try {
+          const token = localStorage.getItem('kwdc_token');
+          const authHeader = token ? { 'Authorization': `Bearer ${token}` } : {};
+          const signRes = await fetch('/api/uploads/signed-url', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...authHeader },
+            body: JSON.stringify({
+              filename: file.name,
+              content_type: file.type || 'application/octet-stream',
+              category: category || 'GENERAL',
+              file_size_bytes: file.size || 0,
+            }),
+          });
+          const signData = signRes.ok ? await signRes.json() : { direct_upload: false, max_fallback_bytes: 3900000 };
+          const caps = await ensureUploadCaps();
+
+          if (signData.direct_upload && signData.upload_url) {
+            const maxCloudBytes = (caps.max_file_mb || 50) * 1024 * 1024;
+            if (file.size > maxCloudBytes) {
+              throw new Error(`File exceeds ${caps.max_file_mb || 50} MB cloud upload limit.`);
+            }
+            await xhrRequestWithProgress(
+              signData.upload_url,
+              'PUT',
+              { 'Content-Type': file.type || 'application/octet-stream' },
+              file,
+              pct => { renderState(pct, 'uploading'); wireCancel(); },
+              fn => { abortFn = fn; }
+            );
+            const confRes = await fetch('/api/uploads/confirm', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', ...authHeader },
+              body: JSON.stringify({
+                filename: file.name,
+                content_type: file.type || 'application/octet-stream',
+                category: category || 'GENERAL',
+                storage_path: signData.storage_path,
+                cloud_url: signData.cloud_url,
+                file_size_bytes: file.size || 0,
+              }),
+            });
+            const confData = await confRes.json();
+            if (!confRes.ok) throw new Error(confData.detail || 'Cloud upload confirmation failed');
+            renderState(100, 'done');
+            if (onSuccess) onSuccess(confData.url);
+            return confData.url;
+          }
+
+          const maxFallback = allowMaxFallbackOverride || Math.min(3900000, signData.max_fallback_bytes || 3900000);
+          if (file.size > maxFallback) {
+            throw new Error(`File (${sizeStr}) exceeds 3.7 MB server limit when direct Supabase Cloud Storage is inactive. Compress file or paste a video link.`);
+          }
+
+          const fd = new FormData();
+          fd.append('file', file);
+          fd.append('category', category || 'GENERAL');
+          const resData = await xhrRequestWithProgress(
+            '/api/uploads/file',
+            'POST',
+            authHeader,
+            fd,
+            pct => { renderState(pct, 'uploading'); wireCancel(); },
+            fn => { abortFn = fn; }
+          );
+          renderState(100, 'done');
+          if (onSuccess) onSuccess(resData.url);
+          return resData.url;
+        } catch (err) {
+          const msg = err.message === '__ABORTED__' ? 'Upload cancelled by user.' : (err.message || 'Upload failed.');
+          renderState(0, 'error', msg);
+          const rb = document.getElementById(`${rowId}_retry`);
+          if (rb) rb.onclick = () => startUpload();
+          if (err.message !== '__ABORTED__') showToast(msg, true);
+          return null;
+        } finally {
+          _activeUploadCount = Math.max(0, _activeUploadCount - 1);
+          syncOwnerKycSubmitBtn();
+        }
+      };
+
+      return startUpload();
     }
 
     function renderOwnerFilePreview(inputId) {
@@ -1838,81 +2176,241 @@
       if (!box) return;
       if (!val || (!val.startsWith('/') && !/^https?:\/\//i.test(val))) { box.innerHTML = ''; return; }
       const s = escapeHtml(val);
-      box.innerHTML = `<div class="flex items-center gap-2 p-2 rounded-xl bg-slate-50 border border-slate-200"><img src="${s}" onerror="this.style.display='none'" class="w-16 h-12 object-cover rounded-lg border bg-white"><a href="${s}" target="_blank" rel="noopener noreferrer" class="text-xs font-bold text-sky-700 underline truncate">View Uploaded Document ↗</a></div>`;
+      box.innerHTML = `<div class="flex items-center gap-2 p-2 rounded-xl bg-slate-50 border border-slate-200"><img src="${s}" onerror="this.style.display='none'" class="w-16 h-12 object-cover rounded-lg border bg-white"><a href="${s}" target="_blank" rel="noopener noreferrer" class="text-xs font-bold text-sky-700 underline truncate">View Uploaded Document &#8599;</a></div>`;
     }
 
     async function handleOwnerDocUpload(inputEl, targetInputId, category) {
       const file = inputEl.files && inputEl.files[0];
       if (!file) return;
-      showToast(`Uploading ${file.name}...`);
-      try {
-        const url = await uploadKwdcFile(file, category);
+      const progHost = document.getElementById(targetInputId + '_progress');
+      if (progHost) progHost.innerHTML = '';
+      await uploadFileWithWidget(file, category, 'DOC', progHost, url => {
         document.getElementById(targetInputId).value = url;
         renderOwnerFilePreview(targetInputId);
-        showToast(`Uploaded ${file.name} to Cloud Storage!`);
-      } catch (err) {
-        showToast(err.message || 'Upload failed', true);
-      } finally {
-        inputEl.value = '';
+        syncOwnerKycSubmitBtn();
+        showToast(`Uploaded ${file.name}!`);
+      });
+      inputEl.value = '';
+    }
+
+    function renderGalleryUI(ctx) {
+      const st = _galleryState[ctx];
+      const isListing = ctx === 'listing';
+      const photoGrid = document.getElementById(isListing ? 'listingPhotoGallery' : 'modalPhotoGallery');
+      const photoInput = document.getElementById(isListing ? 'propPhotoUrls' : 'ownerModalPhotoUrls');
+      const photoCnt = document.getElementById(isListing ? 'propPhotoCounter' : 'ownerModalPhotoCounter');
+      const videoBox = document.getElementById(isListing ? 'listingVideoList' : 'modalVideoList');
+      const videoInput = document.getElementById(isListing ? 'propVideoUrls' : 'ownerModalVideoUrls');
+      const videoCnt = document.getElementById(isListing ? 'propVideoCounter' : 'ownerModalVideoCounter');
+
+      if (!st.coverUrl && st.photos.length) st.coverUrl = st.photos[0];
+      if (st.coverUrl && !st.photos.includes(st.coverUrl)) st.coverUrl = st.photos[0] || null;
+      if (photoInput) photoInput.value = st.photos.join(', ');
+      if (photoCnt) photoCnt.textContent = `${st.photos.length}/${MAX_GALLERY_PHOTOS} photos`;
+      if (photoGrid) {
+        photoGrid.innerHTML = st.photos.map((u, idx) => {
+          const isCov = u === st.coverUrl;
+          return `
+            <div class="relative rounded-xl border ${isCov ? 'border-amber-500 ring-2 ring-amber-400/40' : 'border-slate-200'} bg-slate-50 p-1.5 space-y-1">
+              <img src="${escapeHtml(u)}" class="w-full h-20 object-cover rounded-lg border border-slate-200 bg-white">
+              ${isCov ? '<span class="absolute top-2.5 left-2.5 px-1.5 py-0.5 rounded bg-amber-500 text-white text-[9px] font-bold shadow">COVER</span>' : ''}
+              <div class="flex items-center justify-between gap-1 text-[10px]">
+                <button type="button" onclick="setGalleryCover('${ctx}', ${idx})" class="px-1.5 py-0.5 rounded ${isCov ? 'bg-amber-100 text-amber-900 font-bold' : 'bg-white border border-slate-200 text-navy hover:bg-slate-100'}">${isCov ? 'Cover' : 'Set Cover'}</button>
+                <div class="flex gap-0.5">
+                  <button type="button" ${idx === 0 ? 'disabled' : ''} onclick="moveGalleryPhoto('${ctx}', ${idx}, -1)" class="px-1 py-0.5 rounded bg-white border border-slate-200 disabled:opacity-30">&larr;</button>
+                  <button type="button" ${idx === st.photos.length - 1 ? 'disabled' : ''} onclick="moveGalleryPhoto('${ctx}', ${idx}, 1)" class="px-1 py-0.5 rounded bg-white border border-slate-200 disabled:opacity-30">&rarr;</button>
+                  <button type="button" onclick="removeGalleryPhoto('${ctx}', ${idx})" class="px-1.5 py-0.5 rounded bg-red-50 text-red-700 border border-red-200 font-bold">&times;</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      if (videoInput) videoInput.value = st.videos.join(', ');
+      if (videoCnt) videoCnt.textContent = `${st.videos.length}/${MAX_GALLERY_VIDEOS} videos`;
+      if (videoBox) {
+        videoBox.innerHTML = st.videos.map((v, idx) => `
+          <div class="flex items-center justify-between gap-2 p-2 rounded-lg bg-indigo-50/60 border border-indigo-200 text-[11px]">
+            <a href="${escapeHtml(v)}" target="_blank" class="font-mono text-indigo-800 underline truncate">&#9654; Video #${idx + 1}: ${escapeHtml(v)}</a>
+            <button type="button" onclick="removeGalleryVideo('${ctx}', ${idx})" class="px-2 py-0.5 rounded bg-red-50 text-red-700 border border-red-200 font-bold shrink-0">Remove</button>
+          </div>
+        `).join('');
       }
     }
 
-    async function handleOwnerMultiUpload(inputEl, targetInputId, category) {
+    function setGalleryCover(ctx, idx) {
+      const st = _galleryState[ctx];
+      if (st.photos[idx]) st.coverUrl = st.photos[idx];
+      renderGalleryUI(ctx);
+    }
+    function moveGalleryPhoto(ctx, idx, dir) {
+      const st = _galleryState[ctx];
+      const next = idx + dir;
+      if (next < 0 || next >= st.photos.length) return;
+      [st.photos[idx], st.photos[next]] = [st.photos[next], st.photos[idx]];
+      renderGalleryUI(ctx);
+    }
+    function removeGalleryPhoto(ctx, idx) {
+      _galleryState[ctx].photos.splice(idx, 1);
+      renderGalleryUI(ctx);
+    }
+    function removeGalleryVideo(ctx, idx) {
+      _galleryState[ctx].videos.splice(idx, 1);
+      renderGalleryUI(ctx);
+    }
+    function syncVideoStateFromInput(ctx) {
+      const inputId = ctx === 'listing' ? 'propVideoUrls' : 'ownerModalVideoUrls';
+      const vals = (document.getElementById(inputId)?.value || '').split(',').map(s => s.trim()).filter(Boolean).slice(0, MAX_GALLERY_VIDEOS);
+      _galleryState[ctx].videos = vals;
+      renderGalleryUI(ctx);
+    }
+    function resetListingMediaState() {
+      _galleryState.listing = { photos: [], coverUrl: null, videos: [] };
+      const pp = document.getElementById('listingPhotoProgress'); if (pp) pp.innerHTML = '';
+      const vp = document.getElementById('listingVideoProgress'); if (vp) vp.innerHTML = '';
+      const dp = document.getElementById('propPropertyDocUrl_progress'); if (dp) dp.innerHTML = '';
+      const dpv = document.getElementById('propPropertyDocUrl_preview'); if (dpv) dpv.innerHTML = '';
+      renderGalleryUI('listing');
+    }
+
+    async function handleGalleryPhotoFiles(inputEl, ctx) {
       const files = Array.from(inputEl.files || []);
       if (!files.length) return;
-      showToast(`Uploading ${files.length} file(s) to Cloud Storage...`);
-      try {
-        const uploaded = [];
-        for (const f of files) {
-          uploaded.push(await uploadKwdcFile(f, category));
-        }
-        const target = document.getElementById(targetInputId);
-        const existing = target.value.split(',').map(s => s.trim()).filter(Boolean);
-        target.value = [...existing, ...uploaded].join(', ');
-        showToast(`${uploaded.length} file(s) uploaded!`);
-      } catch (err) {
-        showToast(err.message || 'Upload failed', true);
-      } finally {
+      const st = _galleryState[ctx];
+      const rem = MAX_GALLERY_PHOTOS - st.photos.length;
+      if (rem <= 0) {
+        showToast(`Maximum ${MAX_GALLERY_PHOTOS} photos allowed per warehouse.`, true);
         inputEl.value = '';
+        return;
       }
+      const chosen = files.slice(0, rem);
+      if (files.length > rem) showToast(`Only ${rem} more photo slot(s) available (limit ${MAX_GALLERY_PHOTOS}).`, true);
+      const progHost = document.getElementById(ctx === 'listing' ? 'listingPhotoProgress' : 'modalPhotoProgress');
+      for (const f of chosen) {
+        await uploadFileWithWidget(f, 'WAREHOUSE_PHOTO', 'IMAGE', progHost, url => {
+          st.photos.push(url);
+          if (!st.coverUrl) st.coverUrl = url;
+          renderGalleryUI(ctx);
+        });
+      }
+      inputEl.value = '';
+    }
+
+    async function handleGalleryVideoFiles(inputEl, ctx) {
+      const files = Array.from(inputEl.files || []);
+      if (!files.length) return;
+      const st = _galleryState[ctx];
+      const rem = MAX_GALLERY_VIDEOS - st.videos.length;
+      if (rem <= 0) {
+        showToast(`Maximum ${MAX_GALLERY_VIDEOS} videos allowed per warehouse.`, true);
+        inputEl.value = '';
+        return;
+      }
+      const chosen = files.slice(0, rem);
+      const progHost = document.getElementById(ctx === 'listing' ? 'listingVideoProgress' : 'modalVideoProgress');
+      for (const f of chosen) {
+        await uploadFileWithWidget(f, 'WAREHOUSE_VIDEO', 'VIDEO', progHost, url => {
+          st.videos.push(url);
+          renderGalleryUI(ctx);
+        });
+      }
+      inputEl.value = '';
     }
 
     function openOwnerMediaModal(whId, whTitle) {
       document.getElementById('ownerMediaWhId').value = whId;
       document.getElementById('ownerMediaModalTitle').textContent = whTitle || `Warehouse #${whId}`;
-      document.getElementById('ownerModalPhotoUrls').value = '';
-      document.getElementById('ownerModalVideoUrls').value = '';
+      const wh = (window._ownerListingsCache || []).find(x => x.id === whId);
+      _galleryState.modal = {
+        photos: wh && wh.photos ? wh.photos.map(p => p.url) : [],
+        coverUrl: wh ? (wh.cover_photo_url || (wh.photos && wh.photos[0] ? wh.photos[0].url : null)) : null,
+        videos: wh && wh.video_urls ? wh.video_urls.slice() : [],
+      };
+      document.getElementById('ownerModalPropertyDocUrl').value = (wh && wh.property_doc_url) || '';
+      renderOwnerFilePreview('ownerModalPropertyDocUrl');
       document.getElementById('ownerMediaCaption').value = '';
+      const mp = document.getElementById('modalPhotoProgress'); if (mp) mp.innerHTML = '';
+      const mv = document.getElementById('modalVideoProgress'); if (mv) mv.innerHTML = '';
+      renderGalleryUI('modal');
       document.getElementById('ownerMediaModal').showModal();
       lucide.createIcons();
     }
 
     async function submitOwnerMediaForm(e) {
       e.preventDefault();
+      if (_activeUploadCount > 0) {
+        showToast('Wait for active file upload(s) to finish first.', true);
+        return;
+      }
       const whId = document.getElementById('ownerMediaWhId').value;
-      const photoUrls = (document.getElementById('ownerModalPhotoUrls').value || '').split(',').map(s => s.trim()).filter(Boolean);
-      const videoUrls = (document.getElementById('ownerModalVideoUrls').value || '').split(',').map(s => s.trim()).filter(Boolean);
+      const st = _galleryState.modal;
+      const propDoc = (document.getElementById('ownerModalPropertyDocUrl')?.value || '').trim();
       const caption = (document.getElementById('ownerMediaCaption').value || '').trim();
-      if (!photoUrls.length && !videoUrls.length) {
-        showToast('Please upload or paste at least one photo or video URL.', true);
+      if (!st.photos.length && !st.videos.length && !propDoc) {
+        showToast('Please upload or add at least one photo, video, or property document.', true);
         return;
       }
       try {
         const res = await fetch(`/api/warehouses/${whId}/media`, {
           method: 'POST',
           headers: getAuthHeaders(),
-          body: JSON.stringify({ photo_urls: photoUrls, video_urls: videoUrls, caption: caption || undefined })
+          body: JSON.stringify({
+            photo_urls: st.photos,
+            cover_photo_url: st.coverUrl,
+            video_urls: st.videos,
+            property_doc_url: propDoc || undefined,
+            replace_media: true,
+            caption: caption || undefined
+          })
         });
-        const d = await res.json();
+        const text = await res.text();
+        let d = {};
+        try { d = JSON.parse(text); } catch (_) { d = { detail: text }; }
         if (res.ok) {
-          showToast(d.message || 'Warehouse media added!');
+          showToast(d.message || 'Warehouse media & docs updated!');
           document.getElementById('ownerMediaModal').close();
-          loadOwnerWarehouses();
+          loadMyListings();
         } else {
-          showToast(formatToastMessage(d.detail) || 'Failed to add warehouse media.', true);
+          showToast(formatToastMessage(d.detail) || 'Failed to save warehouse media.', true);
         }
       } catch (err) {
-        showToast('Upload error: ' + err.message, true);
+        showToast('Save error: ' + err.message, true);
+      }
+    }
+
+    let _currentRateGuidance = { min_rate: 32, max_rate: 55, suggested_rate: 43.5 };
+    async function updateOwnerRateGuidance() {
+      const hint = document.getElementById('propRateSuggestionHint');
+      const stype = document.getElementById('propSpaceType')?.value || 'COVERED_GODOWN';
+      const dist = document.getElementById('propDistrict')?.value || 'Kathmandu';
+      const areaVal = parseFloat(document.getElementById('propAreaValue')?.value) || 5000;
+      try {
+        const res = await fetch(`/api/warehouses/rate-guidance?space_type=${encodeURIComponent(stype)}&district=${encodeURIComponent(dist)}&total_sqft=${areaVal}`);
+        if (res.ok) {
+          const g = await res.json();
+          _currentRateGuidance = g;
+          if (hint) {
+            hint.innerHTML = `Suggested range (${escapeHtml(g.district)}): <strong>Rs. ${g.min_rate} – Rs. ${g.max_rate}/sq ft</strong> (${g.source === 'MARKET_DATA' ? 'Market aligned' : 'KTM-WDC standard'}). <em>${escapeHtml(g.hint)}</em>`;
+          }
+          evaluateOwnerRateWarning();
+        }
+      } catch (_) {}
+    }
+
+    function evaluateOwnerRateWarning() {
+      const warnEl = document.getElementById('propRateOutlierWarn');
+      const val = parseFloat(document.getElementById('propBaseRate')?.value || 0);
+      if (!warnEl || !(val > 0)) { if (warnEl) warnEl.classList.add('hidden'); return; }
+      const { min_rate, max_rate } = _currentRateGuidance;
+      if (val > max_rate * 1.25) {
+        warnEl.textContent = `Note: Rs. ${val}/sq ft is higher than the usual Rs. ${min_rate}–${max_rate} range and may delay approval (submission still allowed).`;
+        warnEl.classList.remove('hidden');
+      } else if (val < min_rate * 0.7) {
+        warnEl.textContent = `Note: Rs. ${val}/sq ft is lower than the typical Rs. ${min_rate}–${max_rate} range. Verify your expected yield before submitting.`;
+        warnEl.classList.remove('hidden');
+      } else {
+        warnEl.classList.add('hidden');
       }
     }
 
@@ -1972,10 +2470,10 @@
       const rawDist = document.getElementById('propDistrict').value;
       const districtVal = (rawDist === 'OTHER') ? (document.getElementById('propDistrictOther').value.trim() || 'Kathmandu') : rawDist;
 
-      const rawPhotos = document.getElementById('propPhotoUrls')?.value || '';
-      const photoUrls = rawPhotos.split(',').map(s => s.trim()).filter(Boolean);
-      const rawVideos = document.getElementById('propVideoUrls')?.value || '';
-      const videoUrls = rawVideos.split(',').map(s => s.trim()).filter(Boolean);
+      const stL = _galleryState.listing;
+      const photoUrls = stL.photos.slice();
+      const videoUrls = stL.videos.slice();
+      const propertyDocUrl = (document.getElementById('propPropertyDocUrl')?.value || '').trim();
 
       const payload = {
         title: document.getElementById('propTitle').value.trim(),
@@ -1998,7 +2496,9 @@
         has_forklift_access: document.getElementById('propHasForklift').checked,
         has_fire_safety: document.getElementById('propHasFire').checked,
         photo_urls: photoUrls.length ? photoUrls : undefined,
-        video_urls: videoUrls.length ? videoUrls : undefined
+        cover_photo_url: stL.coverUrl || undefined,
+        video_urls: videoUrls.length ? videoUrls : undefined,
+        property_doc_url: propertyDocUrl || undefined
       };
 
       try {
@@ -2179,21 +2679,101 @@
       }
     }
 
+    let _currentTermsWhId = null;
     async function openOwnerContractModal(warehouseId) {
+      _currentTermsWhId = warehouseId;
       try {
-        const res = await fetch(`/api/warehouses/${warehouseId}/owner-contract`, { headers: getAuthHeaders() });
+        const res = await fetch(`/api/warehouses/${warehouseId}/terms-conditions`, { headers: getAuthHeaders() });
         const data = await res.json();
         if (res.ok) {
-          document.getElementById('ownerContractHeader').textContent = `Executed Agreement: ${data.contract_number}`;
+          document.getElementById('ownerContractHeader').textContent = data.terms_title || `Terms & Conditions: ${data.contract_number}`;
           document.getElementById('ownerContractBody').textContent = data.contract_text;
+          const pdfBtn = document.getElementById('btnDownloadTermsPdf');
+          if (pdfBtn) pdfBtn.classList.toggle('hidden', !data.has_pdf);
           document.getElementById('ownerContractModal').showModal();
           lucide.createIcons();
         } else {
           showToast(formatToastMessage(data.detail), true);
         }
       } catch (e) {
-        showToast("Error loading contract.", true);
+        showToast("Error loading Terms & Conditions.", true);
       }
+    }
+
+    async function downloadOwnerTermsPdf() {
+      if (!_currentTermsWhId) return;
+      try {
+        const res = await fetch(`/api/warehouses/${_currentTermsWhId}/terms-pdf`, { headers: getAuthHeaders() });
+        if (!res.ok) { showToast('PDF not yet available for this space.', true); return; }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `KTM-WDC-Terms-${_currentTermsWhId}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      } catch (e) {
+        showToast('Failed to download Terms PDF.', true);
+      }
+    }
+
+    let _ownerNotifFilter = 'ALL';
+    function setOwnerNotifFilter(mode) {
+      _ownerNotifFilter = mode;
+      const a = document.getElementById('ownerNotifFilterAll');
+      const u = document.getElementById('ownerNotifFilterUnread');
+      if (a) a.className = `px-2.5 py-1 rounded-lg text-xs font-bold ${mode === 'ALL' ? 'bg-navy text-white' : 'bg-slate-100 text-slate-700'}`;
+      if (u) u.className = `px-2.5 py-1 rounded-lg text-xs font-bold ${mode === 'UNREAD' ? 'bg-navy text-white' : 'bg-slate-100 text-slate-700'}`;
+      loadOwnerNotifications();
+    }
+
+    async function loadOwnerNotifications() {
+      const box = document.getElementById('ownerNotificationsList');
+      try {
+        const res = await fetch('/api/warehouses/notifications', { headers: getAuthHeaders() });
+        if (!res.ok) throw new Error('Unable to load notifications');
+        const data = await res.json();
+        const badge = document.getElementById('ownerNotifBadge');
+        const sBadge = document.getElementById('badgeOwnerNotifSidebar');
+        const un = data.unread_count || 0;
+        if (badge) { badge.textContent = un; badge.classList.toggle('hidden', un <= 0); }
+        if (sBadge) { sBadge.textContent = un; sBadge.classList.toggle('hidden', un <= 0); }
+        if (!box) return;
+        let list = data.notifications || [];
+        if (_ownerNotifFilter === 'UNREAD') list = list.filter(n => !n.is_read);
+        if (!list.length) {
+          box.innerHTML = `<div class="p-8 text-center text-xs text-slate-400">No ${_ownerNotifFilter === 'UNREAD' ? 'unread ' : ''}notifications yet.</div>`;
+          return;
+        }
+        box.innerHTML = list.map(n => `
+          <div class="p-4 flex items-start justify-between gap-3 ${n.is_read ? 'bg-white' : 'bg-orange-50/40'}">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                ${!n.is_read ? '<span class="w-2 h-2 rounded-full bg-[#f97316] shrink-0"></span>' : ''}
+                <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[10px] font-bold">${escapeHtml(n.event_type || '')}</span>
+                <strong class="text-navy text-xs">${escapeHtml(n.title || '')}</strong>
+              </div>
+              <p class="text-xs text-slate-600 mt-1">${escapeHtml(n.message || '')}</p>
+              <p class="text-[10px] font-mono text-slate-400 mt-1">${escapeHtml(n.created_at || '')}</p>
+            </div>
+            ${!n.is_read ? `<button type="button" onclick="markOwnerNotifRead(${n.id})" class="px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-bold text-navy hover:bg-slate-100 shrink-0">Mark Read</button>` : '<span class="text-[10px] text-slate-400 shrink-0">Read</span>'}
+          </div>
+        `).join('');
+      } catch (e) {
+        if (box) box.innerHTML = `<div class="p-8 text-center text-xs text-red-600">${escapeHtml(e.message)}</div>`;
+      }
+    }
+
+    async function markOwnerNotifRead(id) {
+      await fetch(`/api/warehouses/notifications/${id}/read`, { method: 'POST', headers: getAuthHeaders() });
+      loadOwnerNotifications();
+    }
+
+    async function markAllOwnerNotificationsRead() {
+      await fetch('/api/warehouses/notifications/read-all', { method: 'POST', headers: getAuthHeaders() });
+      loadOwnerNotifications();
     }
 
     function openChangeRequestModal(warehouseId, title, curRate) {
@@ -2532,6 +3112,10 @@
       loadMyListings();
       loadActiveLeases();
       loadOwnerKyc();
+      loadOwnerNotifications();
+      document.getElementById('propSpaceType')?.addEventListener('change', updateOwnerRateGuidance);
+      document.getElementById('propDistrict')?.addEventListener('change', updateOwnerRateGuidance);
+      document.getElementById('propAreaValue')?.addEventListener('change', updateOwnerRateGuidance);
       lucide.createIcons();
     });
   </script>

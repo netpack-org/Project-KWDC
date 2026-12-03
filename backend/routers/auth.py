@@ -6,6 +6,7 @@ Supports:
 3. KYC Document Submission (PAN/VAT, Registration, License).
 4. SuperAdmin KYC Verification.
 """
+import json
 import random
 from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, HTTPException, status, Response, Request
@@ -23,6 +24,7 @@ from backend.auth_utils import (
 )
 from backend.services.email_service import send_otp_email, send_email_via_brevo
 from backend.services.sms_service import send_sms
+from backend.services.notification_sla_service import create_client_notification, notify_superadmins
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication & KYC"])
 
@@ -222,6 +224,17 @@ def get_my_kyc_profile(
 ):
     """Retrieves current user's structured KYC submission."""
     profile = db.query(UserKycProfile).filter(UserKycProfile.user_id == current_user.id).first()
+    resub_fields = []
+    history = []
+    if profile:
+        try:
+            resub_fields = json.loads(getattr(profile, "resubmission_fields_json", None) or "[]")
+        except Exception:
+            resub_fields = []
+        try:
+            history = json.loads(getattr(profile, "kyc_history_json", None) or "[]")
+        except Exception:
+            history = []
     return {
         "user_id": current_user.id,
         "full_name": current_user.full_name,
@@ -237,6 +250,8 @@ def get_my_kyc_profile(
             "bank_account_name": profile.bank_account_name if profile else None,
             "bank_branch": profile.bank_branch if profile else None,
             "bank_proof_doc_url": profile.bank_proof_doc_url if profile else None,
+            "owner_pan_number": getattr(profile, "owner_pan_number", None) if profile else None,
+            "owner_pan_doc_url": getattr(profile, "owner_pan_doc_url", None) if profile else None,
             "company_name": profile.company_name if profile else current_user.company_name,
             "company_reg_number": profile.company_reg_number if profile else None,
             "company_pan_vat": profile.company_pan_vat or current_user.kyc_pan_vat if profile else current_user.kyc_pan_vat,
@@ -248,6 +263,8 @@ def get_my_kyc_profile(
             "fleet_operator_reg_no": profile.fleet_operator_reg_no if profile else None,
             "fleet_operator_doc_url": profile.fleet_operator_doc_url if profile else None,
             "admin_review_notes": profile.admin_review_notes if profile else None,
+            "resubmission_fields": resub_fields,
+            "kyc_history": history,
             "verified_at": profile.verified_at.strftime("%Y-%m-%d %H:%M") if profile and profile.verified_at else None
         } if profile else None
     }
@@ -293,6 +310,12 @@ def submit_kyc(
             profile.bank_branch = payload.bank_branch.strip()
         if payload.bank_proof_doc_url:
             profile.bank_proof_doc_url = payload.bank_proof_doc_url.strip()
+        if payload.owner_pan_number is not None:
+            profile.owner_pan_number = payload.owner_pan_number.strip() or None
+            if profile.owner_pan_number:
+                current_user.kyc_pan_vat = profile.owner_pan_number
+        if payload.owner_pan_doc_url is not None:
+            profile.owner_pan_doc_url = payload.owner_pan_doc_url.strip() or None
 
     # 2. COMMERCIAL CLIENT
     elif current_user.role == UserRole.COMMERCIAL_CLIENT:
@@ -328,8 +351,31 @@ def submit_kyc(
     if payload.document_url and not current_user.kyc_document_url:
         current_user.kyc_document_url = payload.document_url.strip()
 
+    try:
+        hist = json.loads(getattr(profile, "kyc_history_json", None) or "[]")
+    except Exception:
+        hist = []
+    hist.append({
+        "status": "UNDER_REVIEW",
+        "actor": current_user.email,
+        "at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+        "reason": "User submitted KYC documentation for compliance review."
+    })
+    profile.kyc_history_json = json.dumps(hist)
+    profile.resubmission_fields_json = None
+
     current_user.kyc_status = KycStatus.UNDER_REVIEW
     db.commit()
+
+    notify_superadmins(
+        db,
+        event_type="ADMIN_KYC_SUBMITTED",
+        title=f"New KYC Submission: {current_user.full_name}",
+        message=f"{current_user.role.value.replace('_', ' ')} ({current_user.email}) submitted KYC documents for review.",
+        related_type="USER",
+        related_id=current_user.id,
+        commit=True,
+    )
 
     return {
         "message": "KYC documentation submitted successfully for compliance review.",

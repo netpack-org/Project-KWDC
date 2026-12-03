@@ -143,7 +143,9 @@ def test_property_owner_end_to_end():
 
     b_app = client.post(f"/api/warehouses/bookings/{req_id}/pay-advance", headers=client_hdrs)
     assert b_app.status_code == 200, b_app.text
-    b_adm = client.post(f"/api/admin/bookings/{req_id}/activate", headers=admin_hdrs)
+    b_ver = client.post(f"/api/admin/bookings/{req_id}/verify-payment", headers=admin_hdrs)
+    assert b_ver.status_code == 200, b_ver.text
+    b_adm = client.post(f"/api/admin/bookings/{req_id}/assign-warehouse", headers=admin_hdrs)
     assert b_adm.status_code == 200, b_adm.text
 
     # 3. Verify /my-listings Occupancy & Revenue Yield Meter

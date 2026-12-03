@@ -71,6 +71,30 @@ class UserStatusUpdateRequest(BaseModel):
 class UserKycUpdateRequest(BaseModel):
     kyc_status: str
     admin_notes: Optional[str] = None
+    flagged_fields: Optional[List[str]] = None
+
+class WarehouseReviewRequest(BaseModel):
+    decision: str # APPROVE, NEEDS_CHANGES, REJECT
+    admin_notes: Optional[str] = None
+
+class AdminVerifyPaymentRequest(BaseModel):
+    payment_reference: Optional[str] = None
+    notes: Optional[str] = None
+
+class AdminRateGuidanceUpdate(BaseModel):
+    ranges: dict
+
+class AdminMatchBookRequest(BaseModel):
+    warehouse_id: int
+    requested_sqft: float
+    booking_duration_type: str = "MONTHLY"
+    duration_value: int = 3
+    admin_notes: Optional[str] = None
+
+class AdminExpiringActionRequest(BaseModel):
+    message: Optional[str] = None
+    extra_duration_value: Optional[int] = 1
+    duration_type: Optional[str] = "MONTHLY"
 
 class AssignInchargeAuditRequest(BaseModel):
     incharge_id: int
@@ -114,7 +138,7 @@ def get_admin_overview_summary(
     ).scalar() or 0
 
     pending_schedule = db.query(func.count(ScheduledSpaceRequest.id)).filter(
-        ScheduledSpaceRequest.status == "PENDING_REVIEW"
+        ScheduledSpaceRequest.status.in_(["NEW", "IN_REVIEW", "PENDING_REVIEW"])
     ).scalar() or 0
     pending_feature = db.query(func.count(ClientFeatureRequest.id)).filter(
         ClientFeatureRequest.status == "PENDING_REVIEW"
@@ -123,6 +147,13 @@ def get_admin_overview_summary(
         ClientNotification.user_id == current_user.id,
         ClientNotification.is_read == False
     ).scalar() or 0
+    now_naive = datetime.utcnow()
+    soon_cutoff = now_naive + timedelta(days=30)
+    expiring_count = db.query(func.count(WarehouseRequest.id)).filter(
+        WarehouseRequest.status.in_(active_statuses),
+        WarehouseRequest.lease_end_date.isnot(None),
+        WarehouseRequest.lease_end_date <= soon_cutoff,
+    ).scalar() or 0
 
     return {
         "pending_audits": db.query(func.count(Warehouse.id)).filter(Warehouse.is_approved == False).scalar() or 0,
@@ -130,6 +161,9 @@ def get_admin_overview_summary(
         "bookings_count": db.query(func.count(WarehouseRequest.id)).scalar() or 0,
         "active_leases": int(active_leases_count),
         "total_contracted_sqft": float(total_contracted_sqft),
+        "owners_count": db.query(func.count(User.id)).filter(User.role == UserRole.PROPERTY_OWNER).scalar() or 0,
+        "clients_count": db.query(func.count(User.id)).filter(User.role == UserRole.COMMERCIAL_CLIENT).scalar() or 0,
+        "expiring_leases_count": int(expiring_count),
         "pending_schedule_requests": int(pending_schedule),
         "pending_feature_requests": int(pending_feature),
         "client_requests_count": int(pending_schedule + pending_feature),
@@ -388,13 +422,27 @@ def approve_warehouse_listing(
     warehouse.lease_contract_url = contract_url
     db.commit()
 
-    # Send Notification Email
+    # Send Notification Email + In-App Property Owner Notification
+    email_sent = False
     if owner:
         email_sent = send_contract_approval_email(
             to_email=owner.email,
             owner_name=owner.full_name,
             warehouse_title=warehouse.title,
             contract_url=contract_url
+        )
+        create_client_notification(
+            db,
+            user_id=owner.id,
+            event_type="STORAGE_APPROVED",
+            title=f"Storage Approved: {warehouse.title}",
+            message=(
+                f"Your facility '{warehouse.title}' passed audit and is now LIVE for booking. "
+                f"Terms & Conditions ({contract_url}) are ready."
+            ),
+            related_type="WAREHOUSE",
+            related_id=warehouse.id,
+            commit=True,
         )
 
     return {
@@ -404,6 +452,43 @@ def approve_warehouse_listing(
         "email_dispatched": email_sent,
         "physical_lockout_enforced": True
     }
+
+
+@router.post("/warehouses/{warehouse_id}/review")
+def review_warehouse_listing(
+    warehouse_id: int,
+    payload: WarehouseReviewRequest,
+    current_user: User = Depends(require_roles([UserRole.SUPERADMIN])),
+    db: Session = Depends(get_db),
+):
+    """Allows SuperAdmin to request changes or reject a warehouse listing and notify the Property Owner."""
+    wh = db.query(Warehouse).filter(Warehouse.id == warehouse_id).first()
+    if not wh:
+        raise HTTPException(status_code=404, detail="Warehouse not found.")
+    dec = (payload.decision or "").strip().upper()
+    if dec == "APPROVE":
+        return approve_warehouse_listing(warehouse_id=warehouse_id, current_user=current_user, db=db)
+    if dec not in ("NEEDS_CHANGES", "REJECT"):
+        raise HTTPException(status_code=400, detail="Decision must be APPROVE, NEEDS_CHANGES, or REJECT.")
+
+    wh.is_approved = False
+    wh.is_available = False
+    wh.physical_audit_status = PhysicalAuditStatus.REPAIRS_REQUIRED
+    if payload.admin_notes:
+        wh.physical_audit_notes = payload.admin_notes.strip()
+
+    if wh.owner_id:
+        create_client_notification(
+            db,
+            user_id=wh.owner_id,
+            event_type="STORAGE_CHANGES" if dec == "NEEDS_CHANGES" else "STORAGE_REJECTED",
+            title=f"Storage {'Needs Changes' if dec == 'NEEDS_CHANGES' else 'Rejected'}: {wh.title}",
+            message=payload.admin_notes or f"SuperAdmin marked '{wh.title}' as {dec.replace('_', ' ')}.",
+            related_type="WAREHOUSE",
+            related_id=wh.id,
+        )
+    db.commit()
+    return {"message": f"Warehouse '{wh.title}' marked {dec}. Owner notified.", "status": dec}
 
 @router.put("/warehouses/{warehouse_id}/admin-override")
 def admin_override_features(
@@ -478,13 +563,111 @@ def get_all_bookings(
             "security_deposit_npr": float(getattr(b, "security_deposit_npr", 0.0) or 0.0),
             "deposit_status": getattr(b, "deposit_status", "NONE") or "NONE",
             "advance_payment_status": getattr(b, "advance_payment_status", "PAYMENT_DUE") or "PAYMENT_DUE",
+            "payment_reference": getattr(b, "payment_reference", None),
             "admin_confirmed": bool(getattr(b, "admin_confirmed", False)),
             "sla_status": getattr(b, "sla_status", "HOLD_ACTIVE") or "HOLD_ACTIVE",
             "sla_expires_at": b.sla_expires_at.isoformat() if getattr(b, "sla_expires_at", None) else None,
+            "lease_start_date": b.lease_start_date.strftime("%Y-%m-%d") if b.lease_start_date else None,
+            "lease_end_date": b.lease_end_date.strftime("%Y-%m-%d") if b.lease_end_date else None,
+            "booking_stage": (
+                "ACTIVE_LEASED" if b.status in (BookingStatus.ACTIVE_LEASED, BookingStatus.APPROVED_CONTRACT_DISPATCHED)
+                else ("CANCELLED" if b.status == BookingStatus.CANCELLED
+                      else ("PAYMENT_VERIFIED" if (getattr(b, "advance_payment_status", "") or "").upper() in ("VERIFIED", "PAID")
+                            else ("PAYMENT_SUBMITTED" if (getattr(b, "advance_payment_status", "") or "").upper() == "SUBMITTED"
+                                  else "BOOKED")))
+            ),
             "status": b.status.value,
             "created_at": b.created_at.strftime("%Y-%m-%d %H:%M")
         })
     return results
+
+
+@router.post("/bookings/{booking_id}/verify-payment")
+def admin_verify_booking_payment(
+    booking_id: int,
+    payload: Optional[AdminVerifyPaymentRequest] = None,
+    current_user: User = Depends(require_roles([UserRole.SUPERADMIN])),
+    db: Session = Depends(get_db),
+):
+    """Section 6 step: Admin verifies client's submitted booking payment before warehouse assignment."""
+    sweep_expired_sla_and_gate_passes(db)
+    booking = db.query(WarehouseRequest).filter(WarehouseRequest.id == booking_id).first()
+    if not booking:
+        raise HTTPException(status_code=404, detail="Booking not found.")
+    if booking.status == BookingStatus.CANCELLED or getattr(booking, "sla_status", "") == "EXPIRED":
+        raise HTTPException(status_code=400, detail="2-Hour SLA hold expired or booking was cancelled.")
+
+    now_utc = datetime.now(timezone.utc)
+    booking.advance_payment_status = "VERIFIED"
+    booking.payment_verified_at = now_utc
+    booking.payment_verified_by_id = current_user.id
+    if payload and payload.payment_reference:
+        booking.payment_reference = payload.payment_reference.strip()
+    if float(getattr(booking, "security_deposit_npr", 0.0) or 0.0) > 0:
+        booking.deposit_status = "HELD"
+    if booking.invoice:
+        booking.invoice.payment_status = PaymentStatus.PAID
+
+    wh_title = booking.warehouse.title if booking.warehouse else f"Warehouse #{booking.warehouse_id}"
+    create_client_notification(
+        db,
+        user_id=booking.client_id,
+        event_type="PAYMENT_VERIFIED",
+        title=f"Payment Verified: {wh_title}",
+        message=(
+            f"SuperAdmin verified payment for booking #{booking.id} at {wh_title}. "
+            f"Admin will assign the warehouse next to activate your lease."
+        ),
+        related_type="BOOKING",
+        related_id=booking.id,
+    )
+    db.commit()
+    return {
+        "message": f"Payment verified for booking #{booking.id}. Click 'Assign Warehouse' to activate the lease.",
+        "booking_id": booking.id,
+        "advance_payment_status": "VERIFIED",
+        "booking_stage": "PAYMENT_VERIFIED",
+    }
+
+
+@router.post("/bookings/{booking_id}/assign-warehouse")
+def admin_assign_warehouse_to_booking(
+    booking_id: int,
+    current_user: User = Depends(require_roles([UserRole.SUPERADMIN])),
+    db: Session = Depends(get_db),
+):
+    """Section 6 final step: Assigns the warehouse after Payment Verified and activates the client lease."""
+    sweep_expired_sla_and_gate_passes(db)
+    booking = db.query(WarehouseRequest).filter(WarehouseRequest.id == booking_id).first()
+    if not booking:
+        raise HTTPException(status_code=404, detail="Booking not found.")
+    if booking.status in (BookingStatus.ACTIVE_LEASED, BookingStatus.APPROVED_CONTRACT_DISPATCHED):
+        return {"message": "Warehouse already assigned and lease active.", "status": "ACTIVE"}
+    if booking.status == BookingStatus.CANCELLED or getattr(booking, "sla_status", "") == "EXPIRED":
+        raise HTTPException(status_code=400, detail="2-Hour SLA hold expired or booking was cancelled.")
+    adv_st = (getattr(booking, "advance_payment_status", "PAYMENT_DUE") or "PAYMENT_DUE").upper()
+    if adv_st not in ("VERIFIED", "PAID"):
+        raise HTTPException(status_code=400, detail="Payment must be verified first before assigning the warehouse.")
+
+    wh = booking.warehouse
+    if wh and wh.available_sqft < booking.allocated_billed_sqft:
+        raise HTTPException(status_code=400, detail=f"Only {wh.available_sqft:,.2f} sq ft available.")
+
+    booking.admin_confirmed = True
+    booking.admin_confirmed_at = datetime.now(timezone.utc)
+    activated = try_activate_booking_option_a(db, booking)
+    if not activated:
+        raise HTTPException(status_code=400, detail="Unable to assign warehouse within active SLA / capacity limits.")
+    db.commit()
+    return {
+        "message": f"Warehouse assigned & Lease #{booking.id} is now ACTIVE in client's My Active Leases!",
+        "booking_id": booking.id,
+        "status": "ACTIVE_LEASED",
+        "booking_stage": "ACTIVE_LEASED",
+        "warehouse_available_sqft": wh.available_sqft if wh else None,
+        "lease_start": booking.lease_start_date.strftime("%Y-%m-%d"),
+        "lease_end": booking.lease_end_date.strftime("%Y-%m-%d"),
+    }
 
 @router.post("/bookings/{booking_id}/activate")
 def activate_booking(
@@ -1011,6 +1194,18 @@ def disburse_owner_payout(
     if b.invoice:
         b.invoice.payment_status = PaymentStatus.PAID
     b.status = BookingStatus.ACTIVE_LEASED
+    wh = b.warehouse
+    if wh and wh.owner_id:
+        net_90 = round(float(b.monthly_base_rent or 0.0) * 0.90, 2)
+        create_client_notification(
+            db,
+            user_id=wh.owner_id,
+            event_type="OWNER_PAYOUT",
+            title=f"Rental Payout Disbursed: Rs. {net_90:,.2f}",
+            message=f"90% payout for Lease #KWDC-LEASE-{b.id:04d} ({wh.title}) sent via {payload.payment_method} (Ref: {payload.transaction_ref}).",
+            related_type="PAYOUT",
+            related_id=b.id,
+        )
     db.commit()
 
     return {
@@ -1201,6 +1396,10 @@ def get_user_kyc_dossier(
             "fleet_operator_reg_no": profile.fleet_operator_reg_no if profile else None,
             "fleet_operator_doc_url": profile.fleet_operator_doc_url if profile else None,
             "admin_review_notes": profile.admin_review_notes if profile else None,
+            "owner_pan_number": getattr(profile, "owner_pan_number", None) if profile else None,
+            "owner_pan_doc_url": getattr(profile, "owner_pan_doc_url", None) if profile else None,
+            "resubmission_fields": json.loads(getattr(profile, "resubmission_fields_json", None) or "[]") if profile else [],
+            "kyc_history": json.loads(getattr(profile, "kyc_history_json", None) or "[]") if profile else [],
             "verified_at": profile.verified_at.strftime("%Y-%m-%d %H:%M") if profile and profile.verified_at else None
         } if profile else None
     }
@@ -1219,6 +1418,23 @@ def set_user_kyc_status(
     profile = db.query(UserKycProfile).filter(UserKycProfile.user_id == u.id).first()
     now = datetime.now(timezone.utc)
     status_upper = payload.kyc_status.upper()
+
+    def _append_history(status_label: str, reason: str, flagged: list[str] | None = None):
+        if not profile:
+            return
+        try:
+            hist = json.loads(getattr(profile, "kyc_history_json", None) or "[]")
+        except Exception:
+            hist = []
+        hist.append({
+            "status": status_label,
+            "actor": current_user.email,
+            "at": now.strftime("%Y-%m-%d %H:%M UTC"),
+            "reason": reason or f"Marked {status_label}",
+            "flagged_fields": flagged or [],
+        })
+        profile.kyc_history_json = json.dumps(hist)
+
     if status_upper in ["APPROVED", "VERIFIED"]:
         u.kyc_status = KycStatus.VERIFIED
         u.is_verified = True
@@ -1226,29 +1442,73 @@ def set_user_kyc_status(
         if profile:
             profile.kyc_status = KycStatus.VERIFIED
             profile.verified_at = now
+            profile.resubmission_fields_json = None
             if payload.admin_notes:
                 profile.admin_review_notes = payload.admin_notes
+            _append_history("VERIFIED", payload.admin_notes or "Approved by SuperAdmin")
         if u.role == UserRole.FLEET_PARTNER:
             for d in db.query(Driver).filter(Driver.fleet_partner_id == u.id).all():
                 d.kyc_status = KycStatus.VERIFIED
             for v in db.query(Vehicle).filter(Vehicle.fleet_partner_id == u.id).all():
                 v.is_verified = True
+        create_client_notification(
+            db,
+            user_id=u.id,
+            event_type="KYC_APPROVED",
+            title="KYC Verification Approved",
+            message=payload.admin_notes or "Your KYC & payout banking verification has been approved by KTM-WDC Admin.",
+            related_type="KYC",
+            related_id=u.id,
+        )
+    elif status_upper == "RESUBMISSION_REQUESTED":
+        flagged = [f.strip() for f in (payload.flagged_fields or []) if f and f.strip()]
+        u.kyc_status = KycStatus.RESUBMISSION_REQUESTED
+        u.is_verified = True  # Keeps login active so user can fix & re-upload flagged documents
+        if profile:
+            profile.kyc_status = KycStatus.RESUBMISSION_REQUESTED
+            profile.resubmission_fields_json = json.dumps(flagged)
+            profile.admin_review_notes = payload.admin_notes or "Please re-upload the flagged KYC document(s)."
+            _append_history("RESUBMISSION_REQUESTED", profile.admin_review_notes, flagged)
+        create_client_notification(
+            db,
+            user_id=u.id,
+            event_type="KYC_RESUBMISSION",
+            title="KYC Re-submission Requested",
+            message=(
+                f"Flagged docs: {', '.join(flagged) if flagged else 'Documents'}. "
+                + (payload.admin_notes or "Please re-upload the highlighted documents.")
+            ),
+            related_type="KYC",
+            related_id=u.id,
+        )
     elif status_upper == "REJECTED":
         u.kyc_status = KycStatus.REJECTED
         u.is_verified = False
         if profile:
             profile.kyc_status = KycStatus.REJECTED
+            profile.resubmission_fields_json = None
             if payload.admin_notes:
                 profile.admin_review_notes = payload.admin_notes
+            _append_history("REJECTED", payload.admin_notes or "Final KYC rejection by SuperAdmin")
         if u.role == UserRole.FLEET_PARTNER:
             for d in db.query(Driver).filter(Driver.fleet_partner_id == u.id).all():
                 d.kyc_status = KycStatus.REJECTED
             for v in db.query(Vehicle).filter(Vehicle.fleet_partner_id == u.id).all():
                 v.is_verified = False
+        create_client_notification(
+            db,
+            user_id=u.id,
+            event_type="KYC_REJECTED",
+            title="KYC Application Rejected",
+            message=payload.admin_notes or "Your KYC submission was rejected by compliance review.",
+            related_type="KYC",
+            related_id=u.id,
+        )
     else:
         u.kyc_status = KycStatus.UNDER_REVIEW
         if profile:
             profile.kyc_status = KycStatus.UNDER_REVIEW
+            _append_history("UNDER_REVIEW", payload.admin_notes or "Returned to review")
 
     db.commit()
     return {"message": f"KYC status for '{u.full_name}' updated to {u.kyc_status.value}.", "kyc_status": u.kyc_status.value}
@@ -1783,12 +2043,27 @@ def verify_security_agency(
 # ---------------------------------------------------------------------------
 @router.get("/schedule-requests")
 def get_admin_scheduled_space_requests(
+    status: Optional[str] = None,
+    location: Optional[str] = None,
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
     current_user: User = Depends(require_roles([UserRole.SUPERADMIN])),
     db: Session = Depends(get_db)
 ):
     rows = db.query(ScheduledSpaceRequest).order_by(ScheduledSpaceRequest.created_at.desc()).all()
     results = []
+    st_filter = (status or "").strip().upper()
+    loc_filter = (location or "").strip().lower()
     for r in rows:
+        if st_filter and r.status.upper() != st_filter:
+            continue
+        if loc_filter and loc_filter not in (r.location_preference or "").lower():
+            continue
+        c_date = r.created_at.strftime("%Y-%m-%d") if r.created_at else ""
+        if date_from and c_date and c_date < date_from:
+            continue
+        if date_to and c_date and c_date > date_to:
+            continue
         needs = []
         if r.special_needs_json:
             try:
@@ -1829,27 +2104,134 @@ def process_scheduled_space_request(
     if not req:
         raise HTTPException(status_code=404, detail="Scheduled request not found.")
     decision = payload.status.upper()
-    if decision not in ("APPROVED", "MATCHED", "REJECTED"):
-        raise HTTPException(status_code=400, detail="Status must be APPROVED, MATCHED, or REJECTED.")
+    if decision not in ("NEW", "IN_REVIEW", "MATCHED", "BOOKED", "CLOSED", "APPROVED", "REJECTED"):
+        raise HTTPException(status_code=400, detail="Invalid request status.")
     req.status = decision
-    req.matched_warehouse_id = payload.matched_warehouse_id
+    if payload.matched_warehouse_id is not None:
+        req.matched_warehouse_id = payload.matched_warehouse_id
     req.admin_notes = payload.admin_notes
     req.processed_at = datetime.utcnow()
 
     create_client_notification(
         db,
         user_id=req.client_id,
-        event_type="REQUEST_APPROVED" if decision in ("APPROVED", "MATCHED") else "REQUEST_REJECTED",
-        title=f"Schedule Warehouse Request #{req.id}: {decision}",
+        event_type="REQUEST_REJECTED" if decision in ("REJECTED", "CLOSED") else "REQUEST_APPROVED",
+        title=f"Warehouse Request #{req.id}: {decision}",
         message=(
             f"Your space requirement ({req.required_sqft:,.0f} sq ft in {req.location_preference}) "
-            f"was marked {decision}." + (f" Note: {payload.admin_notes}" if payload.admin_notes else "")
+            f"is now {decision}." + (f" Note: {payload.admin_notes}" if payload.admin_notes else "")
         ),
         related_type="SCHEDULE_REQUEST",
         related_id=req.id,
     )
     db.commit()
     return {"message": f"Schedule request #{req.id} updated to {decision}.", "status": req.status}
+
+
+@router.post("/schedule-requests/{req_id}/match-book")
+def match_and_book_schedule_request(
+    req_id: int,
+    payload: AdminMatchBookRequest,
+    current_user: User = Depends(require_roles([UserRole.SUPERADMIN])),
+    db: Session = Depends(get_db),
+):
+    """Matches a Client Warehouse Request to a live warehouse and creates a Lease Booking in Section 6 flow."""
+    from backend.services.overdue_monitor import calculate_flexible_storage_cost
+    from backend.services.vat_service import generate_ird_tax_invoice
+
+    req = db.query(ScheduledSpaceRequest).filter(ScheduledSpaceRequest.id == req_id).first()
+    if not req:
+        raise HTTPException(status_code=404, detail="Scheduled request not found.")
+    wh = db.query(Warehouse).filter(Warehouse.id == payload.warehouse_id).first()
+    if not wh:
+        raise HTTPException(status_code=404, detail="Selected warehouse not found.")
+    if not wh.is_approved:
+        raise HTTPException(status_code=400, detail="Selected warehouse must be approved first.")
+    if payload.requested_sqft <= 0 or payload.requested_sqft > float(wh.available_sqft or 0.0):
+        raise HTTPException(status_code=400, detail=f"Requested sq ft exceeds available ({wh.available_sqft:,.0f} sq ft).")
+
+    client_rate = float(wh.client_rate_per_sqft if getattr(wh, "client_rate_per_sqft", None) is not None else wh.monthly_rate_per_sqft)
+    calc = calculate_flexible_storage_cost(
+        allocated_sqft=float(payload.requested_sqft),
+        monthly_rate_per_sqft=client_rate,
+        booking_duration_type=payload.booking_duration_type,
+        duration_value=payload.duration_value,
+    )
+    now_naive = datetime.utcnow()
+    booking = WarehouseRequest(
+        client_id=req.client_id,
+        warehouse_id=wh.id,
+        requested_sqft=float(payload.requested_sqft),
+        allocated_billed_sqft=float(payload.requested_sqft),
+        monthly_base_rent=calc["base_rent"],
+        kwdc_margin_amount=0.0,
+        vat_13_percent=calc["vat_13_percent"],
+        total_monthly_bill=calc["total_bill"],
+        booking_duration_type=calc["booking_duration_type"],
+        duration_value=calc["duration_value"],
+        duration_days=calc["duration_days"],
+        client_intended_use=req.goods_type or "Commercial Freight",
+        security_deposit_npr=calc["security_deposit_npr"],
+        deposit_status="DUE" if calc["security_deposit_npr"] > 0 else "NONE",
+        vat_inclusive_rate=client_rate,
+        terms_accepted=False,
+        sla_expires_at=now_naive + timedelta(hours=2),
+        sla_status="HOLD_ACTIVE",
+        admin_confirmed=False,
+        advance_payment_status="PAYMENT_DUE",
+        status=BookingStatus.PENDING_REVIEW,
+    )
+    db.add(booking)
+    db.commit()
+    db.refresh(booking)
+
+    cli = db.query(User).filter(User.id == req.client_id).first()
+    inv_no = f"KWDC-2083-{booking.id:04d}"
+    inv_data = generate_ird_tax_invoice(
+        invoice_number=inv_no,
+        buyer_name=cli.full_name if cli else "Commercial Client",
+        buyer_pan=cli.kyc_pan_vat if cli else None,
+        service_type=f"STORAGE_{calc['booking_duration_type']}",
+        base_tariff=calc["total_bill"],
+        margin_percent=0.0,
+        vat_inclusive=True,
+    )
+    db.add(TaxInvoice(
+        invoice_number=inv_no,
+        storage_booking_id=booking.id,
+        buyer_name=cli.full_name if cli else "Commercial Client",
+        buyer_pan_vat=cli.kyc_pan_vat if cli else "N/A",
+        taxable_base_amount=inv_data["taxable_amount"],
+        kwdc_admin_margin=0.0,
+        vat_13_percent=inv_data["vat_13_percent"],
+        gross_total_npr=inv_data["gross_total_npr"],
+        qr_payload=inv_data["qr_payload"],
+        payment_status=PaymentStatus.UNPAID,
+    ))
+
+    req.status = "BOOKED"
+    req.matched_warehouse_id = wh.id
+    req.admin_notes = payload.admin_notes or f"Matched and booked {wh.title} (Lease Booking #{booking.id})."
+    req.processed_at = now_naive
+
+    create_client_notification(
+        db,
+        user_id=req.client_id,
+        event_type="CONTRACT_READY",
+        title=f"Space Matched & Booked: {wh.title}",
+        message=(
+            f"Admin matched your request #SR-{req.id} to {wh.title} ({payload.requested_sqft:,.0f} sq ft). "
+            f"Submit payment for Booking #{booking.id} in Pending Bookings."
+        ),
+        related_type="BOOKING",
+        related_id=booking.id,
+    )
+    db.commit()
+    return {
+        "message": f"Matched & Booked {wh.title} -> Lease Booking #{booking.id} created!",
+        "booking_id": booking.id,
+        "request_status": "BOOKED",
+    }
 
 
 @router.get("/feature-requests")
@@ -1927,13 +2309,41 @@ def get_admin_notifications(
     current_user: User = Depends(require_roles([UserRole.SUPERADMIN])),
     db: Session = Depends(get_db)
 ):
-    """Returns persistent SuperAdmin priority notifications plus pending client prior request counts."""
+    """Returns persistent SuperAdmin priority notifications plus pending client prior request counts & expiring lease sweep."""
     sweep_expired_sla_and_gate_passes(db)
+    # Auto-emit once-per-lease expiring warning (<= 7 days left)
+    now_naive = datetime.utcnow()
+    warn_cutoff = now_naive + timedelta(days=7)
+    expiring_soon = db.query(WarehouseRequest).filter(
+        WarehouseRequest.status.in_([BookingStatus.ACTIVE_LEASED, BookingStatus.APPROVED_CONTRACT_DISPATCHED]),
+        WarehouseRequest.lease_end_date.isnot(None),
+        WarehouseRequest.lease_end_date <= warn_cutoff,
+    ).all()
+    for exp_b in expiring_soon:
+        already = db.query(ClientNotification.id).filter(
+            ClientNotification.user_id == current_user.id,
+            ClientNotification.event_type == "ADMIN_LEASE_EXPIRING",
+            ClientNotification.related_id == exp_b.id,
+        ).first()
+        if not already:
+            wh_t = exp_b.warehouse.title if exp_b.warehouse else f"Warehouse #{exp_b.warehouse_id}"
+            days_left = max(0, (exp_b.lease_end_date.replace(tzinfo=None) - now_naive).days)
+            create_client_notification(
+                db,
+                user_id=current_user.id,
+                event_type="ADMIN_LEASE_EXPIRING",
+                title=f"Lease Expiring in {days_left}d: {wh_t}",
+                message=f"Lease #{exp_b.id} ({exp_b.allocated_billed_sqft:,.0f} sq ft) ends on {exp_b.lease_end_date.strftime('%Y-%m-%d')}.",
+                related_type="BOOKING",
+                related_id=exp_b.id,
+            )
+    db.commit()
+
     rows = (
         db.query(ClientNotification)
         .filter(ClientNotification.user_id == current_user.id)
         .order_by(ClientNotification.created_at.desc(), ClientNotification.id.desc())
-        .limit(60)
+        .limit(80)
         .all()
     )
     unread_count = (
@@ -1946,7 +2356,7 @@ def get_admin_notifications(
     )
     pending_schedule = (
         db.query(func.count(ScheduledSpaceRequest.id))
-        .filter(ScheduledSpaceRequest.status == "PENDING_REVIEW")
+        .filter(ScheduledSpaceRequest.status.in_(["NEW", "IN_REVIEW", "PENDING_REVIEW"]))
         .scalar() or 0
     )
     pending_feature = (
@@ -1958,6 +2368,7 @@ def get_admin_notifications(
         "unread_count": int(unread_count),
         "pending_schedule_count": int(pending_schedule),
         "pending_feature_count": int(pending_feature),
+        "client_requests_count": int(pending_schedule),
         "total_pending_client_requests": int(pending_schedule + pending_feature),
         "notifications": [
             {
@@ -1973,6 +2384,287 @@ def get_admin_notifications(
             for n in rows
         ],
     }
+
+
+@router.get("/directory/{role_key}")
+def get_admin_role_directory(
+    role_key: str,
+    q: Optional[str] = None,
+    status: Optional[str] = None,
+    kyc_status: Optional[str] = None,
+    location: Optional[str] = None,
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+    page: int = 1,
+    per_page: int = 15,
+    current_user: User = Depends(require_roles([UserRole.SUPERADMIN])),
+    db: Session = Depends(get_db),
+):
+    """Paginated & filterable directory for Property Owners (`owners`) and Commercial Clients (`clients`)."""
+    rk = role_key.strip().lower()
+    if rk in ("owners", "owner", "property_owner"):
+        target_role = UserRole.PROPERTY_OWNER
+    elif rk in ("clients", "client", "commercial_client"):
+        target_role = UserRole.COMMERCIAL_CLIENT
+    else:
+        raise HTTPException(status_code=400, detail="role_key must be 'owners' or 'clients'.")
+
+    users = db.query(User).filter(User.role == target_role).order_by(User.created_at.desc(), User.id.desc()).all()
+    q_low = (q or "").strip().lower()
+    loc_low = (location or "").strip().lower()
+    st_low = (status or "").strip().lower()
+    kyc_up = (kyc_status or "").strip().upper()
+
+    wh_counts = dict(
+        db.query(Warehouse.owner_id, func.count(Warehouse.id))
+        .group_by(Warehouse.owner_id)
+        .all()
+    )
+    lease_counts = dict(
+        db.query(WarehouseRequest.client_id, func.count(WarehouseRequest.id))
+        .filter(WarehouseRequest.status.in_([BookingStatus.ACTIVE_LEASED, BookingStatus.APPROVED_CONTRACT_DISPATCHED]))
+        .group_by(WarehouseRequest.client_id)
+        .all()
+    )
+
+    filtered = []
+    for u in users:
+        if q_low and q_low not in f"{u.full_name} {u.email} {u.phone_number} {u.company_name or ''}".lower():
+            continue
+        if loc_low and loc_low not in (u.operating_location or "").lower():
+            continue
+        if st_low == "active" and not u.is_active:
+            continue
+        if st_low == "suspended" and u.is_active:
+            continue
+        kval = u.kyc_status.value if hasattr(u.kyc_status, "value") else str(u.kyc_status)
+        if kyc_up and kval.upper() != kyc_up:
+            continue
+        c_date = u.created_at.strftime("%Y-%m-%d") if u.created_at else ""
+        if date_from and c_date and c_date < date_from:
+            continue
+        if date_to and c_date and c_date > date_to:
+            continue
+        filtered.append({
+            "id": u.id,
+            "full_name": u.full_name,
+            "company_name": u.company_name,
+            "email": u.email,
+            "phone_number": u.phone_number,
+            "operating_location": u.operating_location or "Kathmandu Valley",
+            "kyc_status": kval,
+            "is_active": bool(u.is_active),
+            "is_verified": bool(u.is_verified),
+            "created_at": u.created_at.strftime("%Y-%m-%d %H:%M") if u.created_at else "",
+            "spaces_count": int(wh_counts.get(u.id, 0)),
+            "active_leases_count": int(lease_counts.get(u.id, 0)),
+        })
+
+    per_page = max(1, min(50, int(per_page or 15)))
+    total = len(filtered)
+    total_pages = max(1, (total + per_page - 1) // per_page)
+    page = max(1, min(total_pages, int(page or 1)))
+    start = (page - 1) * per_page
+    return {
+        "role": target_role.value,
+        "total": total,
+        "page": page,
+        "per_page": per_page,
+        "total_pages": total_pages,
+        "items": filtered[start : start + per_page],
+    }
+
+
+@router.get("/users/{user_id}/detail")
+def get_admin_user_detail(
+    user_id: int,
+    current_user: User = Depends(require_roles([UserRole.SUPERADMIN])),
+    db: Session = Depends(get_db),
+):
+    """Detailed drawer view for an Owner or Client (spaces/leases + KYC + history)."""
+    u = db.query(User).filter(User.id == user_id).first()
+    if not u:
+        raise HTTPException(status_code=404, detail="User not found.")
+    dossier = get_user_kyc_dossier(user_id=user_id, current_user=current_user, db=db)
+    spaces = [
+        {
+            "id": w.id,
+            "title": w.title,
+            "district": w.district,
+            "total_sqft": w.total_sqft,
+            "available_sqft": w.available_sqft,
+            "monthly_rate_per_sqft": w.monthly_rate_per_sqft,
+            "is_approved": bool(w.is_approved),
+        }
+        for w in db.query(Warehouse).filter(Warehouse.owner_id == u.id).order_by(Warehouse.id.desc()).all()
+    ]
+    leases = [
+        {
+            "id": b.id,
+            "warehouse_title": b.warehouse.title if b.warehouse else f"Warehouse #{b.warehouse_id}",
+            "allocated_billed_sqft": b.allocated_billed_sqft,
+            "total_monthly_bill": b.total_monthly_bill,
+            "status": b.status.value,
+            "advance_payment_status": b.advance_payment_status,
+            "lease_end_date": b.lease_end_date.strftime("%Y-%m-%d") if b.lease_end_date else None,
+        }
+        for b in db.query(WarehouseRequest).filter(WarehouseRequest.client_id == u.id).order_by(WarehouseRequest.id.desc()).all()
+    ]
+    dossier["company_name"] = u.company_name
+    dossier["operating_location"] = u.operating_location
+    dossier["is_active"] = bool(u.is_active)
+    dossier["created_at"] = u.created_at.strftime("%Y-%m-%d %H:%M") if u.created_at else ""
+    dossier["spaces"] = spaces
+    dossier["leases"] = leases
+    return dossier
+
+
+@router.get("/expiring-leases")
+def get_expiring_leases(
+    days: Optional[int] = 30,
+    custom_from: Optional[str] = None,
+    custom_to: Optional[str] = None,
+    location: Optional[str] = None,
+    min_sqft: Optional[float] = None,
+    max_sqft: Optional[float] = None,
+    current_user: User = Depends(require_roles([UserRole.SUPERADMIN])),
+    db: Session = Depends(get_db),
+):
+    """Lists active leases nearing expiry filtered by timeframe, location, and space capacity."""
+    now_naive = datetime.utcnow()
+    rows = (
+        db.query(WarehouseRequest)
+        .options(joinedload(WarehouseRequest.client), joinedload(WarehouseRequest.warehouse))
+        .filter(
+            WarehouseRequest.status.in_([BookingStatus.ACTIVE_LEASED, BookingStatus.APPROVED_CONTRACT_DISPATCHED]),
+            WarehouseRequest.lease_end_date.isnot(None),
+        )
+        .order_by(WarehouseRequest.lease_end_date.asc())
+        .all()
+    )
+    loc_low = (location or "").strip().lower()
+    out = []
+    for b in rows:
+        end_dt = b.lease_end_date.replace(tzinfo=None)
+        days_left = (end_dt - now_naive).days
+        end_str = end_dt.strftime("%Y-%m-%d")
+        if custom_from or custom_to:
+            if custom_from and end_str < custom_from:
+                continue
+            if custom_to and end_str > custom_to:
+                continue
+        elif days is not None:
+            if days_left > int(days):
+                continue
+
+        wh = b.warehouse
+        loc_full = f"{wh.district or ''} {wh.municipality or ''} {wh.neighborhood_landmark or ''}" if wh else ""
+        if loc_low and loc_low not in loc_full.lower():
+            continue
+        sqft = float(b.allocated_billed_sqft or 0.0)
+        if min_sqft is not None and sqft < float(min_sqft):
+            continue
+        if max_sqft is not None and max_sqft > 0 and sqft > float(max_sqft):
+            continue
+
+        urgency = "CRITICAL" if days_left <= 7 else ("HIGH" if days_left <= 15 else "UPCOMING")
+        out.append({
+            "booking_id": b.id,
+            "warehouse_id": b.warehouse_id,
+            "warehouse_title": wh.title if wh else f"Warehouse #{b.warehouse_id}",
+            "location": f"{wh.municipality or ''}, {wh.district or ''}".strip(", ") if wh else "-",
+            "client_id": b.client_id,
+            "client_name": b.client.full_name if b.client else "Client",
+            "client_email": b.client.email if b.client else "-",
+            "client_phone": b.client.phone_number if b.client else "-",
+            "allocated_sqft": sqft,
+            "lease_end_date": end_str,
+            "days_remaining": days_left,
+            "urgency": urgency,
+        })
+    return out
+
+
+@router.post("/bookings/{booking_id}/contact-client")
+def contact_expiring_lease_client(
+    booking_id: int,
+    payload: AdminExpiringActionRequest,
+    current_user: User = Depends(require_roles([UserRole.SUPERADMIN])),
+    db: Session = Depends(get_db),
+):
+    b = db.query(WarehouseRequest).filter(WarehouseRequest.id == booking_id).first()
+    if not b:
+        raise HTTPException(status_code=404, detail="Lease not found.")
+    wh_t = b.warehouse.title if b.warehouse else f"Warehouse #{b.warehouse_id}"
+    msg = (payload.message or "").strip() or (
+        f"Your lease #{b.id} at {wh_t} ({b.allocated_billed_sqft:,.0f} sq ft) expires on "
+        f"{b.lease_end_date.strftime('%Y-%m-%d') if b.lease_end_date else 'soon'}. Reply to renew or clear stock."
+    )
+    create_client_notification(
+        db,
+        user_id=b.client_id,
+        event_type="LEASE_EXPIRY_NOTICE",
+        title=f"Lease Renewal / Expiry Notice: {wh_t}",
+        message=msg,
+        related_type="BOOKING",
+        related_id=b.id,
+        commit=True,
+    )
+    return {"message": f"Expiry reminder dispatched to client for Lease #{b.id}."}
+
+
+@router.post("/bookings/{booking_id}/start-renewal")
+def start_expiring_lease_renewal(
+    booking_id: int,
+    payload: AdminExpiringActionRequest,
+    current_user: User = Depends(require_roles([UserRole.SUPERADMIN])),
+    db: Session = Depends(get_db),
+):
+    b = db.query(WarehouseRequest).filter(WarehouseRequest.id == booking_id).first()
+    if not b:
+        raise HTTPException(status_code=404, detail="Lease not found.")
+    extra_val = max(1, int(payload.extra_duration_value or 1))
+    dtype = (payload.duration_type or b.booking_duration_type or "MONTHLY").upper()
+    extra_days = extra_val if dtype == "DAILY" else (extra_val * 7 if dtype == "WEEKLY" else extra_val * 30)
+    b.duration_days = (b.duration_days or 90) + extra_days
+    base_end = b.lease_end_date or datetime.now(timezone.utc)
+    b.lease_end_date = base_end + timedelta(days=extra_days)
+    wh_t = b.warehouse.title if b.warehouse else f"Warehouse #{b.warehouse_id}"
+    create_client_notification(
+        db,
+        user_id=b.client_id,
+        event_type="LEASE_RENEWAL_STARTED",
+        title=f"Lease Renewal Extended (+{extra_days}d): {wh_t}",
+        message=f"Admin extended Lease #{b.id} until {b.lease_end_date.strftime('%Y-%m-%d')}.",
+        related_type="BOOKING",
+        related_id=b.id,
+    )
+    db.commit()
+    return {
+        "message": f"Lease #{b.id} renewed by +{extra_days} days (New end date: {b.lease_end_date.strftime('%Y-%m-%d')}).",
+        "lease_end_date": b.lease_end_date.strftime("%Y-%m-%d"),
+    }
+
+
+@router.get("/rate-guidance")
+def admin_get_rate_guidance(
+    current_user: User = Depends(require_roles([UserRole.SUPERADMIN])),
+    db: Session = Depends(get_db),
+):
+    from backend.routers.warehouses import get_rate_guidance_ranges
+    return {"ranges": get_rate_guidance_ranges(db)}
+
+
+@router.post("/rate-guidance")
+def admin_update_rate_guidance(
+    payload: AdminRateGuidanceUpdate,
+    current_user: User = Depends(require_roles([UserRole.SUPERADMIN])),
+    db: Session = Depends(get_db),
+):
+    cfg = get_platform_config(db)
+    cfg.rate_guidance_json = json.dumps(payload.ranges or {})
+    db.commit()
+    return {"message": "Default owner rate guidance ranges saved!", "ranges": payload.ranges}
 
 
 @router.post("/notifications/{notif_id}/read")

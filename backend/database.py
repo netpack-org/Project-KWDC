@@ -174,7 +174,28 @@ def ensure_db_schema_extensions():
         add_col_if_missing("gate_passes", "batch_group_id", "VARCHAR(64)")
         add_col_if_missing("gate_passes", "expires_at", "TIMESTAMP")
         add_col_if_missing("gate_passes", "verified_at", "TIMESTAMP")
+
+        # Property Owner & Admin Portal Feature Migrations
+        add_col_if_missing("user_kyc_profiles", "owner_pan_number", "VARCHAR(50)")
+        add_col_if_missing("user_kyc_profiles", "owner_pan_doc_url", "VARCHAR(500)")
+        add_col_if_missing("user_kyc_profiles", "resubmission_fields_json", "TEXT")
+        add_col_if_missing("user_kyc_profiles", "kyc_history_json", "TEXT")
+        add_col_if_missing("warehouses", "property_doc_url", "VARCHAR(500)")
+        add_col_if_missing("warehouse_photos", "is_cover", "BOOLEAN DEFAULT 0" if is_sqlite else "BOOLEAN DEFAULT FALSE")
+        add_col_if_missing("warehouse_photos", "sort_order", "INTEGER DEFAULT 0")
+        add_col_if_missing("warehouse_requests", "payment_submitted_at", "TIMESTAMP")
+        add_col_if_missing("warehouse_requests", "payment_reference", "VARCHAR(120)")
+        add_col_if_missing("warehouse_requests", "payment_verified_at", "TIMESTAMP")
+        add_col_if_missing("warehouse_requests", "payment_verified_by_id", "INTEGER")
+        add_col_if_missing("warehouse_requests", "assigned_at", "TIMESTAMP")
+        add_col_if_missing("platform_configs", "rate_guidance_json", "TEXT")
+
         if not is_sqlite:
+            try:
+                with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+                    conn.execute(text("ALTER TYPE kycstatus ADD VALUE IF NOT EXISTS 'RESUBMISSION_REQUESTED'"))
+            except Exception:
+                pass
             try:
                 with engine.begin() as conn:
                     conn.execute(text("ALTER TABLE media_assets ALTER COLUMN data_base64 DROP NOT NULL"))

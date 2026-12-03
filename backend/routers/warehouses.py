@@ -12,7 +12,7 @@ import json
 import math
 import random
 import hashlib
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session, joinedload
 from typing import List, Optional
 from datetime import datetime, timezone, timedelta
@@ -170,6 +170,103 @@ def normalize_area_unit(val) -> AreaUnit:
     except KeyError:
         return AreaUnit.SQFT
 
+DEFAULT_RATE_GUIDANCE = {
+    "COVERED_GODOWN": {"min": 32.0, "max": 55.0, "label": "Covered Industrial Godown"},
+    "COLD_STORAGE": {"min": 75.0, "max": 135.0, "label": "Cold Storage / Reefer"},
+    "WALLED_LAND_PLOT": {"min": 12.0, "max": 28.0, "label": "Walled Open Yard"},
+    "COMMERCIAL_FLOOR": {"min": 42.0, "max": 80.0, "label": "Commercial Floor / Shutter"},
+    "RESIDENTIAL_BASEMENT": {"min": 25.0, "max": 48.0, "label": "Residential / Commercial Basement"},
+    "OTHER": {"min": 30.0, "max": 60.0, "label": "Specialized Storage"},
+}
+
+
+def _sorted_warehouse_photos(warehouse: Optional[Warehouse]) -> list:
+    if not warehouse or not getattr(warehouse, "photos", None):
+        return []
+    return sorted(
+        [p for p in warehouse.photos if getattr(p, "photo_url", None)],
+        key=lambda p: (
+            not bool(getattr(p, "is_cover", False)),
+            int(getattr(p, "sort_order", 0) or 0),
+            int(getattr(p, "id", 0) or 0),
+        ),
+    )
+
+
+def get_rate_guidance_ranges(db: Session) -> dict:
+    cfg = get_platform_config(db)
+    ranges = {k: dict(v) for k, v in DEFAULT_RATE_GUIDANCE.items()}
+    raw = getattr(cfg, "rate_guidance_json", None) if cfg else None
+    if raw:
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                for k, v in parsed.items():
+                    if k in ranges and isinstance(v, dict):
+                        if "min" in v:
+                            ranges[k]["min"] = float(v["min"])
+                        if "max" in v:
+                            ranges[k]["max"] = float(v["max"])
+        except Exception:
+            pass
+    return ranges
+
+
+@router.get("/rate-guidance")
+def get_owner_rate_guidance(
+    space_type: str = "COVERED_GODOWN",
+    district: str = "Kathmandu",
+    total_sqft: float = 5000.0,
+    db: Session = Depends(get_db),
+):
+    """
+    Returns Admin-editable default or live market-aligned rate guidance (Rs./sq ft/month)
+    based on space type, district, and size without blocking owner submission.
+    """
+    stype = normalize_space_type(space_type).name
+    ranges = get_rate_guidance_ranges(db)
+    cfg_band = ranges.get(stype, ranges["OTHER"])
+
+    market_q = db.query(Warehouse).filter(
+        Warehouse.is_approved == True,
+        Warehouse.space_type == normalize_space_type(space_type),
+    )
+    if district and district.strip():
+        dist_matches = market_q.filter(Warehouse.district.ilike(f"%{district.strip()}%")).all()
+    else:
+        dist_matches = []
+
+    sample_rows = dist_matches if len(dist_matches) >= 2 else market_q.all()
+    if len(sample_rows) >= 2:
+        rates = [float(w.monthly_rate_per_sqft or 0.0) for w in sample_rows if (w.monthly_rate_per_sqft or 0) > 0]
+        if rates:
+            min_r = round(min(rates), 1)
+            max_r = round(max(rates), 1)
+            if max_r <= min_r:
+                max_r = round(min_r * 1.15, 1)
+            source = "MARKET_DATA"
+        else:
+            min_r, max_r, source = cfg_band["min"], cfg_band["max"], "ADMIN_DEFAULT"
+    else:
+        min_r, max_r, source = cfg_band["min"], cfg_band["max"], "ADMIN_DEFAULT"
+
+    # Slight bulk-area adjustment note (> 15,000 sq ft typically prices ~5% tighter)
+    if total_sqft and float(total_sqft) >= 15000:
+        min_r = round(max(5.0, min_r * 0.95), 1)
+        max_r = round(max(min_r + 5.0, max_r * 0.95), 1)
+
+    suggested = round((min_r + max_r) / 2.0, 1)
+    return {
+        "space_type": stype,
+        "district": district,
+        "min_rate": min_r,
+        "max_rate": max_r,
+        "suggested_rate": suggested,
+        "source": source,
+        "hint": "Enter a reasonable rate for quicker approval by KTM-WDC.",
+    }
+
+
 @router.post("/list-space")
 def list_warehouse_space(
     payload: WarehouseCreate,
@@ -232,23 +329,40 @@ def list_warehouse_space(
         is_approved=False, # Strictly pending admin audit
         is_available=False,
         is_on_maintenance_hold=False,
+        property_doc_url=payload.property_doc_url.strip() if payload.property_doc_url else None,
         video_urls=",".join([v.strip() for v in (payload.video_urls or []) if v and v.strip()]) or None,
     )
     db.add(new_warehouse)
     db.commit()
     db.refresh(new_warehouse)
 
-    # Save property gallery photos if provided
+    # Save ordered property gallery photos + Cover Photo if provided
     if payload.photo_urls:
-        for idx, p_url in enumerate(payload.photo_urls):
-            clean_url = (p_url or "").strip()
-            if clean_url:
-                db.add(WarehousePhoto(
-                    warehouse_id=new_warehouse.id,
-                    photo_url=clean_url,
-                    caption=f"Facility View #{idx + 1}"
-                ))
+        cover_target = (payload.cover_photo_url or "").strip()
+        cleaned_photos = [u.strip() for u in payload.photo_urls if u and u.strip()]
+        for idx, clean_url in enumerate(cleaned_photos):
+            is_cov = (clean_url == cover_target) if cover_target else (idx == 0)
+            db.add(WarehousePhoto(
+                warehouse_id=new_warehouse.id,
+                photo_url=clean_url,
+                caption="Cover Photo" if is_cov else f"Facility View #{idx + 1}",
+                is_cover=is_cov,
+                sort_order=idx,
+            ))
         db.commit()
+
+    notify_superadmins(
+        db,
+        event_type="ADMIN_STORAGE_SUBMITTED",
+        title=f"New Storage Registration: {new_warehouse.title}",
+        message=(
+            f"{current_user.full_name} registered {new_warehouse.total_sqft:,.0f} sq ft "
+            f"in {new_warehouse.district} at Rs. {new_warehouse.monthly_rate_per_sqft}/sq ft for audit."
+        ),
+        related_type="WAREHOUSE",
+        related_id=new_warehouse.id,
+        commit=True,
+    )
 
     return {
         "message": "Property submitted for verification! Our team will audit the specs and dispatch your Master Commercial Agreement.",
@@ -325,41 +439,70 @@ def add_owner_warehouse_media(
     if warehouse.owner_id != current_user.id and current_user.role != UserRole.SUPERADMIN:
         raise HTTPException(status_code=403, detail="Unauthorized to add media to another owner's warehouse.")
 
-    existing_photos = {p.photo_url for p in (warehouse.photos or []) if p.photo_url}
-    photos_added = 0
-    for p_url in (payload.photo_urls or []):
-        clean = (p_url or "").strip()
-        if clean and clean not in existing_photos:
+    if payload.replace_media:
+        db.query(WarehousePhoto).filter(WarehousePhoto.warehouse_id == warehouse.id).delete()
+        db.flush()
+        cover_target = (payload.cover_photo_url or "").strip()
+        cleaned_photos = [u.strip() for u in (payload.photo_urls or []) if u and u.strip()]
+        photos_added = len(cleaned_photos)
+        for idx, clean in enumerate(cleaned_photos):
+            is_cov = (clean == cover_target) if cover_target else (idx == 0)
             db.add(WarehousePhoto(
                 warehouse_id=warehouse.id,
                 photo_url=clean,
-                caption=(payload.caption or "Property Owner Photo").strip()[:250]
+                caption="Cover Photo" if is_cov else f"Facility View #{idx + 1}",
+                is_cover=is_cov,
+                sort_order=idx,
             ))
-            existing_photos.add(clean)
-            photos_added += 1
+        existing_videos = [v.strip() for v in (payload.video_urls or []) if v and v.strip()]
+        videos_added = len(existing_videos)
+    else:
+        existing_photos = {p.photo_url for p in (warehouse.photos or []) if p.photo_url}
+        base_sort = len(existing_photos)
+        photos_added = 0
+        cover_target = (payload.cover_photo_url or "").strip()
+        for idx, p_url in enumerate(payload.photo_urls or []):
+            clean = (p_url or "").strip()
+            if clean and clean not in existing_photos:
+                db.add(WarehousePhoto(
+                    warehouse_id=warehouse.id,
+                    photo_url=clean,
+                    caption=(payload.caption or "Property Owner Photo").strip()[:250],
+                    is_cover=(clean == cover_target) if cover_target else (base_sort == 0 and idx == 0),
+                    sort_order=base_sort + idx,
+                ))
+                existing_photos.add(clean)
+                photos_added += 1
+        if cover_target:
+            for ph in (warehouse.photos or []):
+                ph.is_cover = (ph.photo_url == cover_target)
 
-    existing_videos = [v.strip() for v in (getattr(warehouse, "video_urls", None) or "").split(",") if v.strip()]
-    videos_added = 0
-    for v_url in (payload.video_urls or []):
-        clean = (v_url or "").strip()
-        if clean and clean not in existing_videos:
-            existing_videos.append(clean)
-            videos_added += 1
+        existing_videos = [v.strip() for v in (getattr(warehouse, "video_urls", None) or "").split(",") if v.strip()]
+        videos_added = 0
+        for v_url in (payload.video_urls or []):
+            clean = (v_url or "").strip()
+            if clean and clean not in existing_videos:
+                existing_videos.append(clean)
+                videos_added += 1
+
     warehouse.video_urls = ",".join(existing_videos) if existing_videos else None
+    if payload.property_doc_url is not None:
+        warehouse.property_doc_url = payload.property_doc_url.strip() or None
 
     if payload.audit_notes and payload.audit_notes.strip() and not warehouse.is_approved:
         warehouse.physical_audit_notes = payload.audit_notes.strip()
 
     db.commit()
     db.refresh(warehouse)
-    all_photos = [p.photo_url for p in (warehouse.photos or []) if p.photo_url]
+    all_photos = [p.photo_url for p in _sorted_warehouse_photos(warehouse)]
     return {
-        "message": f"Added {photos_added} photo(s) and {videos_added} walkthrough video(s) to '{warehouse.title}'.",
+        "message": f"Updated gallery for '{warehouse.title}' ({photos_added} photo(s), {videos_added} video(s)).",
         "warehouse_id": warehouse.id,
         "photos_added": photos_added,
         "videos_added": videos_added,
         "photos": all_photos,
         "video_urls": existing_videos,
+        "property_doc_url": getattr(warehouse, "property_doc_url", None),
     }
 
 @router.post("/{warehouse_id}/request-maintenance-hold")
@@ -429,8 +572,14 @@ def get_my_listings(
         realized_yield = round(occupied * rate * 0.90, 2)
 
         photos_list = [
-            {"id": p.id, "url": p.photo_url, "caption": p.caption or "Facility Photo"}
-            for p in (w.photos or [])
+            {
+                "id": p.id,
+                "url": p.photo_url,
+                "caption": p.caption or "Facility Photo",
+                "is_cover": bool(getattr(p, "is_cover", False)),
+                "sort_order": int(getattr(p, "sort_order", 0) or 0),
+            }
+            for p in _sorted_warehouse_photos(w)
         ]
         cr_list = [
             {
@@ -474,9 +623,13 @@ def get_my_listings(
             "assigned_incharge_phone": inc_info["phone"],
             "units": units,
             "photos": photos_list,
+            "cover_photo_url": photos_list[0]["url"] if photos_list else None,
             "video_urls": [v.strip() for v in (getattr(w, "video_urls", None) or "").split(",") if v.strip()],
+            "property_doc_url": getattr(w, "property_doc_url", None),
             "change_requests": cr_list,
-            "contract_executed": bool(w.lease_contract_url or w.is_approved)
+            "contract_executed": bool(w.lease_contract_url or w.is_approved),
+            "terms_title": "KTM-WDC Property Owner Terms & Conditions",
+            "terms_pdf_url": f"/api/warehouses/{w.id}/terms-pdf" if (w.lease_contract_url or w.is_approved) else None,
         })
     return results
 
@@ -656,7 +809,8 @@ def get_public_catalog(
             "assigned_incharge_name": inc_info["name"],
             "assigned_incharge_phone": inc_info["phone"],
             "units": units,
-            "photos": [p.photo_url for p in (w.photos or [])],
+            "photos": [p.photo_url for p in _sorted_warehouse_photos(w)],
+            "cover_photo_url": (_sorted_warehouse_photos(w)[0].photo_url if _sorted_warehouse_photos(w) else None),
             "video_urls": [v.strip() for v in (getattr(w, "video_urls", None) or "").split(",") if v.strip()],
             "sla_hold_active": sla_hold_active,
             "sla_hold_by_me": sla_hold_by_me,
@@ -932,7 +1086,8 @@ def get_client_bookings(
             "has_three_phase_power": bool(w.has_three_phase_power) if w else False,
             "features": get_warehouse_features_list(w) if w else [],
             "audit_notes": w.physical_audit_notes if w else None,
-            "photos": [p.photo_url for p in (w.photos or [])] if w else [],
+            "photos": [p.photo_url for p in _sorted_warehouse_photos(w)] if w else [],
+            "cover_photo_url": (_sorted_warehouse_photos(w)[0].photo_url if (w and _sorted_warehouse_photos(w)) else None),
             "video_urls": [v.strip() for v in (getattr(w, "video_urls", None) or "").split(",") if v.strip()] if w else [],
             "assigned_incharge_id": inc_info["id"],
             "assigned_incharge_name": inc_info["name"],
@@ -953,11 +1108,19 @@ def get_client_bookings(
             "deposit_status": getattr(b, "deposit_status", "NONE") or "NONE",
             "initial_payable_npr": initial_payable,
             "status": b.status.value,
+            "booking_stage": (
+                "ACTIVE_LEASED" if b.status in (BookingStatus.ACTIVE_LEASED, BookingStatus.APPROVED_CONTRACT_DISPATCHED)
+                else ("CANCELLED" if b.status == BookingStatus.CANCELLED
+                      else ("PAYMENT_VERIFIED" if (getattr(b, "advance_payment_status", "") or "").upper() in ("VERIFIED", "PAID")
+                            else ("PAYMENT_SUBMITTED" if (getattr(b, "advance_payment_status", "") or "").upper() == "SUBMITTED"
+                                  else "BOOKED")))
+            ),
             "sla_status": getattr(b, "sla_status", "HOLD_ACTIVE") or "HOLD_ACTIVE",
             "sla_expires_at": b.sla_expires_at.isoformat() if getattr(b, "sla_expires_at", None) else None,
             "sla_seconds_remaining": sla_seconds_remaining,
             "admin_confirmed": bool(getattr(b, "admin_confirmed", False)),
             "advance_payment_status": getattr(b, "advance_payment_status", "PAYMENT_DUE") or "PAYMENT_DUE",
+            "payment_reference": getattr(b, "payment_reference", None),
             "is_gate_frozen": bool(getattr(b, "is_gate_frozen", False)),
             "is_forfeited": bool(getattr(b, "is_forfeited", False)),
             "days_to_forfeiture": days_left,
@@ -975,12 +1138,13 @@ def get_client_bookings(
 def pay_booking_advance(
     booking_id: int,
     payment_method: Optional[str] = "CONNECT_IPS",
+    payment_ref: Optional[str] = None,
     current_user: User = Depends(require_user),
     db: Session = Depends(get_db)
 ):
     """
-    Client pays advance rent + refundable security deposit (or clears overdue arrears).
-    Option A Activation: Transitions PENDING_REVIEW -> ACTIVE_LEASED once BOTH Client Payment and Admin Confirmation are done within SLA.
+    Client submits advance rent + refundable security deposit payment (or clears overdue arrears).
+    Lease Lifecycle Step: Booked -> Payment Submitted -> Admin Payment Verified -> Admin Assign Warehouse.
     """
     sweep_expired_sla_and_gate_passes(db)
 
@@ -994,51 +1158,71 @@ def pay_booking_advance(
     if booking.status == BookingStatus.CANCELLED or getattr(booking, "sla_status", "") == "EXPIRED":
         raise HTTPException(status_code=400, detail="2-Hour SLA hold expired for this booking. Please re-book from the catalog.")
 
+    now_utc = datetime.now(timezone.utc)
+    ref_code = (payment_ref or "").strip() or f"{(payment_method or 'PAY').upper()}-{booking.id}-{random.randint(1000, 9999)}"
+    booking.payment_submitted_at = now_utc
+    booking.payment_reference = ref_code
+    wh_title = booking.warehouse.title if booking.warehouse else f"Warehouse #{booking.warehouse_id}"
+
+    if booking.status == BookingStatus.PENDING_REVIEW:
+        booking.advance_payment_status = "SUBMITTED"
+        booking.is_gate_frozen = False
+        create_client_notification(
+            db,
+            user_id=booking.client_id,
+            event_type="PAYMENT_SUBMITTED",
+            title=f"Payment Submitted: {wh_title}",
+            message=(
+                f"Payment proof ({ref_code}) submitted for booking #{booking.id}. "
+                f"Awaiting SuperAdmin Payment Verification and Warehouse Assignment."
+            ),
+            related_type="BOOKING",
+            related_id=booking.id,
+        )
+        notify_superadmins(
+            db,
+            event_type="ADMIN_PAYMENT_SUBMITTED",
+            title=f"Payment Submitted: Booking #{booking.id}",
+            message=f"{current_user.full_name} submitted payment ({ref_code}) for {wh_title}. Verify & Assign Warehouse.",
+            related_type="BOOKING",
+            related_id=booking.id,
+        )
+        db.commit()
+        return {
+            "message": f"Payment submitted ({ref_code})! Awaiting SuperAdmin payment verification & warehouse assignment.",
+            "booking_id": booking.id,
+            "advance_payment_status": "SUBMITTED",
+            "booking_stage": "PAYMENT_SUBMITTED",
+            "payment_reference": ref_code,
+            "deposit_status": getattr(booking, "deposit_status", "NONE"),
+            "admin_confirmed": bool(getattr(booking, "admin_confirmed", False)),
+            "awaiting_admin_confirmation": True,
+            "is_gate_frozen": False,
+            "status": booking.status.value,
+        }
+
+    # Existing active lease clearing arrears / monthly due
     if booking.invoice:
         booking.invoice.payment_status = PaymentStatus.PAID
-
-    booking.advance_payment_status = "PAID"
+    booking.advance_payment_status = "VERIFIED"
     booking.overdue_since = None
     booking.default_countdown_deadline = None
     booking.is_gate_frozen = False
     booking.last_reminder_stage = None
     if float(getattr(booking, "security_deposit_npr", 0.0) or 0.0) > 0:
         booking.deposit_status = "HELD"
-
-    activated = False
-    if booking.status == BookingStatus.PENDING_REVIEW:
-        activated = try_activate_booking_option_a(db, booking)
-        if not activated:
-            wh_title = booking.warehouse.title if booking.warehouse else f"Warehouse #{booking.warehouse_id}"
-            create_client_notification(
-                db,
-                user_id=booking.client_id,
-                event_type="PAYMENT_CONFIRMED",
-                title=f"Payment Received: {wh_title}",
-                message=(
-                    f"Payment recorded for booking #{booking.id} via {payment_method}. "
-                    f"Awaiting SuperAdmin confirmation within the 2-hour SLA window."
-                ),
-                related_type="BOOKING",
-                related_id=booking.id,
-            )
-    else:
-        activated = True
-
     db.commit()
     return {
-        "message": (
-            f"Advance & deposit confirmed via {payment_method}! Lease #{booking.id} is active and gate clearance unlocked."
-            if booking.status == BookingStatus.ACTIVE_LEASED
-            else f"Payment confirmed via {payment_method}! Waiting for SuperAdmin confirmation within the 2-hour SLA."
-        ),
+        "message": f"Advance cleared via {payment_method} ({ref_code})! Lease #{booking.id} remains active.",
         "booking_id": booking.id,
-        "advance_payment_status": "PAID",
+        "advance_payment_status": "VERIFIED",
+        "booking_stage": "ACTIVE_LEASED",
+        "payment_reference": ref_code,
         "deposit_status": getattr(booking, "deposit_status", "NONE"),
         "admin_confirmed": bool(getattr(booking, "admin_confirmed", False)),
-        "awaiting_admin_confirmation": booking.status == BookingStatus.PENDING_REVIEW,
+        "awaiting_admin_confirmation": False,
         "is_gate_frozen": False,
-        "status": booking.status.value
+        "status": booking.status.value,
     }
 
 @router.get("/bookings/{booking_id}/contract")
@@ -2150,18 +2334,87 @@ def get_owner_payout_statements(
 
 
 @router.get("/{warehouse_id}/owner-contract")
+@router.get("/{warehouse_id}/terms-conditions")
 def get_owner_executed_contract(
     warehouse_id: int,
     current_user: User = Depends(require_user),
     db: Session = Depends(get_db)
 ):
-    """Returns the digitally executed Master Commercial Real Estate Agreement (KWDC-MLA-2083-XXXX)."""
+    """Returns readable Property Owner Terms & Conditions (while preserving underlying Master Agreement record)."""
     warehouse = db.query(Warehouse).filter(Warehouse.id == warehouse_id).first()
     if not warehouse:
         raise HTTPException(status_code=404, detail="Warehouse not found.")
     if warehouse.owner_id != current_user.id and current_user.role != UserRole.SUPERADMIN:
         raise HTTPException(status_code=403, detail="Unauthorized.")
-    return generate_master_lease_contract(warehouse=warehouse, owner=warehouse.owner or current_user)
+    c_data = generate_master_lease_contract(warehouse=warehouse, owner=warehouse.owner or current_user)
+    c_data["terms_title"] = f"KTM-WDC Property Owner Terms & Conditions ({warehouse.title})"
+    c_data["has_pdf"] = bool(warehouse.lease_contract_url or warehouse.is_approved)
+    c_data["pdf_download_url"] = f"/api/warehouses/{warehouse.id}/terms-pdf" if c_data["has_pdf"] else None
+    return c_data
+
+
+def _build_simple_pdf_bytes(lines: list[str]) -> bytes:
+    """Zero-dependency valid single/multi-line PDF generator for Terms & Conditions download."""
+    clean_lines = []
+    for raw in lines:
+        for part in str(raw or "").splitlines():
+            clean_lines.append(part.encode("latin-1", "replace").decode("latin-1")[:95])
+    text_ops = ["BT", "/F1 10 Tf", "50 760 Td", "14 TL"]
+    for idx, line in enumerate(clean_lines[:48]):
+        escaped = line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+        if idx == 0:
+            text_ops.append(f"({escaped}) Tj")
+        else:
+            text_ops.append(f"T* ({escaped}) Tj")
+    text_ops.append("ET")
+    stream_bytes = "\n".join(text_ops).encode("latin-1")
+
+    objs = [
+        b"1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n",
+        b"2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n",
+        b"3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj\n",
+        f"4 0 obj << /Length {len(stream_bytes)} >>\nstream\n".encode("latin-1") + stream_bytes + b"\nendstream endobj\n",
+        b"5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n",
+    ]
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = [0]
+    for obj in objs:
+        offsets.append(len(out))
+        out.extend(obj)
+    xref_pos = len(out)
+    out.extend(f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode("latin-1"))
+    for off in offsets[1:]:
+        out.extend(f"{off:010d} 00000 n \n".encode("latin-1"))
+    out.extend(f"trailer << /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode("latin-1"))
+    return bytes(out)
+
+
+@router.get("/{warehouse_id}/terms-pdf")
+def download_owner_terms_pdf(
+    warehouse_id: int,
+    current_user: User = Depends(require_user),
+    db: Session = Depends(get_db)
+):
+    warehouse = db.query(Warehouse).filter(Warehouse.id == warehouse_id).first()
+    if not warehouse:
+        raise HTTPException(status_code=404, detail="Warehouse not found.")
+    if warehouse.owner_id != current_user.id and current_user.role != UserRole.SUPERADMIN:
+        raise HTTPException(status_code=403, detail="Unauthorized.")
+    if not (warehouse.lease_contract_url or warehouse.is_approved):
+        raise HTTPException(status_code=404, detail="PDF Terms document is generated once the space is audited/approved.")
+    c_data = generate_master_lease_contract(warehouse=warehouse, owner=warehouse.owner or current_user)
+    pdf_bytes = _build_simple_pdf_bytes([
+        "KTM-WDC PROPERTY OWNER TERMS & CONDITIONS",
+        f"Reference: {c_data.get('contract_number', '')}",
+        f"Facility: {warehouse.title} ({warehouse.district})",
+        "",
+        c_data.get("contract_text", ""),
+    ])
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="KTM-WDC-Terms-{warehouse.id}.pdf"'},
+    )
 
 
 @router.post("/{warehouse_id}/change-request")
@@ -2541,7 +2794,7 @@ def submit_scheduled_space_request(
         goods_type=payload.goods_type.strip(),
         special_needs_json=json.dumps(payload.special_needs or []),
         notes=payload.notes.strip() if payload.notes else None,
-        status="PENDING_REVIEW"
+        status="NEW"
     )
     db.add(req)
     db.commit()

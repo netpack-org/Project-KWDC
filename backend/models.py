@@ -93,6 +93,7 @@ class IncidentSeverity(str, enum.Enum):
 class KycStatus(str, enum.Enum):
     PENDING_SUBMISSION = "PENDING_SUBMISSION"
     UNDER_REVIEW = "UNDER_REVIEW"
+    RESUBMISSION_REQUESTED = "RESUBMISSION_REQUESTED"
     VERIFIED = "VERIFIED"
     REJECTED = "REJECTED"
 
@@ -138,7 +139,7 @@ class User(Base):
     warehouses = relationship("Warehouse", foreign_keys="Warehouse.owner_id", back_populates="owner", cascade="all, delete-orphan")
     incharge_assignments = relationship("WarehouseInchargeAssignment", back_populates="incharge")
     incharge_reports = relationship("WarehouseActivityLog", back_populates="incharge")
-    client_bookings = relationship("WarehouseRequest", back_populates="client")
+    client_bookings = relationship("WarehouseRequest", foreign_keys="WarehouseRequest.client_id", back_populates="client")
     fleet_vehicles = relationship("Vehicle", back_populates="fleet_partner")
     fleet_drivers = relationship("Driver", back_populates="fleet_partner")
     dispatch_orders_as_client = relationship("DispatchOrder", foreign_keys="DispatchOrder.client_id", back_populates="client")
@@ -169,6 +170,8 @@ class UserKycProfile(Base):
     bank_account_name = Column(String(255), nullable=True)
     bank_branch = Column(String(150), nullable=True)
     bank_proof_doc_url = Column(String(500), nullable=True) # Cheque leaf or bank statement proof
+    owner_pan_number = Column(String(50), nullable=True)
+    owner_pan_doc_url = Column(String(500), nullable=True)
 
     # 2. COMMERCIAL CLIENT
     company_name = Column(String(255), nullable=True)
@@ -186,6 +189,8 @@ class UserKycProfile(Base):
 
     # Compliance & Review
     admin_review_notes = Column(Text, nullable=True)
+    resubmission_fields_json = Column(Text, nullable=True)
+    kyc_history_json = Column(Text, nullable=True)
     verified_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -247,6 +252,7 @@ class Warehouse(Base):
     is_on_maintenance_hold = Column(Boolean, default=False)
     hold_reason_note = Column(Text, nullable=True)
     lease_contract_url = Column(String(500), nullable=True)
+    property_doc_url = Column(String(500), nullable=True) # Optional per-warehouse ownership/tax document
     video_urls = Column(Text, nullable=True) # Comma-separated warehouse walkthrough video cloud URLs
     created_at = Column(DateTime, default=datetime.utcnow)
 
@@ -268,6 +274,8 @@ class WarehousePhoto(Base):
     warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False)
     photo_url = Column(String(500), nullable=False)
     caption = Column(String(255), nullable=True)
+    is_cover = Column(Boolean, default=False)
+    sort_order = Column(Integer, default=0)
 
     warehouse = relationship("Warehouse", back_populates="photos")
 
@@ -354,8 +362,13 @@ class WarehouseRequest(Base):
     admin_confirmed = Column(Boolean, default=False)
     admin_confirmed_at = Column(DateTime, nullable=True)
 
-    # 60-Day Advance Payment, Escalating Lien Alerts & Auction Forfeiture
-    advance_payment_status = Column(String(50), default="PAYMENT_DUE") # PAID, PAYMENT_DUE, OVERDUE_MONTH_1, NOTICE_15_DAYS, NOTICE_7_DAYS, GATE_FROZEN_5_DAYS, FINAL_NOTICE_48_HOURS, FORFEITED_AUCTION
+    # 60-Day Advance Payment, Verification Workflow, Escalating Lien Alerts & Auction Forfeiture
+    advance_payment_status = Column(String(50), default="PAYMENT_DUE") # PAYMENT_DUE, SUBMITTED, VERIFIED, PAID, OVERDUE_MONTH_1, ...
+    payment_submitted_at = Column(DateTime, nullable=True)
+    payment_reference = Column(String(120), nullable=True)
+    payment_verified_at = Column(DateTime, nullable=True)
+    payment_verified_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    assigned_at = Column(DateTime, nullable=True)
     overdue_since = Column(DateTime, nullable=True)
     default_countdown_deadline = Column(DateTime, nullable=True)
     is_gate_frozen = Column(Boolean, default=False)
@@ -365,7 +378,7 @@ class WarehouseRequest(Base):
 
     created_at = Column(DateTime, default=datetime.utcnow)
 
-    client = relationship("User", back_populates="client_bookings")
+    client = relationship("User", foreign_keys=[client_id], back_populates="client_bookings")
     warehouse = relationship("Warehouse", back_populates="requests")
     invoice = relationship("TaxInvoice", back_populates="storage_booking", uselist=False)
     lien_notifications = relationship("LienNotificationLog", back_populates="booking", cascade="all, delete-orphan")
@@ -905,6 +918,7 @@ class PlatformConfig(Base):
     # 5. Tax & Adjustments
     vat_rate_percent = Column(Float, default=13.0)
     fuel_multiplier = Column(Float, default=1.0)
+    rate_guidance_json = Column(Text, nullable=True)
 
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 

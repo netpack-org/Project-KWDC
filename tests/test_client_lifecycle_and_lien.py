@@ -101,13 +101,15 @@ def test_client_lifecycle_and_lien_auction():
     assert "SHORT-TERM MICRO-STAGING AGREEMENT" in daily_data["contract_text"]
     daily_id = daily_data["booking_id"]
 
-    # Pay advance + Admin confirm -> unlocks and activates lease!
+    # Pay advance -> Admin Verify Payment -> Assign Warehouse -> unlocks and activates lease!
     pay_res = client.post(f"/api/warehouses/bookings/{daily_id}/pay-advance", headers=client_hdrs)
     assert pay_res.status_code == 200, pay_res.text
-    assert pay_res.json()["advance_payment_status"] == "PAID"
-    act_d = client.post(f"/api/admin/bookings/{daily_id}/activate", headers=admin_hdrs)
+    assert pay_res.json()["advance_payment_status"] == "SUBMITTED"
+    ver_d = client.post(f"/api/admin/bookings/{daily_id}/verify-payment", headers=admin_hdrs)
+    assert ver_d.status_code == 200, ver_d.text
+    act_d = client.post(f"/api/admin/bookings/{daily_id}/assign-warehouse", headers=admin_hdrs)
     assert act_d.status_code == 200, act_d.text
-    assert act_d.json()["status"] == "ACTIVE"
+    assert act_d.json()["status"] == "ACTIVE_LEASED"
 
     # 4. Client Books MONTHLY (6 Months) & Completes Option A + Expand / Downsize / Renew + Contract
     b_monthly = client.post("/api/warehouses/book", headers=client_hdrs, json={
@@ -123,10 +125,11 @@ def test_client_lifecycle_and_lien_auction():
     m_id = b_monthly.json()["booking_id"]
     assert "60-DAY WAREHOUSEMAN'S LIEN" in b_monthly.json()["contract_text"]
 
-    # Activate Monthly Lease (Option A: Client Pay + Admin Confirm)
+    # Activate Monthly Lease (Submit Payment -> Admin Verify -> Assign Warehouse)
     pay_m = client.post(f"/api/warehouses/bookings/{m_id}/pay-advance", headers=client_hdrs)
     assert pay_m.status_code == 200, pay_m.text
-    act_res = client.post(f"/api/admin/bookings/{m_id}/activate", headers=admin_hdrs)
+    assert client.post(f"/api/admin/bookings/{m_id}/verify-payment", headers=admin_hdrs).status_code == 200
+    act_res = client.post(f"/api/admin/bookings/{m_id}/assign-warehouse", headers=admin_hdrs)
     assert act_res.status_code == 200, act_res.text
 
     # Expand +500 sqft, Downsize -200 sqft, Renew +3 months

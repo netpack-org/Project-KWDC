@@ -169,7 +169,8 @@ def test_freight_dual_driver_and_stock_flow():
             "warehouse_id": wh_id, "requested_sqft": 1000, "booking_duration_type": "MONTHLY", "duration_value": 2, "accepted_terms": True
         }).json()["booking_id"]
         client.post(f"/api/warehouses/bookings/{bk_id}/pay-advance", headers=cli_h)
-        client.post(f"/api/admin/bookings/{bk_id}/activate", headers=admin_h)
+        client.post(f"/api/admin/bookings/{bk_id}/verify-payment", headers=admin_h)
+        client.post(f"/api/admin/bookings/{bk_id}/assign-warehouse", headers=admin_h)
 
         # Log 100 units inward -> Incharge verifies -> Partial dispatch 30 -> Clear remaining 70 -> Incharge clears outward
         stk = client.post("/api/warehouses/my-inventory", headers=cli_h, json={

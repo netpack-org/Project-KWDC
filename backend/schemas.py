@@ -59,6 +59,8 @@ class SubmitKycRequest(BaseModel):
     bank_account_name: Optional[str] = None
     bank_branch: Optional[str] = None
     bank_proof_doc_url: Optional[str] = None
+    owner_pan_number: Optional[str] = None
+    owner_pan_doc_url: Optional[str] = None
 
     # Commercial Client KYC
     company_name: Optional[str] = None
@@ -114,11 +116,16 @@ class WarehouseCreate(BaseModel):
     temp_min_c: Optional[float] = None
     temp_max_c: Optional[float] = None
     photo_urls: Optional[List[str]] = None
+    cover_photo_url: Optional[str] = None
     video_urls: Optional[List[str]] = None
+    property_doc_url: Optional[str] = None
 
 class WarehouseMediaDetailsUpdate(BaseModel):
     photo_urls: Optional[List[str]] = None
+    cover_photo_url: Optional[str] = None
     video_urls: Optional[List[str]] = None
+    property_doc_url: Optional[str] = None
+    replace_media: bool = False
     caption: Optional[str] = None
     audit_notes: Optional[str] = None
     clear_ceiling_height_ft: Optional[float] = None

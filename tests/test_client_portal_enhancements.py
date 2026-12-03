@@ -150,26 +150,29 @@ def run_tests():
     notifs = client.get("/api/warehouses/notifications", headers=cli1_hdrs).json()
     assert any(n["event_type"] == "SLA_EXPIRED" for n in notifs["notifications"])
 
-    # Re-book partial 1000 sqft -> Test Option A Dual Confirmation
+    # Re-book partial 1000 sqft -> Test Booked -> Payment Submitted -> Payment Verified -> Assign Warehouse
     b2 = client.post("/api/warehouses/book", headers=cli1_hdrs, json={
         "warehouse_id": wh_id, "requested_sqft": 1000.0, "booking_duration_type": "MONTHLY", "duration_value": 2, "accepted_terms": True
     }).json()
     b2_id = b2["booking_id"]
     p1 = client.post(f"/api/warehouses/bookings/{b2_id}/pay-advance", headers=cli1_hdrs)
-    assert p1.status_code == 200 and p1.json()["awaiting_admin_confirmation"] is True
-    a1 = client.post(f"/api/admin/bookings/{b2_id}/activate", headers=admin_hdrs)
-    assert a1.status_code == 200 and a1.json()["status"] == "ACTIVE"
+    assert p1.status_code == 200 and p1.json()["advance_payment_status"] == "SUBMITTED"
+    v1 = client.post(f"/api/admin/bookings/{b2_id}/verify-payment", headers=admin_hdrs)
+    assert v1.status_code == 200 and v1.json()["advance_payment_status"] == "VERIFIED"
+    a1 = client.post(f"/api/admin/bookings/{b2_id}/assign-warehouse", headers=admin_hdrs)
+    assert a1.status_code == 200 and a1.json()["status"] == "ACTIVE_LEASED"
 
     # Partial lease confirmed -> Catalog re-enabled for Client 2 with 1,000 sq ft remaining!
     cat_rem = [w for w in client.get("/api/warehouses/catalog", headers=cli2_hdrs).json() if w["id"] == wh_id][0]
     assert cat_rem["sla_hold_active"] is False and cat_rem["available_sqft"] == 1000.0
 
-    # Client 2 books remaining 1,000 sq ft -> Dual confirm -> Full allocation hides warehouse from catalog!
+    # Client 2 books remaining 1,000 sq ft -> Verify Payment + Assign Warehouse -> Full allocation hides warehouse from catalog!
     b3_id = client.post("/api/warehouses/book", headers=cli2_hdrs, json={
         "warehouse_id": wh_id, "requested_sqft": 1000.0, "booking_duration_type": "DAILY", "duration_value": 3, "accepted_terms": True
     }).json()["booking_id"]
     client.post(f"/api/warehouses/bookings/{b3_id}/pay-advance", headers=cli2_hdrs)
-    client.post(f"/api/admin/bookings/{b3_id}/activate", headers=admin_hdrs)
+    client.post(f"/api/admin/bookings/{b3_id}/verify-payment", headers=admin_hdrs)
+    client.post(f"/api/admin/bookings/{b3_id}/assign-warehouse", headers=admin_hdrs)
     cat_full = [w for w in client.get("/api/warehouses/catalog").json() if w["id"] == wh_id]
     assert len(cat_full) == 0
 

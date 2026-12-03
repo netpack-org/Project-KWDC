@@ -103,8 +103,33 @@
             </button>
 
             <button type="button" onclick="switchTab('client-requests')" id="nav-client-requests" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-              <span class="flex items-center gap-2.5"><i data-lucide="bell-ring" class="w-4 h-4 text-[#f97316]"></i> <span data-i18n="nav_client_requests">Client Prior Requests</span></span>
+              <span class="flex items-center gap-2.5"><i data-lucide="clipboard-list" class="w-4 h-4 text-[#f97316]"></i> <span data-i18n="nav_client_requests">Client Warehouse Requests</span></span>
               <span id="badgeClientRequestsCount" class="text-[10px] font-mono font-semibold bg-[#f97316]/20 text-[#ffb690] px-1.5 py-0.5 rounded-[2px]">0</span>
+            </button>
+
+            <button type="button" onclick="switchTab('feature-requests')" id="nav-feature-requests" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
+              <span class="flex items-center gap-2.5"><i data-lucide="sparkles" class="w-4 h-4 text-[#ffb690]"></i> <span data-i18n="nav_feature_requests">Feature Requests</span></span>
+              <span id="badgeFeatureRequestsCount" class="text-[10px] font-mono font-semibold bg-[#f97316]/20 text-[#ffb690] px-1.5 py-0.5 rounded-[2px]">0</span>
+            </button>
+
+            <button type="button" onclick="switchTab('expiring-leases')" id="nav-expiring-leases" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
+              <span class="flex items-center gap-2.5"><i data-lucide="calendar-clock" class="w-4 h-4 text-[#ffb4ab]"></i> <span data-i18n="nav_expiring_leases">Expiring Leases</span></span>
+              <span id="badgeExpiringCount" class="text-[10px] font-mono font-semibold bg-[#93000a]/60 text-[#ffb4ab] px-1.5 py-0.5 rounded-[2px]">0</span>
+            </button>
+
+            <button type="button" onclick="switchTab('owners')" id="nav-owners" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
+              <span class="flex items-center gap-2.5"><i data-lucide="building-2" class="w-4 h-4 text-[#89ceff]"></i> <span data-i18n="nav_owners">Property Owners</span></span>
+              <span id="badgeOwnersCount" class="text-[10px] font-mono font-semibold bg-[#2d3449] text-[#89ceff] px-1.5 py-0.5 rounded-[2px]">0</span>
+            </button>
+
+            <button type="button" onclick="switchTab('clients')" id="nav-clients" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
+              <span class="flex items-center gap-2.5"><i data-lucide="briefcase" class="w-4 h-4 text-[#4edea3]"></i> <span data-i18n="nav_clients">Clients</span></span>
+              <span id="badgeClientsCount" class="text-[10px] font-mono font-semibold bg-[#4edea3]/15 text-[#4edea3] px-1.5 py-0.5 rounded-[2px]">0</span>
+            </button>
+
+            <button type="button" onclick="switchTab('notifications')" id="nav-notifications" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
+              <span class="flex items-center gap-2.5"><i data-lucide="bell" class="w-4 h-4 text-[#f97316]"></i> <span data-i18n="nav_notifications">Notifications</span></span>
+              <span id="badgeAdminNotifNav" class="text-[10px] font-mono font-semibold bg-[#f97316]/20 text-[#ffb690] px-1.5 py-0.5 rounded-[2px]">0</span>
             </button>
 
             <button type="button" onclick="switchTab('incharges')" id="nav-incharges" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
@@ -217,9 +242,9 @@
         </div>
 
         <div class="flex items-center gap-2 shrink-0">
-          <button type="button" onclick="switchTab('client-requests')" id="adminNotifBtn" class="relative inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded border border-[#2d3449] bg-[#131b2e] hover:border-[#f97316] text-xs font-mono font-semibold text-[#dae2fd] whitespace-nowrap shrink-0 transition" title="Client Prior Service Alerts & Requests">
+          <button type="button" onclick="switchTab('notifications')" id="adminNotifBtn" class="relative inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded border border-[#2d3449] bg-[#131b2e] hover:border-[#f97316] text-xs font-mono font-semibold text-[#dae2fd] whitespace-nowrap shrink-0 transition" title="Admin Notifications Dashboard">
             <i data-lucide="bell" class="w-3.5 h-3.5 text-[#f97316] shrink-0"></i>
-            <span class="hidden sm:inline">Prior Alerts</span>
+            <span class="hidden sm:inline">Notifications</span>
             <span id="adminNotifBellBadge" class="hidden ml-0.5 px-1.5 py-0.5 rounded-full bg-[#f97316] text-white text-[10px] font-bold leading-none">0</span>
           </button>
           <button onclick="const u=JSON.parse(localStorage.getItem('kwdc_user')||'null'); if(!localStorage.getItem('kwdc_admin_token')){ openKwdcPortalSignInModal({title:'SuperAdmin Sign In', subtitle:'Sign in or reset admin password via OTP'}); } else { openKwdcForgotPasswordModal((u&&u.email)||'admin@kwdc.com.np', false); }" id="adminAuthTopBtn" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded border border-[#2d3449] bg-[#131b2e] hover:border-[#f97316] text-xs font-mono font-semibold text-[#ffb690] whitespace-nowrap shrink-0 transition">
@@ -442,67 +467,81 @@
           </div>
         </section>
 
-        <!-- View 3B: Client Prior Services Drawer (Space Requests, Feature Requests & Priority Alerts) -->
+        <!-- View 3B: Client Warehouse Requests (Separate Drawer from Schedule Warehouse Request) -->
         <section id="view-client-requests" class="hidden space-y-5">
-          <!-- Priority Client Alerts Feed -->
           <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-            <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gradient-to-r from-orange-50/70 via-white to-white">
+            <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 class="font-bold text-navy text-base flex items-center gap-2">
-                  <i data-lucide="bell-ring" class="w-4 h-4 text-[#f97316]"></i> Client Prior Service Alerts
+                  <i data-lucide="clipboard-list" class="w-4 h-4 text-[#f97316]"></i> Client Warehouse Requests (Prior Space Requirements)
                 </h3>
-                <p class="text-xs text-slate-500 mt-0.5">Real-time notifications for Schedule Warehouse Requests, Additional Facility Requests, and 2-Hour SLA Bookings.</p>
-              </div>
-              <div class="flex items-center gap-2">
-                <button type="button" onclick="markAllAdminNotificationsRead()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-navy bg-slate-100 hover:bg-slate-200 transition">
-                  <i data-lucide="check-check" class="w-3.5 h-3.5"></i> Mark All Read
-                </button>
-                <button type="button" onclick="loadAdminClientRequestsView()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-navy bg-slate-100 hover:bg-slate-200 transition">
-                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Refresh
-                </button>
-              </div>
-            </div>
-            <div id="adminNotifFeed" class="divide-y divide-slate-100 max-h-80 overflow-y-auto">
-              <div class="px-5 py-6 text-center text-xs text-slate-400">Loading client priority alerts...</div>
-            </div>
-          </div>
-
-          <!-- Client Scheduled Warehouse Requests Queue -->
-          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-            <div class="p-5 border-b border-slate-200 flex items-center justify-between gap-3">
-              <div>
-                <h3 class="font-bold text-navy text-base">Client Scheduled Warehouse Requests</h3>
-                <p class="text-xs text-slate-500 mt-0.5">Custom storage space requirements submitted by commercial clients.</p>
+                <p class="text-xs text-slate-500 mt-0.5">All client space requests submitted via "Schedule Warehouse Request". Filter, review, or Match &amp; Book directly into the Lease queue.</p>
               </div>
               <button type="button" onclick="loadAdminScheduleRequests()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-navy bg-slate-100 hover:bg-slate-200 transition">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Refresh
               </button>
             </div>
+            <!-- Filters -->
+            <div class="p-4 bg-slate-50 border-b border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 text-xs">
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Request Status</label>
+                <select id="filterSchedStatus" onchange="loadAdminScheduleRequests()" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
+                  <option value="">All Statuses</option>
+                  <option value="NEW">NEW</option>
+                  <option value="IN_REVIEW">IN_REVIEW</option>
+                  <option value="MATCHED">MATCHED</option>
+                  <option value="BOOKED">BOOKED</option>
+                  <option value="CLOSED">CLOSED</option>
+                  <option value="PENDING_REVIEW">PENDING_REVIEW (Legacy)</option>
+                  <option value="APPROVED">APPROVED</option>
+                  <option value="REJECTED">REJECTED</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Location</label>
+                <input type="text" id="filterSchedLocation" oninput="loadAdminScheduleRequests()" placeholder="e.g. Lalitpur, Ring Road" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Submitted From</label>
+                <input type="date" id="filterSchedFrom" onchange="loadAdminScheduleRequests()" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Submitted To</label>
+                <input type="date" id="filterSchedTo" onchange="loadAdminScheduleRequests()" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
+              </div>
+              <div class="flex items-end">
+                <button type="button" onclick="resetAdminScheduleFilters()" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 font-semibold text-slate-700">Clear Filters</button>
+              </div>
+            </div>
             <div class="overflow-x-auto">
               <table class="w-full text-left text-xs">
                 <thead class="bg-slate-50 text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-200 text-[11px]">
                   <tr>
-                    <th class="px-5 py-3">Req ID</th>
+                    <th class="px-5 py-3">Req ID / Date</th>
                     <th class="px-5 py-3">Client</th>
-                    <th class="px-5 py-3">Requirement &amp; Location</th>
-                    <th class="px-5 py-3">Special Needs</th>
+                    <th class="px-5 py-3">Requirements (Area, Location, Term, Start)</th>
+                    <th class="px-5 py-3">Goods &amp; Special Needs</th>
                     <th class="px-5 py-3">Status</th>
-                    <th class="px-5 py-3 text-right">Action</th>
+                    <th class="px-5 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody id="adminScheduleRequestsBody" class="divide-y divide-slate-100">
-                  <tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">Loading schedule requests...</td></tr>
+                  <tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">Loading client warehouse requests...</td></tr>
                 </tbody>
               </table>
             </div>
           </div>
+        </section>
 
-          <!-- Client Additional Feature Requests Queue -->
+        <!-- View 3C: Feature Requests (Separate Drawer for Post-Lease / Existing Warehouse Add-ons) -->
+        <section id="view-feature-requests" class="hidden space-y-5">
           <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
             <div class="p-5 border-b border-slate-200 flex items-center justify-between gap-3">
               <div>
-                <h3 class="font-bold text-navy text-base">Client Additional Feature Requests (Separate Billing)</h3>
-                <p class="text-xs text-slate-500 mt-0.5">Post-lease facility upgrade requests (Security Guards, Office Space, Extra Racks, etc.).</p>
+                <h3 class="font-bold text-navy text-base flex items-center gap-2">
+                  <i data-lucide="sparkles" class="w-4 h-4 text-[#f97316]"></i> Warehouse Feature Addition Requests (Separate Billing)
+                </h3>
+                <p class="text-xs text-slate-500 mt-0.5">Requests submitted for additional features on existing or booked warehouses (Security Guards, Racks, Forklift, Office Space, etc.).</p>
               </div>
               <button type="button" onclick="loadAdminFeatureRequests()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-navy bg-slate-100 hover:bg-slate-200 transition">
                 <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Refresh
@@ -524,6 +563,212 @@
                   <tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">Loading feature requests...</td></tr>
                 </tbody>
               </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- View 3D: Expiring Leases -->
+        <section id="view-expiring-leases" class="hidden space-y-5">
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 class="font-bold text-navy text-base flex items-center gap-2">
+                  <i data-lucide="calendar-clock" class="w-4 h-4 text-rose-600"></i> Expiring Client Leases Monitor
+                </h3>
+                <p class="text-xs text-slate-500 mt-0.5">Identify upcoming lease expirations early, contact tenants, or initiate lease extensions/renewals.</p>
+              </div>
+              <button type="button" onclick="loadExpiringLeases()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-navy bg-slate-100 hover:bg-slate-200 transition">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Refresh
+              </button>
+            </div>
+            <div class="p-4 bg-slate-50 border-b border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 text-xs">
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Time Frame</label>
+                <select id="expDaysFilter" onchange="onExpDaysChange()" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-semibold">
+                  <option value="7">Next 7 Days (Urgent)</option>
+                  <option value="15">Next 15 Days</option>
+                  <option value="30" selected>Next 30 Days</option>
+                  <option value="60">Next 60 Days</option>
+                  <option value="custom">Custom Date Range</option>
+                </select>
+              </div>
+              <div id="expCustomFromWrap" class="hidden">
+                <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">End From</label>
+                <input type="date" id="expCustomFrom" onchange="loadExpiringLeases()" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
+              </div>
+              <div id="expCustomToWrap" class="hidden">
+                <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">End To</label>
+                <input type="date" id="expCustomTo" onchange="loadExpiringLeases()" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Location</label>
+                <input type="text" id="expLocationFilter" oninput="loadExpiringLeases()" placeholder="District / Municipality" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Min Sq Ft</label>
+                <input type="number" id="expMinSqftFilter" oninput="loadExpiringLeases()" min="0" placeholder="e.g. 500" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Max Sq Ft</label>
+                <input type="number" id="expMaxSqftFilter" oninput="loadExpiringLeases()" min="0" placeholder="Any" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
+              </div>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-200 text-[11px]">
+                  <tr>
+                    <th class="px-5 py-3">Warehouse</th>
+                    <th class="px-5 py-3">Client</th>
+                    <th class="px-5 py-3">Location</th>
+                    <th class="px-5 py-3">Space</th>
+                    <th class="px-5 py-3">Lease End Date</th>
+                    <th class="px-5 py-3">Days Left</th>
+                    <th class="px-5 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="adminExpiringLeasesBody" class="divide-y divide-slate-100">
+                  <tr><td colspan="7" class="px-5 py-8 text-center text-slate-400">Loading expiring leases...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- View 3E: Property Owners Directory Drawer -->
+        <section id="view-owners" class="hidden space-y-4">
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 class="font-bold text-navy text-base flex items-center gap-2">
+                  <i data-lucide="building-2" class="w-4 h-4 text-sky-600"></i> Property Owners Directory
+                </h3>
+                <p class="text-xs text-slate-500 mt-0.5">All registered warehouse owners, registered space counts, KYC status, and account state. Click any row for full detail.</p>
+              </div>
+              <button type="button" onclick="loadAdminRoleDirectory('owners')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-navy bg-slate-100 hover:bg-slate-200 transition">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Refresh
+              </button>
+            </div>
+            <div class="p-4 bg-slate-50 border-b border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 text-xs">
+              <input type="text" id="ownersFilterQ" oninput="dirPage.owners=1; loadAdminRoleDirectory('owners')" placeholder="Search name, phone, email..." class="px-3 py-2 rounded-lg border border-slate-300 bg-white">
+              <select id="ownersFilterStatus" onchange="dirPage.owners=1; loadAdminRoleDirectory('owners')" class="px-3 py-2 rounded-lg border border-slate-300 bg-white">
+                <option value="">All Statuses</option>
+                <option value="active">Active Only</option>
+                <option value="suspended">Suspended Only</option>
+              </select>
+              <select id="ownersFilterKyc" onchange="dirPage.owners=1; loadAdminRoleDirectory('owners')" class="px-3 py-2 rounded-lg border border-slate-300 bg-white">
+                <option value="">All KYC Statuses</option>
+                <option value="VERIFIED">VERIFIED</option>
+                <option value="UNDER_REVIEW">UNDER_REVIEW</option>
+                <option value="PENDING">PENDING</option>
+                <option value="RESUBMISSION_REQUESTED">RESUBMISSION_REQUESTED</option>
+                <option value="REJECTED">REJECTED</option>
+              </select>
+              <input type="text" id="ownersFilterLoc" oninput="dirPage.owners=1; loadAdminRoleDirectory('owners')" placeholder="Location..." class="px-3 py-2 rounded-lg border border-slate-300 bg-white">
+              <input type="date" id="ownersFilterFrom" onchange="dirPage.owners=1; loadAdminRoleDirectory('owners')" title="Registered From" class="px-3 py-2 rounded-lg border border-slate-300 bg-white">
+              <input type="date" id="ownersFilterTo" onchange="dirPage.owners=1; loadAdminRoleDirectory('owners')" title="Registered To" class="px-3 py-2 rounded-lg border border-slate-300 bg-white">
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-200 text-[11px]">
+                  <tr>
+                    <th class="px-5 py-3">Owner</th>
+                    <th class="px-5 py-3">Contact</th>
+                    <th class="px-5 py-3">Location</th>
+                    <th class="px-5 py-3">KYC Status</th>
+                    <th class="px-5 py-3">Spaces</th>
+                    <th class="px-5 py-3">Registered</th>
+                    <th class="px-5 py-3 text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody id="adminOwnersTableBody" class="divide-y divide-slate-100">
+                  <tr><td colspan="7" class="px-5 py-8 text-center text-slate-400">Loading property owners...</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-between text-xs text-slate-600" id="adminOwnersPagination"></div>
+          </div>
+        </section>
+
+        <!-- View 3F: Clients Directory Drawer -->
+        <section id="view-clients" class="hidden space-y-4">
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 class="font-bold text-navy text-base flex items-center gap-2">
+                  <i data-lucide="briefcase" class="w-4 h-4 text-emerald-600"></i> Commercial Clients Directory
+                </h3>
+                <p class="text-xs text-slate-500 mt-0.5">All commercial client organizations, active lease counts, KYC compliance, and account state. Click any row for details.</p>
+              </div>
+              <button type="button" onclick="loadAdminRoleDirectory('clients')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-navy bg-slate-100 hover:bg-slate-200 transition">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Refresh
+              </button>
+            </div>
+            <div class="p-4 bg-slate-50 border-b border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 text-xs">
+              <input type="text" id="clientsFilterQ" oninput="dirPage.clients=1; loadAdminRoleDirectory('clients')" placeholder="Search client, phone, email..." class="px-3 py-2 rounded-lg border border-slate-300 bg-white">
+              <select id="clientsFilterStatus" onchange="dirPage.clients=1; loadAdminRoleDirectory('clients')" class="px-3 py-2 rounded-lg border border-slate-300 bg-white">
+                <option value="">All Statuses</option>
+                <option value="active">Active Only</option>
+                <option value="suspended">Suspended Only</option>
+              </select>
+              <select id="clientsFilterKyc" onchange="dirPage.clients=1; loadAdminRoleDirectory('clients')" class="px-3 py-2 rounded-lg border border-slate-300 bg-white">
+                <option value="">All KYC Statuses</option>
+                <option value="VERIFIED">VERIFIED</option>
+                <option value="UNDER_REVIEW">UNDER_REVIEW</option>
+                <option value="PENDING">PENDING</option>
+                <option value="RESUBMISSION_REQUESTED">RESUBMISSION_REQUESTED</option>
+                <option value="REJECTED">REJECTED</option>
+              </select>
+              <input type="text" id="clientsFilterLoc" oninput="dirPage.clients=1; loadAdminRoleDirectory('clients')" placeholder="Location..." class="px-3 py-2 rounded-lg border border-slate-300 bg-white">
+              <input type="date" id="clientsFilterFrom" onchange="dirPage.clients=1; loadAdminRoleDirectory('clients')" title="Registered From" class="px-3 py-2 rounded-lg border border-slate-300 bg-white">
+              <input type="date" id="clientsFilterTo" onchange="dirPage.clients=1; loadAdminRoleDirectory('clients')" title="Registered To" class="px-3 py-2 rounded-lg border border-slate-300 bg-white">
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-200 text-[11px]">
+                  <tr>
+                    <th class="px-5 py-3">Client / Company</th>
+                    <th class="px-5 py-3">Contact</th>
+                    <th class="px-5 py-3">Location</th>
+                    <th class="px-5 py-3">KYC Status</th>
+                    <th class="px-5 py-3">Active Leases</th>
+                    <th class="px-5 py-3">Registered</th>
+                    <th class="px-5 py-3 text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody id="adminClientsTableBody" class="divide-y divide-slate-100">
+                  <tr><td colspan="7" class="px-5 py-8 text-center text-slate-400">Loading commercial clients...</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-between text-xs text-slate-600" id="adminClientsPagination"></div>
+          </div>
+        </section>
+
+        <!-- View 3G: Admin Notifications Dashboard (Reused Notification Schema & Controls) -->
+        <section id="view-notifications" class="hidden space-y-4">
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 class="font-bold text-navy text-base flex items-center gap-2">
+                  <i data-lucide="bell" class="w-4 h-4 text-[#f97316]"></i> SuperAdmin Notifications Center
+                </h3>
+                <p class="text-xs text-slate-500 mt-0.5">Live platform alerts: KYC submissions, new storage registrations, client warehouse requests, bookings, payments submitted, and expiring leases.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <select id="adminNotifFilterMode" onchange="loadAdminNotifications(false)" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold">
+                  <option value="all">All Notifications</option>
+                  <option value="unread">Unread Only</option>
+                </select>
+                <button type="button" onclick="markAllAdminNotificationsRead()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-navy bg-slate-100 hover:bg-slate-200 transition">
+                  <i data-lucide="check-check" class="w-3.5 h-3.5"></i> Mark All Read
+                </button>
+                <button type="button" onclick="loadAdminNotifications(false)" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-navy bg-slate-100 hover:bg-slate-200 transition">
+                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Refresh
+                </button>
+              </div>
+            </div>
+            <div id="adminNotifFeed" class="divide-y divide-slate-100">
+              <div class="px-5 py-8 text-center text-xs text-slate-400">Loading platform notifications...</div>
             </div>
           </div>
         </section>
@@ -1114,6 +1359,24 @@
               </table>
             </div>
           </div>
+
+          <!-- Owner Expected Monthly Rate Guidance Defaults (Admin Config) -->
+          <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 class="font-bold text-navy text-sm flex items-center gap-2">
+                  <i data-lucide="badge-indian-rupee" class="w-4 h-4 text-sky-600"></i> Property Owner Rate Guidance Defaults (Rs. / sq ft / month)
+                </h4>
+                <p class="text-xs text-slate-500 mt-0.5">Shown under "Expected Monthly Rate" on Property Owner storage registration when live district market data is insufficient.</p>
+              </div>
+              <button type="button" onclick="saveAdminRateGuidance()" id="btnSaveRateGuidance" class="px-4 py-2 rounded-xl bg-navy hover:bg-slate-800 text-white text-xs font-bold shadow flex items-center gap-1.5">
+                <i data-lucide="save" class="w-3.5 h-3.5"></i> Save Guidance Ranges
+              </button>
+            </div>
+            <div id="adminRateGuidanceGrid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+              <div class="p-3.5 rounded-2xl border border-slate-200 bg-slate-50 text-slate-400">Loading default rate ranges...</div>
+            </div>
+          </div>
         </section>
 
         <!-- View 11: 60-Day Lien Default Escalation & Stock Auction Manager -->
@@ -1613,6 +1876,34 @@
         <div class="text-center py-8 text-slate-400">Loading KYC details...</div>
       </div>
 
+      <!-- KYC Status History -->
+      <div id="kycModalHistoryWrap" class="hidden p-3.5 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
+        <h5 class="text-[11px] font-bold uppercase tracking-wider text-slate-600">KYC Status Audit History</h5>
+        <div id="kycModalHistoryList" class="space-y-1.5 text-[11px]"></div>
+      </div>
+
+      <!-- Request Re-submission Document Selection Panel -->
+      <div id="kycResubmissionPanel" class="hidden p-4 rounded-xl border border-amber-300 bg-amber-50/70 space-y-3">
+        <div class="flex items-center justify-between">
+          <p class="text-xs font-bold text-amber-900">Select Documents to Re-upload &amp; Reason</p>
+          <button type="button" onclick="toggleKycResubmissionPanel(false)" class="text-[11px] font-semibold text-amber-800 hover:underline">Cancel</button>
+        </div>
+        <div id="kycResubmissionFields" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+          <label class="flex items-center gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-amber-200 cursor-pointer"><input type="checkbox" value="citizenship_front" class="kyc-flag-cb"> Citizenship / NID Front</label>
+          <label class="flex items-center gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-amber-200 cursor-pointer"><input type="checkbox" value="citizenship_back" class="kyc-flag-cb"> Citizenship / NID Back</label>
+          <label class="flex items-center gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-amber-200 cursor-pointer"><input type="checkbox" value="bank_proof" class="kyc-flag-cb"> Bank Payout Proof</label>
+          <label class="flex items-center gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-amber-200 cursor-pointer"><input type="checkbox" value="owner_pan" class="kyc-flag-cb"> Owner PAN Card</label>
+          <label class="flex items-center gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-amber-200 cursor-pointer"><input type="checkbox" value="company_reg" class="kyc-flag-cb"> Company Registration</label>
+          <label class="flex items-center gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-amber-200 cursor-pointer"><input type="checkbox" value="company_pan" class="kyc-flag-cb"> Company PAN / VAT</label>
+        </div>
+        <input type="text" id="kycResubmissionReason" placeholder="Reason / note to user (e.g. Citizenship back photo is blurry, please re-upload clear scan)..." class="w-full px-3 py-2 rounded-lg border border-amber-300 bg-white text-xs">
+        <div class="flex justify-end">
+          <button type="button" id="btnSendResubmitKyc" onclick="submitAdminKycDecision('RESUBMISSION_REQUESTED')" class="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow flex items-center gap-1.5">
+            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Send Re-submission Request
+          </button>
+        </div>
+      </div>
+
       <!-- SuperAdmin Decision Panel -->
       <div class="pt-4 border-t border-slate-200 space-y-3">
         <div>
@@ -1620,12 +1911,15 @@
           <textarea id="kycAdminNotes" rows="2" placeholder="e.g. Identity verified via Ministry/DoTM portal and ConnectIPS penny-drop bank confirmation." class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"></textarea>
         </div>
 
-        <div class="flex items-center justify-end gap-2">
+        <div class="flex flex-wrap items-center justify-end gap-2">
           <button type="button" onclick="document.getElementById('adminKycModal').close()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold hover:bg-slate-50">
             Close
           </button>
           <button type="button" id="btnRejectKyc" onclick="submitAdminKycDecision('REJECTED')" class="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold transition flex items-center gap-1.5 shadow">
-            <i data-lucide="x-circle" class="w-4 h-4"></i> Reject KYC
+            <i data-lucide="x-circle" class="w-4 h-4"></i> Reject KYC (Final)
+          </button>
+          <button type="button" id="btnRequestResubmitKyc" onclick="toggleKycResubmissionPanel(true)" class="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-bold transition flex items-center gap-1.5 shadow">
+            <i data-lucide="rotate-ccw" class="w-4 h-4"></i> Request Re-submission
           </button>
           <button type="button" id="btnApproveKyc" onclick="submitAdminKycDecision('VERIFIED')" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition flex items-center gap-1.5 shadow">
             <i data-lucide="check-circle" class="w-4 h-4"></i> Approve &amp; Verify KYC
@@ -1633,6 +1927,64 @@
         </div>
       </div>
     </div>
+  </dialog>
+
+  <!-- Modal: Property Owner / Client Row Detail Drawer -->
+  <dialog id="adminUserDetailModal" class="rounded-2xl shadow-2xl p-0 w-full max-w-2xl border border-slate-200 backdrop:bg-slate-950/60">
+    <div class="p-5 border-b border-slate-200 flex items-center justify-between bg-navy text-white rounded-t-2xl">
+      <div>
+        <h3 class="font-bold text-base" id="detailModalName">User Profile</h3>
+        <p class="text-xs text-slate-300 font-mono" id="detailModalSub">-</p>
+      </div>
+      <button type="button" onclick="document.getElementById('adminUserDetailModal').close()" class="p-1 text-slate-300 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+    </div>
+    <div id="adminUserDetailBody" class="p-6 space-y-4 text-xs max-h-[75vh] overflow-y-auto">
+      <p class="text-slate-400 text-center py-6">Loading user dossier...</p>
+    </div>
+  </dialog>
+
+  <!-- Modal: Match & Book Warehouse from Client Request -->
+  <dialog id="adminMatchBookModal" class="rounded-2xl shadow-2xl p-0 w-full max-w-lg border border-slate-200 backdrop:bg-slate-950/60">
+    <div class="p-5 border-b border-slate-200 flex items-center justify-between bg-navy text-white rounded-t-2xl">
+      <div>
+        <h3 class="font-bold text-base">Match &amp; Book Warehouse</h3>
+        <p class="text-xs text-slate-300" id="matchBookSub">Assign an approved warehouse &amp; create Section 6 Lease Booking</p>
+      </div>
+      <button type="button" onclick="document.getElementById('adminMatchBookModal').close()" class="p-1 text-slate-300 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+    </div>
+    <form onsubmit="submitAdminMatchBook(event)" class="p-5 space-y-4 text-xs">
+      <input type="hidden" id="matchBookReqId">
+      <div>
+        <label class="block font-bold text-navy mb-1">Select Approved Warehouse *</label>
+        <select id="matchBookWhSelect" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"></select>
+      </div>
+      <div class="grid grid-cols-3 gap-3">
+        <div>
+          <label class="block font-bold text-navy mb-1">Allocated Sq Ft *</label>
+          <input type="number" id="matchBookSqft" min="50" step="10" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono">
+        </div>
+        <div>
+          <label class="block font-bold text-navy mb-1">Term Type</label>
+          <select id="matchBookDurType" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+            <option value="MONTHLY">Monthly</option>
+            <option value="WEEKLY">Weekly</option>
+            <option value="DAILY">Daily</option>
+          </select>
+        </div>
+        <div>
+          <label class="block font-bold text-navy mb-1">Duration *</label>
+          <input type="number" id="matchBookDurVal" min="1" value="3" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono">
+        </div>
+      </div>
+      <div>
+        <label class="block font-bold text-navy mb-1">Admin Notes (Sent to Client)</label>
+        <input type="text" id="matchBookNotes" placeholder="Matched warehouse per storage spec..." class="w-full px-3 py-2 rounded-xl border border-slate-300">
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="document.getElementById('adminMatchBookModal').close()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold">Cancel</button>
+        <button type="submit" id="btnSubmitMatchBook" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow">Create Booking &amp; Notify Client</button>
+      </div>
+    </form>
   </dialog>
 
   <!-- Modal: Assign Warehouse Incharge for On-Site Inspection -->
@@ -1786,7 +2138,12 @@
       pending: 'Property Audits & Inspection Dispatch',
       warehouses: 'Total Warehouses Master Registry',
       bookings: 'Commercial Client Leases & Continuous Sq Ft',
-      'client-requests': 'Client Prior Requests (Space & Feature Queue)',
+      'client-requests': 'Client Warehouse Requests (Space Matching)',
+      'feature-requests': 'Warehouse Feature Addition Requests',
+      'expiring-leases': 'Expiring Leases Monitor & Renewals',
+      owners: 'Property Owners Directory',
+      clients: 'Commercial Clients Directory',
+      notifications: 'SuperAdmin Notifications Center',
       incharges: 'Warehouse Incharge Staff & Provisioning (Ops)',
       logs: 'Facility Incharge Shift Logs & Gate Records',
       'fleet-radar': 'Central Dispatch Live Fleet Telemetry Radar',
@@ -1805,7 +2162,7 @@
 
     function switchTab(tabId) {
       currentAdminTab = tabId || 'overview';
-      const tabs = ['overview', 'pending', 'warehouses', 'bookings', 'client-requests', 'incharges', 'logs', 'fleet-radar', 'vehicles', 'machineries', 'payouts', 'invoices', 'tariff-margin', 'maintenance-holds', 'lien-auctions', 'insurance', 'users'];
+      const tabs = ['overview', 'pending', 'warehouses', 'bookings', 'client-requests', 'feature-requests', 'expiring-leases', 'owners', 'clients', 'notifications', 'incharges', 'logs', 'fleet-radar', 'vehicles', 'machineries', 'payouts', 'invoices', 'tariff-margin', 'maintenance-holds', 'lien-auctions', 'insurance', 'users'];
       tabs.forEach(t => {
         const view = document.getElementById(`view-${t}`);
         const nav = document.getElementById(`nav-${t}`);
@@ -1827,7 +2184,17 @@
       } else if (tabId === 'bookings') {
         loadBookings();
       } else if (tabId === 'client-requests') {
-        loadAdminClientRequestsView();
+        loadAdminScheduleRequests();
+      } else if (tabId === 'feature-requests') {
+        loadAdminFeatureRequests();
+      } else if (tabId === 'expiring-leases') {
+        loadExpiringLeases();
+      } else if (tabId === 'owners') {
+        loadAdminRoleDirectory('owners');
+      } else if (tabId === 'clients') {
+        loadAdminRoleDirectory('clients');
+      } else if (tabId === 'notifications') {
+        loadAdminNotifications(false);
       } else if (tabId === 'fleet-radar') {
         setTimeout(initFleetRadarMap, 100);
       } else if (tabId === 'vehicles') {
@@ -1848,6 +2215,7 @@
         loadInvoices();
       } else if (tabId === 'tariff-margin') {
         loadFareTariffConfig();
+        loadAdminRateGuidance();
       } else if (tabId === 'lien-auctions') {
         loadLienAndAuctions();
       } else if (tabId === 'insurance') {
@@ -2400,55 +2768,92 @@ Locks physical specs and dispatches contract.`)) return;
           return;
         }
 
-        tbody.innerHTML = data.map(b => `
+        tbody.innerHTML = data.map(b => {
+          const payUpper = String(b.advance_payment_status || 'PAYMENT_DUE').toUpperCase();
+          const stage = String(b.booking_stage || 'BOOKED').toUpperCase();
+          const isActive = stage === 'ACTIVE_LEASED' || b.status === 'ACTIVE_LEASED';
+          const isCancelled = b.status === 'CANCELLED';
+          const isPayVerified = ['VERIFIED', 'PAID'].includes(payUpper);
+          const stageClass = isActive
+            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+            : (isCancelled ? 'bg-slate-200 text-slate-700'
+              : (isPayVerified ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
+                : (payUpper === 'SUBMITTED' ? 'bg-sky-50 text-sky-700 border border-sky-200' : 'bg-amber-50 text-amber-700 border border-amber-200')));
+
+          return `
           <tr class="hover:bg-slate-50/80 transition">
             <td class="px-5 py-3 font-mono font-bold text-navy">#KW-${b.id}</td>
             <td class="px-5 py-3">
-              <p class="font-medium text-slate-800">${b.client_name}</p>
-              <p class="text-[11px] text-slate-500 font-mono">${b.client_phone || b.client_email}</p>
+              <p class="font-medium text-slate-800">${escapeHtml(b.client_name)}</p>
+              <p class="text-[11px] text-slate-500 font-mono">${escapeHtml(b.client_phone || b.client_email)}</p>
             </td>
-            <td class="px-5 py-3 font-medium text-navy">${b.warehouse_title}</td>
+            <td class="px-5 py-3 font-medium text-navy">${escapeHtml(b.warehouse_title)}</td>
             <td class="px-5 py-3 font-mono font-bold text-navy">${Number(b.allocated_billed_sqft || b.requested_sqft).toLocaleString('en-IN')} sq ft</td>
             <td class="px-5 py-3 font-mono text-emerald-700 font-bold">
               Rs. ${Number(b.total_monthly_bill).toLocaleString('en-IN')}
-              ${b.security_deposit_npr > 0 ? `<span class="block text-[10px] text-sky-700 font-normal">+ Deposit: Rs. ${Number(b.security_deposit_npr).toLocaleString('en-IN')} (${b.deposit_status})</span>` : ''}
+              ${b.security_deposit_npr > 0 ? `<span class="block text-[10px] text-sky-700 font-normal">+ Deposit: Rs. ${Number(b.security_deposit_npr).toLocaleString('en-IN')} (${escapeHtml(b.deposit_status)})</span>` : ''}
             </td>
             <td class="px-5 py-3">
-              <span class="px-2 py-0.5 rounded text-[10px] font-bold ${
-                b.status === 'ACTIVE_LEASED' || b.status === 'active_leased' || b.status === 'approved' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : (b.status === 'CANCELLED' ? 'bg-slate-200 text-slate-700' : 'bg-amber-50 text-amber-700 border border-amber-200')
-              }">${b.status.toUpperCase()}</span>
-              <span class="block text-[10px] font-mono mt-0.5 text-slate-500">Pay: ${b.advance_payment_status || 'DUE'} &bull; Admin: ${b.admin_confirmed ? 'OK' : 'Pending'}</span>
+              <span class="px-2 py-0.5 rounded text-[10px] font-bold ${stageClass}">${escapeHtml(stage)}</span>
+              <span class="block text-[10px] font-mono mt-0.5 text-slate-500">Pay: <strong>${escapeHtml(payUpper)}</strong>${b.payment_reference ? ` (${escapeHtml(b.payment_reference)})` : ''} &bull; Warehouse: ${isActive ? 'Assigned' : 'Unassigned'}</span>
             </td>
             <td class="px-5 py-3 text-right">
-              ${(b.status !== 'ACTIVE_LEASED' && b.status !== 'active_leased' && b.status !== 'approved' && b.status !== 'CANCELLED') ? `
-                <div class="inline-flex items-center gap-1.5 justify-end">
-                  ${!b.admin_confirmed ? `<button onclick="activateLease(${b.id})" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-sm transition">Confirm SLA</button>` : '<span class="text-[11px] font-bold text-amber-700">Wait Client Pay</span>'}
+              ${(!isActive && !isCancelled) ? `
+                <div class="inline-flex flex-wrap items-center gap-1.5 justify-end">
+                  ${!isPayVerified ? `<button onclick="verifyBookingPayment(${b.id})" class="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-semibold text-xs shadow-sm transition">Verify Payment</button>` : ''}
+                  ${isPayVerified ? `<button onclick="assignWarehouseBooking(${b.id})" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-sm transition">Assign Warehouse</button>` : ''}
                   <button onclick="rejectLease(${b.id})" class="px-2.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-semibold text-xs shadow-sm transition">Reject</button>
                 </div>
-              ` : `<span class="text-xs text-slate-400 font-medium">${b.status === 'CANCELLED' ? 'Closed' : 'Active'}</span>`}
+              ` : `<span class="text-xs ${isCancelled ? 'text-slate-400' : 'text-emerald-700 font-bold'}">${isCancelled ? 'Closed' : 'Active Lease'}</span>`}
             </td>
           </tr>
-        `).join('');
+        `; }).join('');
         lucide.createIcons();
       } catch (err) {
         tbody.innerHTML = `<tr><td colspan="7" class="px-5 py-8 text-center text-red-500">${err.message}</td></tr>`;
       }
     }
 
-    async function activateLease(id) {
-      if (!confirm(`Confirm commercial lease #${id} under the 2-Hour SLA? Once Client Payment + Admin Confirmation are both completed, space will be allocated.`)) return;
+    async function verifyBookingPayment(id) {
+      const ref = prompt(`Mark Payment Verified for Booking #${id}? Optional bank/ConnectIPS reference:`, '');
+      if (ref === null) return;
       try {
-        const res = await fetch(`/api/admin/bookings/${id}/activate`, { method: 'POST', headers: getAuthHeaders() });
+        const res = await fetch(`/api/admin/bookings/${id}/verify-payment`, {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({ payment_reference: ref || null })
+        });
         const data = await res.json();
         if (res.ok) {
-          showToast(data.message || 'Lease confirmed successfully!');
-          refreshData();
+          showToast(data.message || 'Payment Verified!');
+          loadBookings();
+          loadAdminOverviewSummary();
         } else {
-          showToast(data.detail || 'Confirmation failed.', true);
+          showToast(data.detail || 'Verify payment failed.', true);
         }
       } catch (err) {
         showToast('Connection error: ' + err.message, true);
       }
+    }
+
+    async function assignWarehouseBooking(id) {
+      if (!confirm(`Assign warehouse to verified Booking #${id} and activate in Client's My Active Leases?`)) return;
+      try {
+        const res = await fetch(`/api/admin/bookings/${id}/assign-warehouse`, { method: 'POST', headers: getAuthHeaders() });
+        const data = await res.json();
+        if (res.ok) {
+          showToast(data.message || 'Warehouse assigned & lease activated!');
+          refreshData();
+        } else {
+          showToast(data.detail || 'Warehouse assignment failed.', true);
+        }
+      } catch (err) {
+        showToast('Connection error: ' + err.message, true);
+      }
+    }
+
+    async function activateLease(id) {
+      await assignWarehouseBooking(id);
     }
 
     async function rejectLease(id) {
@@ -2464,38 +2869,82 @@ Locks physical specs and dispatches contract.`)) return;
       }
     }
 
+    function resetAdminScheduleFilters() {
+      const ids = ['filterSchedStatus', 'filterSchedLocation', 'filterSchedFrom', 'filterSchedTo'];
+      ids.forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+      loadAdminScheduleRequests();
+    }
+
     async function loadAdminScheduleRequests() {
       const tbody = document.getElementById('adminScheduleRequestsBody');
       if (!tbody) return;
+      tbody.innerHTML = '<tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">Loading client warehouse requests...</td></tr>';
       try {
-        const res = await fetch('/api/admin/schedule-requests', { headers: getAuthHeaders() });
-        const rows = res.ok ? await res.json() : [];
+        const params = new URLSearchParams();
+        const st = document.getElementById('filterSchedStatus')?.value || '';
+        const loc = document.getElementById('filterSchedLocation')?.value || '';
+        const df = document.getElementById('filterSchedFrom')?.value || '';
+        const dt = document.getElementById('filterSchedTo')?.value || '';
+        if (st) params.set('status', st);
+        if (loc.trim()) params.set('location', loc.trim());
+        if (df) params.set('date_from', df);
+        if (dt) params.set('date_to', dt);
+        const res = await fetch(`/api/admin/schedule-requests?${params.toString()}`, { headers: getAuthHeaders() });
+        if (!res.ok) throw new Error('Failed to load client warehouse requests');
+        const rows = await res.json();
         if (!rows.length) {
-          tbody.innerHTML = '<tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">No client scheduled warehouse requests yet.</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">No client warehouse requests match the selected filters.</td></tr>';
           return;
         }
-        tbody.innerHTML = rows.map(r => `
+        tbody.innerHTML = rows.map(r => {
+          const stUpper = String(r.status || 'NEW').toUpperCase();
+          const stBadge = stUpper === 'BOOKED' ? 'bg-emerald-100 text-emerald-800'
+            : (stUpper === 'MATCHED' ? 'bg-sky-100 text-sky-800'
+              : (stUpper === 'CLOSED' || stUpper === 'REJECTED' ? 'bg-slate-200 text-slate-700' : 'bg-amber-50 text-amber-800'));
+          return `
           <tr class="hover:bg-slate-50/80 transition">
-            <td class="px-5 py-3 font-mono font-bold text-navy">#SR-${r.id}</td>
-            <td class="px-5 py-3"><p class="font-medium text-slate-800">${r.client_name}</p><p class="text-[11px] font-mono text-slate-500">${r.client_phone}</p></td>
-            <td class="px-5 py-3"><p class="font-bold text-navy">${Number(r.required_sqft).toLocaleString('en-IN')} sq ft &bull; ${r.location_preference}</p><p class="text-[11px] text-slate-500">Goods: ${r.goods_type} (${r.duration_value} ${r.duration_type})</p></td>
-            <td class="px-5 py-3 text-[11px] text-slate-600">${(r.special_needs || []).join(', ') || 'None'} ${r.notes ? `| ${r.notes}` : ''}</td>
-            <td class="px-5 py-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800">${r.status}</span></td>
+            <td class="px-5 py-3">
+              <span class="font-mono font-bold text-navy">#SR-${r.id}</span>
+              <span class="block text-[10px] font-mono text-slate-400">${escapeHtml(r.created_at || '')}</span>
+            </td>
+            <td class="px-5 py-3"><p class="font-medium text-slate-800">${escapeHtml(r.client_name)}</p><p class="text-[11px] font-mono text-slate-500">${escapeHtml(r.client_phone)}</p></td>
+            <td class="px-5 py-3">
+              <p class="font-bold text-navy">${Number(r.required_sqft).toLocaleString('en-IN')} sq ft &bull; ${escapeHtml(r.location_preference)}</p>
+              <p class="text-[11px] text-slate-500">Term: ${r.duration_value} ${escapeHtml(r.duration_type)} &bull; Start: ${escapeHtml(r.preferred_start_date || 'Flexible')}</p>
+              ${r.matched_warehouse_title ? `<p class="text-[11px] text-emerald-700 font-semibold mt-0.5">Matched: ${escapeHtml(r.matched_warehouse_title)}</p>` : ''}
+            </td>
+            <td class="px-5 py-3 text-[11px] text-slate-600">
+              <p class="font-semibold text-slate-700">Goods: ${escapeHtml(r.goods_type)}</p>
+              <p>${escapeHtml((r.special_needs || []).join(', ') || 'None')}${r.notes ? ` &bull; ${escapeHtml(r.notes)}` : ''}</p>
+            </td>
+            <td class="px-5 py-3">
+              <span class="px-2 py-0.5 rounded text-[10px] font-bold ${stBadge}">${escapeHtml(stUpper)}</span>
+              ${r.admin_notes ? `<span class="block text-[10px] text-slate-400 mt-0.5">${escapeHtml(r.admin_notes)}</span>` : ''}
+            </td>
             <td class="px-5 py-3 text-right">
-              ${r.status === 'PENDING_REVIEW' ? `
-                <div class="inline-flex gap-1.5">
-                  <button onclick="processAdminScheduleReq(${r.id}, 'APPROVED')" class="px-2 py-1 rounded bg-emerald-600 text-white text-[10px] font-bold">Approve</button>
-                  <button onclick="processAdminScheduleReq(${r.id}, 'REJECTED')" class="px-2 py-1 rounded bg-red-600 text-white text-[10px] font-bold">Reject</button>
-                </div>
-              ` : '<span class="text-[11px] text-slate-400">Processed</span>'}
+              <div class="inline-flex flex-wrap gap-1.5 justify-end">
+                ${!['BOOKED', 'CLOSED', 'REJECTED'].includes(stUpper) ? `
+                  <button type="button" onclick="openMatchBookModal(${r.id}, ${Number(r.required_sqft || 500)}, '${escapeHtml(r.duration_type || 'MONTHLY')}', ${Number(r.duration_value || 3)}, '${escapeHtml(r.location_preference || '')}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold shadow-sm">Match &amp; Book</button>
+                ` : ''}
+                <select onchange="if(this.value) processAdminScheduleReq(${r.id}, this.value); this.value='';" class="px-2 py-1 rounded border border-slate-300 bg-white text-[10px] font-semibold">
+                  <option value="">Set Status...</option>
+                  <option value="NEW">NEW</option>
+                  <option value="IN_REVIEW">IN_REVIEW</option>
+                  <option value="MATCHED">MATCHED</option>
+                  <option value="BOOKED">BOOKED</option>
+                  <option value="CLOSED">CLOSED</option>
+                </select>
+              </div>
             </td>
           </tr>
-        `).join('');
-      } catch (e) {}
+        `; }).join('');
+      } catch (e) {
+        tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-8 text-center text-red-600">${escapeHtml(e.message)}</td></tr>`;
+      }
     }
 
     async function processAdminScheduleReq(id, decision) {
-      const notes = prompt(`Admin response note for Request #${id} (${decision}):`, decision === 'APPROVED' ? 'Matched space ready for booking.' : 'Unable to match requested location.');
+      const notes = prompt(`Admin response note for Request #${id} (${decision}):`, decision === 'MATCHED' ? 'Suitable warehouse identified.' : '');
       if (notes === null) return;
       const res = await fetch(`/api/admin/schedule-requests/${id}/process`, {
         method: 'POST',
@@ -2505,6 +2954,272 @@ Locks physical specs and dispatches contract.`)) return;
       const d = await res.json();
       if (res.ok) { showToast(d.message); loadAdminScheduleRequests(); loadAdminOverviewSummary(); loadAdminNotifications(false); }
       else showToast(d.detail || 'Update failed.', true);
+    }
+
+    async function openMatchBookModal(reqId, sqft, durType, durVal, locPref) {
+      document.getElementById('matchBookReqId').value = reqId;
+      document.getElementById('matchBookSqft').value = sqft || 500;
+      document.getElementById('matchBookDurType').value = ['DAILY', 'WEEKLY', 'MONTHLY'].includes(durType) ? durType : 'MONTHLY';
+      document.getElementById('matchBookDurVal').value = durVal || 3;
+      document.getElementById('matchBookNotes').value = `Matched per request (${locPref || 'Kathmandu'})`;
+      document.getElementById('matchBookSub').textContent = `Request #SR-${reqId} • Target: ${Number(sqft).toLocaleString('en-IN')} sq ft in ${locPref || 'Kathmandu'}`;
+      const sel = document.getElementById('matchBookWhSelect');
+      sel.innerHTML = '<option value="">Loading approved warehouses...</option>';
+      document.getElementById('adminMatchBookModal').showModal();
+      try {
+        const res = await fetch('/api/admin/warehouses', { headers: getAuthHeaders() });
+        const whs = res.ok ? await res.json() : [];
+        const approved = whs.filter(w => w.is_approved && Number(w.available_sqft || 0) > 0);
+        sel.innerHTML = approved.length
+          ? approved.map(w => `<option value="${w.id}">${escapeHtml(w.title)} (${escapeHtml(w.municipality || w.district || '')} • Avail: ${Number(w.available_sqft).toLocaleString('en-IN')} sq ft • Rs.${w.client_rate_per_sqft || w.monthly_rate_per_sqft}/sqft)</option>`).join('')
+          : '<option value="">No approved warehouses with available capacity</option>';
+      } catch (e) {
+        sel.innerHTML = '<option value="">Error loading warehouses</option>';
+      }
+    }
+
+    async function submitAdminMatchBook(e) {
+      e.preventDefault();
+      const reqId = document.getElementById('matchBookReqId').value;
+      const whId = parseInt(document.getElementById('matchBookWhSelect').value || '0', 10);
+      if (!whId) { showToast('Select an approved warehouse first.', true); return; }
+      const btn = document.getElementById('btnSubmitMatchBook');
+      btn.disabled = true;
+      try {
+        const res = await fetch(`/api/admin/schedule-requests/${reqId}/match-book`, {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({
+            warehouse_id: whId,
+            requested_sqft: parseFloat(document.getElementById('matchBookSqft').value || '500'),
+            booking_duration_type: document.getElementById('matchBookDurType').value,
+            duration_value: parseInt(document.getElementById('matchBookDurVal').value || '3', 10),
+            admin_notes: document.getElementById('matchBookNotes').value.trim()
+          })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          showToast(data.message || 'Matched & Booked successfully!');
+          document.getElementById('adminMatchBookModal').close();
+          loadAdminScheduleRequests();
+          loadAdminOverviewSummary();
+          loadBookings();
+        } else {
+          showToast(formatToastMessage(data.detail) || 'Match & Book failed.', true);
+        }
+      } catch (err) {
+        showToast('Network error: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    // --- Expiring Leases ---
+    function onExpDaysChange() {
+      const isCustom = document.getElementById('expDaysFilter')?.value === 'custom';
+      document.getElementById('expCustomFromWrap')?.classList.toggle('hidden', !isCustom);
+      document.getElementById('expCustomToWrap')?.classList.toggle('hidden', !isCustom);
+      if (!isCustom) loadExpiringLeases();
+    }
+
+    async function loadExpiringLeases() {
+      const tbody = document.getElementById('adminExpiringLeasesBody');
+      if (!tbody) return;
+      tbody.innerHTML = '<tr><td colspan="7" class="px-5 py-8 text-center text-slate-400">Loading expiring leases...</td></tr>';
+      try {
+        const params = new URLSearchParams();
+        const mode = document.getElementById('expDaysFilter')?.value || '30';
+        if (mode === 'custom') {
+          const cf = document.getElementById('expCustomFrom')?.value || '';
+          const ct = document.getElementById('expCustomTo')?.value || '';
+          if (cf) params.set('custom_from', cf);
+          if (ct) params.set('custom_to', ct);
+        } else {
+          params.set('days', mode);
+        }
+        const loc = document.getElementById('expLocationFilter')?.value || '';
+        const minSq = document.getElementById('expMinSqftFilter')?.value || '';
+        const maxSq = document.getElementById('expMaxSqftFilter')?.value || '';
+        if (loc.trim()) params.set('location', loc.trim());
+        if (minSq) params.set('min_sqft', minSq);
+        if (maxSq) params.set('max_sqft', maxSq);
+
+        const res = await fetch(`/api/admin/expiring-leases?${params.toString()}`, { headers: getAuthHeaders() });
+        if (!res.ok) throw new Error('Failed to load expiring leases');
+        const rows = await res.json();
+        const badge = document.getElementById('badgeExpiringCount');
+        if (badge && mode === '30' && !loc && !minSq && !maxSq) badge.textContent = rows.length;
+        if (!rows.length) {
+          tbody.innerHTML = '<tr><td colspan="7" class="px-5 py-8 text-center text-slate-400">No leases expiring in this window.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = rows.map(r => {
+          const urgClass = r.urgency === 'CRITICAL'
+            ? 'bg-red-50/70'
+            : (r.urgency === 'HIGH' ? 'bg-amber-50/60' : '');
+          const dayBadge = r.urgency === 'CRITICAL'
+            ? 'bg-red-600 text-white'
+            : (r.urgency === 'HIGH' ? 'bg-amber-500 text-white' : 'bg-slate-200 text-slate-700');
+          return `
+            <tr class="${urgClass} hover:bg-slate-50 transition">
+              <td class="px-5 py-3 font-bold text-navy">${escapeHtml(r.warehouse_title)}<span class="block text-[10px] font-mono text-slate-400">Lease #KW-${r.booking_id}</span></td>
+              <td class="px-5 py-3"><p class="font-medium text-slate-800">${escapeHtml(r.client_name)}</p><p class="text-[11px] font-mono text-slate-500">${escapeHtml(r.client_phone)}</p></td>
+              <td class="px-5 py-3 text-slate-600">${escapeHtml(r.location)}</td>
+              <td class="px-5 py-3 font-mono font-bold text-navy">${Number(r.allocated_sqft).toLocaleString('en-IN')} sq ft</td>
+              <td class="px-5 py-3 font-mono font-bold text-rose-700">${escapeHtml(r.lease_end_date)}</td>
+              <td class="px-5 py-3"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${dayBadge}">${r.days_remaining}d left</span></td>
+              <td class="px-5 py-3 text-right">
+                <div class="inline-flex gap-1.5">
+                  <button type="button" onclick="contactExpiringClient(${r.booking_id})" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-navy text-[10px] font-bold">Contact</button>
+                  <button type="button" onclick="startExpiringRenewal(${r.booking_id})" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold">Start Renewal</button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      } catch (e) {
+        tbody.innerHTML = `<tr><td colspan="7" class="px-5 py-8 text-center text-red-600">${escapeHtml(e.message)}</td></tr>`;
+      }
+    }
+
+    async function contactExpiringClient(bookingId) {
+      const msg = prompt(`Send renewal / expiry notice to tenant for Lease #${bookingId}:`, 'Your warehouse lease is expiring soon. Please confirm renewal or clearance plan.');
+      if (msg === null) return;
+      const res = await fetch(`/api/admin/bookings/${bookingId}/contact-client`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ message: msg })
+      });
+      const d = await res.json();
+      if (res.ok) showToast(d.message || 'Client notified.');
+      else showToast(d.detail || 'Failed to contact client.', true);
+    }
+
+    async function startExpiringRenewal(bookingId) {
+      const valStr = prompt(`Extend Lease #${bookingId} by how many months?`, '3');
+      if (valStr === null) return;
+      const val = parseInt(valStr || '3', 10);
+      const res = await fetch(`/api/admin/bookings/${bookingId}/start-renewal`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ extra_duration_value: val > 0 ? val : 1, duration_type: 'MONTHLY' })
+      });
+      const d = await res.json();
+      if (res.ok) { showToast(d.message || 'Renewal started.'); loadExpiringLeases(); loadBookings(); }
+      else showToast(d.detail || 'Renewal failed.', true);
+    }
+
+    // --- Separate Property Owners & Clients Drawers ---
+    const dirPage = { owners: 1, clients: 1 };
+
+    async function loadAdminRoleDirectory(roleKey) {
+      const isOwner = roleKey === 'owners';
+      const tbody = document.getElementById(isOwner ? 'adminOwnersTableBody' : 'adminClientsTableBody');
+      const pagEl = document.getElementById(isOwner ? 'adminOwnersPagination' : 'adminClientsPagination');
+      if (!tbody) return;
+      tbody.innerHTML = '<tr><td colspan="7" class="px-5 py-8 text-center text-slate-400">Loading directory...</td></tr>';
+
+      const prefix = isOwner ? 'ownersFilter' : 'clientsFilter';
+      const params = new URLSearchParams();
+      params.set('page', String(dirPage[roleKey] || 1));
+      params.set('per_page', '12');
+      const q = document.getElementById(`${prefix}Q`)?.value || '';
+      const st = document.getElementById(`${prefix}Status`)?.value || '';
+      const kyc = document.getElementById(`${prefix}Kyc`)?.value || '';
+      const loc = document.getElementById(`${prefix}Loc`)?.value || '';
+      const df = document.getElementById(`${prefix}From`)?.value || '';
+      const dt = document.getElementById(`${prefix}To`)?.value || '';
+      if (q.trim()) params.set('q', q.trim());
+      if (st) params.set('status', st);
+      if (kyc) params.set('kyc_status', kyc);
+      if (loc.trim()) params.set('location', loc.trim());
+      if (df) params.set('date_from', df);
+      if (dt) params.set('date_to', dt);
+
+      try {
+        const res = await fetch(`/api/admin/directory/${roleKey}?${params.toString()}`, { headers: getAuthHeaders() });
+        if (!res.ok) throw new Error('Failed to load directory');
+        const data = await res.json();
+        const items = data.items || [];
+        const badgeEl = document.getElementById(isOwner ? 'badgeOwnersCount' : 'badgeClientsCount');
+        if (badgeEl && !q && !st && !kyc && !loc && !df && !dt) badgeEl.textContent = data.total ?? items.length;
+
+        if (!items.length) {
+          tbody.innerHTML = `<tr><td colspan="7" class="px-5 py-8 text-center text-slate-400">No ${isOwner ? 'property owners' : 'clients'} match these filters.</td></tr>`;
+        } else {
+          tbody.innerHTML = items.map(u => {
+            const kycCls = u.kyc_status === 'VERIFIED' ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+              : (u.kyc_status === 'RESUBMISSION_REQUESTED' ? 'bg-amber-50 text-amber-800 border-amber-300'
+                : (u.kyc_status === 'REJECTED' ? 'bg-red-50 text-red-700 border-red-200' : 'bg-sky-50 text-sky-700 border-sky-200'));
+            return `
+              <tr onclick="openAdminUserDetailModal(${u.id})" class="cursor-pointer hover:bg-slate-50 transition">
+                <td class="px-5 py-3">
+                  <p class="font-bold text-navy">${escapeHtml(u.full_name)}</p>
+                  ${u.company_name ? `<p class="text-[11px] text-slate-500">${escapeHtml(u.company_name)}</p>` : ''}
+                </td>
+                <td class="px-5 py-3 font-mono text-[11px]"><p class="text-slate-700">${escapeHtml(u.email)}</p><p class="text-slate-500">${escapeHtml(u.phone_number)}</p></td>
+                <td class="px-5 py-3 text-slate-600">${escapeHtml(u.operating_location)}</td>
+                <td class="px-5 py-3"><span class="px-2 py-0.5 rounded border text-[10px] font-bold ${kycCls}">${escapeHtml(u.kyc_status)}</span></td>
+                <td class="px-5 py-3 font-mono font-bold text-navy">${isOwner ? `${u.spaces_count} space(s)` : `${u.active_leases_count} active`}</td>
+                <td class="px-5 py-3 font-mono text-[11px] text-slate-500">${escapeHtml(u.created_at)}</td>
+                <td class="px-5 py-3 text-right">
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${u.is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-700'}">${u.is_active ? 'Active' : 'Suspended'}</span>
+                </td>
+              </tr>
+            `;
+          }).join('');
+        }
+
+        if (pagEl) {
+          pagEl.innerHTML = `
+            <span>Showing page <strong>${data.page}</strong> of <strong>${data.total_pages}</strong> (${data.total} total)</span>
+            <div class="inline-flex gap-2">
+              <button type="button" ${data.page <= 1 ? 'disabled' : ''} onclick="dirPage['${roleKey}']=${data.page - 1}; loadAdminRoleDirectory('${roleKey}')" class="px-3 py-1 rounded border border-slate-300 bg-white disabled:opacity-40 font-semibold">Prev</button>
+              <button type="button" ${data.page >= data.total_pages ? 'disabled' : ''} onclick="dirPage['${roleKey}']=${data.page + 1}; loadAdminRoleDirectory('${roleKey}')" class="px-3 py-1 rounded border border-slate-300 bg-white disabled:opacity-40 font-semibold">Next</button>
+            </div>
+          `;
+        }
+      } catch (e) {
+        tbody.innerHTML = `<tr><td colspan="7" class="px-5 py-8 text-center text-red-600">${escapeHtml(e.message)}</td></tr>`;
+      }
+    }
+
+    async function openAdminUserDetailModal(userId) {
+      const body = document.getElementById('adminUserDetailBody');
+      body.innerHTML = '<p class="text-slate-400 text-center py-6">Loading user details...</p>';
+      document.getElementById('adminUserDetailModal').showModal();
+      try {
+        const res = await fetch(`/api/admin/users/${userId}/detail`, { headers: getAuthHeaders() });
+        if (!res.ok) throw new Error('Failed to load user details');
+        const d = await res.json();
+        document.getElementById('detailModalName').textContent = d.full_name || 'User';
+        document.getElementById('detailModalSub').textContent = `${d.role.replace(/_/g, ' ').toUpperCase()} • ${d.email} • ${d.phone_number}`;
+        const spacesHtml = (d.spaces || []).length ? `
+          <div class="space-y-1.5">
+            <h5 class="font-bold text-navy uppercase text-[11px]">Registered Spaces (${d.spaces.length})</h5>
+            ${d.spaces.map(s => `<div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 flex justify-between"><span><strong>${escapeHtml(s.title)}</strong> (${escapeHtml(s.district)}) &bull; ${Number(s.total_sqft).toLocaleString('en-IN')} sq ft</span><span class="font-bold ${s.is_approved ? 'text-emerald-700' : 'text-amber-700'}">${s.is_approved ? 'Approved' : 'Pending Audit'}</span></div>`).join('')}
+          </div>
+        ` : '';
+        const leasesHtml = (d.leases || []).length ? `
+          <div class="space-y-1.5">
+            <h5 class="font-bold text-navy uppercase text-[11px]">Client Leases (${d.leases.length})</h5>
+            ${d.leases.map(l => `<div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 flex justify-between"><span><strong>#${l.id} ${escapeHtml(l.warehouse_title)}</strong> &bull; ${Number(l.allocated_billed_sqft).toLocaleString('en-IN')} sq ft</span><span class="font-mono font-bold text-navy">${escapeHtml(l.status)} (${escapeHtml(l.advance_payment_status)})</span></div>`).join('')}
+          </div>
+        ` : '';
+        body.innerHTML = `
+          <div class="grid sm:grid-cols-2 gap-3">
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><span class="text-[10px] text-slate-400 block">Location</span><strong>${escapeHtml(d.operating_location || 'Kathmandu')}</strong></div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><span class="text-[10px] text-slate-400 block">KYC / Account State</span><strong>${escapeHtml(d.kyc_status)}</strong> &bull; ${d.is_active ? 'Active' : 'Suspended'}</div>
+          </div>
+          ${spacesHtml}
+          ${leasesHtml}
+          <div class="pt-3 border-t border-slate-200 flex justify-end gap-2">
+            <button type="button" onclick="document.getElementById('adminUserDetailModal').close(); openAdminKycModal(${d.user_id}, '${escapeHtml(d.full_name).replace(/'/g, "\\'")}', '${d.role}', '${d.kyc_status}', '${escapeHtml(d.email)}', '${escapeHtml(d.phone_number)}')" class="px-4 py-2 rounded-lg bg-navy text-white font-bold">Open Full KYC Dossier</button>
+          </div>
+        `;
+      } catch (e) {
+        body.innerHTML = `<p class="text-red-600 text-center py-6">${escapeHtml(e.message)}</p>`;
+      }
     }
 
     async function loadAdminFeatureRequests() {
@@ -2572,7 +3287,7 @@ Locks physical specs and dispatches contract.`)) return;
     async function openAdminPriorNotif(notifId) {
       dismissAdminPriorPopup(notifId);
       await markAdminNotificationRead(notifId, false);
-      switchTab('client-requests');
+      switchTab('notifications');
     }
 
     async function markAdminNotificationRead(notifId, reloadList = true) {
@@ -2588,7 +3303,7 @@ Locks physical specs and dispatches contract.`)) return;
         if (res.ok) {
           const popWrap = document.getElementById('adminPriorPopupContainer');
           if (popWrap) popWrap.innerHTML = '';
-          showToast('All client priority alerts marked read.');
+          showToast('All platform notifications marked read.');
           loadAdminNotifications(false);
         }
       } catch (_) {}
@@ -2600,15 +3315,15 @@ Locks physical specs and dispatches contract.`)) return;
       if (document.getElementById(`adminPriorPopup-${n.id}`)) return;
       const isFeature = n.event_type === 'ADMIN_FEATURE_REQUEST';
       const isSchedule = n.event_type === 'ADMIN_SCHEDULE_REQUEST';
-      const badgeLabel = isSchedule ? 'PRIOR SPACE REQUEST' : (isFeature ? 'PRIOR FEATURE REQUEST' : 'PRIOR 2H SLA BOOKING');
+      const badgeLabel = isSchedule ? 'PRIOR SPACE REQUEST' : (isFeature ? 'PRIOR FEATURE REQUEST' : (n.event_type || 'ADMIN ALERT').replace(/_/g, ' '));
       const card = document.createElement('div');
       card.id = `adminPriorPopup-${n.id}`;
       card.className = 'pointer-events-auto bg-white border-2 border-[#f97316] shadow-2xl rounded-2xl p-4 text-slate-800';
       card.innerHTML = `
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
-            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-orange-100 text-[#c2410c] text-[10px] font-bold uppercase tracking-wide">${badgeLabel}</span>
-            <p class="font-bold text-navy text-xs mt-1.5">${escapeHtml(n.title || 'New Client Request')}</p>
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-orange-100 text-[#c2410c] text-[10px] font-bold uppercase tracking-wide">${escapeHtml(badgeLabel)}</span>
+            <p class="font-bold text-navy text-xs mt-1.5">${escapeHtml(n.title || 'New Alert')}</p>
             <p class="text-[11px] text-slate-600 mt-1 leading-relaxed">${escapeHtml(n.message || '')}</p>
             <p class="text-[10px] font-mono text-slate-400 mt-1">${escapeHtml(n.created_at || '')}</p>
           </div>
@@ -2618,7 +3333,7 @@ Locks physical specs and dispatches contract.`)) return;
         </div>
         <div class="mt-3 flex items-center justify-end gap-2">
           <button type="button" onclick="dismissAdminPriorPopup(${n.id}); markAdminNotificationRead(${n.id}, true)" class="px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-600 hover:bg-slate-50">Dismiss</button>
-          <button type="button" onclick="openAdminPriorNotif(${n.id})" class="px-3 py-1 rounded-lg bg-[#f97316] hover:bg-orange-600 text-white text-[11px] font-bold shadow-sm">Review in Drawer &rarr;</button>
+          <button type="button" onclick="openAdminPriorNotif(${n.id})" class="px-3 py-1 rounded-lg bg-[#f97316] hover:bg-orange-600 text-white text-[11px] font-bold shadow-sm">Open Notifications &rarr;</button>
         </div>
       `;
       popWrap.prepend(card);
@@ -2638,17 +3353,25 @@ Locks physical specs and dispatches contract.`)) return;
           badge.textContent = data.unread_count ?? 0;
           badge.classList.toggle('hidden', !(data.unread_count > 0));
         }
+        const navBadge = document.getElementById('badgeAdminNotifNav');
+        if (navBadge) navBadge.textContent = data.unread_count ?? 0;
         const drawerBadge = document.getElementById('badgeClientRequestsCount');
-        if (drawerBadge && typeof data.total_pending_client_requests === 'number') {
-          drawerBadge.textContent = data.total_pending_client_requests;
+        if (drawerBadge && typeof data.pending_schedule_count === 'number') {
+          drawerBadge.textContent = data.pending_schedule_count;
+        }
+        const featBadge = document.getElementById('badgeFeatureRequestsCount');
+        if (featBadge && typeof data.pending_feature_count === 'number') {
+          featBadge.textContent = data.pending_feature_count;
         }
         const feed = document.getElementById('adminNotifFeed');
         const list = data.notifications || [];
+        const filterMode = document.getElementById('adminNotifFilterMode')?.value || 'all';
+        const filteredList = filterMode === 'unread' ? list.filter(n => !n.is_read) : list;
         if (feed) {
-          if (!list.length) {
-            feed.innerHTML = '<div class="px-5 py-6 text-center text-xs text-slate-400">No client prior service alerts yet.</div>';
+          if (!filteredList.length) {
+            feed.innerHTML = `<div class="px-5 py-8 text-center text-xs text-slate-400">${filterMode === 'unread' ? 'All notifications have been read.' : 'No platform notifications yet.'}</div>`;
           } else {
-            feed.innerHTML = list.map(n => `
+            feed.innerHTML = filteredList.map(n => `
               <div class="px-5 py-3.5 flex items-start justify-between gap-3 ${n.is_read ? 'bg-white' : 'bg-orange-50/40'} hover:bg-slate-50 transition">
                 <div class="min-w-0">
                   <div class="flex items-center gap-2 flex-wrap">
@@ -2664,7 +3387,7 @@ Locks physical specs and dispatches contract.`)) return;
             `).join('');
           }
         }
-        const unreadPrior = list.filter(n => !n.is_read && ['ADMIN_SCHEDULE_REQUEST', 'ADMIN_FEATURE_REQUEST', 'CLIENT_SLA_BOOKING'].includes(n.event_type));
+        const unreadPrior = list.filter(n => !n.is_read && ['ADMIN_SCHEDULE_REQUEST', 'ADMIN_FEATURE_REQUEST', 'CLIENT_SLA_BOOKING', 'ADMIN_PAYMENT_SUBMITTED', 'ADMIN_KYC_SUBMITTED', 'ADMIN_STORAGE_SUBMITTED', 'ADMIN_LEASE_EXPIRING'].includes(n.event_type));
         if (showPopups) {
           const toPopup = !_adminNotifInitialLoaded
             ? unreadPrior.slice(0, 3)
@@ -3389,6 +4112,11 @@ Locks physical specs and dispatches contract.`)) return;
 
       const container = document.getElementById('kycModalDossierContent');
       container.innerHTML = '<div class="text-center py-8 text-slate-400">Loading KYC dossier...</div>';
+      const histWrap = document.getElementById('kycModalHistoryWrap');
+      const histList = document.getElementById('kycModalHistoryList');
+      if (histWrap) histWrap.classList.add('hidden');
+      if (histList) histList.innerHTML = '';
+      toggleKycResubmissionPanel(false);
       document.getElementById('adminKycModal').showModal();
       lucide.createIcons();
 
@@ -3415,6 +4143,19 @@ Locks physical specs and dispatches contract.`)) return;
 
         if (p.admin_review_notes) {
           document.getElementById('kycAdminNotes').value = p.admin_review_notes;
+        }
+        if (Array.isArray(p.kyc_history) && p.kyc_history.length && histWrap && histList) {
+          histWrap.classList.remove('hidden');
+          histList.innerHTML = p.kyc_history.slice().reverse().map(h => `
+            <div class="p-2 rounded-lg bg-white border border-slate-200 flex flex-wrap justify-between gap-2">
+              <div>
+                <span class="px-1.5 py-0.5 rounded font-bold text-[10px] ${h.status === 'VERIFIED' ? 'bg-emerald-100 text-emerald-800' : (h.status === 'REJECTED' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800')}">${escapeHtml(h.status || '')}</span>
+                <span class="ml-1.5 text-slate-700">${escapeHtml(h.reason || '')}</span>
+                ${(h.flagged_fields && h.flagged_fields.length) ? `<span class="block text-[10px] text-amber-700 font-mono mt-0.5">Flagged: ${escapeHtml(h.flagged_fields.join(', '))}</span>` : ''}
+              </div>
+              <span class="text-[10px] font-mono text-slate-400">${escapeHtml(h.actor || '')} &bull; ${escapeHtml(h.at || '')}</span>
+            </div>
+          `).join('');
         }
 
         const renderKycDocCard = (label, rawUrl, accentClass = 'text-sky-700') => {
@@ -3490,6 +4231,18 @@ Locks physical specs and dispatches contract.`)) return;
                 </div>
               </div>
               ${renderKycDocCard('Cheque Leaf / Account Proof Document', p.bank_proof_doc_url, 'text-emerald-700')}
+            </div>
+
+            <!-- Block 3: Optional Owner PAN -->
+            <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-3">
+              <h5 class="font-bold text-navy text-xs uppercase tracking-wider flex items-center gap-2">
+                <i data-lucide="file-badge" class="w-4 h-4 text-slate-600"></i> Optional Tax PAN Card
+              </h5>
+              <div class="bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+                <span class="text-slate-400 text-[10px] block">PAN Number (Optional)</span>
+                <strong class="font-mono text-navy text-xs">${escapeHtml(p.owner_pan_number || 'Not Provided')}</strong>
+              </div>
+              ${renderKycDocCard('Owner PAN Document (Optional)', p.owner_pan_doc_url, 'text-slate-700')}
             </div>
           `;
         } else if (role === 'commercial_client') {
@@ -3598,27 +4351,52 @@ Locks physical specs and dispatches contract.`)) return;
       }
     }
 
+    function toggleKycResubmissionPanel(show) {
+      const panel = document.getElementById('kycResubmissionPanel');
+      if (!panel) return;
+      panel.classList.toggle('hidden', !show);
+      if (!show) {
+        document.querySelectorAll('.kyc-flag-cb').forEach(cb => { cb.checked = false; });
+        const r = document.getElementById('kycResubmissionReason');
+        if (r) r.value = '';
+      }
+    }
+
     async function submitAdminKycDecision(status) {
       const userId = document.getElementById('kycModalUserId').value;
       const notes = document.getElementById('kycAdminNotes').value.trim();
+      const resubmitReason = document.getElementById('kycResubmissionReason')?.value?.trim() || '';
+      const flaggedFields = Array.from(document.querySelectorAll('.kyc-flag-cb:checked')).map(cb => cb.value);
       if (!userId) return;
+      if (status === 'RESUBMISSION_REQUESTED') {
+        if (!flaggedFields.length) { showToast('Select at least one document to re-upload.', true); return; }
+        if (!resubmitReason && !notes) { showToast('Provide a note explaining why re-submission is required.', true); return; }
+      }
 
       const btnApprove = document.getElementById('btnApproveKyc');
       const btnReject = document.getElementById('btnRejectKyc');
+      const btnResubmit = document.getElementById('btnSendResubmitKyc');
       btnApprove.disabled = true;
       btnReject.disabled = true;
+      if (btnResubmit) btnResubmit.disabled = true;
 
       try {
         const res = await fetch(`/api/admin/users/${userId}/kyc-verify`, {
           method: 'POST',
           headers: getAuthHeaders(),
-          body: JSON.stringify({ kyc_status: status, admin_notes: notes })
+          body: JSON.stringify({
+            kyc_status: status,
+            admin_notes: status === 'RESUBMISSION_REQUESTED' ? (resubmitReason || notes) : notes,
+            flagged_fields: status === 'RESUBMISSION_REQUESTED' ? flaggedFields : []
+          })
         });
         const data = await res.json();
         if (res.ok) {
           showToast(data.message || `User KYC marked as ${status}.`);
           document.getElementById('adminKycModal').close();
           loadUsers();
+          if (currentAdminTab === 'owners') loadAdminRoleDirectory('owners');
+          if (currentAdminTab === 'clients') loadAdminRoleDirectory('clients');
         } else {
           showToast(formatToastMessage(data.detail) || "Failed to update KYC status.", true);
         }
@@ -3627,6 +4405,7 @@ Locks physical specs and dispatches contract.`)) return;
       } finally {
         btnApprove.disabled = false;
         btnReject.disabled = false;
+        if (btnResubmit) btnResubmit.disabled = false;
       }
     }
 
@@ -4049,6 +4828,66 @@ Locks physical specs and dispatches contract.`)) return;
       }
     }
 
+    let cachedRateGuidanceRanges = {};
+
+    async function loadAdminRateGuidance() {
+      const grid = document.getElementById('adminRateGuidanceGrid');
+      if (!grid) return;
+      try {
+        const res = await fetch('/api/admin/rate-guidance', { headers: getAuthHeaders() });
+        if (!res.ok) return;
+        const data = await res.json();
+        cachedRateGuidanceRanges = data.ranges || {};
+        const keys = Object.keys(cachedRateGuidanceRanges);
+        grid.innerHTML = keys.map(k => {
+          const item = cachedRateGuidanceRanges[k] || {};
+          return `
+            <div class="p-3.5 rounded-2xl border border-slate-200 bg-slate-50 space-y-2" data-rg-key="${escapeHtml(k)}">
+              <p class="font-bold text-navy">${escapeHtml(item.label || k.replace(/_/g, ' '))}</p>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[10px] text-slate-500 mb-1">Min Rs/sq ft</label>
+                  <input type="number" id="rgMin_${escapeHtml(k)}" value="${Number(item.min ?? 30)}" min="1" step="0.5" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-mono">
+                </div>
+                <div>
+                  <label class="block text-[10px] text-slate-500 mb-1">Max Rs/sq ft</label>
+                  <input type="number" id="rgMax_${escapeHtml(k)}" value="${Number(item.max ?? 60)}" min="1" step="0.5" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-mono">
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } catch (_) {}
+    }
+
+    async function saveAdminRateGuidance() {
+      const btn = document.getElementById('btnSaveRateGuidance');
+      if (btn) btn.disabled = true;
+      try {
+        const ranges = {};
+        Object.keys(cachedRateGuidanceRanges).forEach(k => {
+          const base = cachedRateGuidanceRanges[k] || {};
+          ranges[k] = {
+            min: parseFloat(document.getElementById(`rgMin_${k}`)?.value) || base.min || 30,
+            max: parseFloat(document.getElementById(`rgMax_${k}`)?.value) || base.max || 60,
+            label: base.label || k
+          };
+        });
+        const res = await fetch('/api/admin/rate-guidance', {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({ ranges })
+        });
+        const data = await res.json();
+        if (res.ok) showToast(data.message || 'Guidance ranges saved!');
+        else showToast(formatToastMessage(data.detail) || 'Failed to save guidance ranges.', true);
+      } catch (e) {
+        showToast('Network error: ' + e.message, true);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
     async function loadLienAndAuctions() {
       const lBody = document.getElementById('lienLeasesTableBody');
       const aBody = document.getElementById('auctionLotsTableBody');
@@ -4204,7 +5043,12 @@ Locks physical specs and dispatches contract.`)) return;
         setTxt('badgePendingCount', s.pending_audits ?? 0);
         setTxt('badgeTotalWarehouses', s.total_warehouses ?? 0);
         setTxt('badgeBookingsCount', s.bookings_count ?? 0);
-        setTxt('badgeClientRequestsCount', s.client_requests_count ?? 0);
+        setTxt('badgeClientRequestsCount', s.pending_schedule_requests ?? s.client_requests_count ?? 0);
+        setTxt('badgeFeatureRequestsCount', s.pending_feature_requests ?? 0);
+        setTxt('badgeExpiringCount', s.expiring_leases_count ?? 0);
+        setTxt('badgeOwnersCount', s.owners_count ?? 0);
+        setTxt('badgeClientsCount', s.clients_count ?? 0);
+        setTxt('badgeAdminNotifNav', s.unread_notifications_count ?? 0);
         setTxt('badgeInchargeCount', s.incharges_count ?? 0);
         setTxt('badgeVehiclesCount', s.vehicles_count ?? 0);
         setTxt('badgeMachineriesCount', s.machineries_count ?? 0);
@@ -4236,7 +5080,12 @@ Locks physical specs and dispatches contract.`)) return;
         nav_audits: "Property Audits",
         nav_warehouses: "Total Warehouses",
         nav_leases: "Client Leases & Continuous Sq Ft",
-        nav_client_requests: "Client Prior Requests",
+        nav_client_requests: "Client Warehouse Requests",
+        nav_feature_requests: "Feature Requests",
+        nav_expiring_leases: "Expiring Leases",
+        nav_owners: "Property Owners",
+        nav_clients: "Clients",
+        nav_notifications: "Notifications",
         nav_incharges: "Incharge Staff (Ops)",
         nav_shift_logs: "Facility Shift Logs",
         nav_radar: "Fleet Telemetry Radar",
@@ -4257,7 +5106,12 @@ Locks physical specs and dispatches contract.`)) return;
         nav_audits: "गोदाम अडिट तथा स्वीकृति",
         nav_warehouses: "कुल गोदाम विवरण",
         nav_leases: "ग्राहक सम्झौता तथा क्षेत्रफल",
-        nav_client_requests: "ग्राहक प्राथमिकता अनुरोधहरू",
+        nav_client_requests: "ग्राहक गोदाम अनुरोधहरू",
+        nav_feature_requests: "सुविधा थप अनुरोधहरू",
+        nav_expiring_leases: "म्याद सकिन लागेका सम्झौताहरू",
+        nav_owners: "गोदाम धनीहरू",
+        nav_clients: "व्यावसायिक ग्राहकहरू",
+        nav_notifications: "सूचनाहरू",
         nav_incharges: "इन्चार्ज कर्मचारी (सञ्चालन)",
         nav_shift_logs: "दैनिक सिफ्ट लगहरू",
         nav_radar: "फ्लीट टेलिमेट्री राडार",

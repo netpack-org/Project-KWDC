@@ -93,7 +93,7 @@ def try_activate_booking_option_a(db: Session, booking: WarehouseRequest) -> boo
     if booking.status in (BookingStatus.CANCELLED, BookingStatus.COMPLETED):
         return False
 
-    is_paid = (getattr(booking, "advance_payment_status", "PAYMENT_DUE") or "PAYMENT_DUE") == "PAID"
+    is_paid = (getattr(booking, "advance_payment_status", "PAYMENT_DUE") or "PAYMENT_DUE") in ("PAID", "VERIFIED")
     is_admin_ok = bool(getattr(booking, "admin_confirmed", False))
     if not (is_paid and is_admin_ok):
         return False
@@ -113,6 +113,7 @@ def try_activate_booking_option_a(db: Session, booking: WarehouseRequest) -> boo
     now_utc = datetime.now(timezone.utc)
     booking.status = BookingStatus.ACTIVE_LEASED
     booking.sla_status = "CONFIRMED"
+    booking.assigned_at = now_utc
     booking.lease_start_date = now_utc
     booking.lease_end_date = now_utc + timedelta(days=getattr(booking, "duration_days", 90) or 90)
     booking.is_gate_frozen = False
@@ -124,10 +125,10 @@ def try_activate_booking_option_a(db: Session, booking: WarehouseRequest) -> boo
         db,
         user_id=booking.client_id,
         event_type="LEASE_ACTIVATED",
-        title=f"Lease Activated: {wh_title}",
+        title=f"Lease Activated & Warehouse Assigned: {wh_title}",
         message=(
             f"Your booking #{booking.id} for {booking.allocated_billed_sqft:,.0f} sq ft at {wh_title} "
-            f"is now ACTIVE. Digital contract and gate pass clearance are ready."
+            f"is now ACTIVE in My Active Leases. Digital contract and gate pass clearance are ready."
         ),
         related_type="BOOKING",
         related_id=booking.id,
@@ -141,6 +142,19 @@ def try_activate_booking_option_a(db: Session, booking: WarehouseRequest) -> boo
         related_type="BOOKING",
         related_id=booking.id,
     )
+    if wh and wh.owner_id:
+        create_client_notification(
+            db,
+            user_id=wh.owner_id,
+            event_type="OWNER_NEW_LEASE",
+            title=f"New Active Lease at {wh_title}",
+            message=(
+                f"{booking.allocated_billed_sqft:,.0f} sq ft allocated on Lease #KWDC-LEASE-{booking.id:04d} "
+                f"from {booking.lease_start_date.strftime('%Y-%m-%d')} to {booking.lease_end_date.strftime('%Y-%m-%d')}."
+            ),
+            related_type="BOOKING",
+            related_id=booking.id,
+        )
     return True
 
 
