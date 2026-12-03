@@ -260,6 +260,41 @@ def run_tests():
     assert s1_row["is_locked"] is True
     assert client.put(f"/api/warehouses/my-inventory/{s1_id}", headers=cli1_hdrs, json={"quantity": 99}).status_code == 409
 
+    # 6. Per-Unit Box/Pallet QR Stickers + Pagination + Scan Inspection + Incharge Unit Verify + Hybrid >200 Master Batch
+    lbl_p1 = client.get(f"/api/warehouses/my-inventory/{s1_id}/qr-labels?page=1&per_page=24", headers=cli1_hdrs)
+    assert lbl_p1.status_code == 200, lbl_p1.text
+    lbl_d = lbl_p1.json()
+    assert lbl_d["batch"]["sticker_mode"] == "PER_UNIT"
+    assert lbl_d["pagination"]["total_stickers"] == 56
+    assert lbl_d["pagination"]["total_pages"] == 3
+    assert len(lbl_d["stickers"]) == 24
+    first_sticker = lbl_d["stickers"][0]
+    assert first_sticker["qr_data_uri"].startswith("data:image/png;base64,")
+    assert "01 / 56" in first_sticker["label_badge"]
+
+    # Both Client and Incharge can fetch labels; inspect URL/hash + HTML scan page works; Incharge can verify unit
+    assert client.get(f"/api/warehouses/my-inventory/{s1_id}/qr-labels?page=3&per_page=24", headers=inc_hdrs).status_code == 200
+    insp = client.get(f"/api/warehouses/qr/inspect?code={first_sticker['scan_url']}", headers=inc_hdrs)
+    assert insp.status_code == 200, insp.text
+    assert insp.json()["qr_hash"] == first_sticker["qr_hash"]
+    assert insp.json()["can_incharge_verify"] is True
+    assert client.get(f"/scan/stock/{first_sticker['qr_hash']}").status_code == 200
+
+    uv = client.post(f"/api/incharge/units/{first_sticker['qr_hash']}/verify", headers=inc_hdrs, json={
+        "status": "VERIFIED_IN_STORAGE", "bay_rack_location": "Zone B / Bay-03"
+    })
+    assert uv.status_code == 200 and uv.json()["unit_status"] == "VERIFIED_IN_STORAGE"
+
+    bulk_s = client.post("/api/warehouses/my-inventory", headers=cli1_hdrs, json={
+        "warehouse_id": wh_id, "booking_id": b2_id, "item_name": "Bulk Carton Batch", "unit_type": "PALLET", "quantity": 300, "allocation_scope": "WHOLE_SPACE"
+    })
+    assert bulk_s.status_code == 200, bulk_s.text
+    bulk_id = bulk_s.json()["stock_item_id"]
+    bulk_lbl = client.get(f"/api/warehouses/my-inventory/{bulk_id}/qr-labels", headers=cli1_hdrs).json()
+    assert bulk_lbl["batch"]["sticker_mode"] == "MASTER_BATCH"
+    assert bulk_lbl["pagination"]["total_stickers"] == 1
+    assert "MASTER BATCH (300 PALLET)" in bulk_lbl["stickers"][0]["label_badge"]
+
     # Notifications check & Mark All Read
     n_final = client.get("/api/warehouses/notifications", headers=cli1_hdrs).json()
     assert n_final["unread_count"] > 0

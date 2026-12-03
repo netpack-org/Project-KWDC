@@ -6,6 +6,8 @@ Governs:
 3. Gate Pass Inward/Outward Processing
 4. Physical Stock Verification
 """
+from typing import Optional
+from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from datetime import datetime, timezone, timedelta
@@ -657,10 +659,80 @@ def get_incharge_stock_queue(
             "reserved_quantity": int(getattr(s, "reserved_quantity", 0) or 0),
             "dispatched_quantity": int(getattr(s, "dispatched_quantity", 0) or 0),
             "verification_status": getattr(s, "verification_status", "PENDING_DOCK_VERIFICATION"),
-            "bay_rack_location": getattr(s, "bay_rack_location", "Zone A / Bay-1"),
+            "bay_rack_location": "Whole Leased Space" if getattr(s, "allocation_scope", "BAY_RACK") == "WHOLE_SPACE" else getattr(s, "bay_rack_location", "Zone A / Bay-1"),
+            "units_count": len(s.units or []),
+            "sample_qr_hash": s.units[0].qr_code_hash if s.units else None,
+            "sticker_mode": "MASTER_BATCH" if int(s.total_quantity or 0) > 200 else "PER_UNIT",
         }
         for s in items
     ]
+
+
+class InchargeUnitVerifyRequest(BaseModel):
+    status: str = "VERIFIED_IN_STORAGE"
+    bay_rack_location: Optional[str] = None
+    remarks: Optional[str] = None
+
+
+@router.post("/units/{qr_hash}/verify")
+def incharge_verify_scanned_unit(
+    qr_hash: str,
+    payload: InchargeUnitVerifyRequest,
+    current_user: User = Depends(require_roles([UserRole.WAREHOUSE_INCHARGE, UserRole.SUPERADMIN])),
+    db: Session = Depends(get_db)
+):
+    """Updates an individual box/pallet unit scanned via QR sticker (dock verification, dispatch, or damage check)."""
+    raw = (qr_hash or "").strip()
+    if "/scan/stock/" in raw:
+        raw = raw.split("/scan/stock/")[-1].split("?")[0].strip()
+
+    unit = (
+        db.query(InventoryUnit)
+        .filter(
+            (InventoryUnit.qr_code_hash == raw)
+            | (InventoryUnit.qr_code_hash == raw.upper())
+            | (InventoryUnit.serial_or_container_no == raw)
+            | (InventoryUnit.serial_or_container_no == raw.upper())
+        )
+        .first()
+    )
+    if not unit:
+        raise HTTPException(status_code=404, detail=f"Box/Pallet QR '{raw}' not found.")
+
+    item = unit.stock_item
+    new_status = (payload.status or "VERIFIED_IN_STORAGE").strip().upper()
+    if new_status not in ("IN_STORAGE", "VERIFIED_IN_STORAGE", "DISPATCHED", "DAMAGED"):
+        raise HTTPException(status_code=400, detail="Status must be IN_STORAGE, VERIFIED_IN_STORAGE, DISPATCHED, or DAMAGED.")
+
+    unit.status = new_status
+    if payload.bay_rack_location and payload.bay_rack_location.strip():
+        unit.bay_rack_location = payload.bay_rack_location.strip()
+        if item and (item.allocation_scope or "BAY_RACK") != "WHOLE_SPACE":
+            item.bay_rack_location = payload.bay_rack_location.strip()
+
+    if item and new_status == "VERIFIED_IN_STORAGE":
+        item.verification_status = "VERIFIED_IN_STORAGE"
+
+    if item:
+        db.add(StockMovementLog(
+            stock_item_id=item.id,
+            booking_id=item.booking_id,
+            warehouse_id=item.warehouse_id,
+            client_id=item.client_id,
+            actor_user_id=current_user.id,
+            movement_type="UNIT_QR_SCANNED",
+            quantity_delta=0,
+            balance_after=int(item.total_quantity or 0),
+            remarks=payload.remarks or f"Incharge scanned {unit.serial_or_container_no} ({unit.qr_code_hash}) -> {new_status}",
+        ))
+    db.commit()
+    return {
+        "message": f"Unit {unit.serial_or_container_no} updated to {new_status}.",
+        "qr_hash": unit.qr_code_hash,
+        "unit_status": unit.status,
+        "bay_rack_location": unit.bay_rack_location,
+        "batch_verification_status": item.verification_status if item else None,
+    }
 
 
 @router.post("/stock/{stock_item_id}/verify")

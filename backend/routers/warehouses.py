@@ -12,7 +12,7 @@ import json
 import math
 import random
 import hashlib
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session, joinedload
 from typing import List, Optional
 from datetime import datetime, timezone, timedelta
@@ -24,7 +24,7 @@ from backend.models import (
     GatePassStockLink, ClientSavedAddress, LienNotificationLog, WarehouseChangeRequest,
     WarehouseActivityLog, IncidentReport, DispatchOrder, DeliveryStop,
     VehicleCategory, FreightStatus, ClientNotification, ScheduledSpaceRequest,
-    ClientFeatureRequest
+    ClientFeatureRequest, StockInsurancePolicy, WarehouseInchargeAssignment
 )
 from backend.schemas import (
     WarehouseCreate, MaintenanceHoldRequest, BookingRequestCreate,
@@ -39,6 +39,7 @@ from backend.services.overdue_monitor import calculate_flexible_storage_cost
 from backend.services.notification_sla_service import (
     create_client_notification, notify_superadmins, try_activate_booking_option_a, sweep_expired_sla_and_gate_passes
 )
+from backend.services.qr_inventory_service import build_stock_qr_hash, generate_unit_sticker_data
 from backend.services.fare_service import calculate_freight_benchmark, get_platform_config
 from backend.services.contract_service import generate_client_storage_contract, generate_master_lease_contract
 from backend.config import settings
@@ -1223,6 +1224,8 @@ def get_client_stored_inventory(
             "locked_by_gate_pass_id": lock_info["gate_pass_id"],
             "locked_by_pass_token": lock_info["pass_token"],
             "locked_by_pass_status": lock_info["pass_status"],
+            "units_count": len(item.units or []),
+            "sticker_mode": "MASTER_BATCH" if avail > 200 else "PER_UNIT",
             "sample_units": units_list
         })
 
@@ -1262,6 +1265,89 @@ def get_client_stored_inventory(
         "items": ledger,
         "movements": movements_out
     }
+
+def _sync_inventory_units_for_batch(
+    db: Session,
+    item: StockItem,
+    client_id: int,
+    gross_weight_kg: Optional[float] = None,
+) -> list[InventoryUnit]:
+    """
+    Hybrid physical sticker generator:
+    - For batches <= 200 units: generates 1 unique InventoryUnit (with ISO/IEC 18004 QR hash) per box/pallet/crate.
+    - For bulk batches > 200 units: maintains 1 Master Batch QR unit for fast handling.
+    Syncs additions/removals when stock quantity or bay/rack changes prior to Gate Pass lock.
+    """
+    qty = max(1, int(item.total_quantity or 1))
+    existing_units = (
+        db.query(InventoryUnit)
+        .filter(InventoryUnit.stock_item_id == item.id)
+        .order_by(InventoryUnit.id.asc())
+        .all()
+    )
+    wt = float(gross_weight_kg if gross_weight_kg is not None else (existing_units[0].gross_weight_kg if existing_units else 25.0))
+    loc_str = item.bay_rack_location or "Zone A / Bay-1"
+
+    def _unique_serial(suffix: str) -> str:
+        cand = f"{item.sku_code}-{suffix}"
+        if db.query(InventoryUnit).filter(InventoryUnit.serial_or_container_no == cand).first():
+            cand = f"{item.sku_code}-{suffix}-{random.randint(100, 999)}"
+        return cand
+
+    if qty > 200:
+        if existing_units:
+            master = existing_units[0]
+            for extra in existing_units[1:]:
+                db.delete(extra)
+            master.unit_type = item.unit_type
+            master.gross_weight_kg = wt
+            master.bay_rack_location = loc_str
+            return [master]
+        serial = _unique_serial(f"MASTER-{qty}")
+        qr_hash = build_stock_qr_hash(serial, client_id, 1)
+        master = InventoryUnit(
+            stock_item_id=item.id,
+            unit_type=item.unit_type,
+            serial_or_container_no=serial,
+            qr_code_hash=qr_hash,
+            gross_weight_kg=wt,
+            status="IN_STORAGE",
+            bay_rack_location=loc_str,
+        )
+        db.add(master)
+        return [master]
+
+    non_master = [u for u in existing_units if "-MASTER-" not in (u.serial_or_container_no or "")]
+    if len(existing_units) == 1 and "-MASTER-" in (existing_units[0].serial_or_container_no or ""):
+        db.delete(existing_units[0])
+        db.flush()
+        non_master = []
+
+    kept = non_master[:qty]
+    for extra in non_master[qty:]:
+        db.delete(extra)
+    for u in kept:
+        u.unit_type = item.unit_type
+        u.bay_rack_location = loc_str
+        if gross_weight_kg is not None:
+            u.gross_weight_kg = wt
+
+    for idx in range(len(kept) + 1, qty + 1):
+        serial = _unique_serial(f"U{idx:03d}")
+        qr_hash = build_stock_qr_hash(serial, client_id, idx)
+        unit = InventoryUnit(
+            stock_item_id=item.id,
+            unit_type=item.unit_type,
+            serial_or_container_no=serial,
+            qr_code_hash=qr_hash,
+            gross_weight_kg=wt,
+            status="IN_STORAGE",
+            bay_rack_location=loc_str,
+        )
+        db.add(unit)
+        kept.append(unit)
+    return kept
+
 
 @router.post("/my-inventory")
 def log_client_inventory_stock(
@@ -1363,18 +1449,7 @@ def log_client_inventory_stock(
         db.commit()
         db.refresh(item)
 
-    serial = f"{sku}-{random.randint(1000, 9999)}"
-    qr_hash = hashlib.sha256(f"{serial}:{current_user.id}:{datetime.utcnow().isoformat()}".encode()).hexdigest()[:16].upper()
-    unit = InventoryUnit(
-        stock_item_id=item.id,
-        unit_type=payload.unit_type,
-        serial_or_container_no=serial,
-        qr_code_hash=f"ISO18004-{qr_hash}",
-        gross_weight_kg=payload.gross_weight_kg or 25.0,
-        status="IN_STORAGE",
-        bay_rack_location=loc_str
-    )
-    db.add(unit)
+    units = _sync_inventory_units_for_batch(db, item, current_user.id, gross_weight_kg=payload.gross_weight_kg or 25.0)
     db.add(StockMovementLog(
         stock_item_id=item.id,
         booking_id=item.booking_id,
@@ -1384,15 +1459,17 @@ def log_client_inventory_stock(
         movement_type="INWARD_LOGGED",
         quantity_delta=payload.quantity,
         balance_after=int(item.total_quantity or 0),
-        remarks=f"Client logged inward batch ({loc_str}) of {payload.quantity} {item.unit_type.value}(s) pending Gate Pass / dock count."
+        remarks=f"Client logged inward batch ({loc_str}) of {payload.quantity} {item.unit_type.value}(s) with {len(units)} QR unit sticker(s)."
     ))
     db.commit()
+    db.refresh(units[0])
 
     return {
-        "message": f"Added {payload.quantity} units of '{item.item_name}' (ISO QR: {unit.qr_code_hash}) — editable until a Gate Pass is assigned.",
+        "message": f"Added {payload.quantity} units of '{item.item_name}' ({len(units)} QR sticker(s) generated) — editable until a Gate Pass is assigned.",
         "stock_item_id": item.id,
         "sku_code": item.sku_code,
-        "qr_code_hash": unit.qr_code_hash,
+        "qr_code_hash": units[0].qr_code_hash,
+        "units_generated": len(units),
         "available_quantity": item.total_quantity,
         "allocation_scope": item.allocation_scope,
         "is_locked": False
@@ -1455,10 +1532,7 @@ def update_client_inventory_stock(
         elif payload.bay_rack_location is not None:
             item.bay_rack_location = payload.bay_rack_location.strip() or "Zone A / Bay-1"
 
-    for u in (item.units or []):
-        u.bay_rack_location = item.bay_rack_location
-        if payload.gross_weight_kg is not None:
-            u.gross_weight_kg = payload.gross_weight_kg
+    _sync_inventory_units_for_batch(db, item, current_user.id, gross_weight_kg=payload.gross_weight_kg)
 
     new_qty = int(item.total_quantity or 0)
     db.add(StockMovementLog(
@@ -1474,6 +1548,244 @@ def update_client_inventory_stock(
     ))
     db.commit()
     return {"message": f"Stock entry {item.sku_code} updated.", "stock_item_id": item.id}
+
+
+@router.get("/my-inventory/{item_id}/qr-labels")
+def get_stock_qr_labels(
+    item_id: int,
+    request: Request,
+    page: int = 1,
+    per_page: int = 24,
+    current_user: User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    """Returns paginated scannable ISO/IEC 18004 QR stickers for every box/pallet in a stock batch."""
+    item = db.query(StockItem).filter(StockItem.id == item_id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Stock batch not found.")
+
+    allowed = (
+        item.client_id == current_user.id
+        or current_user.role in (UserRole.SUPERADMIN, UserRole.WAREHOUSE_INCHARGE)
+    )
+    if not allowed:
+        raise HTTPException(status_code=403, detail="Not authorized to view QR stickers for this stock batch.")
+
+    units = (
+        db.query(InventoryUnit)
+        .filter(InventoryUnit.stock_item_id == item.id)
+        .order_by(InventoryUnit.id.asc())
+        .all()
+    )
+    if not units:
+        units = _sync_inventory_units_for_batch(db, item, item.client_id)
+        db.commit()
+        units = (
+            db.query(InventoryUnit)
+            .filter(InventoryUnit.stock_item_id == item.id)
+            .order_by(InventoryUnit.id.asc())
+            .all()
+        )
+
+    per_page = max(1, min(48, int(per_page or 24)))
+    total_stickers = len(units)
+    total_pages = max(1, math.ceil(total_stickers / per_page))
+    page = max(1, min(total_pages, int(page or 1)))
+    start = (page - 1) * per_page
+    slice_units = units[start : start + per_page]
+
+    wh = item.warehouse
+    wh_title = wh.title if wh else f"Warehouse #{item.warehouse_id}"
+    wh_loc = ", ".join([p for p in [getattr(wh, "municipality", None), getattr(wh, "district", None)] if p]) if wh else ""
+    client_obj = db.query(User).filter(User.id == item.client_id).first()
+    client_name = client_obj.full_name if client_obj else f"Client #{item.client_id}"
+    ins_q = db.query(StockInsurancePolicy).filter(
+        StockInsurancePolicy.client_id == item.client_id,
+        StockInsurancePolicy.warehouse_id == item.warehouse_id,
+    )
+    if item.booking_id:
+        ins_q = ins_q.filter(StockInsurancePolicy.booking_id == item.booking_id)
+    ins = ins_q.order_by(StockInsurancePolicy.id.desc()).first()
+    lock_info = _get_stock_lock_info(db, item)
+
+    alloc_scope = getattr(item, "allocation_scope", "BAY_RACK") or "BAY_RACK"
+    display_loc = "Whole Leased Space" if alloc_scope == "WHOLE_SPACE" else (item.bay_rack_location or "Zone A / Bay-1")
+    is_master_batch = total_stickers == 1 and "-MASTER-" in (units[0].serial_or_container_no or "")
+    unit_total_display = max(1, int(item.total_quantity or 1)) if is_master_batch else total_stickers
+    base_url = str(request.base_url).rstrip("/")
+
+    stickers = []
+    for idx_offset, u in enumerate(slice_units):
+        unit_idx = 1 if is_master_batch else (start + idx_offset + 1)
+        st_data = generate_unit_sticker_data(
+            unit_type=u.unit_type.value if hasattr(u.unit_type, "value") else str(u.unit_type),
+            serial_number=u.serial_or_container_no,
+            qr_hash=u.qr_code_hash,
+            sku_code=item.sku_code,
+            item_name=item.item_name,
+            gross_weight_kg=float(u.gross_weight_kg or 25.0),
+            bay_location=display_loc,
+            warehouse_title=wh_title,
+            client_name=client_name,
+            unit_index=unit_idx,
+            unit_total=unit_total_display,
+            is_master_batch=is_master_batch,
+            scan_base_url=base_url,
+        )
+        st_data["unit_id"] = u.id
+        st_data["status"] = u.status
+        stickers.append(st_data)
+
+    return {
+        "batch": {
+            "stock_item_id": item.id,
+            "booking_id": item.booking_id,
+            "sku_code": item.sku_code,
+            "item_name": item.item_name,
+            "category": item.category,
+            "unit_type": item.unit_type.value if hasattr(item.unit_type, "value") else str(item.unit_type),
+            "total_quantity": int(item.total_quantity or 0),
+            "warehouse_id": item.warehouse_id,
+            "warehouse_title": wh_title,
+            "warehouse_location": wh_loc,
+            "client_name": client_name,
+            "allocation_scope": alloc_scope,
+            "bay_rack_location": display_loc,
+            "verification_status": item.verification_status,
+            "insurance_status": ins.status if ins else "UNINSURED",
+            "insurance_policy_no": ins.policy_number if ins else None,
+            "locked_by_pass_token": lock_info["pass_token"],
+            "sticker_mode": "MASTER_BATCH" if is_master_batch else "PER_UNIT",
+        },
+        "pagination": {
+            "page": page,
+            "per_page": per_page,
+            "total_stickers": total_stickers,
+            "total_pages": total_pages,
+        },
+        "stickers": stickers,
+    }
+
+
+@router.get("/qr/inspect")
+def inspect_stock_qr_unit(
+    code: str,
+    request: Request,
+    current_user: Optional[User] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Decodes/looks up any physical box or pallet QR hash, scan URL, or unit serial number."""
+    raw = (code or "").strip()
+    if "/scan/stock/" in raw:
+        raw = raw.split("/scan/stock/")[-1].split("?")[0].strip()
+    if raw.startswith("KWDC:") and "HASH:" in raw:
+        for seg in raw.split("|"):
+            if seg.startswith("HASH:"):
+                raw = seg.split("HASH:", 1)[1].strip()
+                break
+
+    if not raw:
+        raise HTTPException(status_code=400, detail="Provide a valid QR hash, scan URL, or serial number.")
+
+    unit = (
+        db.query(InventoryUnit)
+        .filter(
+            (InventoryUnit.qr_code_hash == raw)
+            | (InventoryUnit.qr_code_hash == raw.upper())
+            | (InventoryUnit.serial_or_container_no == raw)
+            | (InventoryUnit.serial_or_container_no == raw.upper())
+        )
+        .first()
+    )
+    if not unit:
+        raise HTTPException(status_code=404, detail=f"No stored box/pallet QR matching '{raw}'.")
+
+    item = unit.stock_item
+    wh = item.warehouse if item else None
+    client_obj = db.query(User).filter(User.id == item.client_id).first() if item else None
+    all_units = (
+        db.query(InventoryUnit)
+        .filter(InventoryUnit.stock_item_id == item.id)
+        .order_by(InventoryUnit.id.asc())
+        .all()
+        if item
+        else [unit]
+    )
+    is_master = len(all_units) == 1 and "-MASTER-" in (unit.serial_or_container_no or "")
+    unit_idx = 1 if is_master else next((i + 1 for i, u in enumerate(all_units) if u.id == unit.id), 1)
+    unit_total = max(1, int(item.total_quantity or 1)) if (is_master and item) else len(all_units)
+
+    ins = None
+    if item:
+        ins_q = db.query(StockInsurancePolicy).filter(
+            StockInsurancePolicy.client_id == item.client_id,
+            StockInsurancePolicy.warehouse_id == item.warehouse_id,
+        )
+        if item.booking_id:
+            ins_q = ins_q.filter(StockInsurancePolicy.booking_id == item.booking_id)
+        ins = ins_q.order_by(StockInsurancePolicy.id.desc()).first()
+
+    lock_info = _get_stock_lock_info(db, item) if item else {"is_locked": False, "pass_token": None, "pass_status": None}
+    alloc_scope = getattr(item, "allocation_scope", "BAY_RACK") if item else "BAY_RACK"
+    display_loc = "Whole Leased Space" if alloc_scope == "WHOLE_SPACE" else (unit.bay_rack_location or (item.bay_rack_location if item else "Zone A"))
+    wh_title = wh.title if wh else (f"Warehouse #{item.warehouse_id}" if item else "KTM-WDC Facility")
+    client_name = client_obj.full_name if client_obj else "Verified Commercial Client"
+
+    sticker = generate_unit_sticker_data(
+        unit_type=unit.unit_type.value if hasattr(unit.unit_type, "value") else str(unit.unit_type),
+        serial_number=unit.serial_or_container_no,
+        qr_hash=unit.qr_code_hash,
+        sku_code=item.sku_code if item else "-",
+        item_name=item.item_name if item else "-",
+        gross_weight_kg=float(unit.gross_weight_kg or 25.0),
+        bay_location=display_loc,
+        warehouse_title=wh_title,
+        client_name=client_name,
+        unit_index=unit_idx,
+        unit_total=unit_total,
+        is_master_batch=is_master,
+        scan_base_url=str(request.base_url).rstrip("/"),
+    )
+
+    can_incharge_verify = bool(
+        current_user and current_user.role in (UserRole.WAREHOUSE_INCHARGE, UserRole.SUPERADMIN)
+    )
+    return {
+        "unit_id": unit.id,
+        "qr_hash": unit.qr_code_hash,
+        "serial": unit.serial_or_container_no,
+        "unit_status": unit.status,
+        "unit_index": unit_idx,
+        "unit_total": unit_total,
+        "is_master_batch": is_master,
+        "label_badge": sticker["label_badge"],
+        "unit_type": sticker["unit_type"],
+        "weight_kg": float(unit.gross_weight_kg or 25.0),
+        "bay_location": display_loc,
+        "allocation_scope": alloc_scope,
+        "stock_item_id": item.id if item else None,
+        "sku_code": item.sku_code if item else "-",
+        "item_name": item.item_name if item else "-",
+        "category": item.category if item else "-",
+        "batch_available_qty": int(item.total_quantity or 0) if item else 0,
+        "batch_reserved_qty": int(getattr(item, "reserved_quantity", 0) or 0) if item else 0,
+        "batch_dispatched_qty": int(getattr(item, "dispatched_quantity", 0) or 0) if item else 0,
+        "verification_status": item.verification_status if item else "PENDING",
+        "packing_list_doc_url": item.packing_list_doc_url if item else None,
+        "inward_date": item.inward_date.strftime("%Y-%m-%d %H:%M") if (item and item.inward_date) else "",
+        "warehouse_id": item.warehouse_id if item else None,
+        "warehouse_title": wh_title,
+        "warehouse_location": ", ".join([p for p in [getattr(wh, "municipality", None), getattr(wh, "district", None)] if p]) if wh else "",
+        "client_name": client_name,
+        "insurance_status": ins.status if ins else "UNINSURED",
+        "insurance_policy_no": ins.policy_number if ins else None,
+        "locked_by_pass_token": lock_info["pass_token"],
+        "locked_by_pass_status": lock_info["pass_status"],
+        "qr_data_uri": sticker["qr_data_uri"],
+        "qr_payload": sticker["qr_payload"],
+        "scan_url": sticker["scan_url"],
+        "can_incharge_verify": can_incharge_verify,
+    }
 
 
 @router.delete("/my-inventory/{item_id}")

@@ -27,6 +27,23 @@
       }
     }
   </script>
+  <style>
+    @media print {
+      body.kwdc-printing-qr > *:not(#inchargeQrStickersModal) { display: none !important; }
+      body.kwdc-printing-qr #inchargeQrStickersModal {
+        position: static !important;
+        display: block !important;
+        width: 100% !important;
+        max-width: none !important;
+        border: none !important;
+        box-shadow: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+      body.kwdc-printing-qr .qr-no-print { display: none !important; }
+      body.kwdc-printing-qr .qr-sticker-card { break-inside: avoid; page-break-inside: avoid; }
+    }
+  </style>
 </head>
 <body class="kwdc-dark bg-[#f8fafc] text-[#0f172a] antialiased font-sans pb-16 lg:pb-0">
   <!-- Mobile Drawer Backdrop -->
@@ -207,9 +224,14 @@
             <div class="p-5 border-b border-slate-200 flex items-center justify-between">
               <div>
                 <h3 class="font-bold text-navy text-base">Client Stored Inventory &amp; Dock Clearance Queue</h3>
-                <p class="text-xs text-slate-500 mt-0.5">Verify physical inward batches, assign rack bays, and clear reserved outward dispatches.</p>
+                <p class="text-xs text-slate-500 mt-0.5">Verify physical inward batches, print/paste box &amp; pallet QR stickers, and scan units at dock.</p>
               </div>
-              <button onclick="loadInchargeStockQueue()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-navy">Refresh</button>
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="openInchargeQrScanModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold shadow-sm transition">
+                  <i data-lucide="qr-code" class="w-3.5 h-3.5"></i> Scan / Verify Box QR
+                </button>
+                <button onclick="loadInchargeStockQueue()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-navy">Refresh</button>
+              </div>
             </div>
             <div class="overflow-x-auto">
               <table class="w-full text-left text-xs">
@@ -465,6 +487,47 @@
         <button type="submit" class="px-4 py-2 rounded-xl bg-amber text-navy font-bold hover:bg-amber-400">Transmit Hazard Alert</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- 4. Incharge Printable Box / Pallet QR Sticker Sheet Modal -->
+  <dialog id="inchargeQrStickersModal" class="m-auto w-[calc(100%-2rem)] max-w-4xl rounded-2xl bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-navy/70">
+    <div class="qr-no-print bg-navy px-6 py-4 text-white flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h3 class="text-base font-bold" id="incQrSheetTitle">Box &amp; Pallet QR Sticker Sheet</h3>
+        <p class="text-xs text-slate-300" id="incQrSheetSubtitle">Print &amp; paste on receiving cartons/pallets</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button type="button" onclick="printInchargeQrSheet()" class="px-3 py-1.5 rounded-xl bg-[#f97316] hover:bg-orange-600 text-white text-xs font-bold">Print Sheet</button>
+        <button type="button" onclick="document.getElementById('inchargeQrStickersModal').close()" class="p-1 rounded-lg text-slate-400 hover:text-white">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+    </div>
+    <div class="p-5 space-y-4 max-h-[80vh] overflow-y-auto text-xs">
+      <div id="incQrSheetMeta" class="qr-no-print p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2"></div>
+      <div id="incQrStickersGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      <div id="incQrSheetPagination" class="qr-no-print pt-3 border-t border-slate-200 flex items-center justify-between"></div>
+    </div>
+  </dialog>
+
+  <!-- 5. Incharge Box / Pallet QR Scan & Verify Modal -->
+  <dialog id="inchargeQrScanModal" class="m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-navy/70">
+    <div class="bg-navy px-6 py-4 text-white flex items-center justify-between">
+      <div>
+        <h3 class="text-base font-bold">Scan / Lookup Box or Pallet QR</h3>
+        <p class="text-xs text-slate-300">Paste scan URL, ISO18004 hash, or unit serial number</p>
+      </div>
+      <button type="button" onclick="document.getElementById('inchargeQrScanModal').close()" class="p-1 rounded-lg text-slate-400 hover:text-white">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+    </div>
+    <div class="p-5 space-y-4 text-xs">
+      <form onsubmit="lookupInchargeQrUnit(event)" class="flex gap-2">
+        <input type="text" id="incQrScanInput" required placeholder="e.g. ISO18004-A1B2... or /scan/stock/... or SKU-U001" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono">
+        <button type="submit" class="px-4 py-2 rounded-xl bg-purple-700 hover:bg-purple-800 text-white font-bold shrink-0">Lookup</button>
+      </form>
+      <div id="incQrScanResult" class="text-slate-500">Enter or scan a box/pallet QR code above to inspect &amp; verify it.</div>
+    </div>
   </dialog>
 
   <!-- ===================================================================== -->
@@ -813,9 +876,14 @@
             <td class="px-5 py-3 font-mono text-slate-600">${s.bay_rack_location}</td>
             <td class="px-5 py-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${s.reserved_quantity > 0 ? 'bg-amber-100 text-amber-900' : (s.verification_status === 'VERIFIED_IN_STORAGE' ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800')}">${s.reserved_quantity > 0 ? 'OUTWARD RESERVED' : s.verification_status}</span></td>
             <td class="px-5 py-3 text-right">
-              <button onclick="verifyInchargeStock(${s.id}, '${s.bay_rack_location}', ${s.reserved_quantity})" class="px-3 py-1.5 rounded-lg bg-navy hover:bg-slate-800 text-white font-bold text-[11px]">
-                ${s.reserved_quantity > 0 ? 'Clear Outward' : 'Verify & Assign Bay'}
-              </button>
+              <div class="inline-flex items-center justify-end gap-1.5">
+                <button type="button" onclick="openInchargeQrStickersModal(${s.id}, 1)" class="px-2.5 py-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 font-bold text-[11px]">
+                  QR Stickers (${s.units_count || 1})
+                </button>
+                <button onclick="verifyInchargeStock(${s.id}, '${s.bay_rack_location}', ${s.reserved_quantity})" class="px-3 py-1.5 rounded-lg bg-navy hover:bg-slate-800 text-white font-bold text-[11px]">
+                  ${s.reserved_quantity > 0 ? 'Clear Outward' : 'Verify & Assign Bay'}
+                </button>
+              </div>
             </td>
           </tr>
         `).join('');
@@ -834,6 +902,126 @@
       const data = await res.json();
       if (res.ok) { showToast(data.message); loadInchargeStockQueue(); }
       else showToast(data.detail || 'Verification failed.', true);
+    }
+
+    async function openInchargeQrStickersModal(itemId, page = 1) {
+      const modal = document.getElementById('inchargeQrStickersModal');
+      const grid = document.getElementById('incQrStickersGrid');
+      const meta = document.getElementById('incQrSheetMeta');
+      const pag = document.getElementById('incQrSheetPagination');
+      if (grid) grid.innerHTML = '<div class="col-span-full py-10 text-center text-slate-400">Generating QR stickers...</div>';
+      if (modal && !modal.open) modal.showModal();
+      const res = await fetch(`/api/warehouses/my-inventory/${itemId}/qr-labels?page=${page}&per_page=24`, { headers: getAuthHeaders() });
+      const d = await res.json();
+      if (!res.ok) {
+        if (grid) grid.innerHTML = `<div class="col-span-full py-8 text-center text-red-600">${d.detail || 'Failed'}</div>`;
+        return;
+      }
+      const b = d.batch || {};
+      const pg = d.pagination || {};
+      document.getElementById('incQrSheetTitle').textContent = `${b.sku_code} — Physical Unit QR Stickers`;
+      document.getElementById('incQrSheetSubtitle').textContent = `${b.item_name} • ${b.warehouse_title} (${b.bay_rack_location})`;
+      if (meta) {
+        meta.innerHTML = `<span><strong>Client:</strong> ${b.client_name} &bull; <strong>Qty:</strong> ${b.total_quantity} ${b.unit_type} &bull; <strong>Location:</strong> ${b.bay_rack_location}</span><span class="font-mono font-bold text-purple-800">${pg.total_stickers} sticker(s)</span>`;
+      }
+      if (grid) {
+        grid.innerHTML = (d.stickers || []).map(st => `
+          <div class="qr-sticker-card rounded-xl border-2 border-slate-300 bg-white p-3 flex flex-col justify-between gap-2 text-[11px]">
+            <div class="flex items-center justify-between border-b border-slate-200 pb-1">
+              <span class="font-extrabold text-navy">KTM-WDC</span>
+              <span class="px-2 py-0.5 rounded bg-navy text-white font-mono font-bold text-[10px]">${st.label_badge}</span>
+            </div>
+            <div class="flex items-center gap-2.5">
+              <img src="${st.qr_data_uri}" alt="${st.qr_hash}" class="w-24 h-24 rounded border border-slate-200 shrink-0" />
+              <div class="min-w-0 space-y-0.5">
+                <p class="font-bold text-navy truncate">${st.item_name}</p>
+                <p class="font-mono text-[10px]">SKU: <strong>${st.sku_code}</strong></p>
+                <p class="text-[10px] text-slate-600 truncate">${st.warehouse_title}</p>
+                <p class="text-[10px] font-bold text-purple-800 truncate">${st.bay_location}</p>
+                <p class="font-mono text-[9px] text-slate-500">Wt: ${st.weight_kg}kg &bull; ${st.status}</p>
+              </div>
+            </div>
+            <div class="pt-1 border-t border-slate-200 flex items-center justify-between text-[9px] font-mono text-slate-500">
+              <span class="truncate">${st.qr_hash}</span>
+              <button type="button" onclick="openInchargeQrScanModal('${st.qr_hash}')" class="qr-no-print font-bold text-sky-700 underline">Inspect/Verify</button>
+            </div>
+          </div>
+        `).join('');
+      }
+      if (pag) {
+        pag.innerHTML = `
+          <span>Page ${pg.page || 1} of ${pg.total_pages || 1}</span>
+          <div class="flex gap-2">
+            <button type="button" ${(pg.page || 1) <= 1 ? 'disabled' : ''} onclick="openInchargeQrStickersModal(${itemId}, ${(pg.page || 1) - 1})" class="px-3 py-1 rounded border border-slate-300 font-bold disabled:opacity-40">Prev</button>
+            <button type="button" ${(pg.page || 1) >= (pg.total_pages || 1) ? 'disabled' : ''} onclick="openInchargeQrStickersModal(${itemId}, ${(pg.page || 1) + 1})" class="px-3 py-1 rounded border border-slate-300 font-bold disabled:opacity-40">Next</button>
+          </div>
+        `;
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function printInchargeQrSheet() {
+      document.body.classList.add('kwdc-printing-qr');
+      window.print();
+      setTimeout(() => document.body.classList.remove('kwdc-printing-qr'), 500);
+    }
+
+    function openInchargeQrScanModal(prefill = '') {
+      const m = document.getElementById('inchargeQrScanModal');
+      const inp = document.getElementById('incQrScanInput');
+      if (inp) inp.value = prefill || '';
+      if (m && !m.open) m.showModal();
+      if (prefill) lookupInchargeQrUnit();
+    }
+
+    async function lookupInchargeQrUnit(e) {
+      if (e) e.preventDefault();
+      const code = (document.getElementById('incQrScanInput')?.value || '').trim();
+      const box = document.getElementById('incQrScanResult');
+      if (!code || !box) return;
+      box.innerHTML = '<div class="py-4 text-center text-slate-400">Looking up QR unit...</div>';
+      const res = await fetch(`/api/warehouses/qr/inspect?code=${encodeURIComponent(code)}`, { headers: getAuthHeaders() });
+      const d = await res.json();
+      if (!res.ok) {
+        box.innerHTML = `<div class="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 font-semibold">${d.detail || 'Not found'}</div>`;
+        return;
+      }
+      box.innerHTML = `
+        <div class="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-3">
+          <div class="flex items-center gap-3">
+            <img src="${d.qr_data_uri}" class="w-20 h-20 rounded border border-slate-200 bg-white shrink-0" />
+            <div class="min-w-0">
+              <span class="px-2 py-0.5 rounded bg-navy text-white font-mono font-bold text-[10px]">${d.label_badge}</span>
+              <span class="ml-1 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">${d.unit_status}</span>
+              <p class="font-bold text-navy text-sm mt-1">${d.item_name} (${d.sku_code})</p>
+              <p class="text-[11px] text-slate-600">${d.warehouse_title} &bull; ${d.bay_location}</p>
+              <p class="text-[11px] text-slate-500">Client: ${d.client_name} &bull; Wt: ${d.weight_kg}kg</p>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-200">
+            <button type="button" onclick="updateScannedUnitStatus('${d.qr_hash}', 'VERIFIED_IN_STORAGE')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px]">Verify at Dock</button>
+            <button type="button" onclick="updateScannedUnitStatus('${d.qr_hash}', 'DISPATCHED')" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-bold text-[11px]">Mark Dispatched</button>
+            <button type="button" onclick="updateScannedUnitStatus('${d.qr_hash}', 'DAMAGED')" class="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold text-[11px]">Flag Damaged</button>
+          </div>
+        </div>
+      `;
+    }
+
+    async function updateScannedUnitStatus(qrHash, statusVal) {
+      const bay = statusVal === 'VERIFIED_IN_STORAGE' ? (prompt('Confirm Bay/Rack (optional):', '') || '') : '';
+      const res = await fetch(`/api/incharge/units/${encodeURIComponent(qrHash)}/verify`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ status: statusVal, bay_rack_location: bay || null }),
+      });
+      const d = await res.json();
+      if (res.ok) {
+        showToast(d.message);
+        lookupInchargeQrUnit();
+        loadInchargeStockQueue();
+      } else {
+        showToast(d.detail || 'Update failed', true);
+      }
     }
 
     async function loadGatePasses() {

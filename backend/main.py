@@ -153,6 +153,15 @@ def admin_page(request: Request):
 def security_page(request: Request):
     return templates.TemplateResponse(request=request, name="security_dashboard.html", context={"app_name": settings.APP_NAME})
 
+
+@app.get("/scan/stock/{qr_hash}", response_class=HTMLResponse)
+def stock_qr_scan_page(qr_hash: str, request: Request):
+    return templates.TemplateResponse(
+        request=request,
+        name="stock_qr_scan.html",
+        context={"app_name": settings.APP_NAME, "qr_hash": qr_hash},
+    )
+
 @app.get("/api/cron/overdue-sweep")
 def cron_overdue_sweep(
     authorization: str = Header(default=""),
