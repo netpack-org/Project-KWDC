@@ -56,169 +56,170 @@
     <!-- ===================================================================== -->
     <!-- OPERATIONAL LEFT DRAWER (ENTERPRISE SUPERADMIN CONSOLE — FIGMA PARITY) -->
     <!-- ===================================================================== -->
-    <aside id="leftDrawer" class="fixed inset-y-0 left-0 z-50 w-64 bg-[#131b2e] text-[#e0c0b1] flex flex-col border-r border-[#2d3449]/70 transform -translate-x-full lg:translate-x-0 lg:static transition-transform duration-300 ease-in-out">
-      <!-- Brand & Role Header (Figma 1:6605) -->
-      <div class="p-4 border-b border-[#2d3449]/70 flex items-center justify-between bg-[#060e20]/60">
-        <a href="/" class="flex items-center gap-2.5">
-          <span class="w-9 h-9 rounded bg-[#f97316] text-white grid place-items-center font-bold shadow-[0_0_8px_rgba(249,115,22,0.28)]">
-            <i data-lucide="shield-check" class="w-5 h-5"></i>
-          </span>
-          <div>
-            <div class="flex items-center gap-1.5">
-              <span class="font-bold text-[#dae2fd] text-base tracking-[-0.45px]">KTM-WDC</span>
-              <span class="bg-[#2d3449] text-[#ffb690] text-[10px] font-mono font-medium px-1.5 py-0.5 rounded-[2px] tracking-[0.4px] uppercase">EXEC</span>
-            </div>
-            <p class="text-[10px] text-[#e0c0b1] font-mono uppercase tracking-[0.5px] mt-0.5"><span data-i18n="drawer_subtitle">GOVERNANCE &amp; ASSET OS</span></p>
+    <aside id="leftDrawer" class="fixed inset-y-0 left-0 z-50 w-64 bg-white text-slate-600 flex flex-col border-r border-slate-200 transform -translate-x-full lg:translate-x-0 lg:static transition-transform duration-300 ease-in-out">
+      <!-- Brand & Role Header -->
+      <div class="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between bg-white">
+        <a href="/" class="flex items-center gap-3 min-w-0">
+          <svg class="w-8 h-8 shrink-0" viewBox="0 0 40 36" fill="none" aria-hidden="true">
+            <path d="M2.5 13.5L20 3L37.5 13.5V32.5C37.5 33.6 36.6 34.5 35.5 34.5H31.5V16.8C31.5 15.25 30.25 14 28.7 14H11.3C9.75 14 8.5 15.25 8.5 16.8V34.5H4.5C3.4 34.5 2.5 33.6 2.5 32.5V13.5Z" fill="#EA580C"/>
+            <rect x="11" y="17" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+            <rect x="11" y="21.8" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+            <rect x="11" y="26.6" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+            <rect x="11" y="31.4" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+          </svg>
+          <div class="min-w-0">
+            <span class="font-extrabold text-slate-900 text-base tracking-tight block leading-none">KTM-WDC</span>
+            <p class="text-[11px] text-slate-500 font-medium truncate mt-1" data-i18n="drawer_subtitle">SuperAdmin Governance</p>
           </div>
         </a>
-        <button onclick="toggleDrawer()" class="lg:hidden text-[#e0c0b1] hover:text-white p-1 rounded hover:bg-white/5">
+        <button onclick="toggleDrawer()" class="lg:hidden text-slate-500 hover:text-slate-900 p-1 rounded hover:bg-slate-100">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
 
       <!-- Navigation Drawer Items (Categorized by Domain) -->
       <nav class="flex-1 overflow-y-auto p-3 space-y-4 text-[13px]" id="adminNavList">
-        
+
         <!-- Group 1: Operations -->
         <div>
-          <p class="px-2 text-[10px] font-mono font-medium uppercase tracking-[0.5px] text-[#e0c0b1]/70 mb-1.5"><span data-i18n="cat_facility_ops">Facility Operations</span></p>
-          <div class="space-y-1">
-            <button type="button" onclick="switchTab('overview')" id="nav-overview" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-white bg-white/10">
-              <span class="flex items-center gap-2.5"><i data-lucide="bar-chart-3" class="w-4 h-4"></i> <span data-i18n="nav_overview">Executive Overview</span></span>
+          <p class="px-2 text-[10px] font-mono font-semibold uppercase tracking-[0.5px] text-slate-400 mb-1.5"><span data-i18n="cat_facility_ops">Facility Operations</span></p>
+          <div class="space-y-0.5">
+            <button type="button" onclick="switchTab('overview')" id="nav-overview" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-white bg-white/10">
+              <span class="flex items-center gap-2.5"><i data-lucide="layout-dashboard" class="w-4 h-4"></i> <span data-i18n="nav_overview">Executive Overview</span></span>
             </button>
 
-            <button type="button" onclick="switchTab('pending')" id="nav-pending" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-              <span class="flex items-center gap-2.5"><i data-lucide="building-check" class="w-4 h-4 text-[#89ceff]"></i> <span data-i18n="nav_audits">Property Audits</span></span>
-              <span id="badgePendingCount" class="text-[10px] font-mono font-semibold bg-[#f97316]/20 text-[#ffb690] px-1.5 py-0.5 rounded-[2px]">0</span>
+            <button type="button" onclick="switchTab('pending')" id="nav-pending" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+              <span class="flex items-center gap-2.5"><i data-lucide="clipboard-check" class="w-4 h-4"></i> <span data-i18n="nav_audits">Property &amp; Equip Audits</span></span>
+              <span id="badgePendingCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
-            <button type="button" onclick="switchTab('warehouses')" id="nav-warehouses" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-              <span class="flex items-center gap-2.5"><i data-lucide="warehouse" class="w-4 h-4 text-[#ffb690]"></i> <span data-i18n="nav_warehouses">Total Warehouses</span></span>
-              <span id="badgeTotalWarehouses" class="text-[10px] font-mono font-semibold bg-[#f97316]/20 text-[#ffb690] px-1.5 py-0.5 rounded-[2px]">0</span>
+            <button type="button" onclick="switchTab('warehouses')" id="nav-warehouses" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+              <span class="flex items-center gap-2.5"><i data-lucide="warehouse" class="w-4 h-4"></i> <span data-i18n="nav_warehouses">Master Warehouse Registry</span></span>
+              <span id="badgeTotalWarehouses" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
-            <button type="button" onclick="switchTab('bookings')" id="nav-bookings" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-              <span class="flex items-center gap-2.5"><i data-lucide="calendar-check" class="w-4 h-4 text-[#4edea3]"></i> <span data-i18n="nav_leases">Client Leases &amp; Sq Ft</span></span>
-              <span id="badgeBookingsCount" class="text-[10px] font-mono font-semibold bg-[#4edea3]/15 text-[#4edea3] px-1.5 py-0.5 rounded-[2px]">0</span>
+            <button type="button" onclick="switchTab('bookings')" id="nav-bookings" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+              <span class="flex items-center gap-2.5"><i data-lucide="calendar-check" class="w-4 h-4"></i> <span data-i18n="nav_leases">Client Leases &amp; Sq Ft</span></span>
+              <span id="badgeBookingsCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
-            <button type="button" onclick="switchTab('client-requests')" id="nav-client-requests" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-              <span class="flex items-center gap-2.5"><i data-lucide="clipboard-list" class="w-4 h-4 text-[#f97316]"></i> <span data-i18n="nav_client_requests">Client Warehouse Requests</span></span>
-              <span id="badgeClientRequestsCount" class="text-[10px] font-mono font-semibold bg-[#f97316]/20 text-[#ffb690] px-1.5 py-0.5 rounded-[2px]">0</span>
+            <button type="button" onclick="switchTab('client-requests')" id="nav-client-requests" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+              <span class="flex items-center gap-2.5"><i data-lucide="clipboard-list" class="w-4 h-4"></i> <span data-i18n="nav_client_requests">Client Warehouse Requests</span></span>
+              <span id="badgeClientRequestsCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
-            <button type="button" onclick="switchTab('feature-requests')" id="nav-feature-requests" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-              <span class="flex items-center gap-2.5"><i data-lucide="sparkles" class="w-4 h-4 text-[#ffb690]"></i> <span data-i18n="nav_feature_requests">Feature Requests</span></span>
-              <span id="badgeFeatureRequestsCount" class="text-[10px] font-mono font-semibold bg-[#f97316]/20 text-[#ffb690] px-1.5 py-0.5 rounded-[2px]">0</span>
+            <button type="button" onclick="switchTab('feature-requests')" id="nav-feature-requests" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+              <span class="flex items-center gap-2.5"><i data-lucide="sparkles" class="w-4 h-4"></i> <span data-i18n="nav_feature_requests">Feature Requests</span></span>
+              <span id="badgeFeatureRequestsCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
-            <button type="button" onclick="switchTab('expiring-leases')" id="nav-expiring-leases" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-              <span class="flex items-center gap-2.5"><i data-lucide="calendar-clock" class="w-4 h-4 text-[#ffb4ab]"></i> <span data-i18n="nav_expiring_leases">Expiring Leases</span></span>
-              <span id="badgeExpiringCount" class="text-[10px] font-mono font-semibold bg-[#93000a]/60 text-[#ffb4ab] px-1.5 py-0.5 rounded-[2px]">0</span>
+            <button type="button" onclick="switchTab('expiring-leases')" id="nav-expiring-leases" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+              <span class="flex items-center gap-2.5"><i data-lucide="calendar-clock" class="w-4 h-4"></i> <span data-i18n="nav_expiring_leases">Expiring Leases</span></span>
+              <span id="badgeExpiringCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
-            <button type="button" onclick="switchTab('owners')" id="nav-owners" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-              <span class="flex items-center gap-2.5"><i data-lucide="building-2" class="w-4 h-4 text-[#89ceff]"></i> <span data-i18n="nav_owners">Property Owners</span></span>
-              <span id="badgeOwnersCount" class="text-[10px] font-mono font-semibold bg-[#2d3449] text-[#89ceff] px-1.5 py-0.5 rounded-[2px]">0</span>
+            <button type="button" onclick="switchTab('owners')" id="nav-owners" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+              <span class="flex items-center gap-2.5"><i data-lucide="building-2" class="w-4 h-4"></i> <span data-i18n="nav_owners">Property Owners</span></span>
+              <span id="badgeOwnersCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
-            <button type="button" onclick="switchTab('clients')" id="nav-clients" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-              <span class="flex items-center gap-2.5"><i data-lucide="briefcase" class="w-4 h-4 text-[#4edea3]"></i> <span data-i18n="nav_clients">Clients</span></span>
-              <span id="badgeClientsCount" class="text-[10px] font-mono font-semibold bg-[#4edea3]/15 text-[#4edea3] px-1.5 py-0.5 rounded-[2px]">0</span>
+            <button type="button" onclick="switchTab('clients')" id="nav-clients" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+              <span class="flex items-center gap-2.5"><i data-lucide="briefcase" class="w-4 h-4"></i> <span data-i18n="nav_clients">Clients</span></span>
+              <span id="badgeClientsCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
-            <button type="button" onclick="switchTab('notifications')" id="nav-notifications" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-              <span class="flex items-center gap-2.5"><i data-lucide="bell" class="w-4 h-4 text-[#f97316]"></i> <span data-i18n="nav_notifications">Notifications</span></span>
-              <span id="badgeAdminNotifNav" class="text-[10px] font-mono font-semibold bg-[#f97316]/20 text-[#ffb690] px-1.5 py-0.5 rounded-[2px]">0</span>
+            <button type="button" onclick="switchTab('notifications')" id="nav-notifications" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+              <span class="flex items-center gap-2.5"><i data-lucide="bell" class="w-4 h-4"></i> <span data-i18n="nav_notifications">Notifications</span></span>
+              <span id="badgeAdminNotifNav" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
-            <button type="button" onclick="switchTab('incharges')" id="nav-incharges" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-              <span class="flex items-center gap-2.5"><i data-lucide="user-plus" class="w-4 h-4 text-[#89ceff]"></i> <span data-i18n="nav_incharges">Incharge Staff (Ops)</span></span>
-              <span id="badgeInchargeCount" class="text-[10px] font-mono font-semibold bg-[#2d3449] text-[#89ceff] px-1.5 py-0.5 rounded-[2px]">0</span>
+            <button type="button" onclick="switchTab('incharges')" id="nav-incharges" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+              <span class="flex items-center gap-2.5"><i data-lucide="user-plus" class="w-4 h-4"></i> <span data-i18n="nav_incharges">Incharge Staff</span></span>
+              <span id="badgeInchargeCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
-            <button type="button" onclick="switchTab('logs')" id="nav-logs" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-              <span class="flex items-center gap-2.5"><i data-lucide="clipboard-list" class="w-4 h-4 text-[#89ceff]"></i> <span data-i18n="nav_shift_logs">Facility Shift Logs</span></span>
+            <button type="button" onclick="switchTab('logs')" id="nav-logs" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+              <span class="flex items-center gap-2.5"><i data-lucide="clock" class="w-4 h-4"></i> <span data-i18n="nav_shift_logs">Facility Shift Logs</span></span>
             </button>
           </div>
         </div>
 
         <!-- Group 2: Logistics & Settlement -->
         <div>
-          <p class="px-2 text-[10px] font-mono font-medium uppercase tracking-[0.5px] text-[#e0c0b1]/70 mb-1.5"><span data-i18n="cat_logistics">Logistics &amp; Settlement</span></p>
-          <div class="space-y-1">
-            <button type="button" onclick="switchTab('fleet-radar')" id="nav-fleet-radar" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-              <span class="flex items-center gap-2.5"><i data-lucide="radio" class="w-4 h-4 text-[#4edea3] animate-pulse"></i> <span data-i18n="nav_radar">Fleet Telemetry Radar</span></span>
-              <span id="badgeFleetCount" class="text-[10px] font-mono font-semibold bg-[#4edea3]/15 text-[#4edea3] px-1.5 py-0.5 rounded-[2px]">0</span>
+          <p class="px-2 text-[10px] font-mono font-semibold uppercase tracking-[0.5px] text-slate-400 mb-1.5"><span data-i18n="cat_logistics">Logistics &amp; Settlement</span></p>
+          <div class="space-y-0.5">
+            <button type="button" onclick="switchTab('fleet-radar')" id="nav-fleet-radar" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+              <span class="flex items-center gap-2.5"><i data-lucide="radio" class="w-4 h-4"></i> <span data-i18n="nav_radar">Fleet Telemetry Radar</span></span>
+              <span id="badgeFleetCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
-            <button type="button" onclick="switchTab('vehicles')" id="nav-vehicles" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-              <span class="flex items-center gap-2.5"><i data-lucide="truck" class="w-4 h-4 text-[#ffb690]"></i> <span data-i18n="nav_vehicles">All Vehicles</span></span>
-              <span id="badgeVehiclesCount" class="text-[10px] font-mono font-semibold bg-[#f97316]/20 text-[#ffb690] px-1.5 py-0.5 rounded-[2px]">0</span>
+            <button type="button" onclick="switchTab('vehicles')" id="nav-vehicles" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+              <span class="flex items-center gap-2.5"><i data-lucide="truck" class="w-4 h-4"></i> <span data-i18n="nav_vehicles">All Vehicles</span></span>
+              <span id="badgeVehiclesCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
-            <button type="button" onclick="switchTab('machineries')" id="nav-machineries" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-              <span class="flex items-center gap-2.5"><i data-lucide="wrench" class="w-4 h-4 text-[#89ceff]"></i> <span data-i18n="nav_machineries">All Machineries</span></span>
-              <span id="badgeMachineriesCount" class="text-[10px] font-mono font-semibold bg-[#89ceff]/15 text-[#89ceff] px-1.5 py-0.5 rounded-[2px]">0</span>
+            <button type="button" onclick="switchTab('machineries')" id="nav-machineries" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+              <span class="flex items-center gap-2.5"><i data-lucide="wrench" class="w-4 h-4"></i> <span data-i18n="nav_machineries">All Machineries</span></span>
+              <span id="badgeMachineriesCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
-            <button type="button" onclick="switchTab('payouts')" id="nav-payouts" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-              <span class="flex items-center gap-2.5"><i data-lucide="wallet" class="w-4 h-4 text-[#4edea3]"></i> <span data-i18n="nav_payouts">Owner Payouts (90/10)</span></span>
-              <span id="badgePayoutCount" class="text-[10px] font-mono font-semibold bg-[#4edea3]/15 text-[#4edea3] px-1.5 py-0.5 rounded-[2px]">0</span>
+            <button type="button" onclick="switchTab('payouts')" id="nav-payouts" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+              <span class="flex items-center gap-2.5"><i data-lucide="wallet" class="w-4 h-4"></i> <span data-i18n="nav_payouts">Owner Payouts Ledger</span></span>
+              <span id="badgePayoutCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
-            <button type="button" onclick="switchTab('invoices')" id="nav-invoices" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-              <span class="flex items-center gap-2.5"><i data-lucide="receipt" class="w-4 h-4 text-[#ffb4ab]"></i> <span data-i18n="nav_invoices">IRD VAT Invoices</span></span>
+            <button type="button" onclick="switchTab('invoices')" id="nav-invoices" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+              <span class="flex items-center gap-2.5"><i data-lucide="receipt" class="w-4 h-4"></i> <span data-i18n="nav_invoices">IRD VAT Invoices</span></span>
             </button>
 
-            <button type="button" onclick="switchTab('tariff-margin')" id="nav-tariff-margin" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-              <span class="flex items-center gap-2.5"><i data-lucide="sliders" class="w-4 h-4 text-[#ffb690]"></i> <span data-i18n="nav_tariff">Freight Tariff & Margin</span></span>
-              <span id="badgeTariffMargin" class="text-[10px] font-mono font-semibold bg-[#f97316]/20 text-[#ffb690] px-1.5 py-0.5 rounded-[2px]">10%</span>
+            <button type="button" onclick="switchTab('tariff-margin')" id="nav-tariff-margin" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+              <span class="flex items-center gap-2.5"><i data-lucide="sliders" class="w-4 h-4"></i> <span data-i18n="nav_tariff">Freight Tariff &amp; Margin</span></span>
+              <span id="badgeTariffMargin" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">10%</span>
             </button>
           </div>
         </div>
 
         <!-- Group 3: Governance & Risk -->
         <div>
-          <p class="px-2 text-[10px] font-mono font-medium uppercase tracking-[0.5px] text-[#e0c0b1]/70 mb-1.5"><span data-i18n="cat_governance">Governance &amp; Controls</span></p>
-          <div class="space-y-1">
-            <button type="button" onclick="switchTab('maintenance-holds')" id="nav-maintenance-holds" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-              <span class="flex items-center gap-2.5"><i data-lucide="tool" class="w-4 h-4 text-[#ffb690]"></i> <span data-i18n="nav_maintenance_holds">Maintenance Holds</span></span>
-              <span id="badgeHoldsCount" class="text-[10px] font-mono font-semibold bg-[#f97316]/20 text-[#ffb690] px-1.5 py-0.5 rounded-[2px]">0</span>
+          <p class="px-2 text-[10px] font-mono font-semibold uppercase tracking-[0.5px] text-slate-400 mb-1.5"><span data-i18n="cat_governance">Governance &amp; Controls</span></p>
+          <div class="space-y-0.5">
+            <button type="button" onclick="switchTab('maintenance-holds')" id="nav-maintenance-holds" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+              <span class="flex items-center gap-2.5"><i data-lucide="pause-circle" class="w-4 h-4"></i> <span data-i18n="nav_maintenance_holds">Holds &amp; Delisting Queue</span></span>
+              <span id="badgeHoldsCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
-            <button type="button" onclick="switchTab('lien-auctions')" id="nav-lien-auctions" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-              <span class="flex items-center gap-2.5"><i data-lucide="gavel" class="w-4 h-4 text-[#ffb4ab]"></i> <span>Lien Defaults &amp; Auctions</span></span>
-              <span id="badgeAuctionCount" class="text-[10px] font-mono font-semibold bg-[#93000a]/60 text-[#ffb4ab] px-1.5 py-0.5 rounded-[2px]">0</span>
+            <button type="button" onclick="switchTab('lien-auctions')" id="nav-lien-auctions" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+              <span class="flex items-center gap-2.5"><i data-lucide="gavel" class="w-4 h-4"></i> <span>60-Day Lien &amp; Auctions</span></span>
+              <span id="badgeAuctionCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
-            <button type="button" onclick="switchTab('insurance')" id="nav-insurance" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-              <span class="flex items-center gap-2.5"><i data-lucide="shield-check" class="w-4 h-4 text-[#4edea3]"></i> <span data-i18n="nav_insurance">Stock Insurance</span></span>
-              <span id="badgeInsuranceCount" class="text-[10px] font-mono font-semibold bg-[#4edea3]/15 text-[#4edea3] px-1.5 py-0.5 rounded-[2px]">0</span>
+            <button type="button" onclick="switchTab('insurance')" id="nav-insurance" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+              <span class="flex items-center gap-2.5"><i data-lucide="shield-check" class="w-4 h-4"></i> <span data-i18n="nav_insurance">Stock Insurance &amp; Claims</span></span>
+              <span id="badgeInsuranceCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
-            <button type="button" onclick="switchTab('users')" id="nav-users" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-              <span class="flex items-center gap-2.5"><i data-lucide="users" class="w-4 h-4 text-[#89ceff]"></i> <span data-i18n="nav_users">User Directory &amp; RBAC</span></span>
-              <span id="badgeUserCount" class="text-[10px] font-mono font-semibold bg-[#2d3449] text-[#89ceff] px-1.5 py-0.5 rounded-[2px]">0</span>
+            <button type="button" onclick="switchTab('users')" id="nav-users" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+              <span class="flex items-center gap-2.5"><i data-lucide="users" class="w-4 h-4"></i> <span data-i18n="nav_users">User Directory &amp; RBAC</span></span>
+              <span id="badgeUserCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
           </div>
         </div>
 
       </nav>
 
-      <!-- Drawer Footer: Admin Profile -->
-      <div class="p-3.5 border-t border-[#2d3449]/70 bg-[#060e20]/40">
+      <!-- Drawer Footer: Admin Identity -->
+      <div class="p-3.5 border-t border-slate-200 bg-slate-50">
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2.5 overflow-hidden">
-            <div class="w-8 h-8 rounded-lg bg-[#ffb690] text-[#582200] font-bold grid place-items-center text-xs shrink-0">
+            <div class="w-8 h-8 rounded-full bg-orange-100 text-[#ea580c] font-bold grid place-items-center text-xs shrink-0">
               SA
             </div>
             <div class="truncate">
-              <p class="text-xs font-semibold text-[#dae2fd] truncate" id="adminUserName">Master SuperAdmin</p>
-              <p class="text-[10px] font-mono text-[#ffb690] truncate">admin@kwdc.com.np</p>
+              <p class="text-xs font-semibold text-slate-900 truncate" id="adminUserName">Master SuperAdmin</p>
+              <p class="text-[10px] font-mono text-slate-500 truncate">admin@kwdc.com.np</p>
             </div>
           </div>
-          <button onclick="handleLogout()" title="Sign Out" class="p-1.5 rounded text-[#e0c0b1] hover:text-[#ffb4ab] hover:bg-white/5 transition">
+          <button onclick="handleLogout()" title="Sign Out" class="p-1.5 rounded text-slate-500 hover:text-rose-600 hover:bg-slate-200/60 transition">
             <i data-lucide="log-out" class="w-4 h-4"></i>
           </button>
         </div>
@@ -229,33 +230,63 @@
     <!-- MAIN WORKSPACE -->
     <!-- ===================================================================== -->
     <div class="flex-1 flex flex-col min-w-0 overflow-y-auto">
-      <!-- Top Workspace Bar -->
-      <header class="h-16 border-b px-4 sm:px-6 flex items-center justify-between gap-2 sticky top-0 z-30">
-        <div class="flex items-center gap-2 sm:gap-3 min-w-0">
-          <button onclick="toggleDrawer()" class="lg:hidden p-2 rounded text-[#e0c0b1] hover:bg-[#171f33] shrink-0">
+      <!-- Top Workspace Bar (Image 2 Clean White Header + Global Search + Profile Dropdown) -->
+      <header class="h-16 border-b border-slate-200 bg-white/95 px-4 sm:px-6 flex items-center justify-between gap-3 sticky top-0 z-30">
+        <div class="flex items-center gap-2.5 min-w-0 flex-1 max-w-xl">
+          <button onclick="toggleDrawer()" class="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100 shrink-0">
             <i data-lucide="menu" class="w-5 h-5"></i>
           </button>
-          <div class="min-w-0">
-            <h1 class="text-sm sm:text-base font-bold text-[#dae2fd] truncate" id="pageTitle">Executive Governance Console</h1>
-            <p class="text-[11px] font-mono text-[#e0c0b1] hidden sm:block truncate">Zero Holding Liability • Continuous Sq Ft Contracting • 13% IRD VAT Audited</p>
+
+          <!-- Global Cmd+K Search Bar -->
+          <div id="kwdcGlobalSearchWrap" class="relative flex-1 max-w-md">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input id="kwdcGlobalSearchInput" type="search" autocomplete="off" placeholder="Search hubs, leases, users, or IRD invoices..." class="w-full pl-9 pr-12 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#ea580c] focus:outline-none transition" />
+            <kbd class="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono text-slate-400 bg-white border border-slate-200 rounded absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none">⌘K</kbd>
+            <div id="kwdcGlobalSearchResults" class="kwdc-search-dropdown hidden absolute left-0 right-0 mt-1.5 max-h-80 overflow-y-auto z-50"></div>
           </div>
+          <span id="pageTitle" class="hidden xl:inline-block text-xs font-medium text-slate-400 truncate shrink-0">Executive Governance Console</span>
         </div>
 
         <div class="flex items-center gap-2 shrink-0">
-          <button type="button" onclick="switchTab('notifications')" id="adminNotifBtn" class="relative inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded border border-[#2d3449] bg-[#131b2e] hover:border-[#f97316] text-xs font-mono font-semibold text-[#dae2fd] whitespace-nowrap shrink-0 transition" title="Admin Notifications Dashboard">
-            <i data-lucide="bell" class="w-3.5 h-3.5 text-[#f97316] shrink-0"></i>
-            <span class="hidden sm:inline">Notifications</span>
-            <span id="adminNotifBellBadge" class="hidden ml-0.5 px-1.5 py-0.5 rounded-full bg-[#f97316] text-white text-[10px] font-bold leading-none">0</span>
-          </button>
-          <button onclick="const u=JSON.parse(localStorage.getItem('kwdc_user')||'null'); if(!localStorage.getItem('kwdc_admin_token')){ openKwdcPortalSignInModal({title:'SuperAdmin Sign In', subtitle:'Sign in or reset admin password via OTP'}); } else { openKwdcForgotPasswordModal((u&&u.email)||'admin@kwdc.com.np', false); }" id="adminAuthTopBtn" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded border border-[#2d3449] bg-[#131b2e] hover:border-[#f97316] text-xs font-mono font-semibold text-[#ffb690] whitespace-nowrap shrink-0 transition">
-            <i data-lucide="key-round" class="w-3.5 h-3.5 shrink-0"></i> <span id="adminAuthTopLabel">Sign In / Reset PW</span>
-          </button>
-          <button onclick="toggleLanguage()" id="langBtn" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded border border-[#2d3449] bg-[#131b2e] hover:border-[#f97316] text-xs font-mono font-semibold text-[#dae2fd] whitespace-nowrap shrink-0 transition" title="भाषा परिवर्तन गर्नुहोस् / Switch Language">
+          <button onclick="toggleLanguage()" id="langBtn" class="kwdc-header-util inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 whitespace-nowrap shrink-0 transition" title="भाषा परिवर्तन गर्नुहोस् / Switch Language">
             <span id="langFlag">🇳🇵</span> <span id="langLabel">नेपाली</span>
           </button>
-          <button onclick="refreshData()" class="p-2 text-slate-300 hover:text-white hover:bg-white/10 rounded-lg transition shrink-0" title="Refresh Data">
+
+          <button type="button" onclick="switchTab('notifications')" id="adminNotifBtn" class="kwdc-header-util relative inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 shrink-0 transition" title="Notifications">
+            <i data-lucide="bell" class="w-4 h-4"></i>
+            <span id="adminNotifBellBadge" class="hidden absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#ea580c] text-white text-[10px] font-mono font-bold grid place-items-center">0</span>
+          </button>
+
+          <button onclick="refreshData()" class="kwdc-header-util inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition shrink-0" title="Refresh Data">
             <i data-lucide="refresh-cw" class="w-4 h-4"></i>
           </button>
+
+          <!-- User Profile Dropdown -->
+          <div id="kwdcProfileMenuWrap" class="relative">
+            <button type="button" id="kwdcProfileBtn" onclick="toggleKwdcProfileMenu()" aria-expanded="false" class="inline-flex items-center gap-2.5 pl-1.5 pr-2.5 py-1 rounded-lg hover:bg-slate-50 border border-transparent hover:border-slate-200 transition">
+              <span id="kwdcTopUserAvatar" data-default-initials="SA" class="w-8 h-8 rounded-full bg-slate-900 text-white text-xs font-bold grid place-items-center shrink-0">SA</span>
+              <span class="hidden md:flex flex-col text-left leading-tight">
+                <span class="text-xs font-semibold text-slate-900 truncate max-w-[150px]" id="kwdcTopUserName">Master SuperAdmin</span>
+                <span class="text-[11px] text-slate-500" id="kwdcTopUserRole">SuperAdmin</span>
+              </span>
+              <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400"></i>
+            </button>
+            <div id="kwdcProfileDropdown" class="hidden absolute right-0 mt-1.5 w-56 rounded-xl border border-slate-200 bg-white shadow-lg py-1.5 z-50 text-xs">
+              <div class="px-3.5 py-2 border-b border-slate-100">
+                <p class="font-semibold text-slate-900 truncate" id="kwdcDropUserName">Master SuperAdmin</p>
+                <p class="text-[11px] font-mono text-slate-500 truncate" id="kwdcDropUserEmail">admin@kwdc.com.np</p>
+              </div>
+              <button type="button" onclick="triggerKwdcProfilePasswordAction()" id="adminAuthTopBtn" class="w-full text-left px-3.5 py-2 hover:bg-slate-50 text-slate-700 font-medium flex items-center gap-2">
+                <i data-lucide="key-round" class="w-3.5 h-3.5 text-slate-400"></i>
+                <span id="kwdcDropResetPwLabel">Reset Password</span>
+                <span id="adminAuthTopLabel" class="sr-only">Reset Password</span>
+              </button>
+              <button type="button" onclick="handleLogout()" class="w-full text-left px-3.5 py-2 hover:bg-rose-50 text-rose-600 font-medium flex items-center gap-2 border-t border-slate-100 mt-1 pt-2">
+                <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+                <span>Sign Out</span>
+              </button>
+            </div>
+          </div>
         </div>
       </header>
 
@@ -267,58 +298,157 @@
       <!-- Main Panels Container -->
       <main class="p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
         
-        <!-- View 1: Overview KPIs -->
+        <!-- View 1: Executive Governance Overview (Image 2 Clean Light Enterprise Layout) -->
         <section id="view-overview" class="space-y-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">Executive Governance Overview</h2>
+              <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Kathmandu Valley Logistics Ecosystem • Real-time Compliance &amp; Capacity</p>
+            </div>
+            <button type="button" onclick="switchTab('incharges'); setTimeout(() => typeof openProvisionModal === 'function' && openProvisionModal(), 120);" class="inline-flex items-center gap-1.5 rounded-lg bg-[#ea580c] hover:bg-[#c2410c] text-white font-bold px-4 py-2.5 text-xs shadow-sm whitespace-nowrap shrink-0 transition">
+              <i data-lucide="plus" class="w-4 h-4"></i>
+              <span>Provision Incharge</span>
+            </button>
+          </div>
+
+          <!-- 4 KPI Stat Cards -->
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
-              <div>
-                <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Contracted Space</p>
-                <p class="text-2xl font-black text-navy mt-1" id="kpiTotalSqft">0 <span class="text-xs font-normal text-slate-400">sq ft</span></p>
+            <div class="bg-white p-5 rounded-xl border border-slate-200 flex flex-col justify-between gap-3">
+              <div class="flex items-center justify-between">
+                <p class="text-xs font-medium text-slate-500">Total Active Hubs</p>
+                <span class="w-7 h-7 rounded-lg bg-slate-50 border border-slate-200 text-slate-400 grid place-items-center">
+                  <i data-lucide="building-2" class="w-3.5 h-3.5"></i>
+                </span>
               </div>
-              <span class="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 grid place-items-center">
-                <i data-lucide="building-2" class="w-6 h-6"></i>
-              </span>
+              <div>
+                <p class="text-2xl font-extrabold text-slate-900 tabular-nums"><span id="kpiOverviewHubs">0</span> Facilities</p>
+                <p class="text-xs text-slate-500 mt-1 tabular-nums"><span id="kpiTotalSqft">0 sq ft</span> contracted</p>
+              </div>
             </div>
 
-            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
-              <div>
-                <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Active Client Leases</p>
-                <p class="text-2xl font-black text-emerald-600 mt-1" id="kpiActiveLeases">0</p>
+            <div class="bg-white p-5 rounded-xl border border-slate-200 flex flex-col justify-between gap-3">
+              <div class="flex items-center justify-between">
+                <p class="text-xs font-medium text-slate-500">Gross Monthly Volume</p>
+                <span class="w-7 h-7 rounded-lg bg-slate-50 border border-slate-200 text-slate-400 grid place-items-center">
+                  <i data-lucide="banknote" class="w-3.5 h-3.5"></i>
+                </span>
               </div>
-              <span class="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 grid place-items-center">
-                <i data-lucide="badge-check" class="w-6 h-6"></i>
-              </span>
+              <div>
+                <p class="text-2xl font-extrabold text-slate-900 tabular-nums" id="kpiGrossVolume">NPR 0</p>
+                <div class="mt-1.5 flex items-center gap-2">
+                  <span class="inline-flex items-center px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[11px] font-semibold tabular-nums"><span id="kpiActiveLeases">0</span> Active Leases</span>
+                </div>
+              </div>
             </div>
 
-            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
-              <div>
-                <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Pending Facility Audits</p>
-                <p class="text-2xl font-black text-amber-600 mt-1" id="kpiPendingAudits">0</p>
+            <div class="bg-white p-5 rounded-xl border border-slate-200 flex flex-col justify-between gap-3">
+              <div class="flex items-center justify-between">
+                <p class="text-xs font-medium text-slate-500">Pending KYC &amp; Audits</p>
+                <span class="w-7 h-7 rounded-lg bg-slate-50 border border-slate-200 text-slate-400 grid place-items-center">
+                  <i data-lucide="clipboard-check" class="w-3.5 h-3.5"></i>
+                </span>
               </div>
-              <span class="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 grid place-items-center">
-                <i data-lucide="clock" class="w-6 h-6"></i>
-              </span>
+              <div>
+                <p class="text-2xl font-extrabold text-slate-900 tabular-nums"><span id="kpiPendingAudits">0</span> Items</p>
+                <p class="text-xs text-slate-500 mt-1 tabular-nums" id="kpiPendingBreakdown">0 Property, 0 Fleet &amp; Equip</p>
+              </div>
             </div>
 
-            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
-              <div>
-                <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Holding Liability</p>
-                <p class="text-2xl font-black text-navy mt-1">Rs. 0.00</p>
+            <div class="bg-white p-5 rounded-xl border border-slate-200 flex flex-col justify-between gap-3">
+              <div class="flex items-center justify-between">
+                <p class="text-xs font-medium text-slate-500">IRD &amp; Liability Ledger</p>
+                <span class="w-7 h-7 rounded-lg bg-slate-50 border border-slate-200 text-slate-400 grid place-items-center">
+                  <i data-lucide="file-check-2" class="w-3.5 h-3.5"></i>
+                </span>
               </div>
-              <span class="w-12 h-12 rounded-xl bg-purple-50 text-purple-600 grid place-items-center">
-                <i data-lucide="shield" class="w-6 h-6"></i>
-              </span>
+              <div>
+                <p class="text-2xl font-extrabold text-slate-900 tabular-nums"><span id="kpiIrdInvoicesCount">0</span> Invoices</p>
+                <div class="mt-1.5">
+                  <span class="inline-flex items-center px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[11px] font-semibold">Holding Liability Rs. 0.00</span>
+                </div>
+              </div>
             </div>
           </div>
 
-          <!-- Quick Governance Explainer -->
-          <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h3 class="text-base font-bold text-navy flex items-center gap-2">
-              <i data-lucide="file-text" class="w-5 h-5 text-amber-600"></i> Platform Operating Covenant &amp; Master Protocol
-            </h3>
-            <p class="text-xs sm:text-sm text-slate-600 mt-2 leading-relaxed">
-              When a Property Owner lists empty space (basement, shutter, godown), it enters <strong>Pending Audit</strong>. SuperAdmin inspects vehicle clearance and power specs, then clicks <em>Verify &amp; Dispatch Master Agreement</em>. This locks specifications permanently and triggers the legal commercial lease via Brevo transactional email. Prior to commercial tenant contract activation, holding liability remains strictly <strong>Rs. 0</strong>.
-            </p>
+          <!-- Two-Column Operations Queue & Health Split (Image 2 2/3 + 1/3) -->
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+            <!-- Left 2/3: Pending Governance & Audit Queue -->
+            <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 overflow-hidden">
+              <div class="p-5 border-b border-slate-200 flex items-center justify-between gap-3">
+                <div>
+                  <h3 class="text-base font-bold text-slate-900">Pending Governance &amp; Audit Queue</h3>
+                  <p class="text-xs text-slate-500 mt-0.5">Statutory, facility, machinery, and fleet verifications awaiting SuperAdmin sign-off</p>
+                </div>
+                <button type="button" onclick="switchTab('pending')" class="text-xs font-semibold text-slate-600 hover:text-[#ea580c] whitespace-nowrap shrink-0 transition">View all</button>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                  <thead class="bg-slate-50 border-b border-slate-200 text-slate-500">
+                    <tr>
+                      <th class="px-5 py-3 font-semibold">Entity / Facility</th>
+                      <th class="px-4 py-3 font-semibold">Type</th>
+                      <th class="px-4 py-3 font-semibold">Submitted</th>
+                      <th class="px-4 py-3 font-semibold">Status</th>
+                      <th class="px-5 py-3 text-right font-semibold">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody id="overviewPendingQueueBody" class="divide-y divide-slate-100">
+                    <tr><td colspan="5" class="px-5 py-8 text-center text-slate-400">Loading pending governance queue...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Right 1/3: Ecosystem Health & Compliance -->
+            <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-5">
+              <div>
+                <h3 class="text-base font-bold text-slate-900">Ecosystem Health &amp; Compliance</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Real-time operational &amp; statutory benchmarks</p>
+              </div>
+
+              <div class="space-y-4">
+                <div>
+                  <div class="flex items-center justify-between text-xs mb-1.5">
+                    <span class="font-medium text-slate-700">Warehouse Capacity Utilization</span>
+                    <span class="font-bold text-slate-900 tabular-nums" id="kpiHealthCapPct">0%</span>
+                  </div>
+                  <div class="h-2 rounded-full bg-slate-100 overflow-hidden">
+                    <div id="kpiHealthCapBar" class="h-full rounded-full bg-slate-900 transition-all duration-500" style="width: 0%"></div>
+                  </div>
+                </div>
+
+                <div>
+                  <div class="flex items-center justify-between text-xs mb-1.5">
+                    <span class="font-medium text-slate-700">Owner Payouts &amp; TDS Settled</span>
+                    <span class="font-bold text-slate-900 tabular-nums" id="kpiHealthPayoutLabel">NPR 0</span>
+                  </div>
+                  <div class="h-2 rounded-full bg-slate-100 overflow-hidden">
+                    <div id="kpiHealthPayoutBar" class="h-full rounded-full bg-emerald-600 transition-all duration-500" style="width: 0%"></div>
+                  </div>
+                </div>
+
+                <div>
+                  <div class="flex items-center justify-between text-xs mb-1.5">
+                    <span class="font-medium text-slate-700">Active Insurance Coverage</span>
+                    <span class="font-bold text-emerald-700 tabular-nums" id="kpiHealthInsLabel">0% Insured</span>
+                  </div>
+                  <div class="h-2 rounded-full bg-slate-100 overflow-hidden">
+                    <div id="kpiHealthInsBar" class="h-full rounded-full bg-emerald-600 transition-all duration-500" style="width: 0%"></div>
+                  </div>
+                </div>
+              </div>
+
+              <button type="button" onclick="switchTab('lien-auctions')" class="w-full text-left rounded-xl border border-rose-200 bg-rose-50/70 hover:bg-rose-50 p-3.5 flex items-center justify-between gap-3 transition">
+                <div class="flex items-start gap-2.5">
+                  <i data-lucide="timer" class="w-4 h-4 text-rose-600 shrink-0 mt-0.5"></i>
+                  <div>
+                    <p class="text-xs font-bold text-rose-800">60-Day Lien &amp; Auctions</p>
+                    <p class="text-[11px] text-rose-700 mt-0.5" id="kpiOverviewLienSummary">0 overdue consignments require notice</p>
+                  </div>
+                </div>
+                <i data-lucide="arrow-right" class="w-4 h-4 text-rose-600 shrink-0"></i>
+              </button>
+            </div>
           </div>
         </section>
 
@@ -2064,9 +2194,11 @@
 
     function getAuthHeaders() {
       const token = localStorage.getItem('kwdc_admin_token') || localStorage.getItem('kwdc_token');
+      const hasToken = token && token !== 'null' && token !== 'undefined';
       return {
         'Content-Type': 'application/json',
-        'Authorization': token ? `Bearer ${token}` : ''
+        'X-Requested-With': 'XMLHttpRequest',
+        ...(hasToken ? { 'Authorization': `Bearer ${token}` } : {})
       };
     }
 
@@ -4087,7 +4219,11 @@ Locks physical specs and dispatches contract.`)) return;
         });
         const data = await res.json();
         if (res.ok) {
-          alert(`OTP dispatched to ${email}! Generated code: ${data.otp_code}`);
+          if (data.email_dispatched) {
+            alert(`OTP emailed to ${email} (via ${data.sender_email || 'Brevo'})! Code: ${data.otp_code}`);
+          } else {
+            alert(`Generated OTP: ${data.otp_code}\n\nEmail not delivered: ${data.email_error || 'Check Brevo sender/key configuration'}`);
+          }
           loadUsers();
         } else {
           alert(data.detail || 'Failed to resend OTP');
@@ -5030,16 +5166,79 @@ Locks physical specs and dispatches contract.`)) return;
       } catch (e) {}
     }
 
+    function formatOverviewNpr(val) {
+      const n = Number(val || 0);
+      if (n >= 10000000) return `NPR ${(n / 10000000).toFixed(2)} Cr`;
+      if (n >= 100000) return `NPR ${(n / 100000).toFixed(2)} L`;
+      return `NPR ${Math.round(n).toLocaleString('en-IN')}`;
+    }
+
     async function loadAdminOverviewSummary() {
       try {
         const res = await fetch('/api/admin/overview-summary', { headers: getAuthHeaders() });
         if (!res.ok) return;
         const s = await res.json();
         const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-        setTxt('kpiPendingAudits', s.pending_audits ?? 0);
+        const totalPendingItems = Number(s.pending_audits || 0) + Number(s.pending_vehicles || 0) + Number(s.pending_machineries || 0);
+        setTxt('kpiPendingAudits', totalPendingItems);
+        setTxt('kpiPendingBreakdown', `${s.pending_audits ?? 0} Property, ${Number(s.pending_vehicles || 0) + Number(s.pending_machineries || 0)} Fleet & Equip`);
         setTxt('kpiActiveLeases', s.active_leases ?? 0);
+        setTxt('kpiOverviewHubs', s.verified_warehouses ?? s.total_warehouses ?? 0);
+        setTxt('kpiGrossVolume', formatOverviewNpr(s.gross_monthly_volume_npr || 0));
+        setTxt('kpiIrdInvoicesCount', s.invoices_count ?? 0);
+
         const sqftEl = document.getElementById('kpiTotalSqft');
-        if (sqftEl) sqftEl.innerHTML = `${Number(s.total_contracted_sqft || 0).toLocaleString('en-IN')} <span class="text-xs font-normal text-slate-400">sq ft</span>`;
+        if (sqftEl) sqftEl.textContent = `${Number(s.total_contracted_sqft || 0).toLocaleString('en-IN')} sq ft`;
+
+        const capPct = Math.max(0, Math.min(100, Number(s.capacity_utilization_pct || 0)));
+        setTxt('kpiHealthCapPct', `${capPct}%`);
+        const capBar = document.getElementById('kpiHealthCapBar');
+        if (capBar) capBar.style.width = `${capPct}%`;
+
+        const settledNpr = Number(s.owner_payouts_settled_npr || 0);
+        const expectedNpr = Math.max(1, Number(s.owner_payouts_expected_npr || 0));
+        const payoutPct = settledNpr > 0 ? Math.min(100, Math.round((settledNpr / expectedNpr) * 100)) : 0;
+        setTxt('kpiHealthPayoutLabel', formatOverviewNpr(settledNpr));
+        const payoutBar = document.getElementById('kpiHealthPayoutBar');
+        if (payoutBar) payoutBar.style.width = `${payoutPct}%`;
+
+        const insPct = Math.max(0, Math.min(100, Number(s.active_insurance_pct || 0)));
+        setTxt('kpiHealthInsLabel', `${insPct}% Insured`);
+        const insBar = document.getElementById('kpiHealthInsBar');
+        if (insBar) insBar.style.width = `${insPct}%`;
+
+        const activeAuctions = Number(s.active_auctions_count ?? s.auctions_count ?? 0);
+        setTxt('kpiOverviewLienSummary', activeAuctions === 1 ? '1 overdue consignment requires notice' : `${activeAuctions} overdue consignments require notice`);
+
+        const queueBody = document.getElementById('overviewPendingQueueBody');
+        if (queueBody) {
+          const queue = Array.isArray(s.pending_queue) ? s.pending_queue : [];
+          if (!queue.length) {
+            queueBody.innerHTML = '<tr><td colspan="5" class="px-5 py-8 text-center text-slate-400">All properties, fleet vehicles, and heavy machineries are currently audited.</td></tr>';
+          } else {
+            queueBody.innerHTML = queue.map(item => {
+              const dt = item.submitted_at ? new Date(item.submitted_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Recent';
+              const statusCls = item.status === 'Hold'
+                ? 'bg-rose-50 text-rose-700'
+                : 'bg-amber-50 text-amber-700';
+              return `
+                <tr class="hover:bg-slate-50 transition">
+                  <td class="px-5 py-3.5">
+                    <p class="font-semibold text-slate-900">${escapeHtml(item.title)}</p>
+                    <p class="text-[11px] font-mono text-slate-500 mt-0.5">${escapeHtml(item.subtitle)}</p>
+                  </td>
+                  <td class="px-4 py-3.5 text-slate-600">${escapeHtml(item.type)}</td>
+                  <td class="px-4 py-3.5 text-slate-500 font-mono text-[11px]">${escapeHtml(dt)}</td>
+                  <td class="px-4 py-3.5"><span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold ${statusCls}">${escapeHtml(item.status)}</span></td>
+                  <td class="px-5 py-3.5 text-right">
+                    <button type="button" onclick="switchTab('${escapeHtml(item.tab || 'pending')}')" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition">Review</button>
+                  </td>
+                </tr>
+              `;
+            }).join('');
+          }
+        }
+
         setTxt('badgePendingCount', s.pending_audits ?? 0);
         setTxt('badgeTotalWarehouses', s.total_warehouses ?? 0);
         setTxt('badgeBookingsCount', s.bookings_count ?? 0);
@@ -5161,26 +5360,24 @@ Locks physical specs and dispatches contract.`)) return;
     }
 
     document.addEventListener('DOMContentLoaded', async () => {
-      const adminToken = localStorage.getItem('kwdc_admin_token') || (
-        (JSON.parse(localStorage.getItem('kwdc_user') || 'null')?.user_role === 'superadmin')
-          ? localStorage.getItem('kwdc_token')
-          : null
-      );
-      if (!adminToken) {
-        window.location.replace('/login');
-        return;
-      }
-      if (!localStorage.getItem('kwdc_admin_token')) {
+      const verifiedAdmin = window.ensureKwdcSession
+        ? await window.ensureKwdcSession({ redirectOnFail: true, requiredRole: 'superadmin' })
+        : null;
+      if (!verifiedAdmin) return;
+      const adminToken = localStorage.getItem('kwdc_admin_token') || localStorage.getItem('kwdc_token');
+      if (adminToken && !localStorage.getItem('kwdc_admin_token')) {
         localStorage.setItem('kwdc_admin_token', adminToken);
       }
       const lbl = document.getElementById('adminAuthTopLabel');
       if (lbl) lbl.textContent = 'Reset Password';
+      if (window.syncKwdcPortalProfile) window.syncKwdcPortalProfile();
       refreshData();
       loadAdminNotifications(true);
       setInterval(() => loadAdminNotifications(true), 12000);
       lucide.createIcons();
     });
   </script>
+  <script src="/static/js/kwdc_portal_ui.js"></script>
   <script src="/static/js/kwdc_auth_recovery.js"></script>
 </body>
 </html>

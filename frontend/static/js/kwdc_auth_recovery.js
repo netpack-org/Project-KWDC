@@ -76,12 +76,21 @@
       dlg.id = "kwdcSharedAuthDialog";
       dlg.className = "rounded-xl shadow-2xl p-0 w-full max-w-md border border-[#e2e8f0] bg-white text-[#0f172a] backdrop:bg-slate-900/60";
       dlg.innerHTML = `
-        <div class="kwdc-modal-header p-5 border-b border-[#2d3449] flex items-center justify-between bg-[#131b2e] rounded-t-xl">
-          <div>
-            <h3 id="kwdcSharedAuthTitle" class="font-bold text-base text-white"></h3>
-            <p id="kwdcSharedAuthSub" class="text-xs text-[#cbd5e1] mt-0.5"></p>
+        <div class="kwdc-modal-header kwdc-modal-header-light p-5 border-b border-[#e2e8f0] flex items-center justify-between bg-white rounded-t-xl">
+          <div class="flex items-center gap-2.5">
+            <svg class="w-7 h-7 shrink-0" viewBox="0 0 40 36" fill="none" aria-hidden="true">
+              <path d="M2 14L20 3L38 14V33C38 33.8 37.3 34.5 36.5 34.5H31.5V16.5C31.5 15.1 30.4 14 29 14H11C9.6 14 8.5 15.1 8.5 16.5V34.5H3.5C2.7 34.5 2 33.8 2 33V14Z" fill="#EA580C"/>
+              <rect x="11" y="17.5" width="18" height="3" rx="0.8" fill="#EA580C"/>
+              <rect x="11" y="22.5" width="18" height="3" rx="0.8" fill="#EA580C"/>
+              <rect x="11" y="27.5" width="18" height="3" rx="0.8" fill="#EA580C"/>
+              <rect x="11" y="32.2" width="18" height="2.3" rx="0.6" fill="#EA580C"/>
+            </svg>
+            <div>
+              <h3 id="kwdcSharedAuthTitle" class="font-bold text-base text-[#0f172a]"></h3>
+              <p id="kwdcSharedAuthSub" class="text-xs text-[#64748b] mt-0.5"></p>
+            </div>
           </div>
-          <button type="button" onclick="document.getElementById('kwdcSharedAuthDialog').close()" class="p-1.5 rounded-lg text-[#cbd5e1] hover:text-white hover:bg-white/10" aria-label="Close">✕</button>
+          <button type="button" onclick="document.getElementById('kwdcSharedAuthDialog').close()" class="p-1.5 rounded-lg text-[#64748b] hover:text-[#0f172a] hover:bg-slate-100" aria-label="Close">✕</button>
         </div>
         <div class="p-6 text-xs space-y-4 bg-white text-[#0f172a]">
           <div id="kwdcSharedAuthAlert" class="hidden rounded-lg px-3.5 py-2.5 border text-xs"></div>
@@ -100,6 +109,10 @@
               <input id="kwdcLoginPassword" type="password" required placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] text-xs focus:outline-none focus:border-[#f97316]" />
             </div>
             <button type="submit" id="kwdcBtnSignInSubmit" class="w-full py-2.5 rounded-lg bg-[#f97316] hover:bg-[#ea580c] text-white font-bold text-xs transition shadow-sm"></button>
+            <button type="button" id="kwdcBtnGoogleSignIn" class="w-full py-2.5 rounded-lg border border-[#cbd5e1] bg-white hover:bg-slate-50 text-[#0f172a] font-semibold text-xs transition flex items-center justify-center gap-2 hidden">
+              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/><path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/></svg>
+              <span>Continue with Google</span>
+            </button>
           </form>
 
           <!-- View 2: Forgot Password Step 1 (Send OTP) -->
@@ -145,12 +158,21 @@
       pdlg.id = "kwdcSharedPinDialog";
       pdlg.className = "rounded-xl shadow-2xl p-0 w-full max-w-sm border border-[#e2e8f0] bg-white text-[#0f172a] backdrop:bg-slate-900/60";
       pdlg.innerHTML = `
-        <div class="kwdc-modal-header p-5 border-b border-[#2d3449] flex items-center justify-between bg-[#131b2e] rounded-t-xl">
-          <div>
-            <h3 id="kwdcPinTitle" class="font-bold text-base text-white"></h3>
-            <p id="kwdcPinSub" class="text-xs text-[#cbd5e1] mt-0.5"></p>
+        <div class="kwdc-modal-header kwdc-modal-header-light p-5 border-b border-[#e2e8f0] flex items-center justify-between bg-white rounded-t-xl">
+          <div class="flex items-center gap-2.5">
+            <svg class="w-7 h-7 shrink-0" viewBox="0 0 40 36" fill="none" aria-hidden="true">
+              <path d="M2.5 13.5L20 3L37.5 13.5V32.5C37.5 33.6 36.6 34.5 35.5 34.5H31.5V16.8C31.5 15.25 30.25 14 28.7 14H11.3C9.75 14 8.5 15.25 8.5 16.8V34.5H4.5C3.4 34.5 2.5 33.6 2.5 32.5V13.5Z" fill="#EA580C"/>
+              <rect x="11" y="17" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+              <rect x="11" y="21.8" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+              <rect x="11" y="26.6" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+              <rect x="11" y="31.4" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+            </svg>
+            <div>
+              <h3 id="kwdcPinTitle" class="font-bold text-base text-[#0f172a]"></h3>
+              <p id="kwdcPinSub" class="text-xs text-[#64748b] mt-0.5"></p>
+            </div>
           </div>
-          <button type="button" onclick="document.getElementById('kwdcSharedPinDialog').close()" class="p-1.5 rounded-lg text-[#cbd5e1] hover:text-white hover:bg-white/10" aria-label="Close">✕</button>
+          <button type="button" onclick="document.getElementById('kwdcSharedPinDialog').close()" class="p-1.5 rounded-lg text-[#64748b] hover:text-[#0f172a] hover:bg-slate-100" aria-label="Close">✕</button>
         </div>
         <div class="p-6 text-xs space-y-4 bg-white text-[#0f172a]">
           <div id="kwdcPinAlert" class="hidden rounded-lg px-3.5 py-2.5 border text-xs"></div>
@@ -238,6 +260,10 @@
       fSign.classList.remove("hidden");
       title.textContent = _authState.customTitle || t("signin_title");
       sub.textContent = _authState.customSub || t("signin_sub");
+      const gBtn = document.getElementById("kwdcBtnGoogleSignIn");
+      if (gBtn) {
+        gBtn.classList.toggle("hidden", !(window.KwdcFirebaseAuth && typeof window.KwdcFirebaseAuth.signInWithGoogle === "function"));
+      }
     } else if (view === "forgot1") {
       f1.classList.remove("hidden");
       title.textContent = t("forgot_title");
@@ -308,6 +334,45 @@
         btn.disabled = false;
       }
     });
+
+    const gSignInBtn = document.getElementById("kwdcBtnGoogleSignIn");
+    if (gSignInBtn) {
+      gSignInBtn.addEventListener("click", async () => {
+        showAlert("kwdcSharedAuthAlert", "");
+        if (!window.KwdcFirebaseAuth || typeof window.KwdcFirebaseAuth.signInWithGoogle !== "function") return;
+        gSignInBtn.disabled = true;
+        try {
+          const { idToken } = await window.KwdcFirebaseAuth.signInWithGoogle();
+          window.__kwdcFirebaseIdToken = idToken;
+          const res = await fetch("/api/auth/firebase-session", {
+            method: "POST",
+            credentials: "include",
+            headers: {
+              "Content-Type": "application/json",
+              "X-Requested-With": "XMLHttpRequest",
+              "Authorization": "Bearer " + idToken
+            },
+            body: JSON.stringify({})
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            showAlert("kwdcSharedAuthAlert", data.detail || "Google sign-in failed.", true);
+            return;
+          }
+          localStorage.setItem("kwdc_user", JSON.stringify(data));
+          document.getElementById("kwdcSharedAuthDialog").close();
+          if (typeof _authState.onSuccess === "function") {
+            _authState.onSuccess(data);
+          } else {
+            window.location.reload();
+          }
+        } catch (err) {
+          showAlert("kwdcSharedAuthAlert", err?.message || "Google sign-in cancelled.", true);
+        } finally {
+          gSignInBtn.disabled = false;
+        }
+      });
+    }
 
     document.getElementById("kwdcForgotStep1Form").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -470,6 +535,51 @@
       }
     });
   }
+
+  window.hasKwdcLocalAuth = function () {
+    return !!(
+      localStorage.getItem("kwdc_token") ||
+      sessionStorage.getItem("kwdc_token") ||
+      localStorage.getItem("kwdc_admin_token") ||
+      localStorage.getItem("kwdc_user")
+    );
+  };
+
+  window.ensureKwdcSession = async function (options = {}) {
+    const redirectOnFail = options.redirectOnFail !== false;
+    const requiredRole = options.requiredRole || null;
+    const headers = { "X-Requested-With": "XMLHttpRequest" };
+    const token =
+      localStorage.getItem("kwdc_admin_token") ||
+      localStorage.getItem("kwdc_token") ||
+      sessionStorage.getItem("kwdc_token");
+    if (token && token !== "null" && token !== "undefined") {
+      headers["Authorization"] = "Bearer " + token;
+    }
+    try {
+      const res = await fetch("/api/auth/me", {
+        method: "GET",
+        credentials: "include",
+        headers,
+      });
+      if (res.ok) {
+        const me = await res.json();
+        if (!me.user_role && me.role) me.user_role = me.role;
+        localStorage.setItem("kwdc_user", JSON.stringify(me));
+        if (requiredRole && me.user_role !== requiredRole) {
+          if (redirectOnFail) window.location.replace("/login");
+          return null;
+        }
+        return me;
+      }
+    } catch (_) {
+      // network error or unauthenticated
+    }
+    if (redirectOnFail) {
+      window.location.replace("/login");
+    }
+    return null;
+  };
 
   window.openKwdcForgotPasswordModal = function (prefillEmail, returnToSignIn = false) {
     ensureDialogs();

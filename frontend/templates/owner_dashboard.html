@@ -31,88 +31,96 @@
   </script>
 </head>
 <body class="kwdc-dark bg-[#f8fafc] text-[#0f172a] antialiased font-sans">
+  <div id="gmpQuotaBanner" class="hidden bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
+    <span>
+      Google Maps Platform quota reached. If you are the app owner, visit
+      <a href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors" target="_blank" rel="noopener noreferrer" class="underline font-semibold text-amber-950 hover:text-amber-800">maps developer site</a>
+      for instructions to update your account.
+    </span>
+  </div>
   <!-- Mobile Drawer Backdrop -->
   <div id="drawerBackdrop" onclick="toggleDrawer()" class="fixed inset-0 bg-slate-950/70 z-40 hidden lg:hidden transition-opacity"></div>
 
   <div class="flex h-screen overflow-hidden">
     <!-- Left Drawer (Sidebar) -->
-    <aside id="leftDrawer" class="fixed inset-y-0 left-0 z-50 w-64 bg-[#131b2e] text-[#e0c0b1] flex flex-col border-r border-[#2d3449]/70 transform -translate-x-full lg:translate-x-0 lg:static transition-transform duration-300 ease-in-out">
+    <aside id="leftDrawer" class="fixed inset-y-0 left-0 z-50 w-64 bg-white text-slate-600 flex flex-col border-r border-slate-200 transform -translate-x-full lg:translate-x-0 lg:static transition-transform duration-300 ease-in-out">
       <!-- Brand & Role Header -->
-      <div class="p-4 border-b border-[#2d3449]/70 flex items-center justify-between bg-[#060e20]/60">
-        <a href="/" class="flex items-center gap-2.5">
-          <span class="w-9 h-9 rounded bg-[#f97316] text-white grid place-items-center font-bold shadow-[0_0_8px_rgba(249,115,22,0.28)]">
-            <i data-lucide="home" class="w-5 h-5"></i>
-          </span>
-          <div>
-            <div class="flex items-center gap-1.5">
-              <span class="font-bold text-[#dae2fd] text-base tracking-[-0.45px]">KTM-WDC</span>
-              <span class="bg-[#2d3449] text-[#ffb690] text-[10px] font-mono font-medium px-1.5 py-0.5 rounded-[2px] tracking-[0.4px] uppercase">OWNER</span>
-            </div>
-            <p class="text-[10px] text-[#e0c0b1] font-mono uppercase tracking-[0.5px] mt-0.5" data-i18n="drawer_subtitle">Space Owner Cockpit</p>
+      <div class="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between bg-white">
+        <a href="/" class="flex items-center gap-3 min-w-0">
+          <svg class="w-8 h-8 shrink-0" viewBox="0 0 40 36" fill="none" aria-hidden="true">
+            <path d="M2.5 13.5L20 3L37.5 13.5V32.5C37.5 33.6 36.6 34.5 35.5 34.5H31.5V16.8C31.5 15.25 30.25 14 28.7 14H11.3C9.75 14 8.5 15.25 8.5 16.8V34.5H4.5C3.4 34.5 2.5 33.6 2.5 32.5V13.5Z" fill="#EA580C"/>
+            <rect x="11" y="17" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+            <rect x="11" y="21.8" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+            <rect x="11" y="26.6" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+            <rect x="11" y="31.4" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+          </svg>
+          <div class="min-w-0">
+            <span class="font-extrabold text-slate-900 text-base tracking-tight block leading-none">KTM-WDC</span>
+            <p class="text-[11px] text-slate-500 font-medium truncate mt-1" data-i18n="drawer_subtitle">Space Owner Cockpit</p>
           </div>
         </a>
-        <button onclick="toggleDrawer()" class="lg:hidden text-[#e0c0b1] hover:text-white p-1 rounded hover:bg-white/5">
+        <button onclick="toggleDrawer()" class="lg:hidden text-slate-500 hover:text-slate-900 p-1 rounded hover:bg-slate-100">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
 
       <!-- Left Drawer Navigation -->
-      <nav class="flex-1 overflow-y-auto p-3 space-y-1 text-[13px]">
-        <p class="px-2 py-1 text-[10px] font-mono uppercase tracking-[0.5px] text-[#e0c0b1]/70">PROPERTY OWNER COCKPIT</p>
-        <button type="button" onclick="switchTab('properties')" id="nav-properties" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-white bg-white/10">
+      <nav class="flex-1 overflow-y-auto p-3 space-y-0.5 text-[13px]">
+        <p class="px-2 py-1 text-[10px] font-mono font-semibold uppercase tracking-[0.5px] text-slate-400">PROPERTY OWNER COCKPIT</p>
+        <button type="button" onclick="switchTab('properties')" id="nav-properties" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-white bg-white/10">
           <span class="flex items-center gap-2.5"><i data-lucide="building" class="w-4 h-4"></i> <span data-i18n="nav_properties">My Registered Spaces</span></span>
-          <span id="badgePropertyCount" class="text-[10px] font-mono font-semibold bg-[#2d3449] px-1.5 py-0.5 rounded-[2px] text-[#ffb690]">0</span>
+          <span id="badgePropertyCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
         </button>
 
-        <button type="button" onclick="openListingModal()" class="w-full flex items-center gap-2.5 px-3 py-2 rounded font-medium transition text-[#4edea3] hover:text-white hover:bg-[#171f33]">
+        <button type="button" onclick="openListingModal()" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium transition text-[#ea580c] hover:bg-orange-50/70">
           <i data-lucide="plus-circle" class="w-4 h-4"></i> <span data-i18n="nav_register">List New Storage Space</span>
         </button>
 
-        <button type="button" onclick="switchTab('leases')" id="nav-leases" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-          <span class="flex items-center gap-2.5"><i data-lucide="calendar" class="w-4 h-4 text-[#89ceff]"></i> <span data-i18n="nav_leases">Active Tenant Leases</span></span>
-          <span id="badgeLeaseCount" class="text-[10px] font-mono font-semibold bg-[#4edea3]/15 text-[#4edea3] px-1.5 py-0.5 rounded-[2px]">0</span>
+        <button type="button" onclick="switchTab('leases')" id="nav-leases" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+          <span class="flex items-center gap-2.5"><i data-lucide="calendar" class="w-4 h-4"></i> <span data-i18n="nav_leases">Active Tenant Leases</span></span>
+          <span id="badgeLeaseCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
         </button>
 
-        <button type="button" onclick="switchTab('payouts')" id="nav-payouts" class="w-full flex items-center gap-2.5 px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-          <i data-lucide="wallet" class="w-4 h-4 text-[#ffb690]"></i> <span data-i18n="nav_payouts">Rental Payouts & Settlement</span>
+        <button type="button" onclick="switchTab('payouts')" id="nav-payouts" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium transition text-slate-600">
+          <i data-lucide="wallet" class="w-4 h-4"></i> <span data-i18n="nav_payouts">Rental Payouts &amp; Settlement</span>
         </button>
 
-        <button type="button" onclick="switchTab('maintenance')" id="nav-maintenance" class="w-full flex items-center gap-2.5 px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-          <i data-lucide="wrench" class="w-4 h-4 text-[#ffb4ab]"></i> <span data-i18n="nav_maintenance">Maintenance Hold Manager</span>
+        <button type="button" onclick="switchTab('maintenance')" id="nav-maintenance" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium transition text-slate-600">
+          <i data-lucide="wrench" class="w-4 h-4"></i> <span data-i18n="nav_maintenance">Maintenance Hold Manager</span>
         </button>
 
-        <button type="button" onclick="switchTab('health')" id="nav-health" class="w-full flex items-center gap-2.5 px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-          <i data-lucide="activity" class="w-4 h-4 text-[#89ceff]"></i> <span>Facility Health &amp; Audits</span>
+        <button type="button" onclick="switchTab('health')" id="nav-health" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium transition text-slate-600">
+          <i data-lucide="activity" class="w-4 h-4"></i> <span>Facility Health &amp; Audits</span>
         </button>
 
-        <button type="button" onclick="switchTab('governance')" id="nav-governance" class="w-full flex items-center gap-2.5 px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-          <i data-lucide="file-check-2" class="w-4 h-4 text-[#89ceff]"></i> <span data-i18n="nav_governance">Master Legal Covenant</span>
+        <button type="button" onclick="switchTab('governance')" id="nav-governance" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium transition text-slate-600">
+          <i data-lucide="file-check-2" class="w-4 h-4"></i> <span data-i18n="nav_governance">Master Legal Covenant</span>
         </button>
 
-        <button type="button" onclick="switchTab('kyc')" id="nav-kyc" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-          <span class="flex items-center gap-2.5"><i data-lucide="shield-check" class="w-4 h-4 text-[#4edea3]"></i> <span data-i18n="nav_kyc">KYC &amp; Bank Verification</span></span>
-          <span id="badgeKycStatus" class="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded-[2px] bg-[#f97316]/20 text-[#ffb690]">Pending</span>
+        <button type="button" onclick="switchTab('kyc')" id="nav-kyc" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+          <span class="flex items-center gap-2.5"><i data-lucide="shield-check" class="w-4 h-4"></i> <span data-i18n="nav_kyc">KYC &amp; Bank Verification</span></span>
+          <span id="badgeKycStatus" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">Pending</span>
         </button>
 
-        <button type="button" onclick="switchTab('notifications')" id="nav-notifications" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-          <span class="flex items-center gap-2.5"><i data-lucide="bell" class="w-4 h-4 text-[#f97316]"></i> <span>Notifications</span></span>
-          <span id="badgeOwnerNotifSidebar" class="hidden text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded-[2px] bg-[#f97316] text-white">0</span>
+        <button type="button" onclick="switchTab('notifications')" id="nav-notifications" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+          <span class="flex items-center gap-2.5"><i data-lucide="bell" class="w-4 h-4"></i> <span>Notifications</span></span>
+          <span id="badgeOwnerNotifSidebar" class="hidden text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
         </button>
       </nav>
 
       <!-- Drawer Footer: User Profile & Sign Out -->
-      <div class="p-3.5 border-t border-[#2d3449]/70 bg-[#060e20]/40">
+      <div class="p-3.5 border-t border-slate-200 bg-slate-50">
         <div class="flex items-center justify-between">
-          <div class="flex items-center gap-2.5 overflow-hidden cursor-pointer hover:opacity-90 transition" onclick="if(!localStorage.getItem('kwdc_token')) openOwnerAuthModal()" title="Click to Sign In or View Profile">
-            <div class="w-8 h-8 rounded-lg bg-[#ffb690] text-[#582200] font-bold grid place-items-center text-xs shrink-0" id="ownerAvatar">
+          <div class="flex items-center gap-2.5 overflow-hidden cursor-pointer hover:opacity-90 transition" onclick="if(!window.hasKwdcLocalAuth?.()) openOwnerAuthModal()" title="Click to Sign In or View Profile">
+            <div class="w-8 h-8 rounded-full bg-orange-100 text-[#ea580c] font-bold grid place-items-center text-xs shrink-0" id="ownerAvatar">
               PO
             </div>
             <div class="truncate">
-              <p class="text-xs font-semibold text-[#dae2fd] truncate" id="ownerName">Property Owner</p>
-              <p class="text-[10px] font-mono text-[#ffb690] truncate" id="ownerEmail">owner@kwdc.com.np</p>
+              <p class="text-xs font-semibold text-slate-900 truncate" id="ownerName">Property Owner</p>
+              <p class="text-[10px] font-mono text-slate-500 truncate" id="ownerEmail">owner@kwdc.com.np</p>
             </div>
           </div>
-          <button onclick="handleLogout()" title="Sign Out" class="p-1.5 rounded text-[#e0c0b1] hover:text-[#ffb4ab] hover:bg-white/5 transition">
+          <button onclick="handleLogout()" title="Sign Out" class="p-1.5 rounded text-slate-500 hover:text-rose-600 hover:bg-slate-200/60 transition">
             <i data-lucide="log-out" class="w-4 h-4"></i>
           </button>
         </div>
@@ -122,31 +130,64 @@
     <!-- Main Content Workspace -->
     <div class="flex-1 flex flex-col min-w-0 overflow-y-auto">
       <!-- Top Workspace Bar -->
-      <header class="h-16 border-b px-4 sm:px-6 flex items-center justify-between sticky top-0 z-30">
-        <div class="flex items-center gap-3">
-          <button onclick="toggleDrawer()" class="lg:hidden p-2 rounded text-[#e0c0b1] hover:bg-[#171f33]">
+      <header class="h-16 border-b border-slate-200 bg-white/95 px-4 sm:px-6 flex items-center justify-between gap-3 sticky top-0 z-30">
+        <div class="flex items-center gap-2.5 min-w-0 flex-1 max-w-xl">
+          <button onclick="toggleDrawer()" class="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100 shrink-0">
             <i data-lucide="menu" class="w-5 h-5"></i>
           </button>
-          <div>
-            <h1 class="text-sm sm:text-base font-bold text-[#dae2fd]" id="pageTitle" data-i18n="header_title">Property Owner Cockpit</h1>
-            <p class="text-[11px] font-mono text-[#e0c0b1] hidden sm:block" data-i18n="header_sub">Monetize Empty Space • Rs. 0 Holding Liability Covenant • Continuous Sq Ft Accounting</p>
+
+          <div id="kwdcGlobalSearchWrap" class="relative flex-1 max-w-md">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input id="kwdcGlobalSearchInput" type="search" autocomplete="off" placeholder="Search spaces, tenant leases, or payouts..." class="w-full pl-9 pr-12 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#ea580c] focus:outline-none transition" />
+            <kbd class="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono text-slate-400 bg-white border border-slate-200 rounded absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none">⌘K</kbd>
+            <div id="kwdcGlobalSearchResults" class="kwdc-search-dropdown hidden absolute left-0 right-0 mt-1.5 max-h-80 overflow-y-auto z-50"></div>
           </div>
+          <span id="pageTitle" class="hidden xl:inline-block text-xs font-medium text-slate-400 truncate shrink-0" data-i18n="header_title">Property Owner Cockpit</span>
         </div>
 
-        <div class="flex items-center gap-2">
-          <button type="button" onclick="switchTab('notifications')" id="ownerNotifBtn" class="relative inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded border border-[#2d3449] bg-[#131b2e] hover:border-[#f97316] text-xs font-mono font-semibold text-[#dae2fd] transition" title="Notifications">
-            <i data-lucide="bell" class="w-4 h-4 text-[#f97316]"></i>
-            <span id="ownerNotifBadge" class="hidden px-1.5 py-0.5 rounded-full bg-[#f97316] text-white text-[10px] font-bold leading-none">0</span>
-          </button>
-
-          <!-- Bilingual Switcher Pill -->
-          <button onclick="toggleLanguage()" id="langBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#2d3449] bg-[#131b2e] hover:border-[#f97316] text-xs font-mono font-semibold text-[#dae2fd] transition" title="भाषा परिवर्तन गर्नुहोस् / Switch Language">
+        <div class="flex items-center gap-2 shrink-0">
+          <button onclick="toggleLanguage()" id="langBtn" class="kwdc-header-util inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 whitespace-nowrap shrink-0 transition" title="भाषा परिवर्तन गर्नुहोस् / Switch Language">
             <span id="langFlag">🇳🇵</span> <span id="langLabel">नेपाली</span>
           </button>
 
-          <button onclick="openListingModal()" class="inline-flex items-center gap-1.5 rounded bg-[#f97316] hover:bg-[#ea580c] text-white font-bold px-4 py-2 text-xs shadow-[0_0_8px_rgba(249,115,22,0.25)] transition">
+          <button type="button" onclick="switchTab('notifications')" id="ownerNotifBtn" class="kwdc-header-util relative inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 shrink-0 transition" title="Notifications">
+            <i data-lucide="bell" class="w-4 h-4"></i>
+            <span id="ownerNotifBadge" class="hidden absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#ea580c] text-white text-[10px] font-mono font-bold grid place-items-center">0</span>
+          </button>
+
+          <button onclick="openListingModal()" class="hidden sm:inline-flex items-center gap-1.5 rounded-lg bg-[#ea580c] hover:bg-[#c2410c] text-white font-bold px-3.5 py-2 text-xs shadow-sm whitespace-nowrap shrink-0 transition">
             <i data-lucide="plus" class="w-4 h-4"></i> <span data-i18n="btn_list_new">List New Storage</span>
           </button>
+
+          <!-- User Profile Dropdown -->
+          <div id="kwdcProfileMenuWrap" class="relative">
+            <button type="button" id="kwdcProfileBtn" onclick="toggleKwdcProfileMenu()" aria-expanded="false" class="inline-flex items-center gap-2 pl-1.5 pr-2 py-1 rounded-lg hover:bg-slate-50 border border-transparent hover:border-slate-200 transition">
+              <span id="kwdcTopUserAvatar" data-default-initials="PO" class="w-8 h-8 rounded-full bg-slate-900 text-white text-xs font-bold grid place-items-center shrink-0">PO</span>
+              <span class="hidden md:flex flex-col text-left leading-tight">
+                <span class="text-xs font-semibold text-slate-900 truncate max-w-[130px]" id="kwdcTopUserName">Property Owner</span>
+                <span class="text-[11px] text-slate-500" id="kwdcTopUserRole">Property Owner</span>
+              </span>
+              <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400"></i>
+            </button>
+            <div id="kwdcProfileDropdown" class="hidden absolute right-0 mt-1.5 w-56 rounded-xl border border-slate-200 bg-white shadow-lg py-1.5 z-50 text-xs">
+              <div class="px-3.5 py-2 border-b border-slate-100">
+                <p class="font-semibold text-slate-900 truncate" id="kwdcDropUserName">Property Owner</p>
+                <p class="text-[11px] font-mono text-slate-500 truncate" id="kwdcDropUserEmail">owner@kwdc.com.np</p>
+              </div>
+              <button type="button" onclick="toggleKwdcProfileMenu(false); switchTab('kyc');" class="w-full text-left px-3.5 py-2 hover:bg-slate-50 text-slate-700 font-medium flex items-center gap-2">
+                <i data-lucide="shield-check" class="w-3.5 h-3.5 text-slate-400"></i>
+                <span>KYC &amp; Bank Verification</span>
+              </button>
+              <button type="button" onclick="triggerKwdcProfilePasswordAction()" class="w-full text-left px-3.5 py-2 hover:bg-slate-50 text-slate-700 font-medium flex items-center gap-2">
+                <i data-lucide="key-round" class="w-3.5 h-3.5 text-slate-400"></i>
+                <span id="kwdcDropResetPwLabel">Reset Password</span>
+              </button>
+              <button type="button" onclick="handleLogout()" class="w-full text-left px-3.5 py-2 hover:bg-rose-50 text-rose-600 font-medium flex items-center gap-2 border-t border-slate-100 mt-1 pt-2">
+                <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+                <span>Sign Out</span>
+              </button>
+            </div>
+          </div>
         </div>
       </header>
 
@@ -1515,6 +1556,11 @@
       );
     }
 
+    function showGmpQuotaBanner() {
+      const b = document.getElementById('gmpQuotaBanner');
+      if (b) b.classList.remove('hidden');
+    }
+
     async function geocodeOwnerLandmark(force = false) {
       if (!force && ownerPinManualOverride) return;
       const addrInput = document.getElementById('propAddress');
@@ -1530,8 +1576,11 @@
       if (hint) hint.textContent = 'Locating on Google Maps...';
       try {
         const res = await fetch(`/api/maps/geocode?address=${encodeURIComponent(query)}`);
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 429 || data?.quota_exceeded === true || data?.error?.status === 'RESOURCE_EXHAUSTED') {
+          showGmpQuotaBanner();
+        }
         if (!res.ok) return;
-        const data = await res.json();
         if (data && data.found && data.lat && data.lng) {
           setOwnerPinCoords(Number(data.lat), Number(data.lng), landmark ? 16 : 13, false);
           if (hint) hint.textContent = `Pinned: ${data.formatted_address || landmark || district}`;
@@ -1666,9 +1715,11 @@
 
     function getAuthHeaders() {
       const token = localStorage.getItem('kwdc_token') || sessionStorage.getItem('kwdc_token') || localStorage.getItem('kwdc_admin_token');
+      const hasToken = token && token !== 'null' && token !== 'undefined';
       return {
         'Content-Type': 'application/json',
-        ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        'X-Requested-With': 'XMLHttpRequest',
+        ...(hasToken ? { 'Authorization': `Bearer ${token}` } : {})
       };
     }
 
@@ -3089,13 +3140,12 @@
     }
 
     // Initialize Page
-    document.addEventListener('DOMContentLoaded', () => {
-      const user = JSON.parse(localStorage.getItem('kwdc_user') || 'null');
-      const token = localStorage.getItem('kwdc_token') || sessionStorage.getItem('kwdc_token');
-      if (!token) {
-        window.location.replace('/login');
-        return;
-      }
+    document.addEventListener('DOMContentLoaded', async () => {
+      const verifiedUser = window.ensureKwdcSession
+        ? await window.ensureKwdcSession({ redirectOnFail: true })
+        : null;
+      if (!verifiedUser) return;
+      const user = verifiedUser || JSON.parse(localStorage.getItem('kwdc_user') || 'null');
       if (user && (user.user_role === 'property_owner' || user.role === 'property_owner')) {
         updateOwnerUiAuth(user);
       } else {
@@ -3116,9 +3166,11 @@
       document.getElementById('propSpaceType')?.addEventListener('change', updateOwnerRateGuidance);
       document.getElementById('propDistrict')?.addEventListener('change', updateOwnerRateGuidance);
       document.getElementById('propAreaValue')?.addEventListener('change', updateOwnerRateGuidance);
+      if (window.syncKwdcPortalProfile) window.syncKwdcPortalProfile();
       lucide.createIcons();
     });
   </script>
+  <script src="/static/js/kwdc_portal_ui.js"></script>
   <script src="/static/js/kwdc_auth_recovery.js"></script>
 </body>
 </html>

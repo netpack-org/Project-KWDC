@@ -5,8 +5,11 @@
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Heavy Equipment Portal — KTM-WDC Nepal</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/css/kwdc_obsidian.css">
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script>
     tailwind.config = {
       theme: {
@@ -14,6 +17,10 @@
           colors: {
             navy: '#0b1326',
             amber: '#f97316',
+          },
+          fontFamily: {
+            sans: ['Plus Jakarta Sans', 'Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace']
           }
         }
       }
@@ -23,33 +30,68 @@
 <body class="kwdc-dark bg-[#f8fafc] text-[#0f172a] font-sans antialiased">
   <div class="min-h-screen flex flex-col">
     <!-- Top Bar -->
-    <header class="backdrop-blur-[24px] bg-[#131b2e]/95 text-white border-b border-[#2d3449]/70 px-6 py-3.5 sticky top-0 z-30 flex flex-wrap items-center justify-between gap-4">
-      <div class="flex items-center gap-3">
-        <span class="w-10 h-10 rounded bg-[#f97316] text-white font-black grid place-items-center text-sm shadow-[0_0_8px_rgba(249,115,22,0.28)]">EQ</span>
-        <div>
-          <div class="flex items-center gap-2">
-            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white" data-i18n="header_title">Heavy Equipment Owner Cockpit</h1>
-            <span class="px-1.5 py-0.5 rounded-[2px] bg-[#2d3449] text-[#ffb690] font-mono text-[10px] tracking-[0.4px] uppercase">FLEET OPS</span>
+    <header class="bg-white/95 border-b border-slate-200 px-4 sm:px-6 h-16 sticky top-0 z-30 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <a href="/" class="flex items-center gap-3 shrink-0">
+          <svg class="w-8 h-8 shrink-0" viewBox="0 0 40 36" fill="none" aria-hidden="true">
+            <path d="M2.5 13.5L20 3L37.5 13.5V32.5C37.5 33.6 36.6 34.5 35.5 34.5H31.5V16.8C31.5 15.25 30.25 14 28.7 14H11.3C9.75 14 8.5 15.25 8.5 16.8V34.5H4.5C3.4 34.5 2.5 33.6 2.5 32.5V13.5Z" fill="#EA580C"/>
+            <rect x="11" y="17" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+            <rect x="11" y="21.8" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+            <rect x="11" y="26.6" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+            <rect x="11" y="31.4" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+          </svg>
+          <div>
+            <span class="font-extrabold text-slate-900 text-base tracking-tight block leading-none">KTM-WDC</span>
+            <p class="text-[11px] text-slate-500 font-medium mt-0.5" data-i18n="header_title">Equipment Fleet Ops</p>
           </div>
-          <p class="text-[11px] font-mono text-[#cbd5e1]" data-i18n="header_sub">Forklifts • Mobile Cranes • Reach-Stackers • 90/10 Settlement</p>
+        </a>
+
+        <!-- Global Cmd+K Search Bar -->
+        <div id="kwdcGlobalSearchWrap" class="relative hidden sm:block w-64 lg:w-80">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+          <input id="kwdcGlobalSearchInput" type="search" autocomplete="off" placeholder="Search machinery, jobs, or operators..." class="w-full pl-9 pr-12 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#ea580c] focus:outline-none transition" />
+          <kbd class="hidden md:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono text-slate-400 bg-white border border-slate-200 rounded absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none">⌘K</kbd>
+          <div id="kwdcGlobalSearchResults" class="kwdc-search-dropdown hidden absolute left-0 right-0 mt-1.5 max-h-80 overflow-y-auto z-50"></div>
         </div>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2">
-        <button onclick="switchEqPortalView('owner')" id="btnEqOwnerView" class="px-3 py-1.5 rounded bg-[#f97316] text-white text-xs font-bold transition">Owner Fleet</button>
-        <button onclick="switchEqPortalView('operator')" id="btnEqOperatorView" class="px-3 py-1.5 rounded border border-[#2d3449] bg-[#131b2e] hover:bg-[#171f33] text-xs font-bold text-[#e0c0b1] transition">Operator PIN Terminal</button>
-        <button onclick="toggleLanguage()" id="langBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#2d3449] bg-[#131b2e] hover:border-[#f97316] text-xs font-mono font-semibold text-white transition">
+      <div class="flex items-center gap-2 shrink-0">
+        <div class="inline-flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5">
+          <button type="button" onclick="switchEqPortalView('owner')" id="btnEqOwnerView" class="px-3 py-1.5 rounded-md bg-[#ea580c] text-white text-xs font-bold whitespace-nowrap transition">Owner Fleet</button>
+          <button type="button" onclick="switchEqPortalView('operator')" id="btnEqOperatorView" class="px-3 py-1.5 rounded-md text-slate-600 hover:text-slate-900 text-xs font-semibold whitespace-nowrap transition">Operator Terminal</button>
+        </div>
+        <button type="button" onclick="toggleLanguage()" id="langBtn" class="kwdc-header-util hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 whitespace-nowrap shrink-0 transition">
           <span id="langFlag">🇳🇵</span> <span id="langLabel">नेपाली</span>
         </button>
-        <button onclick="openRegisterModal()" class="px-4 py-2 rounded bg-[#f97316] hover:bg-[#ea580c] text-white font-bold text-xs shadow-[0_0_10px_rgba(249,115,22,0.25)] flex items-center gap-1.5 transition">
+        <button type="button" onclick="openRegisterModal()" class="px-3.5 py-2 rounded-lg bg-[#ea580c] hover:bg-[#c2410c] text-white font-bold text-xs shadow-sm flex items-center gap-1.5 whitespace-nowrap shrink-0 transition">
           <i data-lucide="plus" class="w-4 h-4"></i> <span data-i18n="btn_add_eq">Register Machinery</span>
         </button>
-        <button onclick="openKwdcPortalSignInModal({ title: 'Equipment Owner Sign In', subtitle: 'Sign in or reset your password via OTP' })" id="eqSignInBtn" class="px-3 py-2 rounded border border-[#2d3449] bg-[#131b2e] hover:border-[#f97316] text-xs font-bold text-[#ffb690] transition">
-          Sign In / Reset PW
-        </button>
-        <button onclick="handleLogout()" class="px-3 py-2 rounded border border-[#2d3449] bg-[#171f33] hover:bg-[#222a3d] text-xs font-semibold text-[#e0c0b1] transition">
-          Sign Out
-        </button>
+
+        <!-- User Profile Dropdown -->
+        <div id="kwdcProfileMenuWrap" class="relative">
+          <button type="button" id="kwdcProfileBtn" onclick="toggleKwdcProfileMenu()" aria-expanded="false" class="inline-flex items-center gap-2 pl-1.5 pr-2 py-1 rounded-lg hover:bg-slate-50 border border-transparent hover:border-slate-200 transition">
+            <span id="kwdcTopUserAvatar" data-default-initials="EQ" class="w-8 h-8 rounded-full bg-slate-900 text-white text-xs font-bold grid place-items-center shrink-0">EQ</span>
+            <span class="hidden md:flex flex-col text-left leading-tight">
+              <span class="text-xs font-semibold text-slate-900 truncate max-w-[130px]" id="kwdcTopUserName">Equipment Partner</span>
+              <span class="text-[11px] text-slate-500" id="kwdcTopUserRole">Equipment Owner</span>
+            </span>
+            <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400"></i>
+          </button>
+          <div id="kwdcProfileDropdown" class="hidden absolute right-0 mt-1.5 w-56 rounded-xl border border-slate-200 bg-white shadow-lg py-1.5 z-50 text-xs">
+            <div class="px-3.5 py-2 border-b border-slate-100">
+              <p class="font-semibold text-slate-900 truncate" id="kwdcDropUserName">Equipment Partner</p>
+              <p class="text-[11px] font-mono text-slate-500 truncate" id="kwdcDropUserEmail">Partner Portal</p>
+            </div>
+            <button type="button" onclick="triggerKwdcProfilePasswordAction()" id="eqSignInBtn" class="w-full text-left px-3.5 py-2 hover:bg-slate-50 text-slate-700 font-medium flex items-center gap-2">
+              <i data-lucide="key-round" class="w-3.5 h-3.5 text-slate-400"></i>
+              <span id="kwdcDropResetPwLabel">Reset Password</span>
+            </button>
+            <button type="button" onclick="handleLogout()" class="w-full text-left px-3.5 py-2 hover:bg-rose-50 text-rose-600 font-medium flex items-center gap-2 border-t border-slate-100 mt-1 pt-2">
+              <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+              <span>Sign Out</span>
+            </button>
+          </div>
+        </div>
       </div>
     </header>
 
@@ -68,25 +110,26 @@
 
       <!-- KPI Cards -->
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-          <span class="text-[11px] font-mono uppercase text-slate-500">Registered Units</span>
-          <p id="kpiTotalUnits" class="text-2xl font-black text-navy mt-1">0</p>
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+          <span class="text-xs font-medium text-slate-500">Registered Units</span>
+          <p id="kpiTotalUnits" class="text-2xl font-extrabold text-slate-900 mt-2 tabular-nums">0</p>
         </div>
-        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-          <span class="text-[11px] font-mono uppercase text-slate-500">Active Deployments</span>
-          <p id="kpiActiveJobs" class="text-2xl font-black text-sky-600 mt-1">0</p>
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+          <span class="text-xs font-medium text-slate-500">Active Deployments</span>
+          <p id="kpiActiveJobs" class="text-2xl font-extrabold text-sky-600 mt-2 tabular-nums">0</p>
         </div>
-        <div class="bg-white p-5 rounded-2xl border border-amber-200 bg-amber-50/40 shadow-sm">
-          <span class="text-[11px] font-mono uppercase text-amber-700">Commission Payable (Due to KTM-WDC)</span>
-          <div class="flex items-center justify-between gap-2 mt-1">
-            <p id="kpiGrossRev" class="text-xl font-black text-amber-700">Rs. 0</p>
-            <button onclick="settleEqCommission()" class="px-2 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-bold">Mark Paid</button>
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+          <span class="text-xs font-medium text-slate-500">Commission Payable (KTM-WDC)</span>
+          <div class="flex items-center justify-between gap-2 mt-2">
+            <p id="kpiGrossRev" class="text-xl font-extrabold text-[#ea580c] tabular-nums">Rs. 0</p>
+            <button onclick="settleEqCommission()" class="px-2.5 py-1 rounded-md border border-orange-200 bg-orange-50 hover:bg-orange-100 text-[#ea580c] text-[11px] font-bold transition">Mark Paid</button>
           </div>
-          <p class="text-[10px] text-slate-500 mt-0.5">Gross Billed: <strong id="kpiGrossTotalLabel">Rs. 0</strong></p>
+          <p class="text-[11px] text-slate-500 mt-1.5">Gross Billed: <strong id="kpiGrossTotalLabel" class="text-slate-700">Rs. 0</strong></p>
         </div>
-        <div class="bg-emerald-50 p-5 rounded-2xl border border-emerald-200 shadow-sm">
-          <span class="text-[11px] font-mono uppercase text-emerald-700 font-bold">Net Owner Payout (90%)</span>
-          <p id="kpiNetPayout" class="text-2xl font-black text-emerald-700 mt-1">Rs. 0</p>
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+          <span class="text-xs font-medium text-slate-500">Net Owner Payout (90%)</span>
+          <p id="kpiNetPayout" class="text-2xl font-extrabold text-emerald-700 mt-2 tabular-nums">Rs. 0</p>
+          <p class="text-[11px] text-emerald-700 font-medium mt-1.5">90/10 Settlement Split</p>
         </div>
       </div>
 
@@ -180,9 +223,9 @@
 
   <!-- Modal: Register Heavy Equipment -->
   <dialog id="registerEqModal" class="rounded-2xl shadow-2xl p-0 w-full max-w-lg border border-slate-200 backdrop:bg-slate-950/60">
-    <div class="p-5 bg-navy text-white rounded-t-2xl flex items-center justify-between">
+    <div class="p-5 bg-white border-b border-slate-200 text-slate-900 rounded-t-2xl flex items-center justify-between">
       <h3 class="font-bold text-base">Register Material Handling Machinery</h3>
-      <button onclick="document.getElementById('registerEqModal').close()" class="text-slate-400 hover:text-white">
+      <button onclick="document.getElementById('registerEqModal').close()" class="text-slate-400 hover:text-slate-700 p-1 rounded hover:bg-slate-100">
         <i data-lucide="x" class="w-5 h-5"></i>
       </button>
     </div>
@@ -259,9 +302,9 @@
 
   <!-- Modal: Add Equipment Operator -->
   <dialog id="eqOperatorModal" class="rounded-2xl shadow-2xl p-0 w-full max-w-md border border-slate-200 backdrop:bg-slate-950/60">
-    <div class="p-5 bg-navy text-white rounded-t-2xl flex items-center justify-between">
+    <div class="p-5 bg-white border-b border-slate-200 text-slate-900 rounded-t-2xl flex items-center justify-between">
       <h3 class="font-bold text-base">Register Heavy Equipment Operator</h3>
-      <button onclick="document.getElementById('eqOperatorModal').close()" class="text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      <button onclick="document.getElementById('eqOperatorModal').close()" class="text-slate-400 hover:text-slate-700 p-1 rounded hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
     </div>
     <form onsubmit="handleAddEqOperator(event)" class="p-6 space-y-3.5 text-xs">
       <input type="text" id="eqOpName" required placeholder="Operator Full Name *" class="w-full px-3 py-2 rounded-xl border border-slate-300">
@@ -285,7 +328,9 @@
   <script>
     function getAuthHeaders(isJson = true) {
       const token = localStorage.getItem('kwdc_token') || sessionStorage.getItem('kwdc_token');
-      const h = token ? { 'Authorization': `Bearer ${token}` } : {};
+      const hasToken = token && token !== 'null' && token !== 'undefined';
+      const h = { 'X-Requested-With': 'XMLHttpRequest' };
+      if (hasToken) h['Authorization'] = `Bearer ${token}`;
       if (isJson) h['Content-Type'] = 'application/json';
       return h;
     }
@@ -463,6 +508,16 @@
     function switchEqPortalView(view) {
       document.getElementById('eqOwnerMain').classList.toggle('hidden', view !== 'owner');
       document.getElementById('eqOperatorMain').classList.toggle('hidden', view !== 'operator');
+      const ownerBtn = document.getElementById('btnEqOwnerView');
+      const opBtn = document.getElementById('btnEqOperatorView');
+      if (ownerBtn && opBtn) {
+        ownerBtn.className = view === 'owner'
+          ? 'px-3 py-1.5 rounded-md bg-[#ea580c] text-white text-xs font-bold whitespace-nowrap transition'
+          : 'px-3 py-1.5 rounded-md text-slate-600 hover:text-slate-900 text-xs font-semibold whitespace-nowrap transition';
+        opBtn.className = view === 'operator'
+          ? 'px-3 py-1.5 rounded-md bg-[#ea580c] text-white text-xs font-bold whitespace-nowrap transition'
+          : 'px-3 py-1.5 rounded-md text-slate-600 hover:text-slate-900 text-xs font-semibold whitespace-nowrap transition';
+      }
       if (view === 'operator' && localStorage.getItem('kwdc_eq_op_token')) loadEqOperatorJobs();
     }
 
@@ -617,25 +672,19 @@
       });
     }
 
-    document.addEventListener('DOMContentLoaded', () => {
-      const hasOwnerToken = localStorage.getItem('kwdc_token') || sessionStorage.getItem('kwdc_token');
+    document.addEventListener('DOMContentLoaded', async () => {
+      const isOpView = window.location.search.includes('view=operator');
       const hasOpToken = localStorage.getItem('kwdc_eq_op_token');
-      if (!hasOwnerToken && !hasOpToken && !window.location.search.includes('view=operator')) {
-        window.location.replace('/login');
-        return;
-      }
-      const eqBtn = document.getElementById('eqSignInBtn');
-      if (eqBtn && hasOwnerToken) {
-        eqBtn.textContent = 'Reset Password';
-        eqBtn.onclick = () => {
-          const u = JSON.parse(localStorage.getItem('kwdc_user') || 'null');
-          openKwdcForgotPasswordModal((u && u.email) || '', false);
-        };
-      }
+      const verifiedOwner = (!hasOpToken && !isOpView && window.ensureKwdcSession)
+        ? await window.ensureKwdcSession({ redirectOnFail: true })
+        : null;
+      if (!hasOpToken && !isOpView && !verifiedOwner) return;
+      if (window.syncKwdcPortalProfile) window.syncKwdcPortalProfile();
       loadEquipmentDashboard();
       lucide.createIcons();
     });
   </script>
   <script src="/static/js/kwdc_auth_recovery.js"></script>
+  <script src="/static/js/kwdc_portal_ui.js"></script>
 </body>
 </html>

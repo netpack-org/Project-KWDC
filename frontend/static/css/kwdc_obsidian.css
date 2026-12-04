@@ -1,18 +1,19 @@
-/* KTM-WDC Hybrid Dark-Chrome + Light-Workspace Design System
- * Dark Obsidian Chrome (#131b2e sidebar/header/mobile-nav) + Crisp Light Workspace (#f8fafc canvas, #ffffff cards)
+/* KTM-WDC Clean Light-Chrome Enterprise Design System
+ * White Chrome (#FFFFFF sidebar & header, #E2E8F0 hairline borders)
+ * Crisp Slate Canvas (#F8FAFC workspace, #FFFFFF cards, #EA580C active orange highlights)
  * Preserves .kwdc-dark selector compatibility across all live portals.
  */
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap');
 
 :root {
-  --kwdc-chrome-bg: #131b2e;
-  --kwdc-chrome-inset: rgba(6, 14, 32, 0.55);
-  --kwdc-chrome-hover: #171f33;
-  --kwdc-chrome-border: rgba(88, 66, 55, 0.32);
-  --kwdc-chrome-text: #e0c0b1;
-  --kwdc-chrome-text-bright: #ffffff;
-  --kwdc-banner-dark: #222a3d;
+  --kwdc-chrome-bg: #ffffff;
+  --kwdc-chrome-inset: #f8fafc;
+  --kwdc-chrome-hover: #f1f5f9;
+  --kwdc-chrome-border: #e2e8f0;
+  --kwdc-chrome-text: #475569;
+  --kwdc-chrome-text-bright: #0f172a;
+  --kwdc-banner-dark: #1e293b;
 
   --kwdc-canvas: #f8fafc;
   --kwdc-card: #ffffff;
@@ -24,12 +25,12 @@
   --kwdc-text-secondary: #334155;
   --kwdc-text-muted: #64748b;
 
-  --kwdc-accent: #f97316;
-  --kwdc-accent-hover: #ea580c;
+  --kwdc-accent: #ea580c;
+  --kwdc-accent-hover: #c2410c;
   --kwdc-accent-soft: #fff7ed;
   --kwdc-accent-border: #fed7aa;
   --kwdc-emerald: #059669;
-  --kwdc-emerald-bright: #4edea3;
+  --kwdc-emerald-bright: #10b981;
 }
 
 /* Base Light Workspace Canvas */
@@ -37,7 +38,7 @@ html,
 body.kwdc-dark {
   background-color: var(--kwdc-canvas) !important;
   color: var(--kwdc-text-primary) !important;
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif !important;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -48,7 +49,9 @@ code,
   font-variant-numeric: tabular-nums;
 }
 
-.kwdc-tab-nums {
+.kwdc-tab-nums,
+table td,
+.tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
@@ -69,79 +72,109 @@ code,
 }
 
 aside ::-webkit-scrollbar-track {
-  background: #0b1326;
+  background: #ffffff;
 }
 aside ::-webkit-scrollbar-thumb {
-  background: #2d3449;
+  background: #cbd5e1;
 }
 
 /* ==========================================================================
-   DARK OBSIDIAN CHROME: Sidebars, Top Bars, Mobile Nav & Waypoint Banners
+   CLEAN LIGHT ENTERPRISE CHROME: White Sidebars, Top Bars & Mobile Nav
    ========================================================================== */
 body.kwdc-dark aside {
   background-color: var(--kwdc-chrome-bg) !important;
-  border-color: var(--kwdc-chrome-border) !important;
+  border-right: 1px solid var(--kwdc-chrome-border) !important;
   color: var(--kwdc-chrome-text) !important;
+}
+
+body.kwdc-dark aside > div:first-child {
+  background-color: #ffffff !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+}
+
+body.kwdc-dark aside > div:last-child {
+  background-color: #f8fafc !important;
+  border-top: 1px solid #e2e8f0 !important;
 }
 
 body.kwdc-dark aside h1,
 body.kwdc-dark aside h2,
 body.kwdc-dark aside h3,
 body.kwdc-dark aside .font-bold,
-body.kwdc-dark aside .font-semibold {
-  color: #ffffff;
+body.kwdc-dark aside .text-\[\#dae2fd\] {
+  color: #0f172a !important;
+}
+
+body.kwdc-dark aside p.text-\[10px\] {
+  color: #64748b !important;
 }
 
 body.kwdc-dark aside nav button,
 body.kwdc-dark aside nav a {
-  color: var(--kwdc-chrome-text);
-  border-radius: 6px;
-  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+  color: #475569 !important;
+  border-radius: 8px;
+  font-weight: 500;
+  transition: background-color 140ms ease, color 140ms ease;
 }
 
 body.kwdc-dark aside nav button:hover,
 body.kwdc-dark aside nav a:hover {
-  background-color: var(--kwdc-chrome-hover) !important;
-  color: #ffffff !important;
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
 }
 
+/* Soft Orange Active Indicator (Matches Reference UI) */
 body.kwdc-dark aside .bg-white\/10,
-body.kwdc-dark aside .kwdc-nav-active,
-body.kwdc-dark nav.kwdc-mobile-nav .kwdc-nav-active {
-  background-color: var(--kwdc-accent) !important;
-  color: #ffffff !important;
+body.kwdc-dark aside .kwdc-nav-active {
+  background-color: #fff7ed !important;
+  color: #ea580c !important;
   font-weight: 600 !important;
-  box-shadow: 0 4px 12px rgba(249, 115, 22, 0.28);
+  box-shadow: none !important;
 }
 
 body.kwdc-dark aside .bg-white\/10 *,
-body.kwdc-dark aside .kwdc-nav-active *,
-body.kwdc-dark nav.kwdc-mobile-nav .kwdc-nav-active * {
-  color: #ffffff !important;
+body.kwdc-dark aside .kwdc-nav-active * {
+  color: #ea580c !important;
 }
 
-/* Dark Chrome Inset Blocks inside Aside */
+body.kwdc-dark aside .bg-white\/10 span[id^="badge"],
+body.kwdc-dark aside .kwdc-nav-active span[id^="badge"] {
+  background-color: #ffedd5 !important;
+  color: #c2410c !important;
+}
+
+/* Sidebar Counters & Soft Chips */
+body.kwdc-dark aside nav span[id^="badge"],
+body.kwdc-dark aside nav span.font-mono[class*="bg-"] {
+  background-color: #f1f5f9 !important;
+  color: #475569 !important;
+  border-radius: 4px;
+}
+
+/* Light Chrome Inset Blocks inside Aside */
 body.kwdc-dark aside .bg-slate-900,
 body.kwdc-dark aside .bg-navy,
-body.kwdc-dark aside .bg-\[\#060e20\] {
-  background-color: var(--kwdc-chrome-inset) !important;
-  border-color: var(--kwdc-chrome-border) !important;
+body.kwdc-dark aside .bg-\[\#060e20\],
+body.kwdc-dark aside .bg-\[\#171f33\] {
+  background-color: #f8fafc !important;
+  border-color: #e2e8f0 !important;
+  color: #334155 !important;
 }
 
 body.kwdc-dark aside input,
 body.kwdc-dark aside select {
-  background-color: #060e20 !important;
-  border: 1px solid rgba(88, 66, 55, 0.4) !important;
-  color: #f8fafc !important;
+  background-color: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #0f172a !important;
 }
 
-/* Sticky Frosted Obsidian Top Header */
+/* Sticky Crisp White Top Header */
 body.kwdc-dark header {
-  background-color: rgba(19, 27, 46, 0.95) !important;
-  backdrop-filter: blur(12px) !important;
-  -webkit-backdrop-filter: blur(12px) !important;
-  border-bottom: 1px solid var(--kwdc-chrome-border) !important;
-  color: #ffffff !important;
+  background-color: rgba(255, 255, 255, 0.96) !important;
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+  color: #0f172a !important;
 }
 
 body.kwdc-dark header h1,
@@ -149,59 +182,94 @@ body.kwdc-dark header h2,
 body.kwdc-dark header h3,
 body.kwdc-dark header .text-navy,
 body.kwdc-dark header .text-slate-900,
-body.kwdc-dark header .text-slate-800 {
-  color: #ffffff !important;
+body.kwdc-dark header .text-slate-800,
+body.kwdc-dark header .text-\[\#dae2fd\] {
+  color: #0f172a !important;
 }
 
 body.kwdc-dark header p,
 body.kwdc-dark header .text-slate-500,
 body.kwdc-dark header .text-slate-400,
-body.kwdc-dark header .text-slate-600 {
-  color: #cbd5e1 !important;
+body.kwdc-dark header .text-slate-600,
+body.kwdc-dark header .text-\[\#e0c0b1\] {
+  color: #64748b !important;
 }
 
 body.kwdc-dark header input,
 body.kwdc-dark header select {
-  background-color: #060e20 !important;
-  border: 1px solid rgba(88, 66, 55, 0.4) !important;
-  color: #f8fafc !important;
+  background-color: #f8fafc !important;
+  border: 1px solid #e2e8f0 !important;
+  color: #0f172a !important;
 }
 
 body.kwdc-dark header input::placeholder {
   color: #94a3b8 !important;
 }
 
+/* Header Utility Buttons */
+body.kwdc-dark header button.kwdc-header-util,
+body.kwdc-dark header a.kwdc-header-util,
+body.kwdc-dark header button#langBtn,
 body.kwdc-dark header button.bg-slate-100,
 body.kwdc-dark header a.bg-slate-100,
-body.kwdc-dark header button#langBtn {
-  background-color: rgba(255, 255, 255, 0.08) !important;
-  border-color: rgba(255, 255, 255, 0.16) !important;
-  color: #f8fafc !important;
+body.kwdc-dark header button[class*="bg-[#131b2e]"],
+body.kwdc-dark header a[class*="bg-[#131b2e]"] {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  color: #334155 !important;
 }
 
+body.kwdc-dark header button.kwdc-header-util:hover,
+body.kwdc-dark header a.kwdc-header-util:hover,
+body.kwdc-dark header button#langBtn:hover,
 body.kwdc-dark header button.bg-slate-100:hover,
 body.kwdc-dark header a.bg-slate-100:hover,
-body.kwdc-dark header button#langBtn:hover {
-  background-color: rgba(255, 255, 255, 0.16) !important;
+body.kwdc-dark header button[class*="bg-[#131b2e]"]:hover,
+body.kwdc-dark header a[class*="bg-[#131b2e]"]:hover {
+  background-color: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
 }
 
 /* Mobile Bottom Nav Chrome */
 body.kwdc-dark nav.fixed.bottom-0,
 body.kwdc-dark .kwdc-mobile-nav {
-  background-color: var(--kwdc-chrome-bg) !important;
-  border-top: 1px solid var(--kwdc-chrome-border) !important;
-  color: #cbd5e1 !important;
+  background-color: #ffffff !important;
+  border-top: 1px solid #e2e8f0 !important;
+  color: #475569 !important;
 }
 
-/* Dark Feature / Waypoint Banner (e.g. Driver Cab Next Waypoint Banner) */
+body.kwdc-dark nav.kwdc-mobile-nav .kwdc-nav-active,
+body.kwdc-dark nav.kwdc-mobile-nav .text-amber-400 {
+  background-color: #fff7ed !important;
+  color: #ea580c !important;
+  font-weight: 600 !important;
+}
+
+/* Dark Feature / Waypoint Banner (Driver Cab High-Contrast Banner) */
 .kwdc-dark-banner {
   background-color: var(--kwdc-banner-dark) !important;
-  border: 1px solid #2d3449 !important;
-  color: #dae2fd !important;
+  border: 1px solid #334155 !important;
+  color: #f8fafc !important;
 }
 
 .kwdc-dark-banner .kwdc-banner-sub {
-  color: #ffb690 !important;
+  color: #fb923c !important;
+}
+
+/* Global Search Bar Dropdown & Highlights */
+.kwdc-search-dropdown {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+}
+
+.kwdc-search-highlight {
+  outline: 2px solid #ea580c !important;
+  outline-offset: 2px;
+  background-color: #fff7ed !important;
+  transition: background-color 300ms ease, outline-color 300ms ease;
 }
 
 /* ==========================================================================
@@ -217,7 +285,7 @@ body.kwdc-dark main .bg-white,
 body.kwdc-dark section.bg-white {
   background-color: var(--kwdc-card) !important;
   border-color: var(--kwdc-border);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 
 /* Neutral Soft Surfaces */
@@ -271,7 +339,7 @@ body.kwdc-dark .bg-amber-600,
 body.kwdc-dark .bg-\[\#f97316\],
 body.kwdc-dark .bg-\[\#ea580c\],
 body.kwdc-dark .kwdc-btn-primary {
-  background-color: #f97316 !important;
+  background-color: #ea580c !important;
   color: #ffffff !important;
   border-color: transparent !important;
 }
@@ -280,8 +348,9 @@ body.kwdc-dark .bg-orange-500:hover,
 body.kwdc-dark .bg-amber:hover,
 body.kwdc-dark .bg-amber-500:hover,
 body.kwdc-dark .bg-\[\#f97316\]:hover,
+body.kwdc-dark .bg-\[\#ea580c\]:hover,
 body.kwdc-dark .kwdc-btn-primary:hover {
-  background-color: #ea580c !important;
+  background-color: #c2410c !important;
   color: #ffffff !important;
 }
 
@@ -319,8 +388,8 @@ body.kwdc-dark main textarea:focus,
 body.kwdc-dark dialog input:focus,
 body.kwdc-dark dialog select:focus,
 body.kwdc-dark dialog textarea:focus {
-  border-color: #f97316 !important;
-  box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.16) !important;
+  border-color: #ea580c !important;
+  box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.16) !important;
   outline: none !important;
 }
 
@@ -352,31 +421,29 @@ body.kwdc-dark main table td {
   color: #334155 !important;
 }
 
-/* Native <dialog> & Overlay Modals: Light Body + Dark Chrome Header */
+/* Native <dialog> & Overlay Modals */
 body.kwdc-dark dialog {
   background-color: #ffffff !important;
   color: #0f172a !important;
   border: 1px solid #e2e8f0 !important;
-  border-radius: 10px;
-  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.24) !important;
+  border-radius: 12px;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.2) !important;
 }
 
 body.kwdc-dark dialog::backdrop {
-  background-color: rgba(15, 23, 42, 0.58) !important;
+  background-color: rgba(15, 23, 42, 0.5) !important;
   backdrop-filter: blur(4px) !important;
 }
 
-body.kwdc-dark dialog .kwdc-modal-header,
 body.kwdc-dark dialog > div:first-child.bg-navy,
 body.kwdc-dark dialog > form > div:first-child.bg-navy,
 body.kwdc-dark dialog .bg-\[\#131b2e\],
 body.kwdc-dark dialog .bg-\[\#060e20\] {
-  background-color: #131b2e !important;
+  background-color: #0f172a !important;
   color: #ffffff !important;
-  border-color: rgba(88, 66, 55, 0.3) !important;
+  border-color: #1e293b !important;
 }
 
-body.kwdc-dark dialog .kwdc-modal-header *,
 body.kwdc-dark dialog .bg-navy h2,
 body.kwdc-dark dialog .bg-navy h3,
 body.kwdc-dark dialog .bg-\[\#131b2e\] h2,
@@ -384,7 +451,18 @@ body.kwdc-dark dialog .bg-\[\#131b2e\] h3 {
   color: #ffffff !important;
 }
 
-/* Live Status Dot & Telemetry Pill */
+body.kwdc-dark dialog .kwdc-modal-header-light {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+}
+
+body.kwdc-dark dialog .kwdc-modal-header-light h2,
+body.kwdc-dark dialog .kwdc-modal-header-light h3 {
+  color: #0f172a !important;
+}
+
+/* Live Status Badge */
 .kwdc-status-live {
   display: inline-flex;
   align-items: center;
@@ -398,13 +476,7 @@ body.kwdc-dark dialog .bg-\[\#131b2e\] h3 {
   background-color: #ecfdf5;
   border: 1px solid #a7f3d0;
   padding: 0.25rem 0.625rem;
-  border-radius: 4px;
-}
-
-header .kwdc-status-live {
-  color: #4edea3;
-  background-color: rgba(78, 222, 163, 0.12);
-  border-color: rgba(78, 222, 163, 0.3);
+  border-radius: 6px;
 }
 
 .kwdc-status-live::before {
@@ -413,7 +485,6 @@ header .kwdc-status-live {
   height: 6px;
   border-radius: 9999px;
   background-color: currentColor;
-  box-shadow: 0 0 8px currentColor;
 }
 
 /* Leaflet Popups in Light Workspace */

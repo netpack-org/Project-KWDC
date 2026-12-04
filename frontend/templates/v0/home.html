@@ -76,15 +76,16 @@
   <div class="mx-auto max-w-7xl px-4 sm:px-6">
     <div class="flex h-[74px] items-center justify-between gap-4">
       <a href="/" class="flex items-center gap-3 shrink-0" aria-label="KTM-WDC home">
-        <span class="grid h-9 w-9 place-items-center rounded-xl bg-[#EA580C] text-white shadow-[0_4px_12px_rgba(234,88,12,0.28)]">
-          <i data-lucide="warehouse" class="h-5 w-5"></i>
-        </span>
+        <svg class="h-8 w-8 shrink-0" viewBox="0 0 40 36" fill="none" aria-hidden="true">
+          <path d="M2.5 13.5L20 3L37.5 13.5V32.5C37.5 33.6 36.6 34.5 35.5 34.5H31.5V16.8C31.5 15.25 30.25 14 28.7 14H11.3C9.75 14 8.5 15.25 8.5 16.8V34.5H4.5C3.4 34.5 2.5 33.6 2.5 32.5V13.5Z" fill="#EA580C"/>
+          <rect x="11" y="17" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+          <rect x="11" y="21.8" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+          <rect x="11" y="26.6" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+          <rect x="11" y="31.4" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+        </svg>
         <span class="flex flex-col leading-none">
-          <span class="flex items-center gap-2">
-            <span class="text-[#1E293B] font-bold text-lg tracking-tight">KTM-WDC</span>
-            <span class="hidden md:inline-flex items-center rounded-full bg-[#FFF7ED] border border-[#FED7AA] px-2.5 py-0.5 text-[11px] font-semibold text-[#EA580C]" data-i18n="brand_slogan">Space to grow. Room to move.</span>
-          </span>
-          <span class="text-[10px] font-mono uppercase tracking-[0.6px] text-[#64748B] mt-1">Warehouse &amp; Distribution Connect</span>
+          <span class="text-[#0F172A] font-extrabold text-lg tracking-tight">KTM-WDC</span>
+          <span class="text-[11px] font-medium text-[#64748B] mt-1">Warehouse &amp; Distribution Connect</span>
         </span>
       </a>
 
@@ -446,8 +447,14 @@
 <footer class="border-t border-[#E8E2D8] bg-[#FAF8F5] text-[#475569]">
   <div class="mx-auto max-w-7xl px-4 sm:px-6 pt-14 pb-8 grid md:grid-cols-[1.8fr_1fr_1fr] gap-10">
     <div>
-      <a href="/" class="inline-flex items-center gap-2.5 text-[#1E293B] font-bold text-lg">
-        <span class="grid h-8 w-8 place-items-center rounded-lg bg-[#EA580C] text-white"><i data-lucide="warehouse" class="h-4 w-4"></i></span>
+      <a href="/" class="inline-flex items-center gap-2.5 text-[#0F172A] font-extrabold text-lg">
+        <svg class="h-7 w-7 shrink-0" viewBox="0 0 40 36" fill="none" aria-hidden="true">
+          <path d="M2.5 13.5L20 3L37.5 13.5V32.5C37.5 33.6 36.6 34.5 35.5 34.5H31.5V16.8C31.5 15.25 30.25 14 28.7 14H11.3C9.75 14 8.5 15.25 8.5 16.8V34.5H4.5C3.4 34.5 2.5 33.6 2.5 32.5V13.5Z" fill="#EA580C"/>
+          <rect x="11" y="17" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+          <rect x="11" y="21.8" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+          <rect x="11" y="26.6" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+          <rect x="11" y="31.4" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+        </svg>
         <span>KTM-WDC</span>
       </a>
       <p class="mt-3 text-sm leading-relaxed max-w-sm">
@@ -524,6 +531,17 @@
 
     <button type="submit" id="loginSubmitBtn" class="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-navy px-5 py-3 font-semibold text-white shadow-sm hover:bg-slate-800">
       <i data-lucide="log-in" class="h-4 w-4"></i> Sign In
+    </button>
+
+    <div class="relative flex items-center py-1">
+      <div class="flex-grow border-t border-slate-200"></div>
+      <span class="mx-3 flex-shrink text-xs font-medium text-slate-400">or</span>
+      <div class="flex-grow border-t border-slate-200"></div>
+    </div>
+
+    <button type="button" id="googleSignInBtn" onclick="handleGoogleSignIn()" class="inline-flex w-full items-center justify-center gap-2.5 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-800 shadow-xs hover:bg-slate-50 transition">
+      <svg class="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/><path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/></svg>
+      Continue with Google
     </button>
 
     <p class="text-center text-sm text-slate-600">
@@ -956,6 +974,59 @@
     });
   }
 
+  window.handleGoogleSignIn = async function() {
+    const loginErr = document.getElementById('loginErr');
+    const gBtn = document.getElementById('googleSignInBtn');
+    if (loginErr) loginErr.classList.add('hidden');
+    if (!window.KwdcFirebaseAuth || typeof window.KwdcFirebaseAuth.signInWithGoogle !== 'function') {
+      if (loginErr) {
+        loginErr.textContent = 'Google Sign-In is still initializing. Please try again.';
+        loginErr.classList.remove('hidden');
+      }
+      return;
+    }
+    try {
+      if (gBtn) { gBtn.disabled = true; }
+      const { idToken } = await window.KwdcFirebaseAuth.signInWithGoogle();
+      window.__kwdcFirebaseIdToken = idToken;
+      const res = await fetch('/api/auth/firebase-session', {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+          'Authorization': 'Bearer ' + idToken
+        },
+        body: JSON.stringify({})
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        if (loginErr) {
+          loginErr.textContent = data.detail || 'Google sign-in verification failed.';
+          loginErr.classList.remove('hidden');
+        }
+        return;
+      }
+      localStorage.setItem('kwdc_user', JSON.stringify(data));
+      dlg.close();
+      updateV0AuthHeader();
+      if (data.user_role === 'superadmin') window.location.href = '/admin';
+      else if (data.user_role === 'property_owner') window.location.href = '/owner';
+      else if (data.user_role === 'fleet_partner') window.location.href = '/fleet';
+      else if (data.user_role === 'equipment_owner') window.location.href = '/equipment';
+      else if (data.user_role === 'security_agency') window.location.href = '/security';
+      else if (data.user_role === 'warehouse_incharge') window.location.href = '/incharge';
+      else window.location.href = '/marketplace';
+    } catch (err) {
+      if (loginErr) {
+        loginErr.textContent = err?.message || 'Google Sign-In cancelled or failed.';
+        loginErr.classList.remove('hidden');
+      }
+    } finally {
+      if (gBtn) { gBtn.disabled = false; }
+    }
+  };
+
   // 2. PARTNER REGISTRATION SUBMIT
   s1.addEventListener('submit', async e => {
     e.preventDefault();
@@ -1172,30 +1243,42 @@
     if (user && authArea) {
       let dest = '/marketplace';
       let label = 'My Bookings';
-      if (user.user_role === 'superadmin') { dest = '/admin'; label = '🛡️ SuperAdmin'; }
-      else if (user.user_role === 'property_owner') { dest = '/owner'; label = '🏠 My Space'; }
-      else if (user.user_role === 'fleet_partner') { dest = '/fleet'; label = '🚚 My Fleet'; }
-      else if (user.user_role === 'equipment_owner') { dest = '/equipment'; label = '🏗️ Machinery'; }
-      else if (user.user_role === 'security_agency') { dest = '/security'; label = '🛡️ Security'; }
-      else if (user.user_role === 'warehouse_incharge') { dest = '/incharge'; label = '📋 Incharge'; }
+      if (user.user_role === 'superadmin') { dest = '/admin'; label = 'SuperAdmin Portal'; }
+      else if (user.user_role === 'property_owner') { dest = '/owner'; label = 'My Space'; }
+      else if (user.user_role === 'fleet_partner') { dest = '/fleet'; label = 'My Fleet'; }
+      else if (user.user_role === 'equipment_owner') { dest = '/equipment'; label = 'Machinery'; }
+      else if (user.user_role === 'security_agency') { dest = '/security'; label = 'Security Portal'; }
+      else if (user.user_role === 'warehouse_incharge') { dest = '/incharge'; label = 'Incharge Portal'; }
 
       const desktopHtml = `
         <button onclick="toggleLanguage()" id="langBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[#E8E2D8] bg-white hover:border-[#EA580C] text-xs font-semibold text-[#1E293B] transition shadow-xs" title="भाषा परिवर्तन गर्नुहोस् / Switch Language">
           <span id="langFlag">🇳🇵</span> <span id="langLabel">नेपाली</span>
         </button>
-        <a href="${dest}" class="inline-flex items-center gap-2 rounded-full bg-[#EA580C] hover:bg-[#C2410C] px-4 py-2 text-xs font-bold text-white shadow-xs transition">
+        <a href="${dest}" class="inline-flex items-center gap-2 rounded-full bg-[#EA580C] hover:bg-[#C2410C] px-4 py-2 text-xs font-bold text-white shadow-xs transition whitespace-nowrap">
           ${label}
         </a>
-        <button onclick="handleLogout()" class="rounded-full border border-[#D6CCC0] bg-white hover:bg-[#F5F2ED] text-xs font-semibold text-[#475569] hover:text-[#1E293B] px-3.5 py-1.5 transition">
+        <button onclick="handleLogout()" class="hidden sm:inline-flex rounded-full border border-[#D6CCC0] bg-white hover:bg-[#F5F2ED] text-xs font-semibold text-[#475569] hover:text-[#1E293B] px-3.5 py-1.5 transition whitespace-nowrap">
           Sign Out
+        </button>
+        <button id="menuBtn" class="lg:hidden grid h-10 w-10 place-items-center rounded-full text-[#475569] hover:bg-[#F5F2ED]" aria-expanded="false" aria-controls="mobileNav" onclick="document.getElementById('mobileNav')?.classList.toggle('hidden')">
+          <span class="sr-only">Toggle menu</span>
+          <i data-lucide="menu" class="h-5 w-5"></i>
         </button>
       `;
       authArea.innerHTML = desktopHtml;
-      if (mobileAuth) mobileAuth.innerHTML = desktopHtml;
+      if (mobileAuth) {
+        mobileAuth.innerHTML = `
+          <a href="${dest}" class="inline-flex items-center justify-center gap-2 rounded-full bg-[#EA580C] px-4 py-2.5 font-bold text-white">${label}</a>
+          <button onclick="handleLogout()" class="inline-flex items-center justify-center gap-2 rounded-full border border-[#D6CCC0] bg-white px-4 py-2.5 font-bold text-[#1E293B]">Sign Out</button>
+        `;
+      }
+      if (window.lucide) lucide.createIcons();
     }
   };
 
   window.handleLogout = async function() {
+    window.__kwdcFirebaseIdToken = null;
+    try { await window.KwdcFirebaseAuth?.signOutGoogle?.(); } catch(e){}
     try { await fetch('/api/auth/logout', {method: 'POST'}); } catch(e){}
     localStorage.removeItem('kwdc_token');
     localStorage.removeItem('kwdc_user');
@@ -1502,5 +1585,5 @@
     }
   }, true);
 })();
-</script><script src="/static/js/kwdc_auth_recovery.js"></script></body>
+</script><script src="/static/js/firebase-auth.bundle.js"></script><script src="/static/js/kwdc_auth_recovery.js"></script></body>
 </html>

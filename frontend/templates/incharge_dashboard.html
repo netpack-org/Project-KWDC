@@ -51,81 +51,82 @@
 
   <div class="flex h-screen overflow-hidden">
     <!-- Left Drawer (Sidebar) -->
-    <aside id="leftDrawer" class="fixed inset-y-0 left-0 z-50 w-64 bg-[#131b2e] text-[#e0c0b1] flex flex-col border-r border-[#2d3449]/70 transform -translate-x-full lg:translate-x-0 lg:static transition-transform duration-300 ease-in-out">
-      <!-- Brand & Role Header (Figma Sidebar Top) -->
-      <div class="p-4 border-b border-[#2d3449]/70 flex items-center justify-between bg-[#060e20]/60">
-        <a href="/" class="flex items-center gap-2.5">
-          <span class="w-9 h-9 rounded bg-[#f97316] text-white grid place-items-center font-bold shadow-[0_0_8px_rgba(249,115,22,0.28)]">
-            <i data-lucide="clipboard-check" class="w-5 h-5"></i>
-          </span>
-          <div>
-            <div class="flex items-center gap-1.5">
-              <span class="font-bold text-[#dae2fd] text-base tracking-[-0.45px]">KTM-WDC</span>
-              <span class="bg-[#2d3449] text-[#ffb690] text-[10px] font-mono font-medium px-1.5 py-0.5 rounded-[2px] tracking-[0.4px] uppercase">OPS</span>
-            </div>
-            <p class="text-[10px] text-[#e0c0b1] font-mono uppercase tracking-[0.5px] mt-0.5" data-i18n="incharge_badge">Facility Incharge Staff</p>
+    <aside id="leftDrawer" class="fixed inset-y-0 left-0 z-50 w-64 bg-white text-slate-600 flex flex-col border-r border-slate-200 transform -translate-x-full lg:translate-x-0 lg:static transition-transform duration-300 ease-in-out">
+      <!-- Brand & Role Header -->
+      <div class="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between bg-white">
+        <a href="/" class="flex items-center gap-3 min-w-0">
+          <svg class="w-8 h-8 shrink-0" viewBox="0 0 40 36" fill="none" aria-hidden="true">
+            <path d="M2.5 13.5L20 3L37.5 13.5V32.5C37.5 33.6 36.6 34.5 35.5 34.5H31.5V16.8C31.5 15.25 30.25 14 28.7 14H11.3C9.75 14 8.5 15.25 8.5 16.8V34.5H4.5C3.4 34.5 2.5 33.6 2.5 32.5V13.5Z" fill="#EA580C"/>
+            <rect x="11" y="17" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+            <rect x="11" y="21.8" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+            <rect x="11" y="26.6" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+            <rect x="11" y="31.4" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+          </svg>
+          <div class="min-w-0">
+            <span class="font-extrabold text-slate-900 text-base tracking-tight block leading-none">KTM-WDC</span>
+            <p class="text-[11px] text-slate-500 font-medium truncate mt-1" data-i18n="incharge_badge">Facility Incharge Staff</p>
           </div>
         </a>
-        <button onclick="toggleDrawer()" class="lg:hidden text-[#e0c0b1] hover:text-white p-1 rounded hover:bg-white/5">
+        <button onclick="toggleDrawer()" class="lg:hidden text-slate-500 hover:text-slate-900 p-1 rounded hover:bg-slate-100">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
 
       <!-- Navigation Drawer Items -->
-      <nav class="flex-1 overflow-y-auto p-3 space-y-1 text-[13px]" id="inchargeNav">
-        <p class="px-2 py-1 text-[10px] font-mono uppercase tracking-[0.5px] text-[#e0c0b1]/70">TERMINAL OPERATIONS</p>
-        <button type="button" onclick="switchTab('facilities')" id="nav-facilities" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-white bg-white/10">
+      <nav class="flex-1 overflow-y-auto p-3 space-y-0.5 text-[13px]" id="inchargeNav">
+        <p class="px-2 py-1 text-[10px] font-mono font-semibold uppercase tracking-[0.5px] text-slate-400">TERMINAL OPERATIONS</p>
+        <button type="button" onclick="switchTab('facilities')" id="nav-facilities" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-white bg-white/10">
           <span class="flex items-center gap-2.5"><i data-lucide="building" class="w-4 h-4"></i> <span data-i18n="nav_facilities">Assigned Facilities</span></span>
-          <span id="badgeFacilitiesCount" class="text-[10px] font-mono font-semibold bg-[#2d3449] px-1.5 py-0.5 rounded-[2px] text-[#ffb690]">0</span>
+          <span id="badgeFacilitiesCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
         </button>
 
-        <button type="button" onclick="switchTab('gatepass')" id="nav-gatepass" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-          <span class="flex items-center gap-2.5"><i data-lucide="scan-barcode" class="w-4 h-4 text-[#4edea3]"></i> <span data-i18n="nav_gatepass">Digital Gate Passes</span></span>
-          <span id="badgeGateCount" class="text-[10px] font-mono font-semibold bg-[#4edea3]/15 text-[#4edea3] px-1.5 py-0.5 rounded-[2px]">0</span>
+        <button type="button" onclick="switchTab('gatepass')" id="nav-gatepass" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+          <span class="flex items-center gap-2.5"><i data-lucide="scan-barcode" class="w-4 h-4"></i> <span data-i18n="nav_gatepass">Digital Gate Passes</span></span>
+          <span id="badgeGateCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
         </button>
 
-        <button type="button" onclick="switchTab('stock')" id="nav-stock" class="w-full flex items-center justify-between px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-          <span class="flex items-center gap-2.5"><i data-lucide="boxes" class="w-4 h-4 text-[#89ceff]"></i> <span>Client Stock Dock</span></span>
-          <span id="badgeStockQueueCount" class="text-[10px] font-mono font-semibold bg-[#89ceff]/15 text-[#89ceff] px-1.5 py-0.5 rounded-[2px]">0</span>
+        <button type="button" onclick="switchTab('stock')" id="nav-stock" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+          <span class="flex items-center gap-2.5"><i data-lucide="boxes" class="w-4 h-4"></i> <span>Client Stock Dock</span></span>
+          <span id="badgeStockQueueCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
         </button>
 
-        <button type="button" onclick="switchTab('logs')" id="nav-logs" class="w-full flex items-center gap-2.5 px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-          <i data-lucide="clipboard-list" class="w-4 h-4 text-[#89ceff]"></i> <span data-i18n="nav_logs">Shift Inspection Logs</span>
+        <button type="button" onclick="switchTab('logs')" id="nav-logs" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium transition text-slate-600">
+          <i data-lucide="clipboard-list" class="w-4 h-4"></i> <span data-i18n="nav_logs">Shift Inspection Logs</span>
         </button>
 
-        <button type="button" onclick="switchTab('hazards')" id="nav-hazards" class="w-full flex items-center gap-2.5 px-3 py-2 rounded font-medium transition text-[#e0c0b1] hover:text-white hover:bg-[#171f33]">
-          <i data-lucide="alert-triangle" class="w-4 h-4 text-[#ffb690]"></i> <span data-i18n="nav_hazards">Hazard / Seepage Alert</span>
+        <button type="button" onclick="switchTab('hazards')" id="nav-hazards" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium transition text-slate-600">
+          <i data-lucide="alert-triangle" class="w-4 h-4"></i> <span data-i18n="nav_hazards">Hazard / Seepage Alert</span>
         </button>
 
-        <div class="pt-4 border-t border-[#2d3449]/70 mt-4 space-y-2">
-          <button type="button" onclick="openGatePassModal()" class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded font-bold transition text-white bg-[#f97316] hover:bg-[#ea580c] text-xs shadow-[0_0_8px_rgba(249,115,22,0.25)]">
+        <div class="pt-4 border-t border-slate-200 mt-4 space-y-2">
+          <button type="button" onclick="openGatePassModal()" class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg font-bold transition text-white bg-[#ea580c] hover:bg-[#c2410c] text-xs shadow-sm">
             <i data-lucide="plus-circle" class="w-4 h-4"></i> <span data-i18n="btn_issue_gatepass">Issue New Gate Pass</span>
           </button>
 
-          <button type="button" onclick="triggerPoliceAlert()" class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded font-mono font-bold transition text-[#ffb4ab] bg-[#93000a]/60 hover:bg-[#93000a] text-[11px] border border-[#ffb4ab]/30">
+          <button type="button" onclick="triggerPoliceAlert()" class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg font-semibold transition text-rose-700 bg-rose-50 hover:bg-rose-100 text-[11px] border border-rose-200">
             <i data-lucide="siren" class="w-4 h-4"></i> <span data-i18n="btn_police">1-Click Police Escalation</span>
           </button>
         </div>
       </nav>
 
       <!-- Drawer Footer: Operational Status & User Profile -->
-      <div class="p-3.5 border-t border-[#2d3449]/70 bg-[#060e20]/40 space-y-2.5">
-        <div class="px-2.5 py-2 rounded bg-[#171f33] border border-[#2d3449]/70">
-          <div class="flex items-center gap-1.5 text-[10px] font-mono text-[#4edea3] uppercase">
-            <span class="w-2 h-2 rounded-full bg-[#00b07a]"></span> DOCK TELEMETRY ONLINE
+      <div class="p-3.5 border-t border-slate-200 bg-slate-50 space-y-2.5">
+        <div class="px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200">
+          <div class="flex items-center gap-1.5 text-[10px] font-mono font-semibold text-emerald-700 uppercase">
+            <span class="w-2 h-2 rounded-full bg-emerald-600"></span> DOCK TELEMETRY ONLINE
           </div>
         </div>
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2.5 overflow-hidden">
-            <div class="w-8 h-8 rounded-lg bg-[#ffb690] text-[#582200] font-bold grid place-items-center text-xs shrink-0" id="inchargeAvatar">
+            <div class="w-8 h-8 rounded-full bg-orange-100 text-[#ea580c] font-bold grid place-items-center text-xs shrink-0" id="inchargeAvatar">
               WI
             </div>
             <div class="truncate">
-              <p class="text-xs font-semibold text-[#dae2fd] truncate" id="inchargeName">Facility Incharge</p>
-              <p class="text-[10px] font-mono text-[#ffb690] truncate" id="inchargeEmail">incharge@kwdc.com.np</p>
+              <p class="text-xs font-semibold text-slate-900 truncate" id="inchargeName">Facility Incharge</p>
+              <p class="text-[10px] font-mono text-slate-500 truncate" id="inchargeEmail">incharge@kwdc.com.np</p>
             </div>
           </div>
-          <button onclick="handleLogout()" title="Sign Out" class="p-1.5 rounded text-[#e0c0b1] hover:text-[#ffb4ab] hover:bg-white/5 transition">
+          <button onclick="handleLogout()" title="Sign Out" class="p-1.5 rounded text-slate-500 hover:text-rose-600 hover:bg-slate-200/60 transition">
             <i data-lucide="log-out" class="w-4 h-4"></i>
           </button>
         </div>
@@ -135,29 +136,57 @@
     <!-- Main Content Workspace -->
     <div class="flex-1 flex flex-col min-w-0 overflow-y-auto">
       <!-- Top Workspace Bar -->
-      <header class="h-16 border-b px-3 sm:px-6 flex items-center justify-between gap-2 sticky top-0 z-30">
-        <div class="flex items-center gap-2 sm:gap-3 min-w-0">
-          <button onclick="toggleDrawer()" class="lg:hidden p-2 rounded text-[#e0c0b1] hover:bg-[#171f33] shrink-0">
+      <header class="h-16 border-b border-slate-200 bg-white/95 px-4 sm:px-6 flex items-center justify-between gap-3 sticky top-0 z-30">
+        <div class="flex items-center gap-2.5 min-w-0 flex-1 max-w-xl">
+          <button onclick="toggleDrawer()" class="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100 shrink-0">
             <i data-lucide="menu" class="w-5 h-5"></i>
           </button>
-          <div class="min-w-0">
-            <h1 class="text-sm sm:text-base font-bold text-[#dae2fd] truncate" id="pageTitle" data-i18n="incharge_title">Warehouse Operations &amp; Gate Control</h1>
-            <p class="text-[11px] font-mono text-[#e0c0b1] hidden sm:block truncate" data-i18n="incharge_subtitle">On-Site Facility Oversight • Inward/Outward Gate Passes • Shift Audits</p>
+
+          <div id="kwdcGlobalSearchWrap" class="relative flex-1 max-w-md">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input id="kwdcGlobalSearchInput" type="search" autocomplete="off" placeholder="Search assigned facilities, gate passes, or SKUs..." class="w-full pl-9 pr-12 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#ea580c] focus:outline-none transition" />
+            <kbd class="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono text-slate-400 bg-white border border-slate-200 rounded absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none">⌘K</kbd>
+            <div id="kwdcGlobalSearchResults" class="kwdc-search-dropdown hidden absolute left-0 right-0 mt-1.5 max-h-80 overflow-y-auto z-50"></div>
           </div>
+          <span id="pageTitle" class="hidden xl:inline-block text-xs font-medium text-slate-400 truncate shrink-0" data-i18n="incharge_title">Warehouse Operations &amp; Gate Control</span>
         </div>
 
-        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          <button onclick="const u=JSON.parse(localStorage.getItem('kwdc_user')||'null'); if(!localStorage.getItem('kwdc_token')){ openKwdcPortalSignInModal({title:'Warehouse Incharge Sign In'}); } else { openKwdcForgotPasswordModal(u?.email||'', false); }" id="inchargeAuthTopBtn" class="inline-flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded border border-[#2d3449] bg-[#131b2e] hover:border-[#f97316] text-[11px] sm:text-xs font-mono font-semibold text-[#ffb690] whitespace-nowrap shrink-0 transition">
-            <i data-lucide="key-round" class="w-3.5 h-3.5 shrink-0"></i> <span id="inchargeAuthTopLabel" class="hidden sm:inline">Sign In / Reset PW</span><span class="sm:hidden">Auth</span>
-          </button>
-          <button onclick="toggleLanguage()" id="langBtn" class="inline-flex items-center gap-1 px-2 sm:px-3 py-1.5 rounded border border-[#2d3449] bg-[#131b2e] hover:border-[#f97316] text-[11px] sm:text-xs font-mono font-semibold text-[#dae2fd] whitespace-nowrap shrink-0 transition" title="भाषा परिवर्तन गर्नुहोस् / Switch Language">
+        <div class="flex items-center gap-2 shrink-0">
+          <button onclick="toggleLanguage()" id="langBtn" class="kwdc-header-util inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 whitespace-nowrap shrink-0 transition" title="भाषा परिवर्तन गर्नुहोस् / Switch Language">
             <span id="langFlag">🇳🇵</span>
             <span id="langLabel">नेपाली</span>
           </button>
 
-          <button onclick="openGatePassModal()" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded bg-[#f97316] hover:bg-[#ea580c] text-white text-[11px] sm:text-xs font-bold whitespace-nowrap shrink-0 shadow-[0_0_8px_rgba(249,115,22,0.25)] transition">
+          <button onclick="openGatePassModal()" class="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#ea580c] hover:bg-[#c2410c] text-white text-xs font-bold whitespace-nowrap shrink-0 shadow-sm transition">
             <i data-lucide="scan-barcode" class="w-4 h-4 shrink-0"></i> <span data-i18n="btn_quick_gate">Gate Pass</span>
           </button>
+
+          <!-- User Profile Dropdown -->
+          <div id="kwdcProfileMenuWrap" class="relative">
+            <button type="button" id="kwdcProfileBtn" onclick="toggleKwdcProfileMenu()" aria-expanded="false" class="inline-flex items-center gap-2 pl-1.5 pr-2 py-1 rounded-lg hover:bg-slate-50 border border-transparent hover:border-slate-200 transition">
+              <span id="kwdcTopUserAvatar" data-default-initials="WI" class="w-8 h-8 rounded-full bg-slate-900 text-white text-xs font-bold grid place-items-center shrink-0">WI</span>
+              <span class="hidden md:flex flex-col text-left leading-tight">
+                <span class="text-xs font-semibold text-slate-900 truncate max-w-[130px]" id="kwdcTopUserName">Facility Incharge</span>
+                <span class="text-[11px] text-slate-500" id="kwdcTopUserRole">Incharge</span>
+              </span>
+              <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400"></i>
+            </button>
+            <div id="kwdcProfileDropdown" class="hidden absolute right-0 mt-1.5 w-56 rounded-xl border border-slate-200 bg-white shadow-lg py-1.5 z-50 text-xs">
+              <div class="px-3.5 py-2 border-b border-slate-100">
+                <p class="font-semibold text-slate-900 truncate" id="kwdcDropUserName">Facility Incharge</p>
+                <p class="text-[11px] font-mono text-slate-500 truncate" id="kwdcDropUserEmail">incharge@kwdc.com.np</p>
+              </div>
+              <button type="button" id="inchargeAuthTopBtn" onclick="toggleKwdcProfileMenu(false); triggerKwdcProfilePasswordAction();" class="w-full text-left px-3.5 py-2 hover:bg-slate-50 text-slate-700 font-medium flex items-center gap-2">
+                <i data-lucide="key-round" class="w-3.5 h-3.5 text-slate-400"></i>
+                <span id="kwdcDropResetPwLabel">Reset Password</span>
+                <span id="inchargeAuthTopLabel" class="sr-only">Reset Password</span>
+              </button>
+              <button type="button" onclick="handleLogout()" class="w-full text-left px-3.5 py-2 hover:bg-rose-50 text-rose-600 font-medium flex items-center gap-2 border-t border-slate-100 mt-1 pt-2">
+                <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+                <span>Sign Out</span>
+              </button>
+            </div>
+          </div>
         </div>
       </header>
 
@@ -604,10 +633,12 @@
     }
 
     function getAuthHeaders() {
-      const token = localStorage.getItem('kwdc_token');
+      const token = localStorage.getItem('kwdc_token') || sessionStorage.getItem('kwdc_token');
+      const hasToken = token && token !== 'null' && token !== 'undefined';
       return {
         'Content-Type': 'application/json',
-        'Authorization': token ? `Bearer ${token}` : ''
+        'X-Requested-With': 'XMLHttpRequest',
+        ...(hasToken ? { 'Authorization': `Bearer ${token}` } : {})
       };
     }
 
@@ -665,7 +696,7 @@
     }
 
     function switchTab(tabId) {
-      const tabs = ['facilities', 'gatepass', 'logs', 'hazards'];
+      const tabs = ['facilities', 'gatepass', 'stock', 'logs', 'hazards'];
       tabs.forEach(t => {
         const view = document.getElementById(`view-${t}`);
         const nav = document.getElementById(`nav-${t}`);
@@ -1238,28 +1269,27 @@
       window.location.replace('/login');
     }
 
-    document.addEventListener('DOMContentLoaded', () => {
-      const user = JSON.parse(localStorage.getItem('kwdc_user') || 'null');
-      const token = localStorage.getItem('kwdc_token') || sessionStorage.getItem('kwdc_token');
-      if (!token) {
-        window.location.replace('/login');
-        return;
-      }
+    document.addEventListener('DOMContentLoaded', async () => {
+      const verifiedUser = window.ensureKwdcSession
+        ? await window.ensureKwdcSession({ redirectOnFail: true })
+        : null;
+      if (!verifiedUser) return;
+      const user = verifiedUser || JSON.parse(localStorage.getItem('kwdc_user') || 'null');
       if (user) {
         document.getElementById('inchargeName').textContent = user.full_name || 'Facility Incharge';
         document.getElementById('inchargeEmail').textContent = user.email || 'incharge@kwdc.com.np';
         document.getElementById('inchargeAvatar').textContent = (user.full_name || 'WI').substring(0, 2).toUpperCase();
-      }
-      if (user && token) {
         const lbl = document.getElementById('inchargeAuthTopLabel');
         if (lbl) lbl.textContent = 'Reset Password';
       }
       const savedLang = localStorage.getItem('kwdc_lang') || 'en';
       applyTranslations(savedLang);
       loadAssignedFacilities();
+      if (window.syncKwdcPortalProfile) window.syncKwdcPortalProfile();
       lucide.createIcons();
     });
   </script>
+  <script src="/static/js/kwdc_portal_ui.js"></script>
   <script src="/static/js/kwdc_auth_recovery.js"></script>
 </body>
 </html>

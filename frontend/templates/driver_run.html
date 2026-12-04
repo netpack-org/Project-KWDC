@@ -46,17 +46,22 @@
   <!-- Toast Notification HUD -->
   <div id="toastContainer" class="fixed top-4 inset-x-4 z-50 flex flex-col gap-2 max-w-sm mx-auto pointer-events-none"></div>
 
-  <!-- Screen 1: Driver Mobile & PIN Sign-In (Figma Light Workspace Cab Login) -->
+  <!-- Screen 1: Driver Mobile & PIN Sign-In -->
   <div id="driverLoginScreen" class="flex-1 flex flex-col justify-center px-4 py-8 max-w-md w-full mx-auto">
     <div class="text-center mb-6">
-      <div class="w-16 h-16 rounded-xl bg-[#f97316] text-white font-black grid place-items-center mx-auto mb-3 shadow-[0_6px_18px_rgba(249,115,22,0.28)]">
-        <i data-lucide="truck" class="w-8 h-8"></i>
-      </div>
-      <div class="flex items-center justify-center gap-2">
-        <h1 class="text-2xl font-bold text-[#0f172a] tracking-[-0.45px]">KTM-WDC</h1>
-        <span class="bg-[#131b2e] text-[#ffb690] text-[10px] font-mono font-semibold px-2 py-0.5 rounded-[2px] tracking-[0.4px] uppercase">CAB OS</span>
-      </div>
-      <p class="text-[11px] font-mono text-[#ea580c] font-bold uppercase tracking-[0.5px] mt-1.5" data-i18n="login_sub">Field Driver Cab Terminal</p>
+      <a href="/" class="inline-flex items-center justify-center gap-3 mb-2">
+        <svg class="w-10 h-10 shrink-0" viewBox="0 0 40 36" fill="none" aria-hidden="true">
+          <path d="M2.5 13.5L20 3L37.5 13.5V32.5C37.5 33.6 36.6 34.5 35.5 34.5H31.5V16.8C31.5 15.25 30.25 14 28.7 14H11.3C9.75 14 8.5 15.25 8.5 16.8V34.5H4.5C3.4 34.5 2.5 33.6 2.5 32.5V13.5Z" fill="#EA580C"/>
+          <rect x="11" y="17" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+          <rect x="11" y="21.8" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+          <rect x="11" y="26.6" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+          <rect x="11" y="31.4" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+        </svg>
+        <div class="text-left">
+          <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight leading-none">KTM-WDC</h1>
+          <p class="text-xs font-medium text-[#ea580c] mt-1" data-i18n="login_sub">Field Driver Cab Terminal</p>
+        </div>
+      </a>
       <p class="text-xs text-[#64748b] mt-1" data-i18n="login_hint">Enter your mobile phone number and 4-digit PIN provided by your fleet manager.</p>
     </div>
 
@@ -100,23 +105,30 @@
 
   <!-- Screen 2: Active Driver Cab Cockpit (Post-Login — Figma Mobile HUD Parity) -->
   <div id="driverCockpitScreen" class="hidden flex-1 flex flex-col max-w-md w-full mx-auto pb-20">
-    <!-- Top Frosted Driver Telemetry Bar -->
-    <header class="sticky top-0 z-30 px-3 py-2.5 flex items-center justify-between border-b border-[#2d3449]/70">
-      <div class="min-w-0">
-        <div class="flex items-center gap-1.5 text-[10px] font-mono font-medium tracking-[0.5px] uppercase text-[#4edea3]">
-          <span class="w-2 h-2 rounded-full bg-[#00b07a] animate-pulse shrink-0"></span>
-          <span>ON DUTY &bull; GPS ONLINE</span>
-        </div>
-        <div class="flex items-center gap-1.5 mt-0.5">
-          <p class="text-xs font-mono font-bold text-[#dae2fd] truncate" id="hudVehiclePlate">Vehicle: Active</p>
+    <!-- Top Driver Telemetry Bar (Light Chrome) -->
+    <header class="sticky top-0 z-30 px-3 py-2.5 flex items-center justify-between border-b border-slate-200 bg-white">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <svg class="w-6 h-6 shrink-0" viewBox="0 0 40 36" fill="none" aria-hidden="true">
+          <path d="M2.5 13.5L20 3L37.5 13.5V32.5C37.5 33.6 36.6 34.5 35.5 34.5H31.5V16.8C31.5 15.25 30.25 14 28.7 14H11.3C9.75 14 8.5 15.25 8.5 16.8V34.5H4.5C3.4 34.5 2.5 33.6 2.5 32.5V13.5Z" fill="#EA580C"/>
+          <rect x="11" y="17" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+          <rect x="11" y="21.8" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+          <rect x="11" y="26.6" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+          <rect x="11" y="31.4" width="18" height="3.1" rx="0.8" fill="#EA580C"/>
+        </svg>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5 text-[10px] font-mono font-semibold tracking-[0.5px] uppercase text-emerald-700">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
+            <span>ON DUTY &bull; GPS ONLINE</span>
+          </div>
+          <p class="text-xs font-mono font-bold text-slate-900 truncate mt-0.5" id="hudVehiclePlate">Vehicle: Active</p>
         </div>
       </div>
 
       <div class="flex items-center gap-1.5 shrink-0">
-        <button onclick="toggleDriverLang()" class="px-2.5 py-1.5 rounded-[2px] border border-[#2d3449] bg-[#131b2e] text-[10px] font-mono font-semibold text-[#e0c0b1] hover:text-[#dae2fd] transition">
+        <button onclick="toggleDriverLang()" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-medium text-slate-700 hover:bg-slate-50 transition">
           <span id="cockpitLangLabel">नेपाली</span>
         </button>
-        <button onclick="handleDriverLogout()" title="Sign Out" class="min-h-[34px] px-2.5 py-1 rounded-[2px] bg-[#93000a]/80 hover:bg-[#93000a] text-[#ffb4ab] font-mono text-[10px] font-semibold flex items-center gap-1 transition">
+        <button onclick="handleDriverLogout()" title="Sign Out" class="min-h-[34px] px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-mono text-[10px] font-semibold flex items-center gap-1 transition">
           <i data-lucide="log-out" class="w-3.5 h-3.5"></i> OUT
         </button>
       </div>
@@ -301,22 +313,22 @@
 
     </main>
 
-    <!-- Fixed Mobile Bottom Navigation Bar (Figma 1:9812) -->
-    <nav class="fixed bottom-0 inset-x-0 z-30 max-w-md mx-auto backdrop-blur-[24px] bg-[rgba(11,19,38,0.92)] border-t border-[#2d3449]/70 shadow-[0_-2px_12px_rgba(0,0,0,0.45)]">
+    <!-- Fixed Mobile Bottom Navigation Bar (Clean Light Chrome) -->
+    <nav class="fixed bottom-0 inset-x-0 z-30 max-w-md mx-auto bg-white border-t border-slate-200 shadow-sm">
       <div class="grid grid-cols-4 h-16 px-1">
-        <button onclick="window.scrollTo({top:0, behavior:'smooth'})" class="flex flex-col items-center justify-center gap-1 rounded-[2px] bg-[#222a3d]/60 text-[#ffb690] font-mono text-[10px]">
+        <button onclick="window.scrollTo({top:0, behavior:'smooth'})" class="flex flex-col items-center justify-center gap-1 rounded-lg bg-[#fff7ed] text-[#ea580c] font-semibold text-[11px]">
           <i data-lucide="compass" class="w-4 h-4"></i>
           <span>Trip &amp; Nav</span>
         </button>
-        <button onclick="document.getElementById('independentLoadBoardCard')?.scrollIntoView({behavior:'smooth'})" class="flex flex-col items-center justify-center gap-1 rounded-[2px] text-[#e0c0b1] hover:text-[#dae2fd] font-mono text-[10px]">
+        <button onclick="document.getElementById('independentLoadBoardCard')?.scrollIntoView({behavior:'smooth'})" class="flex flex-col items-center justify-center gap-1 rounded-lg text-slate-600 hover:text-slate-900 font-medium text-[11px]">
           <i data-lucide="package" class="w-4 h-4"></i>
           <span>Loads</span>
         </button>
-        <button onclick="openGatePassModal()" class="flex flex-col items-center justify-center gap-1 rounded-[2px] text-[#e0c0b1] hover:text-[#dae2fd] font-mono text-[10px]">
+        <button onclick="openGatePassModal()" class="flex flex-col items-center justify-center gap-1 rounded-lg text-slate-600 hover:text-slate-900 font-medium text-[11px]">
           <i data-lucide="qr-code" class="w-4 h-4"></i>
           <span>Gatepass</span>
         </button>
-        <button onclick="loadDriverCockpit()" class="flex flex-col items-center justify-center gap-1 rounded-[2px] text-[#e0c0b1] hover:text-[#dae2fd] font-mono text-[10px]">
+        <button onclick="loadDriverCockpit()" class="flex flex-col items-center justify-center gap-1 rounded-lg text-slate-600 hover:text-slate-900 font-medium text-[11px]">
           <i data-lucide="refresh-cw" class="w-4 h-4"></i>
           <span>Sync</span>
         </button>
@@ -324,14 +336,14 @@
     </nav>
   </div>
 
-  <!-- Modal 1: Warehouse QR Gate Pass (Dark Header + Light Body) -->
+  <!-- Modal 1: Warehouse QR Gate Pass -->
   <dialog id="gatePassModal" class="rounded-xl shadow-2xl p-0 w-full max-w-sm border border-[#e2e8f0] bg-white text-[#0f172a] backdrop:bg-slate-900/60">
-    <div class="kwdc-modal-header p-4 border-b border-[#2d3449] flex items-center justify-between bg-[#131b2e] rounded-t-xl">
+    <div class="kwdc-modal-header p-4 border-b border-slate-200 flex items-center justify-between bg-white rounded-t-xl">
       <div class="flex items-center gap-2">
-        <i data-lucide="shield-check" class="w-5 h-5 text-[#4edea3]"></i>
-        <h3 class="font-bold text-sm text-white" data-i18n="gate_pass_title">Warehouse Security Gate Pass</h3>
+        <i data-lucide="shield-check" class="w-5 h-5 text-emerald-600"></i>
+        <h3 class="font-bold text-sm text-slate-900" data-i18n="gate_pass_title">Warehouse Security Gate Pass</h3>
       </div>
-      <button onclick="document.getElementById('gatePassModal').close()" class="p-1 rounded-lg text-[#cbd5e1] hover:text-white">
+      <button onclick="document.getElementById('gatePassModal').close()" class="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
         <i data-lucide="x" class="w-5 h-5"></i>
       </button>
     </div>
@@ -356,12 +368,12 @@
 
   <!-- Modal 2: Delivery Completion & e-POD with Consignee OTP -->
   <dialog id="completeDeliveryModal" class="rounded-xl shadow-2xl p-0 w-full max-w-sm border border-[#e2e8f0] bg-white text-[#0f172a] backdrop:bg-slate-900/60">
-    <div class="kwdc-modal-header p-4 border-b border-[#2d3449] flex items-center justify-between bg-[#131b2e] text-white rounded-t-xl">
+    <div class="kwdc-modal-header p-4 border-b border-slate-200 flex items-center justify-between bg-white text-slate-900 rounded-t-xl">
       <div class="flex items-center gap-2">
-        <i data-lucide="package-check" class="w-5 h-5 text-[#4edea3]"></i>
-        <h3 class="font-bold text-sm text-white" data-i18n="modal_epod_title">Complete Delivery (e-POD)</h3>
+        <i data-lucide="package-check" class="w-5 h-5 text-emerald-600"></i>
+        <h3 class="font-bold text-sm text-slate-900" data-i18n="modal_epod_title">Complete Delivery (e-POD)</h3>
       </div>
-      <button onclick="document.getElementById('completeDeliveryModal').close()" class="p-1 rounded-lg text-[#cbd5e1] hover:text-white">
+      <button onclick="document.getElementById('completeDeliveryModal').close()" class="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
         <i data-lucide="x" class="w-5 h-5"></i>
       </button>
     </div>
