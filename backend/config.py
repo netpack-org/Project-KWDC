@@ -64,6 +64,8 @@ class Settings(BaseSettings):
     BREVO_API_KEY: str = get_brevo_key()
     BREVO_SENDER_EMAIL: str = os.getenv("BREVO_SENDER_EMAIL", "").strip()
     BREVO_SENDER_NAME: str = os.getenv("BREVO_SENDER_NAME", "KTM-WDC").strip()
+    # Optional: where admin alerts go (comma-separated). Empty = every SuperAdmin account email.
+    ADMIN_NOTIFICATION_EMAIL: str = os.getenv("ADMIN_NOTIFICATION_EMAIL", "").strip()
 
     # SMS Gateway Providers (Sparrow SMS for Nepal, Twilio for International, else Dev Outbox)
     SPARROW_SMS_TOKEN: str = os.getenv("SPARROW_SMS_TOKEN", "").strip()

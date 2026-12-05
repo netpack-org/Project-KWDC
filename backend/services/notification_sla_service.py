@@ -155,6 +155,17 @@ def try_activate_booking_option_a(db: Session, booking: WarehouseRequest) -> boo
             related_type="BOOKING",
             related_id=booking.id,
         )
+
+    # Emails: client gets lease details + contract; owner gets a notice WITHOUT client details.
+    from backend.services import notification_emails
+    client_user = booking.client or db.query(User).filter(User.id == booking.client_id).first()
+    if client_user:
+        notification_emails.lease_activated_client(booking, client_user, wh)
+    owner_user = (wh.owner if wh else None) or (
+        db.query(User).filter(User.id == wh.owner_id).first() if wh and wh.owner_id else None
+    )
+    if owner_user and wh:
+        notification_emails.lease_activated_owner(booking, owner_user, wh)
     return True
 
 

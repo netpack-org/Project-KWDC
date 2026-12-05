@@ -363,6 +363,8 @@ def list_warehouse_space(
         related_id=new_warehouse.id,
         commit=True,
     )
+    from backend.services import notification_emails
+    notification_emails.warehouse_listed_admin(db, new_warehouse, current_user, payload.photo_urls or [])
 
     return {
         "message": "Property submitted for verification! Our team will audit the specs and dispatch your Master Commercial Agreement.",

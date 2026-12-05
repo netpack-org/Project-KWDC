@@ -83,11 +83,8 @@ def register_user(payload: UserRegister, db: Session = Depends(get_db)):
     db.refresh(new_user)
 
     # Send OTP Email + SMS (Sparrow/Twilio/Dev Outbox)
-    email_dispatched = send_otp_email(
-        to_email=new_user.email,
-        to_name=new_user.full_name,
-        otp_code=otp_code
-    )
+    from backend.services import notification_emails
+    email_dispatched = notification_emails.signup_welcome(new_user, otp_code)
     sms_result = send_sms(
         db=db,
         phone_number=new_user.phone_number,
@@ -378,6 +375,9 @@ def submit_kyc(
         related_id=current_user.id,
         commit=True,
     )
+    from backend.services import notification_emails
+    notification_emails.kyc_submitted_admin(db, current_user)
+    notification_emails.kyc_submitted_user(current_user)
 
     return {
         "message": "KYC documentation submitted successfully for compliance review.",
@@ -420,6 +420,11 @@ def admin_verify_kyc(
         msg = f"KYC for {user.full_name} has been REJECTED."
 
     db.commit()
+    from backend.services import notification_emails
+    if approve:
+        notification_emails.kyc_approved(user, admin_notes or "")
+    else:
+        notification_emails.kyc_rejected(user, admin_notes or "")
     return {"message": msg, "kyc_status": user.kyc_status.value}
 
 @router.get("/me")

@@ -425,12 +425,8 @@ def approve_warehouse_listing(
     # Send Notification Email + In-App Property Owner Notification
     email_sent = False
     if owner:
-        email_sent = send_contract_approval_email(
-            to_email=owner.email,
-            owner_name=owner.full_name,
-            warehouse_title=warehouse.title,
-            contract_url=contract_url
-        )
+        from backend.services import notification_emails
+        email_sent = notification_emails.warehouse_approved_owner(warehouse, owner, contract_data)
         create_client_notification(
             db,
             user_id=owner.id,
@@ -1511,6 +1507,15 @@ def set_user_kyc_status(
             _append_history("UNDER_REVIEW", payload.admin_notes or "Returned to review")
 
     db.commit()
+    from backend.services import notification_emails
+    if status_upper in ["APPROVED", "VERIFIED"]:
+        notification_emails.kyc_approved(u, payload.admin_notes or "")
+    elif status_upper == "RESUBMISSION_REQUESTED":
+        notification_emails.kyc_resubmission(
+            u, [f.strip() for f in (payload.flagged_fields or []) if f and f.strip()], payload.admin_notes or ""
+        )
+    elif status_upper == "REJECTED":
+        notification_emails.kyc_rejected(u, payload.admin_notes or "")
     return {"message": f"KYC status for '{u.full_name}' updated to {u.kyc_status.value}.", "kyc_status": u.kyc_status.value}
 
 @router.get("/system-status")

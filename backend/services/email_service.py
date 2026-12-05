@@ -12,13 +12,16 @@ def send_email_via_brevo(
     to_email: str,
     to_name: str,
     subject: str,
-    html_content: str
+    html_content: str,
+    attachments: Optional[list] = None,
 ) -> bool:
     """
     Dispatches a transactional email using Brevo REST API v3.
+    attachments: optional list of (filename, bytes) tuples.
     """
     if not settings.BREVO_API_KEY or "your-brevo" in settings.BREVO_API_KEY:
-        print(f"[EMAIL MOCK] To: {to_email} | Subject: {subject}")
+        names = ", ".join(a[0] for a in (attachments or []))
+        print(f"[EMAIL MOCK] To: {to_email} | Subject: {subject}" + (f" | Attachments: {names}" if names else ""))
         return True
 
     headers = {
@@ -41,9 +44,14 @@ def send_email_via_brevo(
         "subject": subject,
         "htmlContent": html_content
     }
+    if attachments:
+        import base64
+        payload["attachment"] = [
+            {"name": name, "content": base64.b64encode(data).decode("ascii")} for name, data in attachments
+        ]
 
     try:
-        response = requests.post(BREVO_API_URL, json=payload, headers=headers, timeout=10)
+        response = requests.post(BREVO_API_URL, json=payload, headers=headers, timeout=15)
         if response.status_code in (200, 201, 202):
             print(f"[BREVO EMAIL SUCCESS] Sent to {to_email}: {subject}")
             return True

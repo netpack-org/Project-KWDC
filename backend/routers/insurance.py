@@ -83,6 +83,8 @@ def request_stock_insurance(
         related_id=policy.id,
         commit=True,
     )
+    from backend.services import notification_emails
+    notification_emails.insurance_requested_admin(db, policy, current_user, warehouse)
 
     return {
         "message": "Stock insurance application submitted! SuperAdmin is binding with underwriter.",
@@ -234,6 +236,11 @@ def process_insurance_policy(
 
     db.commit()
     db.refresh(policy)
+    from backend.services import notification_emails
+    ins_client = db.query(User).filter(User.id == policy.client_id).first()
+    ins_wh = db.query(Warehouse).filter(Warehouse.id == policy.warehouse_id).first()
+    if ins_client:
+        notification_emails.insurance_issued_client(policy, ins_client, ins_wh)
 
     return {
         "message": f"Insurance Cover Note issued! Policy {policy_no} is now ACTIVE.",
