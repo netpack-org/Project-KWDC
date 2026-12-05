@@ -27,9 +27,10 @@ import mapsRouter from './src/routes/maps.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const appRoot = fs.existsSync(path.join(__dirname, 'frontend'))
-  ? __dirname
-  : path.resolve(__dirname, '..');
+const appRoot =
+  [__dirname, path.resolve(__dirname, '..'), process.cwd()].find((dir) =>
+    fs.existsSync(path.join(dir, 'frontend'))
+  ) || __dirname;
 const templatesDir = path.join(appRoot, 'frontend', 'templates');
 const staticDir = path.join(appRoot, 'frontend', 'static');
 
@@ -238,13 +239,17 @@ wss.on('connection', async (ws: AuthedWs, req) => {
   });
 });
 
-// Background 60s SLA Hold Expiration Sweeper
-setInterval(() => {
-  expireStaleSlaHoldsDb(true).catch((err) => {
-    console.error('Scheduled SLA expiry sweep failed:', err);
-  });
-}, 60_000).unref();
+if (!process.env.VERCEL) {
+  // Background 60s SLA Hold Expiration Sweeper (local/container server only)
+  setInterval(() => {
+    expireStaleSlaHoldsDb(true).catch((err) => {
+      console.error('Scheduled SLA expiry sweep failed:', err);
+    });
+  }, 60_000).unref();
 
-server.listen(config.PORT, config.HOST, () => {
-  console.log(`[KTM-WDC] Node.js server listening on http://${config.HOST}:${config.PORT}`);
-});
+  server.listen(config.PORT, config.HOST, () => {
+    console.log(`[KTM-WDC] Node.js server listening on http://${config.HOST}:${config.PORT}`);
+  });
+}
+
+export default app;

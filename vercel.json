@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "express",
+  "installCommand": "npm install",
+  "buildCommand": "npm run build",
+  "functions": {
+    "server.ts": {
+      "includeFiles": "{frontend/**,public/**,firebase-applet-config.json}"
+    }
+  }
+}
