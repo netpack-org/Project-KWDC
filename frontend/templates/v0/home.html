@@ -932,6 +932,7 @@
 
         if (res.ok) {
           localStorage.setItem('kwdc_token', data.access_token);
+          if (data.user_role === 'superadmin') localStorage.setItem('kwdc_admin_token', data.access_token); else localStorage.removeItem('kwdc_admin_token');
           localStorage.setItem('kwdc_user', JSON.stringify(data));
           dlg.close();
           updateV0AuthHeader();
@@ -1178,6 +1179,7 @@
       if (res.ok) {
         clearInterval(timer);
         localStorage.setItem('kwdc_token', data.access_token);
+        if (data.user_role === 'superadmin') localStorage.setItem('kwdc_admin_token', data.access_token); else localStorage.removeItem('kwdc_admin_token');
         localStorage.setItem('kwdc_user', JSON.stringify(data));
         document.getElementById('doneMsg').textContent = `Welcome ${data.full_name}! Your account has been activated.`;
         showStep(3);
@@ -1574,5 +1576,5 @@
     }
   }, true);
 })();
-</script><script src="/static/js/kwdc_auth_recovery.js"></script></body>
+</script><script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script></body>
 </html>

@@ -321,6 +321,8 @@
         localStorage.setItem("kwdc_user", JSON.stringify(data));
         if (data.user_role === "superadmin") {
           localStorage.setItem("kwdc_admin_token", data.access_token);
+        } else {
+          localStorage.removeItem("kwdc_admin_token");
         }
         document.getElementById("kwdcSharedAuthDialog").close();
         if (typeof _authState.onSuccess === "function") {
@@ -545,35 +547,98 @@
     );
   };
 
+  const KWDC_ROLE_HOME = {
+    superadmin: "/admin",
+    property_owner: "/owner",
+    commercial_client: "/marketplace",
+    fleet_partner: "/fleet",
+    warehouse_incharge: "/incharge",
+    equipment_owner: "/equipment",
+    security_agency: "/security",
+  };
+
+  function isUsableToken(t) {
+    return !!t && t !== "null" && t !== "undefined";
+  }
+
+  async function fetchKwdcMe(token) {
+    const headers = { "X-Requested-With": "XMLHttpRequest" };
+    if (token) headers["Authorization"] = "Bearer " + token;
+    const res = await fetch("/api/auth/me", { method: "GET", credentials: "include", headers });
+    if (!res.ok) return null;
+    const me = await res.json();
+    if (!me.user_role && me.role) me.user_role = me.role;
+    if (me.user_id === undefined && me.id !== undefined) me.user_id = me.id;
+    if (!me.user_name && me.full_name) me.user_name = me.full_name;
+    if (!me.user_email && me.email) me.user_email = me.email;
+    return me;
+  }
+
+  // Verifies the stored session against /api/auth/me.
+  // Tries the most recent login token first (kwdc_token), then older ones, then the
+  // HttpOnly cookie, so a stale/expired token left over from an earlier login can never
+  // shadow a fresh login and bounce the user back to /login.
   window.ensureKwdcSession = async function (options = {}) {
     const redirectOnFail = options.redirectOnFail !== false;
     const requiredRole = options.requiredRole || null;
-    const headers = { "X-Requested-With": "XMLHttpRequest" };
-    const token =
-      localStorage.getItem("kwdc_admin_token") ||
-      localStorage.getItem("kwdc_token") ||
-      sessionStorage.getItem("kwdc_token");
-    if (token && token !== "null" && token !== "undefined") {
-      headers["Authorization"] = "Bearer " + token;
-    }
+
+    const candidates = [];
+    [
+      localStorage.getItem("kwdc_token"),
+      sessionStorage.getItem("kwdc_token"),
+      localStorage.getItem("kwdc_admin_token"),
+    ].forEach((t) => {
+      if (isUsableToken(t) && !candidates.includes(t)) candidates.push(t);
+    });
+    candidates.push(null); // cookie-only attempt
+
+    let me = null;
+    let fallbackMe = null;
+    let validToken = null;
+    let fallbackToken = null;
     try {
-      const res = await fetch("/api/auth/me", {
-        method: "GET",
-        credentials: "include",
-        headers,
-      });
-      if (res.ok) {
-        const me = await res.json();
-        if (!me.user_role && me.role) me.user_role = me.role;
-        localStorage.setItem("kwdc_user", JSON.stringify(me));
-        if (requiredRole && me.user_role !== requiredRole) {
-          if (redirectOnFail) window.location.replace("/login");
-          return null;
+      for (const tok of candidates) {
+        const res = await fetchKwdcMe(tok);
+        if (!res) continue;
+        if (!requiredRole || res.user_role === requiredRole) {
+          me = res;
+          validToken = tok;
+          break;
         }
-        return me;
+        if (!fallbackMe) {
+          fallbackMe = res;
+          fallbackToken = tok;
+        }
       }
     } catch (_) {
-      // network error or unauthenticated
+      // network error
+    }
+
+    const chosen = me || fallbackMe;
+    const chosenToken = me ? validToken : fallbackToken;
+    if (chosen) {
+      // Normalise storage so every later API call uses the verified token.
+      if (chosenToken) {
+        localStorage.setItem("kwdc_token", chosenToken);
+        sessionStorage.removeItem("kwdc_token");
+      }
+      if (chosen.user_role === "superadmin" && chosenToken) {
+        localStorage.setItem("kwdc_admin_token", chosenToken);
+      } else {
+        localStorage.removeItem("kwdc_admin_token");
+      }
+      localStorage.setItem("kwdc_user", JSON.stringify(Object.assign({}, chosen, { access_token: chosenToken || undefined })));
+    } else {
+      localStorage.removeItem("kwdc_token");
+      localStorage.removeItem("kwdc_admin_token");
+      sessionStorage.removeItem("kwdc_token");
+    }
+
+    if (me) return me;
+    if (fallbackMe) {
+      // Signed in, but this portal is for another role: go to the user's own portal.
+      if (redirectOnFail) window.location.replace(KWDC_ROLE_HOME[fallbackMe.user_role] || "/");
+      return null;
     }
     if (redirectOnFail) {
       window.location.replace("/login");

@@ -2996,6 +2996,7 @@
 
         if (res.ok) {
           localStorage.setItem('kwdc_token', data.access_token);
+          if (data.user_role === 'superadmin') localStorage.setItem('kwdc_admin_token', data.access_token); else localStorage.removeItem('kwdc_admin_token');
           localStorage.setItem('kwdc_user', JSON.stringify(data));
           document.getElementById('ownerAuthModal').close();
           updateOwnerUiAuth(data);
@@ -3097,6 +3098,7 @@
 
         if (res.ok) {
           localStorage.setItem('kwdc_token', data.access_token);
+          if (data.user_role === 'superadmin') localStorage.setItem('kwdc_admin_token', data.access_token); else localStorage.removeItem('kwdc_admin_token');
           localStorage.setItem('kwdc_user', JSON.stringify(data));
           document.getElementById('ownerAuthModal').close();
           updateOwnerUiAuth(data);
@@ -3170,7 +3172,7 @@
       lucide.createIcons();
     });
   </script>
-  <script src="/static/js/kwdc_portal_ui.js"></script>
-  <script src="/static/js/kwdc_auth_recovery.js"></script>
+  <script src="/static/js/kwdc_portal_ui.js?v=20261205a"></script>
+  <script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script>
 </body>
 </html>

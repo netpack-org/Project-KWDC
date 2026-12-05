@@ -337,6 +337,7 @@
                 const data = await res.json();
                 if (res.ok) {
                     localStorage.setItem('kwdc_token', data.access_token);
+                    if (data.user_role === 'superadmin') localStorage.setItem('kwdc_admin_token', data.access_token); else localStorage.removeItem('kwdc_admin_token');
                     localStorage.setItem('kwdc_user', JSON.stringify(data));
                     const modal = bootstrap.Modal.getInstance(document.getElementById('loginModal'));
                     if (modal) modal.hide();
@@ -434,6 +435,7 @@
                 const data = await res.json();
                 if (res.ok) {
                     localStorage.setItem('kwdc_token', data.access_token);
+                    if (data.user_role === 'superadmin') localStorage.setItem('kwdc_admin_token', data.access_token); else localStorage.removeItem('kwdc_admin_token');
                     localStorage.setItem('kwdc_user', JSON.stringify(data));
                     alert('Account successfully verified! Welcome to KTM-WDC.');
                     
