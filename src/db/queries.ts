@@ -38,6 +38,7 @@ import {
   warehouses,
 } from './schema.js';
 import type { FreightConfigValues } from '../services.js';
+import { sendSms } from '../services/smsService.js';
 
 function dbError(op: string, error: unknown): never {
   console.error(`Database query failed (${op}):`, error);
@@ -505,6 +506,8 @@ export async function logSmsOutboxDb(params: {
 }) {
   try {
     await ensureDatabaseSeeded();
+    // Actually deliver the SMS when a provider is configured; status records the outcome.
+    const delivery = params.status ? null : await sendSms(params.recipientPhone, params.message);
     const [row] = await db
       .insert(smsOutbox)
       .values({
@@ -512,7 +515,7 @@ export async function logSmsOutboxDb(params: {
         recipientRole: params.recipientRole || 'DRIVER',
         message: params.message,
         purpose: params.purpose || 'PIN_RESET_OTP',
-        status: params.status || 'LOGGED',
+        status: params.status || delivery?.status || 'LOGGED',
       })
       .returning();
     return row;

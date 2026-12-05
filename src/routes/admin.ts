@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { Router } from 'express';
+import { applyLienStage, runOverdueSweep } from '../services/overdueSweep.js';
 import { eq } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import {
@@ -1995,67 +1996,11 @@ router.get('/lien-overdue-leases', async (_req, res) => {
 router.post('/bookings/:id/push-lien-reminder', async (req, res) => {
   try {
     await ensureDatabaseSeeded();
-    const bId = Number(req.params.id);
-    const b = await getBookingByIdDb(bId);
+    const b = await getBookingByIdDb(Number(req.params.id));
     if (!b) return res.status(404).json({ detail: 'Booking not found.' });
-
     const stage = String(req.body?.stage || 'NOTICE_15_DAYS').toUpperCase();
-    const w = await getWarehouseByIdDb(b.warehouseId);
-    const updates: Partial<typeof bookings.$inferInsert> = {
-      lastReminderStage: stage,
-      lastReminderAt: new Date(),
-    };
-
-    if (stage === 'GATE_FROZEN_5_DAYS') {
-      updates.isGateFrozen = true;
-    } else if (stage === 'FORFEITED_AUCTION') {
-      updates.isGateFrozen = true;
-      updates.isForfeited = true;
-      updates.status = 'FORFEITED';
-
-      const allStock = await listAllStockItemsDb();
-      const heldStock = allStock.filter(
-        (s) => s.clientId === b.clientId && s.warehouseId === b.warehouseId && s.totalQuantity > 0
-      );
-      const itemSummary =
-        heldStock.length > 0
-          ? heldStock.map((s) => `${s.itemName} (${s.totalQuantity} ${s.unitType})`).join(', ')
-          : `Forfeited Commercial Cargo (${b.allocatedBilledSqft} sq ft lot)`;
-      const arrears = b.totalMonthlyBill * 2;
-
-      await db.insert(auctions).values({
-        bookingId: b.id,
-        warehouseId: b.warehouseId,
-        clientId: b.clientId,
-        overdueAmountNpr: arrears,
-        reservePriceNpr: Math.round(arrears * 1.1),
-        status: 'AUCTION_OPEN',
-        notes: itemSummary,
-      });
-
-      if (w) {
-        await db
-          .update(warehouses)
-          .set({ availableSqft: Math.min(w.totalSqft, w.availableSqft + b.allocatedBilledSqft) })
-          .where(eq(warehouses.id, w.id));
-      }
-    }
-
-    await db.update(bookings).set(updates).where(eq(bookings.id, b.id));
-
-    await createNotificationDb({
-      userId: b.clientId,
-      eventType: `LIEN_${stage}`,
-      title: `Lien & Compliance Notice (${stage.replace(/_/g, ' ')})`,
-      message: `Formal notice issued on Lease #KW-${b.id} (${w?.title || 'Warehouse'}).`,
-      relatedType: 'booking',
-      relatedId: b.id,
-    });
-
-    return res.json({
-      message: `Lien stage '${stage}' pushed for Lease #KW-${b.id}.`,
-      stage,
-    });
+    await applyLienStage(b, stage);
+    return res.json({ message: `Lien stage '${stage}' pushed for Lease #KW-${b.id}.`, stage });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Failed to push lien stage.';
     return res.status(500).json({ detail: message });
@@ -2064,27 +2009,11 @@ router.post('/bookings/:id/push-lien-reminder', async (req, res) => {
 
 router.post('/lien-sweep', async (_req, res) => {
   try {
-    const allBookings = await listAllBookingsDb();
-    const nowMs = Date.now();
-    let flagged = 0;
-    for (const b of allBookings) {
-      if (b.status !== 'ACTIVE_LEASED' || !b.leaseEndDate) continue;
-      const daysLeft = Math.ceil((new Date(b.leaseEndDate).getTime() - nowMs) / 86400_000);
-      if (daysLeft <= 5 && !b.isGateFrozen) {
-        await db
-          .update(bookings)
-          .set({
-            isGateFrozen: true,
-            lastReminderStage: 'GATE_FROZEN_5_DAYS',
-            lastReminderAt: new Date(),
-          })
-          .where(eq(bookings.id, b.id));
-        flagged++;
-      }
-    }
+    const result = await runOverdueSweep();
     return res.json({
-      message: `Automated Lien Sweep completed: ${flagged} overdue lease(s) flagged.`,
-      flagged_count: flagged,
+      message: `Automated Lien Sweep completed: ${result.stages_advanced.length} lease(s) escalated, ${result.sla_holds_expired} SLA hold(s) expired.`,
+      flagged_count: result.stages_advanced.length,
+      ...result,
     });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Lien sweep failed.';

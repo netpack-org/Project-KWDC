@@ -435,7 +435,6 @@ router.post('/operators/:id/reset-pin', requireUser, async (req: AuthRequest, re
       recipientRole: 'EQUIPMENT_OPERATOR',
       purpose: 'EQUIPMENT_OPERATOR_PIN_RESET',
       message: `Your KTM-WDC Equipment Operator Terminal PIN was updated by Fleet Ops.`,
-      status: 'DISPATCHED',
     });
     return res.json({ message: `Operator PIN updated for ${op.fullName}.` });
   } catch (error: unknown) {
@@ -593,7 +592,6 @@ router.post('/operator/forgot-pin', async (req, res) => {
       recipientRole: 'EQUIPMENT_OPERATOR',
       purpose: 'OPERATOR_PIN_RESET_OTP',
       message: `KTM-WDC Equipment Operator OTP: ${otpCode}. Valid for 15 minutes.`,
-      status: 'DISPATCHED',
     });
 
     return res.json({

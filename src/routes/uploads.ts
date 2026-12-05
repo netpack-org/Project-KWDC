@@ -6,10 +6,19 @@ import { uploadedMedia } from '../db/schema.js';
 import { getUploadedMediaByIdDb } from '../db/queries.js';
 import { ensureDatabaseSeeded } from '../db/seed.js';
 import { requireUser, type AuthRequest } from '../middleware/auth.js';
+import {
+  MAX_CLOUD_UPLOAD_MB,
+  STORAGE_BUCKET,
+  createSignedUploadUrl,
+  isAllowedUpload,
+  isCloudStorageEnabled,
+  isOwnBucketUrl,
+} from '../services/cloudStorage.js';
 
 const router = Router();
 
-const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
+// Vercel caps serverless request bodies at ~4.5 MB, so the Postgres fallback store stays under that.
+const MAX_UPLOAD_BYTES = 4 * 1024 * 1024; // 4 MB
 
 const ALLOWED_IMAGE_MIMES = new Set([
   'image/jpeg',
@@ -72,38 +81,63 @@ const upload = multer({
 });
 
 router.get('/status', (_req, res) => {
+  const cloud = isCloudStorageEnabled();
   return res.json({
-    cloud_enabled: true,
+    cloud_enabled: cloud,
     configured: true,
-    max_file_mb: 5,
+    max_file_mb: cloud ? MAX_CLOUD_UPLOAD_MB : 4,
     max_fallback_bytes: MAX_UPLOAD_BYTES,
-    provider: 'Cloud SQL Media Store',
+    provider: cloud ? 'SUPABASE_STORAGE' : 'POSTGRES_FALLBACK',
+    bucket: cloud ? STORAGE_BUCKET : null,
   });
 });
 
-router.post('/signed-url', requireUser, (req: AuthRequest, res) => {
+router.post('/signed-url', requireUser, async (req: AuthRequest, res) => {
   const p = req.body || {};
+  const filename = String(p.filename || 'upload.bin');
+  const contentType = String(p.content_type || 'application/octet-stream');
   const size = Number(p.file_size_bytes || 0);
+  if (!isAllowedUpload(contentType, filename)) {
+    return res.status(400).json({ detail: 'Unsupported file format. Upload photos, videos, PDFs, or spreadsheets.' });
+  }
+  if (isCloudStorageEnabled()) {
+    if (size > MAX_CLOUD_UPLOAD_MB * 1024 * 1024) {
+      return res.status(400).json({ detail: `File exceeds the ${MAX_CLOUD_UPLOAD_MB} MB upload limit.` });
+    }
+    try {
+      return res.json(await createSignedUploadUrl(filename, contentType, String(p.category || 'GENERAL')));
+    } catch (err) {
+      console.error('[uploads] signed URL failed, falling back to Postgres store:', err);
+    }
+  }
   if (size > MAX_UPLOAD_BYTES) {
-    return res.status(400).json({
-      detail: 'File exceeds the 5 MB upload limit.',
-    });
+    return res.status(400).json({ detail: 'File exceeds the 4 MB upload limit (cloud storage not configured).' });
   }
   return res.json({
+    provider: 'POSTGRES_FALLBACK',
     direct_upload: false,
     fallback_endpoint: '/api/uploads/file',
     max_fallback_bytes: MAX_UPLOAD_BYTES,
-    provider: 'Cloud SQL Media Store',
   });
 });
 
-router.post('/confirm', requireUser, (req: AuthRequest, res) => {
+router.post('/confirm', requireUser, async (req: AuthRequest, res) => {
   const p = req.body || {};
   const url = String(p.cloud_url || '').trim();
   if (!url) {
     return res.status(400).json({ detail: 'Missing cloud_url for confirmation.' });
   }
-  return res.json({ url, confirmed: true });
+  if (!isOwnBucketUrl(url)) {
+    return res.status(400).json({ detail: 'cloud_url does not belong to the platform storage bucket.' });
+  }
+  return res.json({
+    url,
+    confirmed: true,
+    storage_provider: 'SUPABASE_STORAGE',
+    storage_path: String(p.storage_path || ''),
+    category: String(p.category || 'GENERAL').toUpperCase(),
+    filename: sanitizeFilename(String(p.filename || '')),
+  });
 });
 
 async function handleMultipartUpload(
@@ -114,7 +148,7 @@ async function handleMultipartUpload(
   upload.single('file')(req, res, async (err: unknown) => {
     if (err) {
       if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
-        return res.status(400).json({ detail: 'File exceeds 5 MB upload limit.' });
+        return res.status(400).json({ detail: 'File exceeds 4 MB upload limit.' });
       }
       const msg = err instanceof Error ? err.message : 'Upload parsing failed.';
       return res.status(400).json({ detail: msg });
@@ -124,7 +158,7 @@ async function handleMultipartUpload(
       return res.status(400).json({ detail: 'No valid file provided.' });
     }
     if (file.size > MAX_UPLOAD_BYTES) {
-      return res.status(400).json({ detail: 'File exceeds 5 MB upload limit.' });
+      return res.status(400).json({ detail: 'File exceeds 4 MB upload limit.' });
     }
 
     const safeName = sanitizeFilename(file.originalname);
@@ -210,7 +244,7 @@ router.post('/image-base64', requireUser, async (req: AuthRequest, res) => {
 
     const buf = Buffer.from(b64Body, 'base64');
     if (buf.length === 0 || buf.length > MAX_UPLOAD_BYTES) {
-      return res.status(400).json({ detail: 'Image must be non-empty and under 5 MB.' });
+      return res.status(400).json({ detail: 'Image must be non-empty and under 4 MB.' });
     }
 
     const safeName = sanitizeFilename(String(p.filename || `capture.${mime.split('/')[1] || 'png'}`));

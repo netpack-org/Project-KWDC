@@ -278,7 +278,6 @@ router.post('/driver/forgot-pin', async (req, res) => {
       recipientRole: 'DRIVER',
       purpose: 'DRIVER_PIN_RESET_OTP',
       message: `KTM-WDC Driver Terminal OTP: ${otpCode}. Valid for 15 minutes.`,
-      status: 'DISPATCHED',
     });
 
     return res.json({
@@ -1152,7 +1151,6 @@ router.post('/drivers/:id/reset-pin', requireUser, async (req: AuthRequest, res)
       recipientRole: 'DRIVER',
       purpose: 'PARTNER_PIN_RESET',
       message: `Your KTM-WDC Cab Terminal PIN was updated by Fleet Ops.`,
-      status: 'DISPATCHED',
     });
     return res.json({ message: `Driver PIN updated successfully for ${drv.fullName}.` });
   } catch (error: unknown) {

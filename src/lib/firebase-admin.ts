@@ -13,6 +13,7 @@ function loadFirebaseProjectId(): string | undefined {
   }
   const candidates = [
     path.resolve(__dirname, '..', '..', 'firebase-applet-config.json'),
+    path.resolve(__dirname, '..', '..', '..', 'firebase-applet-config.json'),
     path.resolve(process.cwd(), 'firebase-applet-config.json'),
   ];
   for (const candidate of candidates) {
@@ -36,12 +37,24 @@ function getFirebaseAdminApp(): App {
   if (saJson) {
     try {
       return initializeApp({ credential: cert(JSON.parse(saJson)) });
-    } catch {
-      // fall back to projectId-only init
+    } catch (err) {
+      console.error('FIREBASE_SERVICE_ACCOUNT_KEY is invalid, falling back to projectId-only init:', err);
     }
   }
   const projectId = loadFirebaseProjectId();
   return initializeApp(projectId ? { projectId } : {});
 }
 
-export const adminAuth: Auth = getAuth(getFirebaseAdminApp());
+let cachedAuth: Auth | null = null;
+
+/** Lazily initialised so a Firebase misconfiguration can never crash the serverless cold start. */
+export function getAdminAuth(): Auth {
+  if (!cachedAuth) {
+    cachedAuth = getAuth(getFirebaseAdminApp());
+  }
+  return cachedAuth;
+}
+
+export const adminAuth = {
+  verifyIdToken: (token: string, checkRevoked?: boolean) => getAdminAuth().verifyIdToken(token, checkRevoked),
+};

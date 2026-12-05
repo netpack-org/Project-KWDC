@@ -408,8 +408,5 @@ router.post('/submit-kyc', requireUser, async (req: AuthRequest, res) => {
   }
 });
 
-router.use((_req, res) => {
-  res.status(501).json({ error: 'Not yet migrated' });
-});
 
 export default router;

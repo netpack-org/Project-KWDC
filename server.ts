@@ -12,6 +12,8 @@ import { config } from './src/config.js';
 import { db } from './src/db/index.js';
 import { dispatchOrders, vehicles } from './src/db/schema.js';
 import { expireStaleSlaHoldsDb } from './src/db/queries.js';
+import { ensureDatabaseSeeded } from './src/db/seed.js';
+import { runOverdueSweep } from './src/services/overdueSweep.js';
 import { verifyAuthToken } from './src/middleware/auth.js';
 import authRouter from './src/routes/auth.js';
 import warehousesRouter from './src/routes/warehouses.js';
@@ -73,6 +75,33 @@ app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use('/static', express.static(staticDir));
 
+// Vercel Cron: daily SLA-hold expiry + 60-day lien escalation (see vercel.json "crons")
+app.get('/api/cron/overdue-sweep', async (req, res) => {
+  const secret = (process.env.CRON_SECRET || '').trim();
+  const auth = String(req.headers.authorization || '');
+  if (!secret || auth !== `Bearer ${secret}`) {
+    return res.status(401).json({ detail: 'Unauthorized cron invocation.' });
+  }
+  try {
+    const result = await runOverdueSweep();
+    return res.json({ ok: true, ...result });
+  } catch (err) {
+    console.error('Cron overdue sweep failed:', err);
+    return res.status(500).json({ ok: false, detail: 'Overdue sweep failed.' });
+  }
+});
+
+// Make sure schema migrations + baseline seed ran before any API handler touches the DB.
+app.use('/api', async (_req, res, next) => {
+  try {
+    await ensureDatabaseSeeded();
+    next();
+  } catch (err) {
+    console.error('Database initialisation failed:', err);
+    res.status(503).json({ detail: 'Database is not reachable. Check DATABASE_URL (use the Supabase pooler URL).' });
+  }
+});
+
 // Core Migrated API Routers
 app.use('/api/auth', authRouter);
 app.use('/api/warehouses', warehousesRouter);
@@ -85,12 +114,20 @@ app.use('/api/insurance', insuranceRouter);
 app.use('/api/security', securityRouter);
 app.use('/api/maps', mapsRouter);
 
-app.get('/health', (_req, res) => {
+app.get('/health', async (_req, res) => {
+  let database = 'unknown';
+  try {
+    await ensureDatabaseSeeded();
+    database = 'connected';
+  } catch (err) {
+    database = `error: ${err instanceof Error ? (err.cause instanceof Error ? err.cause.message : err.message) : 'unreachable'}`;
+  }
   res.json({
+    database_status: database,
     status: 'healthy',
     app: config.APP_NAME,
     runtime: 'Node.js Express + EJS',
-    database: 'Cloud SQL PostgreSQL (Drizzle ORM)',
+    database: 'PostgreSQL (Drizzle ORM)',
     allow_demo_shortcuts: config.ALLOW_DEMO_SHORTCUTS,
     holding_liability: 'Rs. 0 (Enforced)',
     nepal_vat_rate: '13% Statutory IRD Schedule 13',
@@ -113,8 +150,19 @@ app.get('/invoice', sendTemplate('v0/invoice.html'));
 app.get('/admin', sendTemplate('admin_dashboard.html'));
 app.get('/security', sendTemplate('security_dashboard.html'));
 
+app.use('/api', (_req, res) => {
+  res.status(404).json({ detail: 'API endpoint not found.' });
+});
+
 app.get('/scan/stock/:qr_hash', (req, res) => {
   res.render('stock_qr_scan', { qrHash: req.params.qr_hash });
+});
+
+// Last-resort JSON error handler so unexpected exceptions never crash the serverless function.
+app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  console.error('Unhandled request error:', err);
+  if (res.headersSent) return;
+  res.status(500).json({ detail: 'Internal server error.' });
 });
 
 function extractWsToken(req: http.IncomingMessage): string | null {

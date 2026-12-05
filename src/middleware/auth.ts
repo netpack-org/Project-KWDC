@@ -119,7 +119,23 @@ export async function verifyAuthToken(token: string): Promise<{
     return {};
   }
 
-  // 1. Try Firebase ID token verification first
+  // 1. KTM-WDC signed session JWT (cheap, local verification)
+  let payload: { sub?: string } | null = null;
+  try {
+    payload = jwt.verify(token, config.SECRET_KEY) as { sub?: string };
+  } catch {
+    payload = null;
+  }
+  if (payload?.sub) {
+    await ensureDatabaseSeeded();
+    const dbUser = await findUserByIdDb(Number(payload.sub));
+    if (dbUser && dbUser.isActive) {
+      return { user: dbUser };
+    }
+    return {};
+  }
+
+  // 2. Firebase ID token
   try {
     const decodedToken = await adminAuth.verifyIdToken(token);
     await ensureDatabaseSeeded();
@@ -127,21 +143,6 @@ export async function verifyAuthToken(token: string): Promise<{
     const dbUser = await getOrCreateUser(decodedToken.uid, email, decodedToken.name);
     if (dbUser.isActive) {
       return { user: dbUser, firebaseUser: decodedToken };
-    }
-    return {};
-  } catch {
-    // Fall back to KTM-WDC signed session JWT
-  }
-
-  // 2. Try KTM-WDC session JWT
-  try {
-    const payload = jwt.verify(token, config.SECRET_KEY) as { sub?: string };
-    if (payload?.sub) {
-      await ensureDatabaseSeeded();
-      const dbUser = await findUserByIdDb(Number(payload.sub));
-      if (dbUser && dbUser.isActive) {
-        return { user: dbUser };
-      }
     }
   } catch {
     // invalid token

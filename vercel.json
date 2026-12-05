@@ -5,7 +5,11 @@
   "buildCommand": "npm run build",
   "functions": {
     "server.ts": {
-      "includeFiles": "{frontend/**,public/**,firebase-applet-config.json}"
+      "includeFiles": "{frontend/**,public/**,drizzle/**,firebase-applet-config.json}",
+      "maxDuration": 60
     }
-  }
+  },
+  "crons": [
+    { "path": "/api/cron/overdue-sweep", "schedule": "0 3 * * *" }
+  ]
 }

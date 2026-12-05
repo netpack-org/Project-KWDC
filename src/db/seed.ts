@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { sql } from 'drizzle-orm';
 import { db } from './index.js';
+import { ensureMigrated } from './migrate.js';
 import {
   bookings,
   dispatchOrders,
@@ -33,6 +34,12 @@ export async function ensureDatabaseSeeded(): Promise<void> {
 }
 
 async function runSeed(): Promise<void> {
+  await ensureMigrated();
+  if ((process.env.SEED_DEMO_DATA || 'true').trim().toLowerCase() === 'false') {
+    const cfgRows = await db.select({ id: platformConfigs.id }).from(platformConfigs).limit(1);
+    if (cfgRows.length === 0) await db.insert(platformConfigs).values({});
+    return;
+  }
   const existingUsers = await db.select({ id: users.id }).from(users).limit(1);
   if (existingUsers.length > 0) {
     const cfg = await db.select({ id: platformConfigs.id }).from(platformConfigs).limit(1);
