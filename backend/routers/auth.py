@@ -185,7 +185,7 @@ def verify_otp(payload: VerifyOtpRequest, response: Response, db: Session = Depe
     )
 
 @router.post("/login", response_model=TokenResponse)
-def login_user(payload: UserLogin, response: Response, db: Session = Depends(get_db)):
+def login_user(payload: UserLogin, response: Response, request: Request, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == payload.email.lower()).first()
     if not user or not verify_password(payload.password, user.hashed_password):
         raise HTTPException(
@@ -204,6 +204,10 @@ def login_user(payload: UserLogin, response: Response, db: Session = Depends(get
         "fleet_operator_type": user.fleet_operator_type
     })
     response.set_cookie(key="access_token", value=f"Bearer {token}", httponly=True, max_age=86400, samesite="lax")
+
+    from backend.services import notification_emails
+    from backend.services.rate_limit import client_ip
+    notification_emails.new_sign_in(user, request.headers.get("user-agent", ""), client_ip(request))
 
     return TokenResponse(
         access_token=token,
@@ -472,6 +476,8 @@ def change_password(
     user = db.query(User).filter(User.id == current_user.id).first()
     user.hashed_password = get_password_hash(payload.new_password)
     db.commit()
+    from backend.services import notification_emails
+    notification_emails.password_changed(user, "changed from inside your account")
     return {"message": "Password changed successfully."}
 
 
@@ -537,4 +543,6 @@ def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db))
     user.otp_expires_at = None
     user.is_verified = True
     db.commit()
+    from backend.services import notification_emails
+    notification_emails.password_changed(user, "reset using a code sent to your email")
     return {"message": "Password updated successfully. You may now sign in."}

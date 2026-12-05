@@ -157,5 +157,153 @@ def test_event_emails():
         notification_emails.send_email_via_brevo = original
 
 
+def _db_booking(booking_id, **changes):
+    from backend.database import SessionLocal
+    from backend.models import WarehouseRequest
+    db = SessionLocal()
+    try:
+        b = db.query(WarehouseRequest).filter(WarehouseRequest.id == booking_id).first()
+        for k, v in changes.items():
+            setattr(b, k, v)
+        db.commit()
+    finally:
+        db.close()
+
+
+def test_more_event_emails():
+    from datetime import datetime, timedelta
+    original = notification_emails.send_email_via_brevo
+    notification_emails.send_email_via_brevo = fake_send
+    try:
+        admin_h = {"Authorization": "Bearer " + client.post("/api/auth/login", json={
+            "email": "admin@kwdc.com.np", "password": "Admin@123"}).json()["access_token"]}
+        rid = random.randint(10000, 99999)
+        owner_email, owner_h = register("property_owner", f"o2{rid}")
+        client_email, client_h = register("commercial_client", f"c2{rid}")
+        for e in (owner_email, client_email):
+            assert client.post(f"/api/admin/users/{user_id(e)}/kyc-verify", headers=admin_h,
+                               json={"kyc_status": "VERIFIED"}).status_code == 200
+        w = client.post("/api/warehouses/list-space", headers=owner_h, json={
+            "title": f"Remind Hub {rid}", "space_type": "COVERED_GODOWN", "input_value": 9000, "input_unit": "sqft",
+            "monthly_rate_per_sqft": 40.0, "ceiling_height_ft": 18.0, "road_access_width_ft": 30.0,
+            "municipality": "Lalitpur", "district": "Lalitpur"})
+        wh_id = w.json()["warehouse_id"]
+        assert client.post(f"/api/admin/warehouses/{wh_id}/approve", headers=admin_h, json={"approved": True}).status_code == 200
+
+        def book(sqft=500.0, months=3):
+            r = client.post("/api/warehouses/book", headers=client_h, json={
+                "warehouse_id": wh_id, "requested_sqft": sqft, "booking_duration_type": "MONTHLY",
+                "duration_value": months, "client_intended_use": "Goods", "accepted_terms": True})
+            assert r.status_code == 200, r.text
+            return r.json()["booking_id"]
+
+        # 6. Booking received -> client + admin
+        SENT.clear()
+        bid = book()
+        assert any("please pay within 2 hours" in m["subject"] for m in mails_to(client_email))
+        assert any("[Booking]" in m["subject"] for m in SENT if m["to"] == "admin@kwdc.com.np")
+
+        # 1. Bank reference submitted -> admin + client; verified -> client with tax invoice PDF
+        SENT.clear()
+        assert client.post(f"/api/warehouses/bookings/{bid}/pay-advance?payment_method=BANK_TRANSFER&payment_ref=NIC-778",
+                           headers=client_h).status_code == 200
+        assert any("[Payment] Verify" in m["subject"] for m in SENT)
+        assert any("reference received" in m["subject"] for m in mails_to(client_email))
+        SENT.clear()
+        assert client.post(f"/api/admin/bookings/{bid}/verify-payment", headers=admin_h).status_code == 200
+        conf = mails_to(client_email)[0]
+        assert "Payment confirmed" in conf["subject"] and conf["files"] and conf["files"][0][1].startswith(b"%PDF")
+        assert client.post(f"/api/admin/bookings/{bid}/assign-warehouse", headers=admin_h).status_code == 200
+
+        # 4. Owner payout sent
+        SENT.clear()
+        r = client.post(f"/api/admin/payouts/{bid}/disburse", headers=admin_h,
+                        json={"transaction_ref": "IPS-55", "payment_method": "CONNECT_IPS"})
+        assert r.status_code == 200, r.text
+        assert any("Payout" in m["subject"] and "IPS-55" in m["html"] for m in mails_to(owner_email))
+
+        # 5. Insurance premium paid -> admin + client
+        ins = client.post("/api/insurance/request", headers=client_h, json={
+            "warehouse_id": wh_id, "booking_id": bid, "commodity_type": "Rice", "declared_valuation_npr": 900000,
+            "stock_manifest_summary": "300 sacks"}).json()
+        client.post(f"/api/insurance/admin/{ins['policy_id']}/process", headers=admin_h, json={"status": "ACTIVE_INSURED"})
+        SENT.clear()
+        assert client.post(f"/api/insurance/{ins['policy_id']}/pay-premium", headers=client_h,
+                           json={"payment_method": "BANK_TRANSFER", "payment_ref": "PREM-1"}).status_code == 200
+        assert any("Premium paid" in m["subject"] for m in SENT) and mails_to(client_email)
+
+        # 7. Booking rejected / expired
+        SENT.clear()
+        bid2 = book(sqft=300.0)
+        SENT.clear()
+        assert client.post(f"/api/admin/bookings/{bid2}/reject?reason=Under%20repair", headers=admin_h).status_code == 200
+        rej = mails_to(client_email)[0]
+        assert "could not be accepted" in rej["subject"] and "Under repair" in rej["html"]
+        bid3 = book(sqft=200.0)
+        _db_booking(bid3, sla_expires_at=datetime.utcnow() - timedelta(minutes=1))
+        SENT.clear()
+        client.get("/api/warehouses/catalog")
+        client.get("/api/warehouses/catalog")
+        assert len([m for m in mails_to(client_email) if "expired" in m["subject"]]) == 1
+
+        # 2/3/8/9. Daily reminders on simulated dates (lease of 90 days starting at S)
+        S = datetime.utcnow().replace(hour=12, minute=0, second=0, microsecond=0) - timedelta(days=200)
+        _db_booking(bid, lease_start_date=S, lease_end_date=S + timedelta(days=90))
+        from backend.database import SessionLocal
+        def run(day):
+            db = SessionLocal()
+            try:
+                SENT.clear()
+                return notification_emails.run_daily_email_reminders(db, today=S + timedelta(days=day))
+            finally:
+                db.close()
+        c = run(25)
+        assert c["rent_due"] == 1, c
+        due5 = mails_to(client_email)[0]
+        assert "due in 5 days" in due5["subject"] and due5["files"] and "Rent" in due5["files"][0][0]
+        assert run(25)["rent_due"] == 0  # never twice
+        c = run(29); assert c["rent_due"] == 1 and "tomorrow" in mails_to(client_email)[0]["subject"]
+        c = run(60); assert c["lease_ending"] == 1 and mails_to(client_email) and mails_to(owner_email)
+        c = run(83); assert c["lease_ending"] == 1 and "7 days" in mails_to(client_email)[0]["subject"]
+        c = run(90); assert c["lease_ended"] == 1 and "deposit" in mails_to(client_email)[0]["html"].lower()
+        assert run(91)["lease_ended"] == 0
+
+        # 11. New sign-in: first device silent, same device silent, new device -> email
+        e3, _ = register("commercial_client", f"d3{rid}")
+        def login(ua):
+            SENT.clear()
+            r = client.post("/api/auth/login", headers={"user-agent": ua}, json={"email": e3, "password": "Pass@2026"})
+            assert r.status_code == 200
+            return [m for m in mails_to(e3) if "New sign-in" in m["subject"]]
+        assert login("Mozilla/5.0 (Windows NT 10.0) Chrome/120") == []
+        assert login("Mozilla/5.0 (Windows NT 10.0) Chrome/120") == []
+        new = login("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/604.1")
+        assert len(new) == 1 and "iPhone" in new[0]["html"]
+
+        # 12. Password changed (in account) and reset (with code)
+        SENT.clear()
+        r = client.post("/api/auth/change-password", headers={"Authorization": client_h["Authorization"]}, json={
+            "current_password": "Pass@2026", "new_password": "Newpass@2027", "confirm_password": "Newpass@2027"})
+        assert r.status_code == 200, r.text
+        assert any("password was changed" in m["subject"] for m in mails_to(client_email))
+        from backend.models import User
+        db = SessionLocal()
+        try:
+            u = db.query(User).filter(User.email == client_email).first()
+            u.otp_code = "654321"; u.otp_expires_at = datetime.utcnow() + timedelta(minutes=10)
+            db.commit()
+        finally:
+            db.close()
+        SENT.clear()
+        r = client.post("/api/auth/reset-password", json={"email": client_email, "otp_code": "654321",
+                                                          "new_password": "Third@2028", "confirm_password": "Third@2028"})
+        assert r.status_code == 200, r.text
+        assert any("reset using a code" in m["html"] for m in mails_to(client_email))
+        print("more event emails OK")
+    finally:
+        notification_emails.send_email_via_brevo = original
+
+
 if __name__ == "__main__":
     test_event_emails()
+    test_more_event_emails()

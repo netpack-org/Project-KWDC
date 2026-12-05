@@ -139,6 +139,11 @@ def _apply_successful_payment(db: Session, txn: PaymentTransaction, gateway_ref:
         related_id=booking.id,
     )
     db.commit()
+    from backend.services import notification_emails
+    pay_client = booking.client or db.query(User).filter(User.id == booking.client_id).first()
+    if pay_client:
+        notification_emails.payment_confirmed_client(booking, pay_client, label)
+        notification_emails.payment_received_admin(db, booking, pay_client, label, txn.amount_npr, ref_text)
 
 
 # ---------------------------------------------------------------------------

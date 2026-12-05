@@ -988,6 +988,8 @@ def book_warehouse_space(
         related_id=booking.id,
     )
     db.commit()
+    from backend.services import notification_emails
+    notification_emails.booking_received(db, booking, current_user, warehouse)
 
     contract = generate_client_storage_contract(booking, current_user, warehouse)
 
@@ -1190,6 +1192,8 @@ def pay_booking_advance(
             related_id=booking.id,
         )
         db.commit()
+        from backend.services import notification_emails
+        notification_emails.payment_reference_submitted(db, booking, current_user, ref_code)
         return {
             "message": f"Payment submitted ({ref_code})! Awaiting SuperAdmin payment verification & warehouse assignment.",
             "booking_id": booking.id,
@@ -1214,6 +1218,8 @@ def pay_booking_advance(
     if float(getattr(booking, "security_deposit_npr", 0.0) or 0.0) > 0:
         booking.deposit_status = "HELD"
     db.commit()
+    from backend.services import notification_emails
+    notification_emails.payment_confirmed_client(booking, current_user, (payment_method or "").replace("_", " ").title())
     return {
         "message": f"Advance cleared via {payment_method} ({ref_code})! Lease #{booking.id} remains active.",
         "booking_id": booking.id,

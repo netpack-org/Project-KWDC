@@ -182,10 +182,13 @@ def cron_overdue_sweep(
         # Without CRON_SECRET only Vercel's own scheduler may trigger the sweep.
         raise HTTPException(status_code=401, detail="Cron sweep is restricted to the Vercel scheduler.")
     actions = run_overdue_sweep(db)
+    from backend.services.notification_emails import run_daily_email_reminders
+    reminders = run_daily_email_reminders(db)
     return {
         "status": "completed",
         "actions_triggered": len(actions),
         "actions": actions,
+        "email_reminders": reminders,
     }
 
 @app.get("/health")

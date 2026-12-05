@@ -291,6 +291,11 @@ def warehouse_approved_owner(warehouse, owner, contract_data: dict) -> bool:
 # Leases
 # ---------------------------------------------------------------------------
 
+def _owner_payout_amount(booking) -> float:
+    """Same 90% formula the admin payout ledger uses."""
+    return round(float(getattr(booking, "monthly_base_rent", 0) or 0) * 0.90, 2)
+
+
 def _d(dt) -> str:
     return dt.strftime("%d %b %Y") if dt else "-"
 
@@ -338,7 +343,8 @@ def lease_activated_owner(booking, owner, warehouse) -> bool:
     """Owner notice. Deliberately contains NO client name, company, phone or goods details."""
     sqft = float(booking.allocated_billed_sqft or 0)
     owner_rate = float(getattr(warehouse, "monthly_rate_per_sqft", 0) or 0)
-    est_monthly = round(sqft * owner_rate * 0.90, 2)
+    est_monthly = _owner_payout_amount(booking)
+    is_monthly = (getattr(booking, "booking_duration_type", "MONTHLY") or "MONTHLY").upper() == "MONTHLY"
     body = (
         f"<p>Namaste <strong>{escape(owner.full_name or '')}</strong>,</p>"
         f"<p>Good news! <strong>{sqft:,.0f} sq ft</strong> of your property <strong>“{escape(warehouse.title)}”</strong> "
@@ -348,7 +354,8 @@ def lease_activated_owner(booking, owner, warehouse) -> bool:
             ("Leased Area", f"{sqft:,.0f} sq ft"),
             ("Lease Period", f"{_d(booking.lease_start_date)} to {_d(booking.lease_end_date)}"),
             ("Payout Starts", _d(booking.lease_start_date) + " (today)"),
-            ("Estimated Monthly Payout", f"Rs. {est_monthly:,.2f} (your 90% share at Rs. {owner_rate:,.2f}/sq ft)" if owner_rate else ""),
+            ("Estimated Payout" + (" per Month" if is_monthly else " for the Period"),
+             f"Rs. {est_monthly:,.2f} (your 90% share)" if est_monthly else ""),
         ])
         + "<p><strong>Your payout will be accounted from today.</strong> You can follow it in the Owner Portal under Payouts.</p>"
     )
@@ -406,3 +413,407 @@ def insurance_issued_client(policy, client, warehouse) -> bool:
     return _send(client.email, client.full_name, f"KTM-WDC: Insurance active — policy {policy.policy_number}",
                  _layout("Your stock insurance is active", body, ("Open Client Hub", site_url("/marketplace")), tone="#166534"),
                  attachments=[(f"KTM-WDC-Insurance-{policy.policy_number}.pdf", pdf)])
+
+
+# ---------------------------------------------------------------------------
+# Send-once guard (cron reminders, sign-in devices)
+# ---------------------------------------------------------------------------
+
+def claim_once(event_key: str) -> bool:
+    """True the first time a key is seen; False afterwards. Uses its own DB session."""
+    from sqlalchemy.exc import IntegrityError
+    from backend.database import SessionLocal
+    from backend.models import EmailEventLog
+    s = SessionLocal()
+    try:
+        s.add(EmailEventLog(event_key=event_key[:160]))
+        s.commit()
+        return True
+    except IntegrityError:
+        s.rollback()
+        return False
+    except Exception:
+        s.rollback()
+        log.exception("claim_once failed for %s", event_key)
+        return False
+    finally:
+        s.close()
+
+
+def _key_exists_with_prefix(prefix: str) -> bool:
+    from backend.database import SessionLocal
+    from backend.models import EmailEventLog
+    s = SessionLocal()
+    try:
+        return s.query(EmailEventLog.id).filter(EmailEventLog.event_key.like(prefix + "%")).first() is not None
+    except Exception:
+        return True  # if unsure, behave as "known user" (may email) rather than crash
+    finally:
+        s.close()
+
+
+# ---------------------------------------------------------------------------
+# Invoices
+# ---------------------------------------------------------------------------
+
+def _tax_invoice_attachment(booking, client) -> Optional[tuple]:
+    inv = getattr(booking, "invoice", None)
+    if not inv:
+        return None
+    from backend.services.pdf_documents import invoice_pdf
+    wh = getattr(booking, "warehouse", None)
+    paid = str(getattr(inv.payment_status, "value", inv.payment_status) or "").upper() == "PAID"
+    lines = [(f"Warehouse storage — {getattr(wh, 'title', 'KTM-WDC facility')} "
+              f"({float(booking.allocated_billed_sqft or 0):,.0f} sq ft, {_duration(booking)})",
+              float(inv.gross_total_npr or 0))]
+    pdf = invoice_pdf(
+        "TAX INVOICE", inv.invoice_number, inv.issued_at or datetime.now(), inv.buyer_name or client.full_name,
+        inv.buyer_pan_vat, lines, float(inv.taxable_base_amount or 0), float(inv.vat_13_percent or 0),
+        float(inv.gross_total_npr or 0), "PAID" if paid else "UNPAID", qr_payload=inv.qr_payload,
+        note="Amounts are VAT-inclusive. The refundable security deposit is not part of this tax invoice.",
+    )
+    return (f"KTM-WDC-Invoice-{inv.invoice_number}.pdf", pdf)
+
+
+def _rent_request_attachment(booking, client, due_date, cycle_no: int) -> tuple:
+    from backend.services.pdf_documents import invoice_pdf
+    wh = getattr(booking, "warehouse", None)
+    total = round(float(booking.total_monthly_bill or 0), 2)
+    taxable = round(total / 1.13, 2)
+    number = f"KWDC-RENT-{booking.id:04d}-M{cycle_no:02d}"
+    lines = [(f"Monthly storage rent, month {cycle_no + 1} — {getattr(wh, 'title', 'KTM-WDC facility')} "
+              f"({float(booking.allocated_billed_sqft or 0):,.0f} sq ft), due {_d(due_date)}", total)]
+    pdf = invoice_pdf(
+        "RENT INVOICE (PAYMENT REQUEST)", number, datetime.now(), client.full_name,
+        getattr(client, "kyc_pan_vat", None), lines, taxable, round(total - taxable, 2), total,
+        f"DUE {_d(due_date)}",
+        note="This is a payment request. Your official IRD tax invoice is issued once payment is received.",
+    )
+    return (f"KTM-WDC-Rent-{number}.pdf", pdf)
+
+
+# ---------------------------------------------------------------------------
+# 1. Payments
+# ---------------------------------------------------------------------------
+
+@_safe
+def payment_reference_submitted(db, booking, client, reference: str) -> bool:
+    wh = getattr(booking, "warehouse", None)
+    amount = round(float(booking.total_monthly_bill or 0) + float(getattr(booking, "security_deposit_npr", 0) or 0), 2)
+    rows = [("Booking", f"#{booking.id}"), ("Warehouse", getattr(wh, "title", "")),
+            ("Amount", f"Rs. {amount:,.2f}"), ("Your Reference", reference)]
+    _send_admins(db, f"[Payment] Verify bank payment — booking #{booking.id}",
+                 _layout("Payment reference to verify",
+                         f"<p><strong>{escape(client.full_name or '')}</strong> submitted a bank payment reference. "
+                         "Please check your bank statement and click <strong>Verify Payment</strong>.</p>" + _details_table(rows),
+                         ("Open Client Leases", site_url("/admin"))))
+    return _send(client.email, client.full_name, f"KTM-WDC: Payment reference received — booking #{booking.id}",
+                 _layout("We received your payment details",
+                         f"<p>Namaste <strong>{escape(client.full_name or '')}</strong>,</p>"
+                         "<p>Thank you. Our team will match your payment with our bank statement and confirm it, "
+                         "usually within a few working hours.</p>" + _details_table(rows)))
+
+
+@_safe
+def payment_confirmed_client(booking, client, method: str = "") -> bool:
+    wh = getattr(booking, "warehouse", None)
+    dep = float(getattr(booking, "security_deposit_npr", 0) or 0)
+    rows = [("Booking", f"#{booking.id}"), ("Warehouse", getattr(wh, "title", "")),
+            ("Rent (VAT incl.)", f"Rs. {float(booking.total_monthly_bill or 0):,.2f}"),
+            ("Security Deposit", f"Rs. {dep:,.2f} (refundable)" if dep else ""),
+            ("Payment Method", method), ("Reference", getattr(booking, "payment_reference", ""))]
+    att = _tax_invoice_attachment(booking, client)
+    next_step = ("Your lease is active." if str(getattr(booking.status, "value", booking.status)) == "ACTIVE_LEASED"
+                 else "Next, KTM-WDC will assign your warehouse and you'll get your lease contract by email.")
+    return _send(client.email, client.full_name, f"KTM-WDC: Payment confirmed — booking #{booking.id}",
+                 _layout("Payment confirmed",
+                         f"<p>Namaste <strong>{escape(client.full_name or '')}</strong>,</p>"
+                         f"<p>Your payment has been <strong style='color:#16a34a;'>confirmed</strong>. {next_step}</p>"
+                         + _details_table(rows)
+                         + ("<p>Your tax invoice is attached.</p>" if att else ""),
+                         ("Open Client Hub", site_url("/marketplace")), tone="#166534"),
+                 attachments=[att] if att else None)
+
+
+@_safe
+def payment_received_admin(db, booking, client, method: str, amount: float, reference: str) -> int:
+    rows = [("Booking", f"#{booking.id}"), ("Client", client.full_name), ("Method", method),
+            ("Amount", f"Rs. {float(amount or 0):,.2f}"), ("Reference", reference)]
+    return _send_admins(db, f"[Payment] Online payment received — booking #{booking.id}",
+                        _layout("Online payment received",
+                                "<p>This payment was confirmed automatically by the payment gateway.</p>" + _details_table(rows),
+                                ("Open Client Leases", site_url("/admin"))))
+
+
+# ---------------------------------------------------------------------------
+# 2 + 3. Rent due reminders with rent invoice
+# ---------------------------------------------------------------------------
+
+@_safe
+def rent_due_reminder(booking, client, due_date, days_left: int, cycle_no: int) -> bool:
+    wh = getattr(booking, "warehouse", None)
+    amount = float(booking.total_monthly_bill or 0)
+    att = _rent_request_attachment(booking, client, due_date, cycle_no) if days_left >= 5 else None
+    when = "tomorrow" if days_left == 1 else f"in {days_left} days"
+    body = (
+        f"<p>Namaste <strong>{escape(client.full_name or '')}</strong>,</p>"
+        f"<p>This is a friendly reminder that your monthly rent is due <strong>{when}</strong> "
+        f"(<strong>{_d(due_date)}</strong>).</p>"
+        + _details_table([("Lease", f"KWDC-LEASE-{booking.id:04d}"), ("Warehouse", getattr(wh, "title", "")),
+                          ("Amount Due", f"Rs. {amount:,.2f} (VAT incl.)"), ("Due Date", _d(due_date))])
+        + "<p>Pay by bank transfer and submit the reference in your Client Hub (or online, if available). "
+          "Paying on time keeps your gate passes active.</p>"
+        + ("<p>Your rent invoice is attached.</p>" if att else "")
+    )
+    return _send(client.email, client.full_name, f"KTM-WDC: Rent of Rs. {amount:,.0f} due {when} ({_d(due_date)})",
+                 _layout("Rent due " + when, body, ("Pay now", site_url("/marketplace")), tone="#9a3412"),
+                 attachments=[att] if att else None)
+
+
+# ---------------------------------------------------------------------------
+# 4. Owner payout
+# ---------------------------------------------------------------------------
+
+@_safe
+def owner_payout_sent(booking, owner, warehouse, amount: float, method: str, reference: str) -> bool:
+    body = (
+        f"<p>Namaste <strong>{escape(owner.full_name or '')}</strong>,</p>"
+        "<p>We have sent your rental payout.</p>"
+        + _details_table([("Lease", f"KWDC-LEASE-{booking.id:04d}"), ("Warehouse", getattr(warehouse, "title", "")),
+                          ("Amount (90% share)", f"Rs. {float(amount or 0):,.2f}"), ("Method", method),
+                          ("Transaction Ref.", reference), ("Date", datetime.now().strftime("%d %b %Y"))])
+        + "<p>It may take 1–2 working days to appear in your bank account. You can see all payouts in the Owner Portal.</p>"
+    )
+    return _send(owner.email, owner.full_name, f"KTM-WDC: Payout of Rs. {float(amount or 0):,.0f} sent",
+                 _layout("Your payout has been sent", body, ("View payouts", site_url("/owner")), tone="#166534"))
+
+
+# ---------------------------------------------------------------------------
+# 5. Insurance premium paid
+# ---------------------------------------------------------------------------
+
+@_safe
+def insurance_premium_paid(db, policy, client) -> bool:
+    rows = [("Policy No.", policy.policy_number), ("Amount", f"Rs. {float(policy.total_payable_npr or 0):,.2f}"),
+            ("Payment Ref.", policy.payment_ref)]
+    _send_admins(db, f"[Insurance] Premium paid — {policy.policy_number}",
+                 _layout("Insurance premium payment recorded",
+                         f"<p>{escape(client.full_name or '')} recorded a premium payment. Please check it against the bank statement.</p>"
+                         + _details_table(rows), ("Open Insurance", site_url("/admin"))))
+    return _send(client.email, client.full_name, f"KTM-WDC: Premium payment recorded — {policy.policy_number}",
+                 _layout("Premium payment recorded",
+                         f"<p>Namaste <strong>{escape(client.full_name or '')}</strong>,</p>"
+                         "<p>We have recorded your insurance premium payment. Thank you.</p>" + _details_table(rows)))
+
+
+# ---------------------------------------------------------------------------
+# 6 + 7. Booking received / expired / rejected
+# ---------------------------------------------------------------------------
+
+@_safe
+def booking_received(db, booking, client, warehouse) -> bool:
+    dep = float(getattr(booking, "security_deposit_npr", 0) or 0)
+    total = round(float(booking.total_monthly_bill or 0) + dep, 2)
+    rows = [("Booking", f"#{booking.id}"), ("Warehouse", warehouse.title), ("Location", _location(warehouse)),
+            ("Area", f"{float(booking.allocated_billed_sqft or 0):,.0f} sq ft"), ("Duration", _duration(booking)),
+            ("Rent (VAT incl.)", f"Rs. {float(booking.total_monthly_bill or 0):,.2f}"),
+            ("Refundable Deposit", f"Rs. {dep:,.2f}" if dep else ""),
+            ("Total to Pay Now", f"Rs. {total:,.2f}"),
+            ("Hold Expires", booking.sla_expires_at.strftime("%d %b %Y %H:%M UTC") if booking.sla_expires_at else "in 2 hours")]
+    _send_admins(db, f"[Booking] New booking #{booking.id} — {warehouse.title}",
+                 _layout("New booking to confirm",
+                         f"<p><strong>{escape(client.full_name or '')}</strong> booked space. The hold lasts 2 hours.</p>"
+                         + _details_table(rows), ("Open Client Leases", site_url("/admin"))))
+    return _send(client.email, client.full_name, f"KTM-WDC: Booking #{booking.id} received — please pay within 2 hours",
+                 _layout("Booking received",
+                         f"<p>Namaste <strong>{escape(client.full_name or '')}</strong>,</p>"
+                         "<p>Thank you for your booking. We are <strong>holding this space for 2 hours</strong>. "
+                         "Please complete payment within that time, otherwise the space is released.</p>"
+                         + _details_table(rows), ("Pay now", site_url("/marketplace"))))
+
+
+@_safe
+def booking_expired(booking, client) -> bool:
+    wh = getattr(booking, "warehouse", None)
+    return _send(client.email, client.full_name, f"KTM-WDC: Booking #{booking.id} expired",
+                 _layout("Your booking hold expired",
+                         f"<p>Namaste <strong>{escape(client.full_name or '')}</strong>,</p>"
+                         f"<p>Booking #{booking.id} at <strong>{escape(getattr(wh, 'title', ''))}</strong> was not completed within "
+                         "2 hours, so the space was released. If you still need it, you can book again — "
+                         "if it's still available.</p>",
+                         ("Browse storage", site_url("/marketplace")), tone="#475569"))
+
+
+@_safe
+def booking_rejected(booking, client, reason: str = "") -> bool:
+    wh = getattr(booking, "warehouse", None)
+    return _send(client.email, client.full_name, f"KTM-WDC: Booking #{booking.id} could not be accepted",
+                 _layout("Booking not accepted",
+                         f"<p>Namaste <strong>{escape(client.full_name or '')}</strong>,</p>"
+                         f"<p>We're sorry — booking #{booking.id} at <strong>{escape(getattr(wh, 'title', ''))}</strong> "
+                         "could not be accepted.</p>"
+                         + (f'<p style="background:#fef2f2;border-left:4px solid #dc2626;padding:10px 12px;"><strong>Reason:</strong> {escape(reason)}</p>' if reason else "")
+                         + "<p>If you already paid, our team will contact you about the refund.</p>",
+                         ("Browse other storage", site_url("/marketplace")), tone="#991b1b"))
+
+
+# ---------------------------------------------------------------------------
+# 8 + 9. Lease ending / ended
+# ---------------------------------------------------------------------------
+
+@_safe
+def lease_ending_soon(booking, client, owner, warehouse, days_left: int) -> int:
+    sent = 0
+    if client:
+        sent += _send(client.email, client.full_name, f"KTM-WDC: Your lease ends in {days_left} days ({_d(booking.lease_end_date)})",
+                      _layout(f"Lease ends in {days_left} days",
+                              f"<p>Namaste <strong>{escape(client.full_name or '')}</strong>,</p>"
+                              f"<p>Your lease at <strong>{escape(warehouse.title)}</strong> ends on <strong>{_d(booking.lease_end_date)}</strong>.</p>"
+                              "<p>Want to stay? Click <strong>Renew</strong> in My Active Leases. "
+                              "If you're leaving, please plan to move all goods out before the end date "
+                              "(goods left after the end date are charged extra).</p>",
+                              ("Renew my lease", site_url("/marketplace")), tone="#9a3412"))
+    if owner:
+        sent += _send(owner.email, owner.full_name, f"KTM-WDC: A lease at “{warehouse.title}” ends in {days_left} days",
+                      _layout("Lease ending soon",
+                              f"<p>Namaste <strong>{escape(owner.full_name or '')}</strong>,</p>"
+                              f"<p>Lease KWDC-LEASE-{booking.id:04d} ({float(booking.allocated_billed_sqft or 0):,.0f} sq ft) at "
+                              f"<strong>{escape(warehouse.title)}</strong> ends on <strong>{_d(booking.lease_end_date)}</strong>. "
+                              "If it is not renewed, the space will become available for new bookings.</p>",
+                              ("Open Owner Portal", site_url("/owner"))))
+    return sent
+
+
+@_safe
+def lease_ended(booking, client, owner, warehouse) -> int:
+    dep = float(getattr(booking, "security_deposit_npr", 0) or 0)
+    sent = 0
+    if client:
+        sent += _send(client.email, client.full_name, f"KTM-WDC: Your lease at {warehouse.title} has ended",
+                      _layout("Your lease has ended",
+                              f"<p>Namaste <strong>{escape(client.full_name or '')}</strong>,</p>"
+                              f"<p>Your lease KWDC-LEASE-{booking.id:04d} at <strong>{escape(warehouse.title)}</strong> "
+                              f"ended on <strong>{_d(booking.lease_end_date)}</strong>. Thank you for storing with KTM-WDC.</p>"
+                              + (f"<p><strong>Security deposit:</strong> your refundable deposit of <strong>Rs. {dep:,.2f}</strong> "
+                                 "will be returned after all goods are moved out and the space is checked. "
+                                 "Any unpaid rent or damage is deducted first.</p>" if dep else "")
+                              + "<p>If goods are still in the warehouse, please collect them or renew the lease.</p>",
+                              ("Open Client Hub", site_url("/marketplace")), tone="#475569"))
+    if owner:
+        sent += _send(owner.email, owner.full_name, f"KTM-WDC: Lease at “{warehouse.title}” has ended",
+                      _layout("Lease ended",
+                              f"<p>Namaste <strong>{escape(owner.full_name or '')}</strong>,</p>"
+                              f"<p>Lease KWDC-LEASE-{booking.id:04d} ({float(booking.allocated_billed_sqft or 0):,.0f} sq ft) at "
+                              f"<strong>{escape(warehouse.title)}</strong> ended on {_d(booking.lease_end_date)}. "
+                              "Payout for this lease stops from this date.</p>",
+                              ("Open Owner Portal", site_url("/owner"))))
+    return sent
+
+
+# ---------------------------------------------------------------------------
+# 11 + 12. Account security
+# ---------------------------------------------------------------------------
+
+def _device_label(user_agent: str) -> str:
+    ua = (user_agent or "").lower()
+    os_name = next((n for k, n in (("android", "Android"), ("iphone", "iPhone"), ("ipad", "iPad"), ("windows", "Windows"),
+                                   ("mac os", "Mac"), ("linux", "Linux")) if k in ua), "Unknown device")
+    browser = next((n for k, n in (("edg/", "Edge"), ("chrome/", "Chrome"), ("firefox/", "Firefox"), ("safari/", "Safari"),
+                                   ("okhttp", "Mobile app"), ("expo", "Mobile app")) if k in ua), "Browser")
+    return f"{browser} on {os_name}"
+
+
+@_safe
+def new_sign_in(user, user_agent: str, ip: str) -> bool:
+    """Email only when the account signs in from a browser/device it has never used before.
+    The very first device of an account is recorded silently."""
+    import hashlib
+    device = _device_label(user_agent)
+    fp = hashlib.sha256(f"{device}|{(user_agent or '')[:200]}".encode()).hexdigest()[:20]
+    prefix = f"login:{user.id}:"
+    had_devices = _key_exists_with_prefix(prefix)
+    if not claim_once(prefix + fp) or not had_devices:
+        return False
+    body = (
+        f"<p>Namaste <strong>{escape(user.full_name or '')}</strong>,</p>"
+        "<p>Your KTM-WDC account was just signed in from a <strong>new device or browser</strong>.</p>"
+        + _details_table([("Device", device), ("IP Address", ip),
+                          ("Time", datetime.utcnow().strftime("%d %b %Y %H:%M UTC"))])
+        + "<p><strong>Was this you?</strong> Then you don't need to do anything.</p>"
+          "<p style='color:#991b1b;'><strong>Not you?</strong> Change your password immediately "
+          "(profile menu → Change Password) and contact KTM-WDC.</p>"
+    )
+    return _send(user.email, user.full_name, "KTM-WDC: New sign-in to your account",
+                 _layout("New sign-in detected", body, ("Change my password", _portal_link(user)), tone="#9a3412"))
+
+
+@_safe
+def password_changed(user, how: str = "changed") -> bool:
+    body = (
+        f"<p>Namaste <strong>{escape(user.full_name or '')}</strong>,</p>"
+        f"<p>The password for your KTM-WDC account was <strong>{escape(how)}</strong> on "
+        f"{datetime.utcnow().strftime('%d %b %Y at %H:%M UTC')}.</p>"
+        "<p>If you did this, no action is needed.</p>"
+        "<p style='color:#991b1b;'><strong>If you did NOT do this</strong>, use “Forgot password” on the sign-in page "
+        "right away and contact KTM-WDC — someone may have access to your email or account.</p>"
+    )
+    return _send(user.email, user.full_name, "KTM-WDC: Your password was changed",
+                 _layout("Password changed", body, ("Sign in", site_url("/login")), tone="#9a3412"))
+
+
+# ---------------------------------------------------------------------------
+# Daily cron: rent reminders, lease ending, lease ended
+# ---------------------------------------------------------------------------
+
+def run_daily_email_reminders(db, today: Optional[datetime] = None) -> dict:
+    from datetime import timedelta
+    from backend.models import BookingStatus, User, WarehouseRequest
+    now = (today or datetime.utcnow()).replace(tzinfo=None)
+    today_d = now.date()
+    counts = {"rent_due": 0, "lease_ending": 0, "lease_ended": 0}
+    try:
+        leases = db.query(WarehouseRequest).filter(
+            WarehouseRequest.status == BookingStatus.ACTIVE_LEASED,
+            WarehouseRequest.lease_start_date.isnot(None),
+            WarehouseRequest.lease_end_date.isnot(None),
+        ).all()
+    except Exception:
+        log.exception("Reminder query failed")
+        return counts
+
+    for b in leases:
+        try:
+            if getattr(b, "is_forfeited", False):
+                continue
+            client = b.client or db.query(User).filter(User.id == b.client_id).first()
+            wh = b.warehouse
+            owner = (wh.owner if wh else None)
+            start = b.lease_start_date.replace(tzinfo=None)
+            end = b.lease_end_date.replace(tzinfo=None)
+            dtype = (getattr(b, "booking_duration_type", "MONTHLY") or "MONTHLY").upper()
+
+            # Rent due: monthly leases, every 30 days after start (month 1 is paid in advance)
+            if dtype == "MONTHLY" and client:
+                cycle = 1
+                while True:
+                    due = start + timedelta(days=30 * cycle)
+                    if due >= end:
+                        break
+                    days_left = (due.date() - today_d).days
+                    if days_left in (5, 1) and claim_once(f"rentdue:{b.id}:{cycle}:{days_left}"):
+                        counts["rent_due"] += bool(rent_due_reminder(b, client, due, days_left, cycle))
+                    if days_left > 5:
+                        break
+                    cycle += 1
+
+            # Lease ending in 30 / 7 days
+            days_to_end = (end.date() - today_d).days
+            if days_to_end in (30, 7) and wh and claim_once(f"leaseend-soon:{b.id}:{days_to_end}"):
+                counts["lease_ending"] += 1 if lease_ending_soon(b, client, owner, wh, days_to_end) else 0
+
+            # Lease ended (look back 3 days so a missed cron run still sends it once)
+            if -3 <= days_to_end <= 0 and end <= now and wh and claim_once(f"leaseended:{b.id}"):
+                counts["lease_ended"] += 1 if lease_ended(b, client, owner, wh) else 0
+        except Exception:
+            log.exception("Reminder failed for booking %s", getattr(b, "id", "?"))
+    return counts

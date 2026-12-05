@@ -270,6 +270,10 @@ def pay_insurance_premium(
     policy.payment_status = "PAID"
     policy.payment_ref = f"{payload.payment_method.upper()}:{payload.payment_ref.strip()}"
     db.commit()
+    from backend.services import notification_emails
+    prem_client = db.query(User).filter(User.id == policy.client_id).first()
+    if prem_client:
+        notification_emails.insurance_premium_paid(db, policy, prem_client)
     return {
         "message": f"Premium payment recorded ({policy.payment_ref}).",
         "policy_id": policy.id,

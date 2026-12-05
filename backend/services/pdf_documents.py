@@ -160,3 +160,55 @@ def insurance_cover_note_pdf(policy, client_name: str, warehouse_title: str) -> 
         story += [Spacer(1, 4 * mm), Paragraph(escape(_latin(f"Notes: {policy.admin_notes}")), p)]
     doc.build(story, onFirstPage=_footer, onLaterPages=_footer)
     return buf.getvalue()
+
+
+def invoice_pdf(title: str, number: str, issued_on: datetime, buyer_name: str, buyer_pan: Optional[str],
+                lines: list, taxable: float, vat: float, total: float, status_text: str,
+                qr_payload: Optional[str] = None, note: str = "",
+                seller_name: str = "Kathmandu Warehousing & Distribution Center Pvt. Ltd.",
+                seller_pan: str = "600987654") -> bytes:
+    """A4 invoice: seller/buyer block, line items, VAT breakdown, status, optional QR."""
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm,
+                            topMargin=18 * mm, bottomMargin=18 * mm, title=_latin(title))
+    styles = getSampleStyleSheet()
+    h = ParagraphStyle("h", parent=styles["Title"], textColor=NAVY, fontSize=18, leading=22, spaceAfter=2)
+    small = ParagraphStyle("sm", parent=styles["Normal"], fontSize=8.5, textColor=SLATE, leading=11)
+    norm = ParagraphStyle("n", parent=styles["Normal"], fontSize=9.5, leading=12)
+
+    head = Table([
+        [Paragraph(f"<b>{escape(_latin(seller_name))}</b><br/>PAN/VAT: {escape(seller_pan)}<br/>Kathmandu, Nepal", norm),
+         Paragraph(f"<b>Invoice No:</b> {escape(_latin(number))}<br/><b>Date:</b> {issued_on.strftime('%d %b %Y')}"
+                   f"<br/><b>Status:</b> {escape(_latin(status_text))}", norm)],
+        [Paragraph(f"<b>Bill To:</b><br/>{escape(_latin(buyer_name))}<br/>PAN/VAT: {escape(_latin(buyer_pan or 'Not provided'))}", norm), ""],
+    ], colWidths=[95 * mm, 75 * mm])
+    head.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("BOTTOMPADDING", (0, 0), (-1, -1), 8)]))
+
+    rows = [["Description", "Amount (NPR)"]] + [[Paragraph(escape(_latin(d)), norm), f"{float(a):,.2f}"] for d, a in lines]
+    rows += [["Taxable Amount", f"{taxable:,.2f}"], ["VAT 13%", f"{vat:,.2f}"], ["TOTAL", f"{total:,.2f}"]]
+    t = Table(rows, colWidths=[130 * mm, 40 * mm])
+    n = len(rows)
+    t.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), NAVY), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("FONT", (0, 0), (-1, 0), "Helvetica-Bold", 9.5),
+        ("ALIGN", (1, 0), (1, -1), "RIGHT"),
+        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#cbd5e1")),
+        ("FONT", (0, n - 3), (-1, n - 1), "Helvetica-Bold", 9.5),
+        ("BACKGROUND", (0, n - 1), (-1, n - 1), colors.HexColor("#fff7ed")),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+    ]))
+    story = [Paragraph(escape(_latin(title)), h), Spacer(1, 4 * mm), head, Spacer(1, 5 * mm), t, Spacer(1, 6 * mm)]
+    if note:
+        story += [Paragraph(escape(_latin(note)), small), Spacer(1, 4 * mm)]
+    if qr_payload:
+        try:
+            import qrcode
+            img = qrcode.make(qr_payload)
+            qbuf = io.BytesIO()
+            img.save(qbuf, format="PNG")
+            qbuf.seek(0)
+            story += [Image(qbuf, width=30 * mm, height=30 * mm), Paragraph("IRD verification QR", small)]
+        except Exception:
+            pass
+    doc.build(story, onFirstPage=_footer, onLaterPages=_footer)
+    return buf.getvalue()

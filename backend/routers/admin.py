@@ -618,6 +618,10 @@ def admin_verify_booking_payment(
         related_id=booking.id,
     )
     db.commit()
+    from backend.services import notification_emails
+    pay_client = booking.client or db.query(User).filter(User.id == booking.client_id).first()
+    if pay_client:
+        notification_emails.payment_confirmed_client(booking, pay_client, "Bank transfer")
     return {
         "message": f"Payment verified for booking #{booking.id}. Click 'Assign Warehouse' to activate the lease.",
         "booking_id": booking.id,
@@ -760,6 +764,10 @@ def reject_booking(
         related_id=booking.id,
     )
     db.commit()
+    from backend.services import notification_emails
+    rej_client = booking.client or db.query(User).filter(User.id == booking.client_id).first()
+    if rej_client:
+        notification_emails.booking_rejected(booking, rej_client, reason or "")
     return {"message": f"Booking #{booking.id} rejected and SLA hold released.", "status": "CANCELLED"}
 
 
@@ -1203,6 +1211,11 @@ def disburse_owner_payout(
             related_id=b.id,
         )
     db.commit()
+    if wh and wh.owner_id:
+        from backend.services import notification_emails
+        payout_owner = wh.owner or db.query(User).filter(User.id == wh.owner_id).first()
+        if payout_owner:
+            notification_emails.owner_payout_sent(b, payout_owner, wh, net_90, payload.payment_method, payload.transaction_ref)
 
     return {
         "message": f"Owner payout for Lease #KWDC-LEASE-{b.id:04d} disbursed successfully via {payload.payment_method}.",

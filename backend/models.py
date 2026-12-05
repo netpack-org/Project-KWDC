@@ -1226,3 +1226,15 @@ class PaymentTransaction(Base):
     raw_response = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     completed_at = Column(DateTime, nullable=True)
+
+
+class EmailEventLog(Base):
+    """
+    One row per 'send once' email (rent reminders, lease-ending notices, known sign-in devices).
+    The unique key stops the daily cron or concurrent requests from sending the same email twice.
+    """
+    __tablename__ = "email_event_log"
+
+    id = Column(Integer, primary_key=True, index=True)
+    event_key = Column(String(160), unique=True, index=True, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)

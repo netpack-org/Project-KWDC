@@ -212,6 +212,11 @@ def sweep_expired_sla_and_gate_passes(db: Session) -> dict:
                 related_type="BOOKING",
                 related_id=b.id,
             )
+            from backend.services import notification_emails
+            if notification_emails.claim_once(f"booking-expired:{b.id}"):
+                exp_client = b.client or db.query(User).filter(User.id == b.client_id).first()
+                if exp_client:
+                    notification_emails.booking_expired(b, exp_client)
             expired_bookings += 1
             changed = True
         elif (exp - now_naive) <= timedelta(minutes=30) and not getattr(b, "sla_warning_sent", False):
