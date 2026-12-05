@@ -938,7 +938,7 @@ def book_warehouse_space(
     db.refresh(booking)
 
     # Create IRD Schedule 13 Invoice (VAT-inclusive, zero platform margin)
-    inv_number = f"KWDC-2083-{booking.id:04d}"
+    inv_number = f"DRAFT-BK-{booking.id:05d}"  # official number is given when payment is confirmed
     pan_val = payload.buyer_pan or payload.client_pan_vat or current_user.kyc_pan_vat
     inv_data = generate_ird_tax_invoice(
         invoice_number=inv_number,
@@ -1207,29 +1207,41 @@ def pay_booking_advance(
             "status": booking.status.value,
         }
 
-    # Existing active lease clearing arrears / monthly due
-    if booking.invoice:
-        booking.invoice.payment_status = PaymentStatus.PAID
-    booking.advance_payment_status = "VERIFIED"
-    booking.overdue_since = None
-    booking.default_countdown_deadline = None
-    booking.is_gate_frozen = False
-    booking.last_reminder_stage = None
-    if float(getattr(booking, "security_deposit_npr", 0.0) or 0.0) > 0:
-        booking.deposit_status = "HELD"
+    # Active lease paying rent / arrears: never auto-clear. Mark the unpaid bills (or the arrears)
+    # as SUBMITTED so SuperAdmin verifies the money before the lease is cleared.
+    from backend.models import LeaseBill
+    from backend.services import finance_service, notification_emails
+    unpaid = (db.query(LeaseBill)
+              .filter(LeaseBill.booking_id == booking.id, LeaseBill.status == "DUE")
+              .order_by(LeaseBill.due_date.asc()).all())
+    method = (payment_method or "BANK_TRANSFER").upper()
+    if unpaid:
+        for bill in unpaid:
+            finance_service.submit_bill_payment(db, bill, method, ref_code)
+        what = ", ".join(b.bill_number for b in unpaid)
+    else:
+        booking.advance_payment_status = "SUBMITTED"
+        what = "overdue rent"
+    notify_superadmins(
+        db,
+        event_type="ADMIN_PAYMENT_SUBMITTED",
+        title=f"Rent Payment Submitted: Lease #{booking.id}",
+        message=f"{current_user.full_name} submitted payment ({ref_code}) for {what} at {wh_title}. Verify in Finance.",
+        related_type="BOOKING",
+        related_id=booking.id,
+    )
     db.commit()
-    from backend.services import notification_emails
-    notification_emails.payment_confirmed_client(booking, current_user, (payment_method or "").replace("_", " ").title())
+    notification_emails.payment_reference_submitted(db, booking, current_user, ref_code)
     return {
-        "message": f"Advance cleared via {payment_method} ({ref_code})! Lease #{booking.id} remains active.",
+        "message": f"Payment reference {ref_code} submitted for {what}. KTM-WDC will verify it and confirm by email.",
         "booking_id": booking.id,
-        "advance_payment_status": "VERIFIED",
-        "booking_stage": "ACTIVE_LEASED",
+        "advance_payment_status": booking.advance_payment_status,
+        "booking_stage": "PAYMENT_SUBMITTED",
         "payment_reference": ref_code,
         "deposit_status": getattr(booking, "deposit_status", "NONE"),
         "admin_confirmed": bool(getattr(booking, "admin_confirmed", False)),
-        "awaiting_admin_confirmation": False,
-        "is_gate_frozen": False,
+        "awaiting_admin_confirmation": True,
+        "is_gate_frozen": bool(booking.is_gate_frozen),
         "status": booking.status.value,
     }
 
@@ -2951,13 +2963,16 @@ def get_my_tax_invoices(
     db: Session = Depends(get_db)
 ):
     """Returns real IRD Schedule 13 Tax Invoices linked to the client's storage leases and freight orders."""
+    from backend.models import LeaseBill
     invoices = (
         db.query(TaxInvoice)
         .outerjoin(WarehouseRequest, TaxInvoice.storage_booking_id == WarehouseRequest.id)
         .outerjoin(DispatchOrder, TaxInvoice.freight_order_id == DispatchOrder.id)
+        .outerjoin(LeaseBill, TaxInvoice.lease_bill_id == LeaseBill.id)
         .filter(
             (WarehouseRequest.client_id == current_user.id) |
-            (DispatchOrder.client_id == current_user.id)
+            (DispatchOrder.client_id == current_user.id) |
+            (LeaseBill.client_id == current_user.id)
         )
         .order_by(TaxInvoice.issued_at.desc(), TaxInvoice.id.desc())
         .all()
@@ -2965,6 +2980,9 @@ def get_my_tax_invoices(
     out = []
     for inv in invoices:
         booking = inv.storage_booking
+        if not booking and inv.lease_bill_id:
+            lb = db.query(LeaseBill).filter(LeaseBill.id == inv.lease_bill_id).first()
+            booking = lb.booking if lb else None
         wh_title = booking.warehouse.title if (booking and booking.warehouse) else "KTM-WDC Commercial Service"
         out.append({
             "id": inv.id,
@@ -2978,6 +2996,9 @@ def get_my_tax_invoices(
             "vat_13_percent": inv.vat_13_percent,
             "gross_total_npr": inv.gross_total_npr,
             "payment_status": inv.payment_status.value if hasattr(inv.payment_status, "value") else str(inv.payment_status),
-            "issued_at": inv.issued_at.strftime("%Y-%m-%d %H:%M") if inv.issued_at else ""
+            "issued_at": inv.issued_at.strftime("%Y-%m-%d %H:%M") if inv.issued_at else "",
+            "is_provisional": bool(inv.is_provisional),
+            "kind": "Monthly rent" if inv.lease_bill_id else ("Freight" if inv.freight_order_id else "First payment"),
+            "pdf_url": None if str(inv.invoice_number or "").startswith("DRAFT") else f"/api/finance/invoices/{inv.id}/pdf",
         })
     return out

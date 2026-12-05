@@ -83,36 +83,54 @@ def _mark_failed(db: Session, txn: PaymentTransaction, status: str, raw: object 
 
 
 def _apply_successful_payment(db: Session, txn: PaymentTransaction, gateway_ref: str, raw: object) -> None:
-    """Mark the transaction complete and the booking payment as verified (idempotent)."""
+    """Mark the transaction complete and apply it to what was paid for (idempotent)."""
     if txn.status == "COMPLETE":
         return
+    from backend.services import finance_service, notification_emails
     now_utc = datetime.now(timezone.utc)
     txn.status = "COMPLETE"
     txn.gateway_reference = (gateway_ref or "")[:120]
     txn.completed_at = now_utc.replace(tzinfo=None)
     txn.raw_response = json.dumps(raw, default=str)[:4000]
+    label = gw.GATEWAY_LABELS.get(txn.gateway, txn.gateway)
+    ref_text = f"{txn.gateway}-{gateway_ref or txn.transaction_uuid}"[:120]
+    payer = db.query(User).filter(User.id == txn.user_id).first()
+
+    if txn.purpose == "LEASE_BILL":
+        from backend.models import LeaseBill
+        bill = db.query(LeaseBill).filter(LeaseBill.id == txn.reference_id).first()
+        if bill:
+            finance_service.confirm_bill_payment(db, bill, method=txn.gateway, reference=ref_text)
+            notify_superadmins(db, event_type="ADMIN_PAYMENT_SUBMITTED", title=f"Online Rent Payment: {bill.bill_number}",
+                               message=f"Rs. {txn.amount_npr:,.2f} received via {label} ({ref_text}).",
+                               related_type="BOOKING", related_id=bill.booking_id)
+        db.commit()
+        if bill and payer:
+            notification_emails.bill_payment_confirmed(db, bill, payer, label)
+            notification_emails.payment_received_admin(db, bill.booking, payer, label, txn.amount_npr, ref_text)
+        return
+
+    if txn.purpose == "INSURANCE_PREMIUM":
+        from backend.models import StockInsurancePolicy
+        policy = db.query(StockInsurancePolicy).filter(StockInsurancePolicy.id == txn.reference_id).first()
+        if policy:
+            finance_service.confirm_premium(db, policy, method=txn.gateway, reference=ref_text)
+        db.commit()
+        if policy and payer:
+            notification_emails.premium_confirmed(policy, payer)
+        return
 
     booking = db.query(WarehouseRequest).filter(WarehouseRequest.id == txn.booking_id).first()
     if not booking:
         db.commit()
         return
 
-    label = gw.GATEWAY_LABELS.get(txn.gateway, txn.gateway)
-    ref_text = f"{txn.gateway}-{gateway_ref or txn.transaction_uuid}"
     was_new_booking = booking.status == BookingStatus.PENDING_REVIEW
-    booking.payment_reference = ref_text[:120]
     booking.payment_submitted_at = now_utc
-    booking.advance_payment_status = "VERIFIED"
-    booking.payment_verified_at = now_utc
     booking.is_gate_frozen = False
+    finance_service.confirm_booking_payment(db, booking, method=txn.gateway, reference=ref_text)
     if not was_new_booking:
-        booking.overdue_since = None
-        booking.default_countdown_deadline = None
-        booking.last_reminder_stage = None
-    if float(getattr(booking, "security_deposit_npr", 0.0) or 0.0) > 0:
-        booking.deposit_status = "HELD"
-    if booking.invoice:
-        booking.invoice.payment_status = PaymentStatus.PAID
+        finance_service.refresh_overdue_state(db, booking)
 
     wh_title = booking.warehouse.title if booking.warehouse else f"Warehouse #{booking.warehouse_id}"
     create_client_notification(
@@ -139,7 +157,6 @@ def _apply_successful_payment(db: Session, txn: PaymentTransaction, gateway_ref:
         related_id=booking.id,
     )
     db.commit()
-    from backend.services import notification_emails
     pay_client = booking.client or db.query(User).filter(User.id == booking.client_id).first()
     if pay_client:
         notification_emails.payment_confirmed_client(booking, pay_client, label)
@@ -168,6 +185,53 @@ def list_payment_methods():
 # Start a payment
 # ---------------------------------------------------------------------------
 
+def _start_checkout(db: Session, request: Request, current_user: User, cfg: dict, *, purpose: str, amount: float,
+                    booking_id: Optional[int], reference_id: Optional[int], order_name: str, id_prefix: str) -> dict:
+    gateway = cfg["gateway"]
+    # eSewa allows letters, numbers and hyphen; ConnectIPS TXNID max 20 chars.
+    txn_uuid = f"{id_prefix}-{uuid.uuid4().hex[:10].upper()}"[:20]
+    txn = PaymentTransaction(gateway=gateway, purpose=purpose, booking_id=booking_id, reference_id=reference_id,
+                             user_id=current_user.id, amount_npr=amount, transaction_uuid=txn_uuid,
+                             status="INITIATED", gateway_mode=cfg["mode"])
+    db.add(txn)
+    db.commit()
+    base = _public_base_url(request)
+    try:
+        if gateway == "ESEWA":
+            checkout = gw.esewa_build_form(
+                cfg, amount, txn_uuid,
+                success_url=f"{base}/api/payments/esewa/success/{txn_uuid}",
+                failure_url=f"{base}/api/payments/esewa/failure/{txn_uuid}",
+            )
+        elif gateway == "KHALTI":
+            data = gw.khalti_initiate(
+                cfg, amount, txn_uuid, order_name=order_name,
+                return_url=f"{base}/api/payments/khalti/return", website_url=base,
+                customer={"name": current_user.full_name, "email": current_user.email,
+                          "phone": getattr(current_user, "phone_number", None)},
+            )
+            txn.gateway_reference = data.get("pidx")
+            db.commit()
+            checkout = {"type": "redirect", "url": data["payment_url"]}
+        else:
+            checkout = gw.connectips_build_form(cfg, amount, txn_uuid, remarks=order_name[:50], particulars=order_name)
+    except gw.GatewayError as exc:
+        _mark_failed(db, txn, "FAILED", {"error": str(exc)})
+        raise HTTPException(status_code=502, detail=str(exc))
+    except Exception as exc:  # network errors etc.
+        log.exception("Payment initiate failed")
+        _mark_failed(db, txn, "FAILED", {"error": str(exc)})
+        raise HTTPException(status_code=502, detail="Payment gateway is not reachable right now. Please try again or use bank transfer.")
+    return {"transaction_uuid": txn_uuid, "gateway": gateway, "mode": cfg["mode"], "amount_npr": amount, "checkout": checkout}
+
+
+def _enabled_cfg(gateway: str) -> dict:
+    try:
+        return gw.get_enabled_config(gateway)
+    except gw.GatewayError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
 @router.post("/booking/{booking_id}/initiate")
 def initiate_booking_payment(
     booking_id: int,
@@ -176,11 +240,7 @@ def initiate_booking_payment(
     current_user: User = Depends(require_user),
     db: Session = Depends(get_db),
 ):
-    try:
-        cfg = gw.get_enabled_config(payload.gateway)
-    except gw.GatewayError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-
+    cfg = _enabled_cfg(payload.gateway)
     booking = db.query(WarehouseRequest).filter(WarehouseRequest.id == booking_id).first()
     if not booking:
         raise HTTPException(status_code=404, detail="Booking not found.")
@@ -195,72 +255,62 @@ def initiate_booking_payment(
         raise HTTPException(status_code=400, detail="This booking is already paid.")
     if adv == "SUBMITTED":
         raise HTTPException(status_code=400, detail="A bank-transfer payment is already waiting for Admin verification.")
-
+    if booking.status != BookingStatus.PENDING_REVIEW:
+        raise HTTPException(status_code=400, detail="For an active lease, please pay the monthly bill instead.")
     amount = _booking_amount_due(booking)
     if amount <= 0:
         raise HTTPException(status_code=400, detail="Nothing to pay for this booking.")
-
-    gateway = cfg["gateway"]
-    # eSewa allows letters, numbers and hyphen; ConnectIPS TXNID max 20 chars.
-    txn_uuid = f"KW{booking.id}-{uuid.uuid4().hex[:10].upper()}"[:20]
-    txn = PaymentTransaction(
-        gateway=gateway,
-        purpose="BOOKING_ADVANCE" if booking.status == BookingStatus.PENDING_REVIEW else "BOOKING_ARREARS",
-        booking_id=booking.id,
-        user_id=current_user.id,
-        amount_npr=amount,
-        transaction_uuid=txn_uuid,
-        status="INITIATED",
-        gateway_mode=cfg["mode"],
-    )
-    db.add(txn)
-    db.commit()
-
-    base = _public_base_url(request)
     wh_title = booking.warehouse.title if booking.warehouse else f"Warehouse #{booking.warehouse_id}"
-    try:
-        if gateway == "ESEWA":
-            checkout = gw.esewa_build_form(
-                cfg, amount, txn_uuid,
-                success_url=f"{base}/api/payments/esewa/success/{txn_uuid}",
-                failure_url=f"{base}/api/payments/esewa/failure/{txn_uuid}",
-            )
-        elif gateway == "KHALTI":
-            data = gw.khalti_initiate(
-                cfg, amount, txn_uuid,
-                order_name=f"KTM-WDC Booking #{booking.id} - {wh_title}",
-                return_url=f"{base}/api/payments/khalti/return",
-                website_url=base,
-                customer={
-                    "name": current_user.full_name,
-                    "email": current_user.email,
-                    "phone": getattr(current_user, "phone_number", None),
-                },
-            )
-            txn.gateway_reference = data.get("pidx")
-            db.commit()
-            checkout = {"type": "redirect", "url": data["payment_url"]}
-        else:
-            checkout = gw.connectips_build_form(
-                cfg, amount, txn_uuid,
-                remarks=f"KTM-WDC booking {booking.id}",
-                particulars=f"Warehouse booking #{booking.id}",
-            )
-    except gw.GatewayError as exc:
-        _mark_failed(db, txn, "FAILED", {"error": str(exc)})
-        raise HTTPException(status_code=502, detail=str(exc))
-    except Exception as exc:  # network errors etc.
-        log.exception("Payment initiate failed")
-        _mark_failed(db, txn, "FAILED", {"error": str(exc)})
-        raise HTTPException(status_code=502, detail="Payment gateway is not reachable right now. Please try again or use bank transfer.")
+    return _start_checkout(db, request, current_user, cfg, purpose="BOOKING_ADVANCE", amount=amount,
+                           booking_id=booking.id, reference_id=None,
+                           order_name=f"KTM-WDC Booking #{booking.id} - {wh_title}", id_prefix=f"KW{booking.id}")
 
-    return {
-        "transaction_uuid": txn_uuid,
-        "gateway": gateway,
-        "mode": cfg["mode"],
-        "amount_npr": amount,
-        "checkout": checkout,
-    }
+
+@router.post("/bill/{bill_id}/initiate")
+def initiate_bill_payment(
+    bill_id: int,
+    payload: InitiatePaymentRequest,
+    request: Request,
+    current_user: User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    from backend.models import LeaseBill
+    cfg = _enabled_cfg(payload.gateway)
+    bill = db.query(LeaseBill).filter(LeaseBill.id == bill_id).first()
+    if not bill:
+        raise HTTPException(status_code=404, detail="Bill not found.")
+    if bill.client_id != current_user.id:
+        raise HTTPException(status_code=403, detail="This is not your bill.")
+    if bill.status != "DUE":
+        raise HTTPException(status_code=400, detail="This bill is already paid or waiting for verification.")
+    return _start_checkout(db, request, current_user, cfg, purpose="LEASE_BILL", amount=float(bill.amount_npr),
+                           booking_id=bill.booking_id, reference_id=bill.id,
+                           order_name=f"KTM-WDC Rent {bill.bill_number}", id_prefix=f"KB{bill.id}")
+
+
+@router.post("/insurance/{policy_id}/initiate")
+def initiate_premium_payment(
+    policy_id: int,
+    payload: InitiatePaymentRequest,
+    request: Request,
+    current_user: User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    from backend.models import StockInsurancePolicy
+    cfg = _enabled_cfg(payload.gateway)
+    policy = db.query(StockInsurancePolicy).filter(StockInsurancePolicy.id == policy_id).first()
+    if not policy:
+        raise HTTPException(status_code=404, detail="Policy not found.")
+    if policy.client_id != current_user.id:
+        raise HTTPException(status_code=403, detail="This is not your policy.")
+    if (policy.status or "").upper() != "ACTIVE_INSURED":
+        raise HTTPException(status_code=400, detail="The policy must be issued before the premium can be paid.")
+    if (policy.payment_status or "").upper() in ("PAID", "PAYMENT_SUBMITTED"):
+        raise HTTPException(status_code=400, detail="This premium is already paid or waiting for verification.")
+    return _start_checkout(db, request, current_user, cfg, purpose="INSURANCE_PREMIUM",
+                           amount=float(policy.total_payable_npr or 0), booking_id=policy.booking_id,
+                           reference_id=policy.id, order_name=f"KTM-WDC Insurance {policy.policy_number}",
+                           id_prefix=f"KI{policy.id}")
 
 
 # ---------------------------------------------------------------------------

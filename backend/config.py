@@ -44,6 +44,15 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="allow")
 
     APP_NAME: str = "Kathmandu Warehousing & Distribution Center (KTM-WDC)"
+    # Company details printed on invoices. Leave empty until the company is registered:
+    # invoices are then marked PROVISIONAL (not IRD tax invoices) and show "registration in progress".
+    COMPANY_LEGAL_NAME: str = os.getenv("COMPANY_LEGAL_NAME", "").strip()
+    COMPANY_PAN: str = os.getenv("COMPANY_PAN", "").strip()
+    COMPANY_ADDRESS: str = os.getenv("COMPANY_ADDRESS", "Kathmandu, Nepal").strip()
+    COMPANY_PHONE: str = os.getenv("COMPANY_PHONE", "").strip()
+    COMPANY_VAT_REGISTERED: bool = os.getenv("COMPANY_VAT_REGISTERED", "false").lower() in ("true", "1", "yes")
+    # Bank account shown to clients for bank transfers (optional)
+    COMPANY_BANK_DETAILS: str = os.getenv("COMPANY_BANK_DETAILS", "").strip()
     APP_ENV: str = "production"
     SECRET_KEY: str = get_secret_key()
     ALGORITHM: str = "HS256"

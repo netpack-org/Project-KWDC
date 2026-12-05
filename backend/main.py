@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 from backend.config import settings
 from backend.database import init_db_if_needed, get_db_info, get_db, check_db_connection
-from backend.routers import auth, warehouses, admin, incharge, fleet, insurance, maps, uploads, equipment, security, payments, readiness
+from backend.routers import auth, warehouses, admin, incharge, fleet, insurance, maps, uploads, equipment, security, payments, readiness, finance
 from backend.services.overdue_monitor import run_overdue_sweep
 from backend.services.sms_service import get_sms_provider_mode
 from backend.services.cloud_storage import get_storage_status
@@ -46,6 +46,7 @@ app.include_router(equipment.router)
 app.include_router(security.router)
 app.include_router(payments.router)
 app.include_router(readiness.router)
+app.include_router(finance.router)
 
 # Ensure DB schema extensions & seed accounts run on serverless / TestClient imports too
 init_db_if_needed()
@@ -181,6 +182,12 @@ def cron_overdue_sweep(
     elif os.environ.get("VERCEL") and not user_agent.lower().startswith("vercel-cron"):
         # Without CRON_SECRET only Vercel's own scheduler may trigger the sweep.
         raise HTTPException(status_code=401, detail="Cron sweep is restricted to the Vercel scheduler.")
+    from backend.services.finance_service import run_daily_billing
+    try:
+        billing = run_daily_billing(db)  # creates due rent bills + marks overdue leases (feeds the lien engine)
+    except Exception as exc:
+        db.rollback()
+        billing = {"error": str(exc)[:200]}
     actions = run_overdue_sweep(db)
     from backend.services.notification_emails import run_daily_email_reminders
     reminders = run_daily_email_reminders(db)
@@ -189,6 +196,7 @@ def cron_overdue_sweep(
         "actions_triggered": len(actions),
         "actions": actions,
         "email_reminders": reminders,
+        "billing": billing,
     }
 
 @app.get("/health")

@@ -21,7 +21,7 @@ Includes:
 import enum
 from datetime import datetime
 from sqlalchemy import (
-    Column, Integer, String, Float, Boolean, DateTime, ForeignKey, Text, Enum
+    Column, Integer, String, Float, Boolean, DateTime, ForeignKey, Text, Enum, UniqueConstraint
 )
 from sqlalchemy.orm import relationship
 from backend.database import Base
@@ -690,6 +690,11 @@ class TaxInvoice(Base):
     qr_payload = Column(Text, nullable=False)
     payment_status = Column(Enum(PaymentStatus), default=PaymentStatus.UNPAID, nullable=False)
     issued_at = Column(DateTime, default=datetime.utcnow)
+    # Phase 2: monthly bill invoices (storage_booking_id stays NULL for these so booking.invoice
+    # keeps pointing at the first/advance invoice), fiscal year and provisional flag.
+    lease_bill_id = Column(Integer, ForeignKey("lease_bills.id"), nullable=True, index=True)
+    fiscal_year = Column(String(10), nullable=True)
+    is_provisional = Column(Boolean, default=True)
 
     storage_booking = relationship("WarehouseRequest", back_populates="invoice")
     freight_order = relationship("DispatchOrder", back_populates="invoice")
@@ -1223,6 +1228,7 @@ class PaymentTransaction(Base):
     gateway_reference = Column(String(120), nullable=True)            # eSewa transaction_code / Khalti pidx
     status = Column(String(20), nullable=False, default="INITIATED")  # INITIATED, COMPLETE, FAILED, CANCELLED
     gateway_mode = Column(String(10), nullable=False, default="sandbox")  # sandbox | live
+    reference_id = Column(Integer, nullable=True)  # lease_bills.id / stock_insurance_policies.id for those purposes
     raw_response = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     completed_at = Column(DateTime, nullable=True)
@@ -1237,4 +1243,126 @@ class EmailEventLog(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     event_key = Column(String(160), unique=True, index=True, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+
+# ---------------------------------------------------------------------------
+# Phase 2: Finance (monthly bills, ledger, payouts, refunds, commission payments)
+# ---------------------------------------------------------------------------
+
+class InvoiceSequence(Base):
+    """Running invoice counter per series + Nepali fiscal year (no gaps, no reuse)."""
+    __tablename__ = "invoice_sequences"
+
+    id = Column(Integer, primary_key=True)
+    series = Column(String(20), nullable=False)          # PRV (provisional) or INV (registered)
+    fiscal_year = Column(String(10), nullable=False)     # e.g. 2083-84
+    last_number = Column(Integer, nullable=False, default=0)
+    __table_args__ = (UniqueConstraint("series", "fiscal_year", name="uq_invoice_series_fy"),)
+
+
+class LeaseBill(Base):
+    """Monthly rent bill for a MONTHLY lease (month 1 is paid in advance at booking)."""
+    __tablename__ = "lease_bills"
+
+    id = Column(Integer, primary_key=True, index=True)
+    bill_number = Column(String(40), unique=True, index=True, nullable=False)
+    booking_id = Column(Integer, ForeignKey("warehouse_requests.id"), nullable=False, index=True)
+    client_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    cycle_no = Column(Integer, nullable=False)           # 1 = second month, 2 = third month ...
+    period_start = Column(DateTime, nullable=False)
+    period_end = Column(DateTime, nullable=False)
+    due_date = Column(DateTime, nullable=False)
+    amount_npr = Column(Float, nullable=False)           # VAT-inclusive
+    status = Column(String(20), nullable=False, default="DUE")  # DUE, SUBMITTED, PAID, CANCELLED
+    payment_method = Column(String(40), nullable=True)
+    payment_reference = Column(String(120), nullable=True)
+    submitted_at = Column(DateTime, nullable=True)
+    paid_at = Column(DateTime, nullable=True)
+    verified_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    __table_args__ = (UniqueConstraint("booking_id", "cycle_no", name="uq_lease_bill_cycle"),)
+
+    booking = relationship("WarehouseRequest", foreign_keys=[booking_id])
+
+
+class FinanceEntry(Base):
+    """Money ledger: every confirmed receipt (IN) and every payment made (OUT)."""
+    __tablename__ = "finance_ledger"
+
+    id = Column(Integer, primary_key=True, index=True)
+    direction = Column(String(3), nullable=False)        # IN / OUT
+    category = Column(String(30), nullable=False, index=True)
+    # IN: BOOKING_ADVANCE, LEASE_BILL, INSURANCE_PREMIUM, FLEET_COMMISSION, EQUIPMENT_COMMISSION
+    # OUT: OWNER_PAYOUT, DEPOSIT_REFUND, BOOKING_REFUND
+    amount_npr = Column(Float, nullable=False)
+    method = Column(String(40), nullable=True)
+    reference = Column(String(120), nullable=True)
+    party_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    booking_id = Column(Integer, ForeignKey("warehouse_requests.id"), nullable=True)
+    related_type = Column(String(30), nullable=True)
+    related_id = Column(Integer, nullable=True)
+    invoice_number = Column(String(100), nullable=True)
+    note = Column(String(255), nullable=True)
+    recorded_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+class OwnerPayout(Base):
+    """90% owner share owed for each rent amount KTM-WDC has collected."""
+    __tablename__ = "owner_payouts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    owner_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    booking_id = Column(Integer, ForeignKey("warehouse_requests.id"), nullable=False, index=True)
+    lease_bill_id = Column(Integer, ForeignKey("lease_bills.id"), nullable=True)
+    source_key = Column(String(60), unique=True, nullable=False)   # booking:<id>:advance / bill:<id>
+    period_label = Column(String(80), nullable=True)
+    gross_base_rent = Column(Float, nullable=False)                # VAT-exclusive rent collected
+    platform_fee = Column(Float, nullable=False)                   # 10%
+    amount_npr = Column(Float, nullable=False)                     # 90% to owner
+    status = Column(String(20), nullable=False, default="DUE")     # DUE, PAID
+    method = Column(String(40), nullable=True)
+    reference = Column(String(120), nullable=True)
+    paid_at = Column(DateTime, nullable=True)
+    paid_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class Refund(Base):
+    """Money KTM-WDC owes back: security deposit at lease end, or a paid booking that was rejected."""
+    __tablename__ = "refunds"
+
+    id = Column(Integer, primary_key=True, index=True)
+    kind = Column(String(20), nullable=False)                      # DEPOSIT, BOOKING
+    booking_id = Column(Integer, ForeignKey("warehouse_requests.id"), nullable=False, index=True)
+    client_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    amount_due_npr = Column(Float, nullable=False)                 # before deductions
+    deduction_npr = Column(Float, nullable=False, default=0.0)
+    deduction_reason = Column(String(255), nullable=True)
+    amount_paid_npr = Column(Float, nullable=True)
+    status = Column(String(20), nullable=False, default="DUE")     # DUE, PAID
+    method = Column(String(40), nullable=True)
+    reference = Column(String(120), nullable=True)
+    paid_at = Column(DateTime, nullable=True)
+    paid_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class CommissionPayment(Base):
+    """Fleet / equipment partner paying KTM-WDC its commission; admin verifies before it counts."""
+    __tablename__ = "commission_payments"
+
+    id = Column(Integer, primary_key=True, index=True)
+    partner_type = Column(String(20), nullable=False)              # FLEET, EQUIPMENT
+    partner_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    item_ids_json = Column(Text, nullable=False)                   # dispatch order / equipment job ids
+    amount_npr = Column(Float, nullable=False)
+    method = Column(String(40), nullable=True)
+    reference = Column(String(120), nullable=False)
+    status = Column(String(20), nullable=False, default="SUBMITTED")  # SUBMITTED, VERIFIED, REJECTED
+    admin_note = Column(String(255), nullable=True)
+    verified_at = Column(DateTime, nullable=True)
+    verified_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)

@@ -593,16 +593,11 @@ def admin_verify_booking_payment(
     if booking.status == BookingStatus.CANCELLED or getattr(booking, "sla_status", "") == "EXPIRED":
         raise HTTPException(status_code=400, detail="2-Hour SLA hold expired or booking was cancelled.")
 
-    now_utc = datetime.now(timezone.utc)
-    booking.advance_payment_status = "VERIFIED"
-    booking.payment_verified_at = now_utc
-    booking.payment_verified_by_id = current_user.id
-    if payload and payload.payment_reference:
-        booking.payment_reference = payload.payment_reference.strip()
-    if float(getattr(booking, "security_deposit_npr", 0.0) or 0.0) > 0:
-        booking.deposit_status = "HELD"
-    if booking.invoice:
-        booking.invoice.payment_status = PaymentStatus.PAID
+    from backend.services import finance_service
+    ref = ((payload.payment_reference or "").strip() if payload else "") or booking.payment_reference or ""
+    finance_service.confirm_booking_payment(db, booking, method="BANK_TRANSFER", reference=ref, verified_by=current_user)
+    if booking.status == BookingStatus.ACTIVE_LEASED:
+        finance_service.refresh_overdue_state(db, booking)
 
     wh_title = booking.warehouse.title if booking.warehouse else f"Warehouse #{booking.warehouse_id}"
     create_client_notification(
@@ -753,6 +748,8 @@ def reject_booking(
 
     booking.status = BookingStatus.CANCELLED
     booking.sla_status = "CANCELLED"
+    from backend.services import finance_service
+    finance_service.create_booking_refund(db, booking, f"Booking rejected: {reason}")
     wh_title = booking.warehouse.title if booking.warehouse else f"Warehouse #{booking.warehouse_id}"
     create_client_notification(
         db,
@@ -1139,88 +1136,96 @@ def admin_verify_vehicle_bluebook(
 # ---------------------------------------------------------------------------
 @router.get("/payouts")
 def get_owner_disbursement_ledger(
+    status: Optional[str] = None,
     current_user: User = Depends(require_roles([UserRole.SUPERADMIN])),
     db: Session = Depends(get_db)
 ):
     """
-    Computes monthly rental payouts for Property Owners:
-    - Gross Rent contracted from Client.
-    - 10% KTM-WDC platform operating commission.
-    - 90% Net Owner monthly disbursement (NPR).
+    Owner payouts created when rent is actually collected (first payment on lease start, then each paid
+    monthly bill): 90% of the VAT-exclusive rent goes to the Property Owner, 10% is the KTM-WDC fee.
     """
-    bookings = db.query(WarehouseRequest).filter(
-        WarehouseRequest.status.in_([BookingStatus.APPROVED_CONTRACT_DISPATCHED, BookingStatus.ACTIVE_LEASED])
-    ).order_by(WarehouseRequest.created_at.desc()).all()
-
+    from backend.models import OwnerPayout
+    q = db.query(OwnerPayout)
+    if status:
+        q = q.filter(OwnerPayout.status == status.upper())
     results = []
-    for b in bookings:
-        wh = b.warehouse
-        owner = wh.owner if wh else None
-
-        gross_rent = b.monthly_base_rent or 0.0
-        margin_fee = round(gross_rent * 0.10, 2)
-        net_owner_payout = round(gross_rent - margin_fee, 2)
-
-        is_paid = b.invoice and b.invoice.payment_status == PaymentStatus.PAID
-        payout_status = "DISBURSED" if is_paid else "APPROVED_PENDING_DISBURSEMENT"
-
+    for p in q.order_by(OwnerPayout.status.asc(), OwnerPayout.created_at.desc()).all():
+        b = db.query(WarehouseRequest).filter(WarehouseRequest.id == p.booking_id).first()
+        wh = b.warehouse if b else None
+        owner = db.query(User).filter(User.id == p.owner_id).first()
         results.append({
-            "booking_id": b.id,
-            "lease_number": f"KWDC-LEASE-{b.id:04d}",
+            "payout_id": p.id,
+            "booking_id": p.booking_id,
+            "lease_number": f"KWDC-LEASE-{p.booking_id:04d}",
+            "period_label": p.period_label,
             "warehouse_id": wh.id if wh else None,
             "warehouse_title": wh.title if wh else "Storage Space",
             "warehouse_location": f"{wh.district or 'Kathmandu'}, {wh.neighborhood_landmark or 'Bagmati'}" if wh else "-",
-            "owner_name": owner.full_name if owner else "Verified Owner",
+            "owner_name": owner.full_name if owner else "-",
             "owner_email": owner.email if owner else "-",
             "owner_phone": owner.phone_number if owner else "-",
-            "client_name": b.client.full_name if b.client else "Commercial Client",
-            "allocated_sqft": b.allocated_billed_sqft,
-            "monthly_gross_rent": gross_rent,
-            "kwdc_platform_fee_10pct": margin_fee,
-            "net_owner_payout_90pct": net_owner_payout,
-            "payout_status": payout_status,
-            "disbursement_cycle": "Monthly (End of Month)",
-            "lease_start_date": b.lease_start_date.strftime("%Y-%m-%d") if b.lease_start_date else "Active"
+            "owner_bank": " / ".join(x for x in [getattr(owner, "bank_name", None), getattr(owner, "bank_account_number", None)] if x) if owner else "",
+            "client_name": b.client.full_name if b and b.client else "-",
+            "allocated_sqft": b.allocated_billed_sqft if b else 0,
+            "monthly_gross_rent": p.gross_base_rent,
+            "kwdc_platform_fee_10pct": p.platform_fee,
+            "net_owner_payout_90pct": p.amount_npr,
+            "payout_status": "DISBURSED" if p.status == "PAID" else "APPROVED_PENDING_DISBURSEMENT",
+            "status": p.status,
+            "method": p.method,
+            "reference": p.reference,
+            "paid_at": p.paid_at.strftime("%Y-%m-%d") if p.paid_at else None,
+            "disbursement_cycle": "After rent is received",
+            "lease_start_date": b.lease_start_date.strftime("%Y-%m-%d") if b and b.lease_start_date else "-",
         })
     return results
+
+
+def _pay_owner_payouts(db: Session, payouts: list, method: str, reference: str, admin: User) -> float:
+    from backend.services import finance_service, notification_emails
+    if not payouts:
+        raise HTTPException(status_code=400, detail="No payout is due.")
+    ref = (reference or "").strip()
+    if len(ref) < 4:
+        raise HTTPException(status_code=400, detail="Enter the bank / ConnectIPS transaction reference of the transfer you made.")
+    total = 0.0
+    for p in payouts:
+        finance_service.pay_owner_payout(db, p, method=method, reference=ref, paid_by=admin)
+        total += float(p.amount_npr or 0)
+        create_client_notification(
+            db, user_id=p.owner_id, event_type="OWNER_PAYOUT",
+            title=f"Rental Payout Sent: Rs. {float(p.amount_npr):,.2f}",
+            message=f"Payout for Lease #KWDC-LEASE-{p.booking_id:04d} ({p.period_label}) sent via {method} (Ref: {ref}).",
+            related_type="PAYOUT", related_id=p.id,
+        )
+    db.commit()
+    for p in payouts:
+        b = db.query(WarehouseRequest).filter(WarehouseRequest.id == p.booking_id).first()
+        owner = db.query(User).filter(User.id == p.owner_id).first()
+        if b and owner:
+            notification_emails.owner_payout_sent(b, owner, b.warehouse, p.amount_npr, method, ref)
+    return round(total, 2)
+
 
 @router.post("/payouts/{booking_id}/disburse")
 def disburse_owner_payout(
     booking_id: int,
     payload: PayoutDisburseRequest,
+    payout_id: Optional[int] = None,
     current_user: User = Depends(require_roles([UserRole.SUPERADMIN])),
     db: Session = Depends(get_db)
 ):
-    b = db.query(WarehouseRequest).filter(WarehouseRequest.id == booking_id).first()
-    if not b:
-        raise HTTPException(status_code=404, detail="Lease record not found.")
-
-    if b.invoice:
-        b.invoice.payment_status = PaymentStatus.PAID
-    b.status = BookingStatus.ACTIVE_LEASED
-    wh = b.warehouse
-    if wh and wh.owner_id:
-        net_90 = round(float(b.monthly_base_rent or 0.0) * 0.90, 2)
-        create_client_notification(
-            db,
-            user_id=wh.owner_id,
-            event_type="OWNER_PAYOUT",
-            title=f"Rental Payout Disbursed: Rs. {net_90:,.2f}",
-            message=f"90% payout for Lease #KWDC-LEASE-{b.id:04d} ({wh.title}) sent via {payload.payment_method} (Ref: {payload.transaction_ref}).",
-            related_type="PAYOUT",
-            related_id=b.id,
-        )
-    db.commit()
-    if wh and wh.owner_id:
-        from backend.services import notification_emails
-        payout_owner = wh.owner or db.query(User).filter(User.id == wh.owner_id).first()
-        if payout_owner:
-            notification_emails.owner_payout_sent(b, payout_owner, wh, net_90, payload.payment_method, payload.transaction_ref)
-
+    """Record that KTM-WDC has transferred the owner's share. Pays one payout (payout_id) or all DUE payouts of the lease."""
+    from backend.models import OwnerPayout
+    q = db.query(OwnerPayout).filter(OwnerPayout.booking_id == booking_id, OwnerPayout.status == "DUE")
+    if payout_id:
+        q = q.filter(OwnerPayout.id == payout_id)
+    total = _pay_owner_payouts(db, q.all(), payload.payment_method, payload.transaction_ref, current_user)
     return {
-        "message": f"Owner payout for Lease #KWDC-LEASE-{b.id:04d} disbursed successfully via {payload.payment_method}.",
+        "message": f"Owner payout of Rs. {total:,.2f} for Lease #KWDC-LEASE-{booking_id:04d} recorded as sent via {payload.payment_method}.",
         "transaction_ref": payload.transaction_ref,
-        "disbursement_status": "DISBURSED"
+        "disbursement_status": "DISBURSED",
+        "amount_npr": total,
     }
 
 
@@ -1614,7 +1619,11 @@ def get_admin_invoices(
             "payment_status": inv.payment_status.value if hasattr(inv.payment_status, "value") else str(inv.payment_status),
             "issued_at": inv.issued_at.isoformat() if inv.issued_at else None,
             "storage_booking_id": inv.storage_booking_id,
-            "freight_order_id": inv.freight_order_id
+            "freight_order_id": inv.freight_order_id,
+            "lease_bill_id": inv.lease_bill_id,
+            "fiscal_year": inv.fiscal_year,
+            "is_provisional": bool(inv.is_provisional),
+            "pdf_url": None if str(inv.invoice_number or "").startswith("DRAFT") else f"/api/finance/invoices/{inv.id}/pdf",
         })
     return results
 
@@ -2204,7 +2213,7 @@ def match_and_book_schedule_request(
     db.refresh(booking)
 
     cli = db.query(User).filter(User.id == req.client_id).first()
-    inv_no = f"KWDC-2083-{booking.id:04d}"
+    inv_no = f"DRAFT-BK-{booking.id:05d}"  # official number is given when payment is confirmed
     inv_data = generate_ird_tax_invoice(
         invoice_number=inv_no,
         buyer_name=cli.full_name if cli else "Commercial Client",

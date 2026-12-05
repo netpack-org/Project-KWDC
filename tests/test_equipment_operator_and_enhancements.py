@@ -123,7 +123,14 @@ def test_equipment_operator_and_enhancements():
         assert client.post(f"/api/equipment/operator/jobs/{job_id}/status?status_str=COMPLETED", headers=op_h).status_code == 200
 
         # Commission settle check
-        assert client.post("/api/equipment/commission/settle", headers=eq_h).status_code == 200
+        assert client.post("/api/equipment/commission/settle", headers=eq_h).status_code == 400  # reference required
+        r = client.post("/api/equipment/commission/settle?payment_ref=ESEWA-778899", headers=eq_h)
+        assert r.status_code == 200, r.text
+        cp_id = r.json()["commission_payment_id"]
+        assert client.get("/api/equipment/my-fleet", headers=eq_h).json()["summary"]["commission_due_to_kwdc_npr"] > 0  # not settled until verified
+        assert client.post("/api/equipment/commission/settle?payment_ref=ESEWA-778899", headers=eq_h).status_code == 404  # nothing left to submit
+        v = client.post("/api/finance/verify", headers=admin_h, json={"kind": "COMMISSION", "id": cp_id, "approve": True})
+        assert v.status_code == 200, v.text
         fleet_sum = client.get("/api/equipment/my-fleet", headers=eq_h).json()["summary"]
         assert fleet_sum["commission_due_to_kwdc_npr"] == 0.0
 

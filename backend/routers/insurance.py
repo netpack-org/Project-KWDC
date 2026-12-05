@@ -267,15 +267,21 @@ def pay_insurance_premium(
     if current_user.role == UserRole.COMMERCIAL_CLIENT and policy.client_id != current_user.id:
         raise HTTPException(status_code=403, detail="Unauthorized to update another client's policy.")
 
-    policy.payment_status = "PAID"
+    if (policy.payment_status or "").upper() == "PAID":
+        raise HTTPException(status_code=400, detail="This premium is already paid.")
+    policy.payment_status = "PAYMENT_SUBMITTED"
     policy.payment_ref = f"{payload.payment_method.upper()}:{payload.payment_ref.strip()}"
+    from backend.services.notification_sla_service import notify_superadmins
+    notify_superadmins(db, event_type="ADMIN_PAYMENT_SUBMITTED", title=f"Insurance premium to verify: {policy.policy_number}",
+                       message=f"Rs. {float(policy.total_payable_npr or 0):,.2f} — ref {policy.payment_ref}.",
+                       related_type="INSURANCE", related_id=policy.id)
     db.commit()
     from backend.services import notification_emails
     prem_client = db.query(User).filter(User.id == policy.client_id).first()
     if prem_client:
         notification_emails.insurance_premium_paid(db, policy, prem_client)
     return {
-        "message": f"Premium payment recorded ({policy.payment_ref}).",
+        "message": f"Premium payment reference {policy.payment_ref} submitted. KTM-WDC will verify it and confirm by email.",
         "policy_id": policy.id,
         "payment_status": policy.payment_status,
         "payment_ref": policy.payment_ref,

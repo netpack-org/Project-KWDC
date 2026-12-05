@@ -148,7 +148,11 @@ def test_freight_dual_driver_and_stock_flow():
         assert earn["total_gross_npr"] == 2500.0
         assert earn["commission_due_to_kwdc_npr"] > 0
         assert earn["net_fleet_earnings_npr"] == round(2500.0 - earn["kwdc_platform_fee_npr"], 2)
-        assert client.post("/api/fleet/commission/settle", headers=corp_h).status_code == 200
+        r = client.post("/api/fleet/commission/settle?payment_ref=BANK-551122", headers=corp_h)
+        assert r.status_code == 200, r.text
+        assert client.get("/api/fleet/earnings", headers=corp_h).json()["commission_due_to_kwdc_npr"] > 0
+        assert client.post("/api/finance/verify", headers=admin_h,
+                           json={"kind": "COMMISSION", "id": r.json()["commission_payment_id"], "approve": True}).status_code == 200
         earn_after = client.get("/api/fleet/earnings", headers=corp_h).json()
         assert earn_after["commission_due_to_kwdc_npr"] == 0.0
 

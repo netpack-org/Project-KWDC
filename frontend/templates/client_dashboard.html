@@ -823,6 +823,18 @@
         <!-- View 5: IRD Tax Invoices (Live DB-backed) -->
         <section id="view-invoices" class="hidden space-y-4">
           <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+            <div class="flex items-center justify-between mb-3">
+              <div>
+                <h3 class="text-base font-bold text-navy">My Rent Bills</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Monthly rent bills appear 5 days before the due date. Pay by bank transfer (enter the reference) or online when available.</p>
+              </div>
+            </div>
+            <div id="kwdcBankDetails" class="hidden mb-3 rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-800"></div>
+            <div id="billsList" class="divide-y divide-slate-100 text-xs">
+              <div class="py-6 text-center text-slate-400">Loading bills…</div>
+            </div>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
             <div class="flex items-center justify-between mb-4">
               <div>
                 <h3 class="text-base font-bold text-navy" data-i18n="invoices_title">Nepal IRD Schedule 13 Electronic Tax Invoices</h3>
@@ -2473,7 +2485,7 @@
         setOperationsSubTab(targetOpSub || currentOpSubTab || 'stock');
       }
       if (resolvedTab === 'equipment') loadClientEquipment();
-      if (resolvedTab === 'invoices') loadClientInvoices();
+      if (resolvedTab === 'invoices') { loadClientInvoices(); loadClientBills(); }
       if (resolvedTab === 'notifications') loadClientNotifications(false);
       if (resolvedTab === 'pickup-dispatch' || resolvedTab === 'pickup-drop') {
         loadClientOrders();
@@ -4036,12 +4048,144 @@
       }
     }
 
-    async function startOnlinePayment(bookingId, gateway, btn) {
+    async function openGenericPayDialog({ heading, amount, note, initiateUrl, submitManual }) {
+      const methods = await loadPaymentMethods();
+      const online = Array.isArray(methods.online) ? methods.online : [];
+      closePaymentChooser();
+      const amtText = 'Rs. ' + Number(amount).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+      const gatewayColors = { ESEWA: 'bg-green-600 hover:bg-green-700', KHALTI: 'bg-purple-700 hover:bg-purple-800', CONNECT_IPS: 'bg-blue-700 hover:bg-blue-800' };
+      window._kwdcPayCtx = { initiateUrl, submitManual };
+      const dlg = document.createElement('dialog');
+      dlg.id = 'kwdcPayChooser';
+      dlg.className = 'rounded-2xl shadow-2xl p-0 w-full max-w-md border border-slate-200 backdrop:bg-slate-950/60';
+      dlg.innerHTML = `
+        <div class="p-5 space-y-4">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <h3 class="text-lg font-bold text-navy">${escapeHtml(heading)}</h3>
+              <p class="text-sm text-slate-600">Amount: <strong class="font-mono">${amtText}</strong>${note ? ` <span class="text-xs text-slate-500">(${escapeHtml(note)})</span>` : ''}</p>
+            </div>
+            <button type="button" onclick="closePaymentChooser()" class="text-slate-400 hover:text-slate-700 text-xl leading-none" aria-label="Close">&times;</button>
+          </div>
+          ${online.length ? `
+          <div class="space-y-2">
+            <p class="text-[11px] font-bold uppercase text-slate-500">Pay online (instant)</p>
+            <div class="grid grid-cols-1 sm:grid-cols-${Math.min(online.length, 3)} gap-2">
+              ${online.map(g => `<button type="button" onclick="startCheckout(window._kwdcPayCtx.initiateUrl, '${g.gateway}', this)" class="px-3 py-2.5 rounded-xl ${gatewayColors[g.gateway] || 'bg-navy'} text-white font-bold text-sm shadow-sm">${escapeHtml(g.label)}${g.mode === 'sandbox' ? ' <span class="text-[10px] font-normal opacity-80">(test)</span>' : ''}</button>`).join('')}
+            </div>
+          </div>
+          <div class="flex items-center gap-2 text-[11px] text-slate-400"><span class="flex-1 border-t border-slate-200"></span>or<span class="flex-1 border-t border-slate-200"></span></div>` : ''}
+          <div class="space-y-2">
+            <p class="text-[11px] font-bold uppercase text-slate-500">Bank transfer / deposit slip</p>
+            ${window._kwdcBankDetails ? `<p class="text-[11px] text-sky-800 bg-sky-50 border border-sky-200 rounded-lg p-2">Pay to: ${escapeHtml(window._kwdcBankDetails)}</p>` : ''}
+            <p class="text-[11px] text-slate-600">Pay ${amtText}, then type the bank reference / voucher number below. KTM-WDC will check it and confirm by email.</p>
+            <input id="kwdcPayRef" type="text" maxlength="100" placeholder="e.g. Bank voucher or IPS reference number" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            <button type="button" onclick="submitGenericManual(this)" class="w-full px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm">Submit Payment Reference</button>
+          </div>
+        </div>`;
+      document.body.appendChild(dlg);
+      dlg.addEventListener('close', () => dlg.remove());
+      dlg.showModal();
+    }
+
+    async function submitGenericManual(btn) {
+      const refEl = document.getElementById('kwdcPayRef');
+      const ref = (refEl && refEl.value || '').trim();
+      if (ref.length < 4) { showToast('Please type the bank reference / voucher number first.', true); refEl && refEl.focus(); return; }
+      btn.disabled = true;
+      try {
+        await window._kwdcPayCtx.submitManual(ref);
+        closePaymentChooser();
+      } catch (e) {
+        showToast(e.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function loadClientBills() {
+      const box = document.getElementById('billsList');
+      if (!box) return;
+      try {
+        const res = await fetch('/api/finance/my-bills', { headers: getAuthHeaders() });
+        if (!res.ok) { box.innerHTML = '<div class="py-6 text-center text-slate-400">Sign in to see your bills.</div>'; return; }
+        const d = await res.json();
+        window._kwdcBankDetails = d.bank_details || '';
+        const bank = document.getElementById('kwdcBankDetails');
+        if (bank) {
+          bank.classList.toggle('hidden', !d.bank_details);
+          bank.innerHTML = d.bank_details ? `<strong>KTM-WDC bank account:</strong> ${escapeHtml(d.bank_details)}` : '';
+        }
+        const bills = d.bills || [];
+        if (!bills.length) { box.innerHTML = '<div class="py-6 text-center text-slate-400">No rent bills yet. Your first month is included in the booking payment.</div>'; return; }
+        const badge = b => b.status === 'PAID' ? 'bg-emerald-100 text-emerald-800'
+          : b.status === 'SUBMITTED' ? 'bg-sky-100 text-sky-800' : (b.is_overdue ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800');
+        const label = b => b.status === 'PAID' ? 'PAID' : b.status === 'SUBMITTED' ? 'BEING VERIFIED' : (b.is_overdue ? 'OVERDUE' : 'DUE');
+        box.innerHTML = bills.map(b => `
+          <div class="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div class="flex items-center gap-2"><span class="font-mono font-bold text-navy">${escapeHtml(b.bill_number)}</span>
+                <span class="px-2 py-0.5 rounded text-[10px] font-bold ${badge(b)}">${label(b)}</span></div>
+              <p class="text-slate-600 mt-0.5">${escapeHtml(b.warehouse_title)} &bull; ${escapeHtml(b.period_start)} to ${escapeHtml(b.period_end)}</p>
+              <p class="text-slate-400 text-[11px] font-mono">Due ${escapeHtml(b.due_date)}${b.payment_reference ? ' &bull; Ref ' + escapeHtml(b.payment_reference) : ''}</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="font-mono font-black text-navy text-sm">Rs. ${Number(b.amount_npr).toLocaleString('en-IN')}</span>
+              <button type="button" onclick="openAuthPdf('${b.pdf_url}', this)" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-700 font-semibold text-[11px]">Bill PDF</button>
+              ${b.status === 'DUE' ? `<button type="button" onclick="payBillNow(${b.id}, ${b.amount_npr}, '${escapeHtml(b.bill_number)}')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px]">Pay</button>` : ''}
+            </div>
+          </div>`).join('');
+      } catch (e) {
+        box.innerHTML = '<div class="py-6 text-center text-red-600">Error loading bills.</div>';
+      }
+    }
+
+    function payBillNow(billId, amount, billNumber) {
+      openGenericPayDialog({
+        heading: `Pay rent bill ${billNumber}`,
+        amount,
+        note: 'monthly rent, VAT incl.',
+        initiateUrl: `/api/payments/bill/${billId}/initiate`,
+        submitManual: async (ref) => {
+          const res = await fetch(`/api/finance/bills/${billId}/submit-payment`, {
+            method: 'POST', headers: getAuthHeaders(),
+            body: JSON.stringify({ payment_method: 'BANK_TRANSFER', payment_ref: ref })
+          });
+          const d = await res.json();
+          if (!res.ok) throw new Error(formatToastMessage(d.detail) || 'Could not submit.');
+          showToast(d.message); loadClientBills();
+        }
+      });
+    }
+
+    async function openAuthPdf(url, btn) {
+      if (btn) btn.disabled = true;
+      try {
+        const res = await fetch(url, { headers: getAuthHeaders() });
+        if (!res.ok) throw new Error('PDF is not available yet.');
+        const blob = await res.blob();
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        const cd = res.headers.get('Content-Disposition') || '';
+        a.download = (cd.match(/filename="([^"]+)"/) || [])[1] || 'KTM-WDC.pdf';
+        document.body.appendChild(a); a.click(); a.remove();
+      } catch (e) {
+        showToast(e.message, true);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    function startOnlinePayment(bookingId, gateway, btn) {
+      return startCheckout(`/api/payments/booking/${bookingId}/initiate`, gateway, btn);
+    }
+
+    async function startCheckout(initiateUrl, gateway, btn) {
       btn.disabled = true;
       const oldText = btn.innerHTML;
       btn.textContent = 'Opening…';
       try {
-        const res = await fetch(`/api/payments/booking/${bookingId}/initiate`, {
+        const res = await fetch(initiateUrl, {
           method: 'POST',
           headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
           body: JSON.stringify({ gateway })
@@ -4079,7 +4223,7 @@
       const gw = (params.get('gateway') || 'online').toUpperCase();
       const msg = params.get('msg') || '';
       const texts = {
-        success: [`Payment received via ${gw}. Admin will assign your warehouse shortly.`, false],
+        success: [`Payment received via ${gw}. Thank you — a confirmation email is on its way.`, false],
         pending: [`${gw} has not confirmed the payment yet. ${msg} If money was deducted, it will be matched automatically or by Admin.`, true],
         cancelled: [`${gw} payment was cancelled. You can try again or pay by bank transfer.`, true],
         failed: [`${gw} payment failed. ${msg}`, true],
@@ -4865,7 +5009,8 @@
               <div class="text-[11px] text-slate-600 bg-slate-50/50 p-3 rounded-xl border border-dashed border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
                 <span><strong>Commodity:</strong> ${escapeHtml(p.commodity_type)} &bull; <strong>Perils:</strong> ${escapeHtml(p.coverage_scope || 'Fire, Flood, Earthquake, Burglary')}</span>
                 <div class="flex items-center gap-2 shrink-0">
-                  ${isApproved && p.payment_status !== 'PAID' ? `<button type="button" onclick="payClientPolicyPremium(${p.id})" class="px-2.5 py-1 rounded-lg bg-navy hover:bg-slate-800 text-white font-bold text-[11px]">Pay Premium (${Number(p.total_payable_npr || 0).toLocaleString('en-IN')} NPR)</button>` : ''}
+                  ${p.payment_status === 'PAYMENT_SUBMITTED' ? '<span class="px-2 py-1 rounded-lg bg-sky-50 text-sky-700 font-bold text-[11px]">Premium payment being verified</span>' : ''}
+                  ${isApproved && !['PAID', 'PAYMENT_SUBMITTED'].includes(p.payment_status) ? `<button type="button" onclick="payClientPolicyPremium(${p.id}, ${Number(p.total_payable_npr || 0)}, '${escapeHtml(p.policy_number || '').replace(/'/g, '')}')" class="px-2.5 py-1 rounded-lg bg-navy hover:bg-slate-800 text-white font-bold text-[11px]">Pay Premium (${Number(p.total_payable_npr || 0).toLocaleString('en-IN')} NPR)</button>` : ''}
                   ${isApproved ? `<button type="button" onclick="fileClientInsuranceClaim(${p.id})" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px]">File Damage Claim</button>` : ''}
                 </div>
               </div>
@@ -4881,17 +5026,22 @@
       }
     }
 
-    async function payClientPolicyPremium(policyId) {
-      const ref = prompt('Enter Bank / ConnectIPS / Wallet Reference Number (e.g. IPS-998123):');
-      if (!ref || !ref.trim()) return;
-      const res = await fetch(`/api/insurance/${policyId}/pay-premium`, {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({ payment_method: 'BANK_TRANSFER', payment_ref: ref.trim() })
+    function payClientPolicyPremium(policyId, amount, policyNumber) {
+      openGenericPayDialog({
+        heading: `Pay insurance premium ${policyNumber || ''}`,
+        amount,
+        note: 'Stock insurance premium',
+        initiateUrl: `/api/payments/insurance/${policyId}/initiate`,
+        submitManual: async (ref) => {
+          const res = await fetch(`/api/insurance/${policyId}/pay-premium`, {
+            method: 'POST', headers: getAuthHeaders(),
+            body: JSON.stringify({ payment_method: 'BANK_TRANSFER', payment_ref: ref })
+          });
+          const d = await res.json();
+          if (!res.ok) throw new Error(formatToastMessage(d.detail) || 'Payment submission failed.');
+          showToast(d.message); loadClientInsurance();
+        }
       });
-      const d = await res.json();
-      if (res.ok) { showToast(d.message); loadClientInsurance(); }
-      else showToast(d.detail || 'Payment submission failed.', true);
     }
 
     async function fileClientInsuranceClaim(policyId) {
@@ -5172,6 +5322,8 @@
             <div>
               <div class="flex items-center gap-2">
                 <span class="font-mono font-bold text-navy">${escapeHtml(inv.invoice_number)}</span>
+                ${inv.kind ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700">${escapeHtml(inv.kind)}</span>` : ''}
+                ${inv.is_provisional ? '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800" title="KTM-WDC is completing VAT registration">Provisional</span>' : ''}
                 <span class="px-2 py-0.5 rounded text-[10px] font-bold ${inv.payment_status === 'paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${escapeHtml(String(inv.payment_status).toUpperCase())}</span>
               </div>
               <p class="text-slate-600 mt-1 font-mono">${escapeHtml(inv.service_title)} ${inv.allocated_sqft ? `&bull; Area: ${Number(inv.allocated_sqft).toLocaleString('en-IN')} sq ft` : ''} &bull; Client PAN: ${escapeHtml(inv.buyer_pan_vat)}</p>
@@ -5181,8 +5333,9 @@
               <div class="text-right font-mono">
                 <span class="text-slate-400 text-[11px]">Total (13% VAT Inclusive)</span>
                 <p class="text-sm font-black text-navy">Rs. ${Number(inv.gross_total_npr).toLocaleString('en-IN')}</p>
-                ${inv.security_deposit_npr > 0 ? `<span class="text-[10px] text-sky-700">+ Rs. ${Number(inv.security_deposit_npr).toLocaleString('en-IN')} Refundable Deposit</span>` : ''}
+                ${inv.security_deposit_npr > 0 && inv.kind !== 'Monthly rent' ? `<span class="text-[10px] text-sky-700">+ Rs. ${Number(inv.security_deposit_npr).toLocaleString('en-IN')} Refundable Deposit</span>` : ''}
               </div>
+              ${inv.pdf_url ? `<button type="button" onclick="openAuthPdf('${inv.pdf_url}', this)" class="px-3 py-1.5 rounded-lg bg-navy hover:bg-slate-800 text-white font-bold text-[11px]">Download PDF</button>` : ''}
             </div>
           </div>
         `).join('');

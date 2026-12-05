@@ -105,6 +105,20 @@ def go_live_readiness(
                        "Add PUBLIC_BASE_URL = https://your-domain in Vercel (needed once you use a custom domain).",
                        required=False))
 
+    from backend.services.finance_service import company_profile
+    company = company_profile()
+    items.append(_item("company", "Company & VAT registration (invoices)",
+                       "ok" if company["registered"] else "optional",
+                       f"Registered: {company['name']}, PAN/VAT {company['pan']}." if company["registered"] else
+                       "Not registered yet — invoices are issued as PROVISIONAL (series PRV), not IRD tax invoices.",
+                       "After registration add COMPANY_LEGAL_NAME, COMPANY_PAN, COMPANY_ADDRESS and "
+                       "COMPANY_VAT_REGISTERED=true in Vercel. Add COMPANY_BANK_DETAILS so bills show where to pay.",
+                       required=False))
+    items.append(_item("bank_details", "Bank details on rent bills (COMPANY_BANK_DETAILS)",
+                       "ok" if company["bank_details"] else "warn",
+                       company["bank_details"] or "Not set — bills do not tell clients which account to pay into.",
+                       "Add COMPANY_BANK_DETAILS in Vercel, e.g. 'Nabil Bank, A/C 0123..., KTM-WDC'.", required=False))
+
     for g in gateway_status():
         if g["enabled"]:
             state = "ok" if g["mode"] == "live" else "optional"

@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Request
 from sqlalchemy.orm import Session
 from datetime import datetime, timezone, timedelta
 from typing import List, Optional
+import json
 import jwt
 from jwt.exceptions import PyJWTError
 import random
@@ -1472,6 +1473,8 @@ def get_fleet_earnings(
     net_retained = round(max(0.0, total_gross - total_commission), 2)
     completed_trips = sum(1 for o in orders if o.status == FreightStatus.DELIVERED)
 
+    from backend.services.finance_service import pending_commission_item_ids
+    verifying = pending_commission_item_ids(db, "FLEET", current_user.id)
     settlements = []
     for o in orders:
         fare = round(float(o.base_freight_tariff or o.total_fare_npr or 0.0), 2)
@@ -1486,7 +1489,7 @@ def get_fleet_earnings(
             "platform_fee": fee,
             "net_payout": round(max(0.0, fare - fee), 2),
             "commission_settled": is_paid,
-            "status": "SETTLED" if is_paid else ("DUE TO KTM-WDC" if o.status == FreightStatus.DELIVERED else "IN PROGRESS"),
+            "status": "SETTLED" if is_paid else ("BEING VERIFIED" if o.id in verifying else ("DUE TO KTM-WDC" if o.status == FreightStatus.DELIVERED else "IN PROGRESS")),
             "payout_method": "Direct COD / ConnectIPS -> KTM-WDC Commission"
         })
 
@@ -1506,25 +1509,37 @@ def get_fleet_earnings(
 @router.post("/commission/settle")
 def settle_kwdc_commission_dues(
     order_id: Optional[int] = None,
+    payment_ref: Optional[str] = None,
+    payment_method: str = "BANK_TRANSFER",
     current_user: User = Depends(require_fleet_partner),
     db: Session = Depends(get_db)
 ):
-    """Marks Platform Commission Payable for one order (or all due trips) as settled to KTM-WDC."""
+    """Partner reports a commission payment to KTM-WDC; Admin verifies it before trips are marked settled."""
+    from backend.models import CommissionPayment
+    from backend.services import finance_service
+    from backend.services.notification_sla_service import notify_superadmins
+    ref = (payment_ref or "").strip()
+    if len(ref) < 4:
+        raise HTTPException(status_code=400, detail="Enter the bank / eSewa / Khalti transaction reference of the commission you paid to KTM-WDC.")
+    pending = finance_service.pending_commission_item_ids(db, "FLEET", current_user.id)
     q = db.query(DispatchOrder).filter(DispatchOrder.fleet_partner_id == current_user.id)
     if order_id:
         q = q.filter(DispatchOrder.id == order_id)
-    targets = q.all()
+    targets = [o for o in q.all() if not getattr(o, "commission_settled", False)
+               and float(o.kwdc_margin_amount or 0) > 0 and o.id not in pending]
     if not targets:
-        raise HTTPException(status_code=404, detail="No dispatch orders found to settle.")
-    now = datetime.now(timezone.utc)
-    count = 0
-    for o in targets:
-        if not getattr(o, "commission_settled", False):
-            o.commission_settled = True
-            o.commission_settled_at = now
-            count += 1
+        raise HTTPException(status_code=404, detail="No unpaid commission found (it may already be waiting for verification).")
+    amount = round(sum(float(o.kwdc_margin_amount or 0) for o in targets), 2)
+    cp = CommissionPayment(partner_type="FLEET", partner_id=current_user.id, item_ids_json=json.dumps([o.id for o in targets]),
+                           amount_npr=amount, method=(payment_method or "BANK_TRANSFER").upper()[:30], reference=ref[:120],
+                           status="SUBMITTED")
+    db.add(cp)
+    notify_superadmins(db, event_type="ADMIN_PAYMENT_SUBMITTED", title="Fleet commission payment to verify",
+                       message=f"{current_user.full_name} paid Rs. {amount:,.2f} commission for {len(targets)} trip(s), ref {ref}.",
+                       related_type="COMMISSION", related_id=None)
     db.commit()
-    return {"message": f"Recorded KTM-WDC platform commission settlement across {count} trip(s).", "settled_count": count}
+    return {"message": f"Commission payment of Rs. {amount:,.2f} for {len(targets)} trip(s) submitted. KTM-WDC will verify it.",
+            "submitted_count": len(targets), "settled_count": 0, "amount_npr": amount, "commission_payment_id": cp.id}
 
 
 VEHICLE_BASE_RATES = {

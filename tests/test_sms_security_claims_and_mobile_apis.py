@@ -192,7 +192,9 @@ def test_insurance_payment_claims_security_cron_and_templates():
             json={"payment_method": "BANK_TRANSFER", "payment_ref": f"IPS-{rnd}"},
         )
         assert pay.status_code == 200, pay.text
-        assert pay.json()["payment_status"] == "PAID"
+        assert pay.json()["payment_status"] == "PAYMENT_SUBMITTED"
+        ver = client.post("/api/finance/verify", headers=adm_headers, json={"kind": "PREMIUM", "id": policy_id, "approve": True})
+        assert ver.status_code == 200, ver.text
 
         clm = client.post(
             f"/api/insurance/{policy_id}/claim",

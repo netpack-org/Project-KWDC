@@ -6,6 +6,7 @@ Supports:
 - SuperAdmin inspection & approval
 """
 from typing import Optional
+import json
 from datetime import datetime, timezone, timedelta
 import jwt
 from jwt.exceptions import PyJWTError
@@ -533,20 +534,37 @@ def assign_operator_to_equipment_job(
 
 @router.post("/commission/settle")
 def settle_equipment_commission(
+    payment_ref: Optional[str] = None,
+    payment_method: str = "BANK_TRANSFER",
     current_user: User = Depends(require_user),
     db: Session = Depends(get_db)
 ):
+    """Owner reports a commission payment to KTM-WDC; Admin verifies it before jobs are marked settled."""
+    from backend.models import CommissionPayment
+    from backend.services import finance_service
+    from backend.services.notification_sla_service import notify_superadmins
+    ref = (payment_ref or "").strip()
+    if len(ref) < 4:
+        raise HTTPException(status_code=400, detail="Enter the bank / eSewa / Khalti transaction reference of the commission you paid to KTM-WDC.")
+    pending = finance_service.pending_commission_item_ids(db, "EQUIPMENT", current_user.id)
     eq_ids = [e.id for e in db.query(HeavyEquipment).filter(HeavyEquipment.owner_id == current_user.id).all()]
     if not eq_ids:
         return {"message": "No machinery jobs found.", "settled_count": 0}
-    jobs = db.query(EquipmentJob).filter(EquipmentJob.equipment_id.in_(eq_ids)).all()
-    cnt = 0
-    for j in jobs:
-        if not getattr(j, "commission_settled", False):
-            j.commission_settled = True
-            cnt += 1
+    jobs = [j for j in db.query(EquipmentJob).filter(EquipmentJob.equipment_id.in_(eq_ids)).all()
+            if not getattr(j, "commission_settled", False) and float(j.platform_fee_npr or 0) > 0 and j.id not in pending]
+    if not jobs:
+        raise HTTPException(status_code=404, detail="No unpaid commission found (it may already be waiting for verification).")
+    amount = round(sum(float(j.platform_fee_npr or 0) for j in jobs), 2)
+    cp = CommissionPayment(partner_type="EQUIPMENT", partner_id=current_user.id, item_ids_json=json.dumps([j.id for j in jobs]),
+                           amount_npr=amount, method=(payment_method or "BANK_TRANSFER").upper()[:30], reference=ref[:120],
+                           status="SUBMITTED")
+    db.add(cp)
+    notify_superadmins(db, event_type="ADMIN_PAYMENT_SUBMITTED", title="Machinery commission payment to verify",
+                       message=f"{current_user.full_name} paid Rs. {amount:,.2f} commission for {len(jobs)} job(s), ref {ref}.",
+                       related_type="COMMISSION", related_id=None)
     db.commit()
-    return {"message": f"Recorded KTM-WDC machinery commission settlement across {cnt} booking(s).", "settled_count": cnt}
+    return {"message": f"Commission payment of Rs. {amount:,.2f} for {len(jobs)} job(s) submitted. KTM-WDC will verify it.",
+            "submitted_count": len(jobs), "settled_count": 0, "amount_npr": amount, "commission_payment_id": cp.id}
 
 
 def require_equipment_operator(

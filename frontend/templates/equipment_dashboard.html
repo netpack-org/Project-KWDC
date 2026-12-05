@@ -530,10 +530,14 @@
     }
 
     async function settleEqCommission() {
-      if (!confirm('Mark pending machinery commission dues as settled to KTM-WDC?')) return;
-      const res = await fetch('/api/equipment/commission/settle', { method: 'POST', headers: getAuthHeaders() });
+      const ref = prompt('First pay the commission due to KTM-WDC (bank transfer / eSewa / Khalti).
+Then enter the transaction reference here. KTM-WDC will verify it:', '');
+      if (ref === null) return;
+      if (ref.trim().length < 4) { showToast('Please enter the transaction reference.', true); return; }
+      const res = await fetch(`/api/equipment/commission/settle?payment_ref=${encodeURIComponent(ref.trim())}`, { method: 'POST', headers: getAuthHeaders() });
       const data = await res.json();
       if (res.ok) { showToast(data.message); loadEquipmentDashboard(); }
+      else showToast(data.detail || 'Could not submit.', true);
     }
 
     function openOperatorRegModal() {

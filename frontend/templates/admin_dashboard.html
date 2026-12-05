@@ -163,6 +163,11 @@
               <span id="badgeMachineriesCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
+            <button type="button" onclick="switchTab('finance')" id="nav-finance" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+              <span class="flex items-center gap-2.5"><i data-lucide="landmark" class="w-4 h-4"></i> <span>Finance &amp; Payments</span></span>
+              <span id="badgeFinancePending" class="text-[10px] font-mono font-semibold px-1.5 py-0.5"></span>
+            </button>
+
             <button type="button" onclick="switchTab('payouts')" id="nav-payouts" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
               <span class="flex items-center gap-2.5"><i data-lucide="wallet" class="w-4 h-4"></i> <span data-i18n="nav_payouts">Owner Payouts Ledger</span></span>
               <span id="badgePayoutCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
@@ -1668,6 +1673,86 @@
         </section>
 
         <!-- View 10: Platform User Directory & RBAC -->
+        <section id="view-finance" class="hidden space-y-4">
+          <div id="finCompanyBanner"></div>
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3" id="finCards"></div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 class="font-bold text-navy text-base">1. Payments to verify</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Clients and partners entered a bank / eSewa / Khalti reference. Open your bank statement, find the amount and reference, then click <strong>Received</strong> or <strong>Not found</strong>.</p>
+              </div>
+              <div class="flex gap-2">
+                <button onclick="runBillingNow()" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200">Generate due bills now</button>
+                <button onclick="loadFinance()" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200">Refresh</button>
+              </div>
+            </div>
+            <div class="overflow-x-auto"><table class="w-full text-left text-xs sm:text-sm">
+              <thead class="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-200 text-[11px]"><tr>
+                <th class="px-5 py-3">What</th><th class="px-5 py-3">From</th><th class="px-5 py-3">Amount</th><th class="px-5 py-3">Reference given</th><th class="px-5 py-3 text-right">Action</th>
+              </tr></thead>
+              <tbody id="finPendingBody" class="divide-y divide-slate-100"><tr><td colspan="5" class="px-5 py-6 text-center text-slate-400">Loading…</td></tr></tbody>
+            </table></div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="p-5 border-b border-slate-200">
+              <h3 class="font-bold text-navy text-base">2. Owner payouts due</h3>
+              <p class="text-xs text-slate-500 mt-0.5">Created automatically when rent is received (owner gets 90% of rent without VAT). Transfer the money from your bank first, then tick the rows and enter the transfer reference.</p>
+            </div>
+            <div class="overflow-x-auto"><table class="w-full text-left text-xs sm:text-sm">
+              <thead class="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-200 text-[11px]"><tr>
+                <th class="px-5 py-3"></th><th class="px-5 py-3">Lease / Period</th><th class="px-5 py-3">Owner &amp; bank</th><th class="px-5 py-3">Rent (no VAT)</th><th class="px-5 py-3">KTM-WDC 10%</th><th class="px-5 py-3">Pay owner</th>
+              </tr></thead>
+              <tbody id="finPayoutBody" class="divide-y divide-slate-100"></tbody>
+            </table></div>
+            <div class="p-4 border-t border-slate-100 flex flex-wrap gap-2 items-center justify-end">
+              <select id="finPayoutMethod" class="rounded-lg border border-slate-300 px-2 py-1.5 text-xs">
+                <option value="BANK_TRANSFER">Bank transfer</option><option value="CONNECT_IPS">ConnectIPS</option><option value="ESEWA">eSewa</option><option value="KHALTI">Khalti</option><option value="CHEQUE">Cheque</option>
+              </select>
+              <input id="finPayoutRef" placeholder="Bank transfer reference" class="rounded-lg border border-slate-300 px-2 py-1.5 text-xs font-mono">
+              <button onclick="paySelectedPayouts()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Mark selected as paid</button>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="p-5 border-b border-slate-200">
+              <h3 class="font-bold text-navy text-base">3. Refunds due</h3>
+              <p class="text-xs text-slate-500 mt-0.5">Security deposits of closed leases, and paid bookings that were rejected. Unpaid rent is suggested as a deduction — you can change it.</p>
+            </div>
+            <div class="overflow-x-auto"><table class="w-full text-left text-xs sm:text-sm">
+              <thead class="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-200 text-[11px]"><tr>
+                <th class="px-5 py-3">Refund</th><th class="px-5 py-3">Client</th><th class="px-5 py-3">Held</th><th class="px-5 py-3">Suggested deduction</th><th class="px-5 py-3">Status</th><th class="px-5 py-3 text-right">Action</th>
+              </tr></thead>
+              <tbody id="finRefundBody" class="divide-y divide-slate-100"></tbody>
+            </table></div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 class="font-bold text-navy text-base">4. Money ledger &amp; Excel export</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Every confirmed payment in (IN) and out (OUT). The CSV files open in Excel — give them to your accountant.</p>
+              </div>
+              <div class="flex flex-wrap gap-2 items-center">
+                <input type="date" id="finFrom" class="rounded-lg border border-slate-300 px-2 py-1 text-xs">
+                <input type="date" id="finTo" class="rounded-lg border border-slate-300 px-2 py-1 text-xs">
+                <button onclick="loadFinanceLedger()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200">Show</button>
+                <button onclick="downloadFinanceCsv('ledger')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-navy text-white">Ledger CSV</button>
+                <button onclick="downloadFinanceCsv('invoices')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-navy text-white">Invoices CSV</button>
+                <button onclick="downloadFinanceCsv('payouts')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-navy text-white">Payouts CSV</button>
+              </div>
+            </div>
+            <div class="overflow-x-auto max-h-[420px]"><table class="w-full text-left text-xs">
+              <thead class="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-200 text-[11px] sticky top-0"><tr>
+                <th class="px-4 py-2">Date (UTC)</th><th class="px-4 py-2">In/Out</th><th class="px-4 py-2">Category</th><th class="px-4 py-2">Amount</th><th class="px-4 py-2">Party</th><th class="px-4 py-2">Method / Ref</th><th class="px-4 py-2">Invoice</th>
+              </tr></thead>
+              <tbody id="finLedgerBody" class="divide-y divide-slate-100"></tbody>
+            </table></div>
+          </div>
+        </section>
+
         <section id="view-go-live" class="hidden space-y-4">
           <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
             <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1870,7 +1955,7 @@
       </div>
       <div>
         <label class="block font-semibold text-slate-700">Transaction Reference No.</label>
-        <input type="text" id="disburseTxRef" required placeholder="e.g. NCHL-TXN-984210" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono">
+        <input type="text" id="disburseTxRef" required placeholder="Reference from your bank transfer" class="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono">
       </div>
       <div class="pt-2 flex items-center justify-end gap-2">
         <button type="button" onclick="document.getElementById('disburseModal').close()" class="px-4 py-2 rounded-xl border border-slate-300 font-semibold text-slate-700">Cancel</button>
@@ -2286,6 +2371,7 @@
 
     const TAB_TITLES = {
       'go-live': 'Go-Live Readiness Checklist',
+      finance: 'Finance: Verify Payments, Payouts, Refunds & Ledger',
       overview: 'Executive Governance Console',
       pending: 'Property Audits & Inspection Dispatch',
       warehouses: 'Total Warehouses Master Registry',
@@ -2350,7 +2436,7 @@
 
     function switchTab(tabId) {
       currentAdminTab = tabId || 'overview';
-      const tabs = ['overview', 'pending', 'warehouses', 'bookings', 'client-requests', 'feature-requests', 'expiring-leases', 'owners', 'clients', 'notifications', 'incharges', 'logs', 'fleet-radar', 'vehicles', 'machineries', 'payouts', 'invoices', 'tariff-margin', 'maintenance-holds', 'lien-auctions', 'insurance', 'users', 'go-live'];
+      const tabs = ['overview', 'pending', 'warehouses', 'bookings', 'client-requests', 'feature-requests', 'expiring-leases', 'owners', 'clients', 'notifications', 'incharges', 'logs', 'fleet-radar', 'vehicles', 'machineries', 'payouts', 'invoices', 'tariff-margin', 'maintenance-holds', 'lien-auctions', 'insurance', 'users', 'go-live', 'finance'];
       tabs.forEach(t => {
         const view = document.getElementById(`view-${t}`);
         const nav = document.getElementById(`nav-${t}`);
@@ -2410,6 +2496,8 @@
         loadInsuranceRequests();
       } else if (tabId === 'go-live') {
         loadGoLiveReadiness();
+      } else if (tabId === 'finance') {
+        loadFinance();
       } else if (tabId === 'users') {
         loadUsers();
         loadSecurityAgencies();
@@ -2994,7 +3082,8 @@ Locks physical specs and dispatches contract.`)) return;
                   ${isPayVerified ? `<button onclick="assignWarehouseBooking(${b.id})" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-sm transition">Assign Warehouse</button>` : ''}
                   <button onclick="rejectLease(${b.id})" class="px-2.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-semibold text-xs shadow-sm transition">Reject</button>
                 </div>
-              ` : `<span class="text-xs ${isCancelled ? 'text-slate-400' : 'text-emerald-700 font-bold'}">${isCancelled ? 'Closed' : 'Active Lease'}</span>`}
+              ` : (isActive ? `<div class="inline-flex flex-col items-end gap-1"><span class="text-xs text-emerald-700 font-bold">Active Lease</span><button onclick="closeLeaseAdmin(${b.id})" class="px-2.5 py-1 rounded-lg border border-red-200 text-red-700 hover:bg-red-50 font-semibold text-[11px]">Close lease</button></div>`
+                : `<span class="text-xs text-slate-400">${b.status === 'COMPLETED' ? 'Completed' : 'Closed'}</span>`)}
             </td>
           </tr>
         `; }).join('');
@@ -3822,6 +3911,178 @@ Locks physical specs and dispatches contract.`)) return;
     // -------------------------------------------------------------------------
     // 5. OWNER DISBURSEMENTS (90/10 RECONCILIATION)
     // -------------------------------------------------------------------------
+    // -------------------------------------------------------------------------
+    // FINANCE (Phase 2)
+    // -------------------------------------------------------------------------
+    const npr = v => 'Rs. ' + Number(v || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    async function finFetch(url, opts = {}) {
+      const res = await fetch(url, { headers: getAuthHeaders(), ...opts });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || 'Request failed');
+      return data;
+    }
+    async function loadFinance() {
+      try {
+        const s = await finFetch('/api/finance/summary');
+        const c = s.company || {};
+        document.getElementById('finCompanyBanner').innerHTML = c.registered
+          ? `<div class="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">Invoices are issued as <strong>TAX INVOICES</strong> by ${escapeHtml(c.name)} (PAN ${escapeHtml(c.pan)}). Fiscal year ${escapeHtml(s.fiscal_year)}.</div>`
+          : `<div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800"><strong>Company not registered yet:</strong> invoices are issued as <strong>PROVISIONAL</strong> (numbers KWDC-PRV-${escapeHtml(s.fiscal_year)}-xxxxx) and say they are not IRD tax invoices. After registration, add the COMPANY_* settings in Vercel (see Go-Live Readiness).${c.bank_details ? '' : ' <strong>Also add COMPANY_BANK_DETAILS</strong> so bills tell clients where to pay.'}</div>`;
+        const card = (label, value, sub, tone) => `<div class="bg-white rounded-xl border border-slate-200 p-4"><p class="text-[11px] font-semibold text-slate-500 uppercase">${label}</p><p class="text-lg font-bold ${tone || 'text-navy'} mt-0.5">${value}</p><p class="text-[11px] text-slate-500">${sub || ''}</p></div>`;
+        document.getElementById('finCards').innerHTML =
+          card('Received today', npr(s.collected_today_npr), `This month: ${npr(s.collected_month_npr)}`, 'text-emerald-700') +
+          card('Waiting for you to verify', s.pending_verification_count, npr(s.pending_verification_npr), s.pending_verification_count ? 'text-sky-700' : '') +
+          card('Owner payouts due', s.payouts_due_count, npr(s.payouts_due_npr), s.payouts_due_count ? 'text-amber-700' : '') +
+          card('Refunds due', s.refunds_due_count, npr(s.refunds_due_npr), s.refunds_due_count ? 'text-amber-700' : '') +
+          card('Rent bills open', s.bills_due_count, npr(s.bills_due_npr)) +
+          card('Rent bills overdue', s.bills_overdue_count, npr(s.bills_overdue_npr), s.bills_overdue_count ? 'text-red-700' : '') +
+          card('Security deposits held', npr(s.deposits_held_npr), 'Refundable — not income') +
+          card('Paid out this month', npr(s.paid_out_month_npr), 'Payouts + refunds');
+        const badge = document.getElementById('badgeFinancePending');
+        if (badge) badge.textContent = s.pending_verification_count ? s.pending_verification_count : '';
+      } catch (err) { showToast(err.message, true); }
+      loadFinancePending(); loadFinancePayouts(); loadFinanceRefunds(); loadFinanceLedger();
+    }
+    async function loadFinancePending() {
+      const tb = document.getElementById('finPendingBody');
+      try {
+        const rows = await finFetch('/api/finance/pending');
+        tb.innerHTML = rows.length ? rows.map(r => `<tr>
+            <td class="px-5 py-3"><p class="font-semibold text-navy">${escapeHtml(r.title)}</p><p class="text-[11px] text-slate-500">${escapeHtml(r.detail || '')}</p></td>
+            <td class="px-5 py-3">${escapeHtml(r.party)}<span class="block text-[10px] text-slate-400">${escapeHtml(r.submitted_at || '')}</span></td>
+            <td class="px-5 py-3 font-mono font-bold">${npr(r.amount_npr)}</td>
+            <td class="px-5 py-3 font-mono text-[11px]">${escapeHtml(r.reference || '-')}</td>
+            <td class="px-5 py-3 text-right whitespace-nowrap">
+              <button onclick="finVerify('${r.kind}', ${r.id}, true)" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Received</button>
+              <button onclick="finVerify('${r.kind}', ${r.id}, false)" class="px-2.5 py-1.5 rounded-lg border border-red-200 text-red-700 hover:bg-red-50 text-xs font-semibold">Not found</button>
+            </td></tr>`).join('')
+          : '<tr><td colspan="5" class="px-5 py-6 text-center text-slate-400">Nothing to verify. 👍</td></tr>';
+      } catch (err) { tb.innerHTML = `<tr><td colspan="5" class="px-5 py-6 text-center text-red-500">${escapeHtml(err.message)}</td></tr>`; }
+    }
+    async function finVerify(kind, id, approve) {
+      let note = '';
+      if (approve) {
+        if (!confirm('Did you find this exact amount and reference in your bank / wallet statement?')) return;
+      } else {
+        note = prompt('Why is it not accepted? (the client will see this)', 'Payment not found in our bank statement.');
+        if (note === null) return;
+      }
+      try {
+        const d = await finFetch('/api/finance/verify', { method: 'POST', body: JSON.stringify({ kind, id, approve, note }) });
+        showToast(d.message || 'Done');
+        loadFinance();
+      } catch (err) { showToast(err.message, true); }
+    }
+    async function loadFinancePayouts() {
+      const tb = document.getElementById('finPayoutBody');
+      try {
+        const rows = await finFetch('/api/finance/payouts?status=DUE');
+        tb.innerHTML = rows.length ? rows.map(p => `<tr>
+            <td class="px-5 py-3"><input type="checkbox" class="fin-payout-cb" value="${p.id}"></td>
+            <td class="px-5 py-3"><p class="font-mono font-bold text-navy">${p.lease_number}</p><p class="text-[11px] text-slate-500">${escapeHtml(p.period_label || '')} · ${escapeHtml(p.warehouse_title || '')}</p></td>
+            <td class="px-5 py-3">${escapeHtml(p.owner_name)}<span class="block text-[10px] font-mono text-slate-500">${escapeHtml(p.owner_bank || 'No bank details on file')}</span></td>
+            <td class="px-5 py-3 font-mono">${npr(p.gross_base_rent)}</td>
+            <td class="px-5 py-3 font-mono text-amber-700">${npr(p.platform_fee)}</td>
+            <td class="px-5 py-3 font-mono font-bold text-emerald-700">${npr(p.amount_npr)}</td></tr>`).join('')
+          : '<tr><td colspan="6" class="px-5 py-6 text-center text-slate-400">No payouts due.</td></tr>';
+      } catch (err) { tb.innerHTML = `<tr><td colspan="6" class="px-5 py-6 text-center text-red-500">${escapeHtml(err.message)}</td></tr>`; }
+    }
+    async function paySelectedPayouts() {
+      const ids = [...document.querySelectorAll('.fin-payout-cb:checked')].map(cb => Number(cb.value));
+      const reference = document.getElementById('finPayoutRef').value.trim();
+      const method = document.getElementById('finPayoutMethod').value;
+      if (!ids.length) return showToast('Tick at least one payout first.', true);
+      if (reference.length < 4) return showToast('Enter the transfer reference from your bank.', true);
+      if (!confirm(`Mark ${ids.length} payout(s) as paid with reference ${reference}? Owners will get an email.`)) return;
+      try {
+        const d = await finFetch('/api/finance/payouts/pay', { method: 'POST', body: JSON.stringify({ payout_ids: ids, method, reference }) });
+        document.getElementById('finPayoutRef').value = '';
+        showToast(d.message); loadFinance();
+      } catch (err) { showToast(err.message, true); }
+    }
+    async function loadFinanceRefunds() {
+      const tb = document.getElementById('finRefundBody');
+      try {
+        const rows = await finFetch('/api/finance/refunds');
+        tb.innerHTML = rows.length ? rows.map(r => `<tr>
+            <td class="px-5 py-3"><p class="font-semibold text-navy">${r.kind === 'DEPOSIT' ? 'Security deposit' : 'Booking refund'}</p><p class="text-[11px] font-mono text-slate-500">#${r.booking_id}</p></td>
+            <td class="px-5 py-3">${escapeHtml(r.client_name)}</td>
+            <td class="px-5 py-3 font-mono">${npr(r.amount_due_npr)}</td>
+            <td class="px-5 py-3 font-mono">${npr(r.deduction_npr)}<span class="block text-[10px] text-slate-500 font-sans">${escapeHtml(r.deduction_reason || '')}</span></td>
+            <td class="px-5 py-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${r.status === 'PAID' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}">${r.status}</span>${r.status === 'PAID' ? `<span class="block text-[10px] font-mono text-slate-500">${npr(r.amount_paid_npr)} · ${escapeHtml(r.reference || '')}</span>` : ''}</td>
+            <td class="px-5 py-3 text-right">${r.status === 'DUE' ? `<button onclick="payRefund(${r.id}, ${r.amount_due_npr}, ${r.deduction_npr || 0}, '${escapeHtml(r.deduction_reason || '').replace(/'/g, '')}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Pay refund</button>` : ''}</td></tr>`).join('')
+          : '<tr><td colspan="6" class="px-5 py-6 text-center text-slate-400">No refunds.</td></tr>';
+      } catch (err) { tb.innerHTML = `<tr><td colspan="6" class="px-5 py-6 text-center text-red-500">${escapeHtml(err.message)}</td></tr>`; }
+    }
+    async function payRefund(id, held, suggested, suggestedReason) {
+      const dedStr = prompt(`Deposit held: ${npr(held)}.\nHow much do you keep (deduction)? Enter 0 to refund everything.`, String(suggested || 0));
+      if (dedStr === null) return;
+      const deduction_npr = Math.max(0, parseFloat(dedStr) || 0);
+      let deduction_reason = '';
+      if (deduction_npr > 0) {
+        deduction_reason = prompt('Reason for the deduction (the client will see it):', suggestedReason || 'Unpaid rent');
+        if (deduction_reason === null) return;
+      }
+      let reference = '';
+      if (deduction_npr < held) {
+        reference = prompt(`Transfer ${npr(held - deduction_npr)} to the client first, then enter the bank transfer reference:`, '');
+        if (reference === null) return;
+      }
+      try {
+        const d = await finFetch(`/api/finance/refunds/${id}/pay`, { method: 'POST', body: JSON.stringify({ deduction_npr, deduction_reason, method: 'BANK_TRANSFER', reference }) });
+        showToast(d.message); loadFinance();
+      } catch (err) { showToast(err.message, true); }
+    }
+    async function loadFinanceLedger() {
+      const tb = document.getElementById('finLedgerBody');
+      const f = document.getElementById('finFrom').value, t = document.getElementById('finTo').value;
+      const qs = new URLSearchParams(); if (f) qs.set('date_from', f); if (t) qs.set('date_to', t);
+      try {
+        const rows = await finFetch('/api/finance/ledger?' + qs.toString());
+        tb.innerHTML = rows.length ? rows.map(e => `<tr>
+            <td class="px-4 py-2 font-mono">${escapeHtml(e.date)}</td>
+            <td class="px-4 py-2"><span class="font-bold ${e.direction === 'IN' ? 'text-emerald-700' : 'text-red-700'}">${e.direction}</span></td>
+            <td class="px-4 py-2">${escapeHtml(e.category.replace(/_/g, ' '))}</td>
+            <td class="px-4 py-2 font-mono font-bold">${npr(e.amount_npr)}</td>
+            <td class="px-4 py-2">${escapeHtml(e.party)}</td>
+            <td class="px-4 py-2 font-mono text-[11px]">${escapeHtml(e.method || '')} ${escapeHtml(e.reference || '')}</td>
+            <td class="px-4 py-2 font-mono text-[11px]">${escapeHtml(e.invoice_number || '')}</td></tr>`).join('')
+          : '<tr><td colspan="7" class="px-4 py-6 text-center text-slate-400">No money movements yet.</td></tr>';
+      } catch (err) { tb.innerHTML = `<tr><td colspan="7" class="px-4 py-6 text-center text-red-500">${escapeHtml(err.message)}</td></tr>`; }
+    }
+    async function downloadFinanceCsv(what) {
+      const f = document.getElementById('finFrom').value, t = document.getElementById('finTo').value;
+      const qs = new URLSearchParams(); if (f) qs.set('date_from', f); if (t) qs.set('date_to', t);
+      try {
+        const res = await fetch(`/api/finance/export/${what}.csv?` + qs.toString(), { headers: getAuthHeaders() });
+        if (!res.ok) throw new Error('Export failed');
+        const blob = await res.blob();
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `ktmwdc-${what}-${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(a); a.click(); a.remove();
+      } catch (err) { showToast(err.message, true); }
+    }
+    async function runBillingNow() {
+      try { const d = await finFetch('/api/finance/run-billing', { method: 'POST' }); showToast(d.message); loadFinance(); }
+      catch (err) { showToast(err.message, true); }
+    }
+    async function closeLeaseAdmin(id) {
+      const note = prompt(`Close lease #${id}? The space is released, future bills are cancelled and the security deposit refund is opened in Finance.\nOptional note:`, '');
+      if (note === null) return;
+      try {
+        const d = await finFetch(`/api/finance/leases/${id}/close`, { method: 'POST', body: JSON.stringify({ note }) });
+        showToast(d.message); loadBookings();
+      } catch (err) { showToast(err.message, true); }
+    }
+    async function openAdminPdf(url) {
+      try {
+        const res = await fetch(url, { headers: getAuthHeaders() });
+        if (!res.ok) throw new Error('PDF not available');
+        window.open(URL.createObjectURL(await res.blob()), '_blank');
+      } catch (err) { showToast(err.message, true); }
+    }
+
     async function loadPayouts() {
       const tbody = document.getElementById('payoutsTableBody');
       try {
@@ -3842,13 +4103,13 @@ Locks physical specs and dispatches contract.`)) return;
         document.getElementById('payoutNetTotal').textContent = 'Rs. ' + netSum.toLocaleString('en-IN');
 
         if (data.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="8" class="px-5 py-8 text-center text-slate-400">No active leases for payout settlement.</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="8" class="px-5 py-8 text-center text-slate-400">No payouts yet. A payout appears here automatically when a client\'s rent is received.</td></tr>';
           return;
         }
 
         tbody.innerHTML = data.map(p => `
           <tr class="hover:bg-slate-50/80 transition">
-            <td class="px-5 py-3 font-mono font-bold text-navy">${p.lease_number}</td>
+            <td class="px-5 py-3 font-mono font-bold text-navy">${p.lease_number}<span class="block text-[10px] font-normal text-slate-500">${escapeHtml(p.period_label || '')}</span></td>
             <td class="px-5 py-3">
               <p class="font-medium text-slate-800">${p.warehouse_title}</p>
               <p class="text-[11px] text-slate-500">${p.warehouse_location}</p>
@@ -3867,10 +4128,10 @@ Locks physical specs and dispatches contract.`)) return;
             </td>
             <td class="px-5 py-3 text-right">
               ${p.payout_status !== 'DISBURSED' ? `
-                <button onclick="openDisburseModal(${p.booking_id}, '${p.lease_number}', '${p.owner_name}', ${p.net_owner_payout_90pct})" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-sm transition flex items-center gap-1.5 ml-auto">
+                <button onclick="openDisburseModal(${p.booking_id}, '${p.lease_number}', '${escapeHtml(p.owner_name).replace(/'/g, '')}', ${p.net_owner_payout_90pct}, ${p.payout_id})" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-sm transition flex items-center gap-1.5 ml-auto">
                   <i data-lucide="check" class="w-3.5 h-3.5"></i> Disburse Payout
                 </button>
-              ` : '<span class="text-xs text-slate-400 font-medium">Disbursed</span>'}
+              ` : `<span class="text-xs text-slate-400 font-medium">Paid ${escapeHtml(p.paid_at || '')}<span class="block font-mono text-[10px]">${escapeHtml(p.reference || '')}</span></span>`}
             </td>
           </tr>
         `).join('');
@@ -3880,12 +4141,14 @@ Locks physical specs and dispatches contract.`)) return;
       }
     }
 
-    function openDisburseModal(bookingId, leaseRef, ownerName, amount) {
+    let disbursePayoutId = null;
+    function openDisburseModal(bookingId, leaseRef, ownerName, amount, payoutId) {
+      disbursePayoutId = payoutId || null;
       document.getElementById('disburseBookingId').value = bookingId;
       document.getElementById('disburseLeaseRef').textContent = `Lease #${leaseRef}`;
       document.getElementById('disburseOwnerName').textContent = ownerName;
       document.getElementById('disburseAmount').textContent = 'Rs. ' + Number(amount).toLocaleString('en-IN');
-      document.getElementById('disburseTxRef').value = `NCHL-TXN-${Math.floor(100000 + Math.random() * 900000)}`;
+      document.getElementById('disburseTxRef').value = '';
       document.getElementById('disburseModal').showModal();
     }
 
@@ -3896,7 +4159,7 @@ Locks physical specs and dispatches contract.`)) return;
       const txRef = document.getElementById('disburseTxRef').value.trim();
 
       try {
-        const res = await fetch(`/api/admin/payouts/${bookingId}/disburse`, {
+        const res = await fetch(`/api/admin/payouts/${bookingId}/disburse${disbursePayoutId ? `?payout_id=${disbursePayoutId}` : ''}`, {
           method: 'POST',
           headers: getAuthHeaders(),
           body: JSON.stringify({ payment_method: method, transaction_ref: txRef })
@@ -4617,7 +4880,7 @@ Locks physical specs and dispatches contract.`)) return;
         }
         tbody.innerHTML = invoices.map(inv => `
           <tr class="hover:bg-slate-50/60 transition">
-            <td class="px-5 py-3 font-mono font-bold text-navy text-xs">${inv.invoice_number}</td>
+            <td class="px-5 py-3 font-mono font-bold text-navy text-xs">${escapeHtml(inv.invoice_number)}${inv.fiscal_year ? `<span class="block text-[10px] font-normal text-slate-500">FY ${escapeHtml(inv.fiscal_year)}</span>` : ''}</td>
             <td class="px-5 py-3 font-medium text-slate-800">${escapeHtml(inv.buyer_name)}</td>
             <td class="px-5 py-3 font-mono text-slate-600">${escapeHtml(inv.buyer_pan_vat || 'N/A')}</td>
             <td class="px-5 py-3 font-mono text-slate-700">Rs. ${Number(inv.taxable_base_amount).toLocaleString()}</td>
@@ -4632,6 +4895,8 @@ Locks physical specs and dispatches contract.`)) return;
               <a href="/invoice?id=${inv.id}" target="_blank" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-navy/5 text-navy hover:bg-navy hover:text-white text-xs font-semibold transition">
                 <i data-lucide="eye" class="w-3.5 h-3.5"></i> View
               </a>
+              ${inv.pdf_url ? `<button onclick="openAdminPdf('${inv.pdf_url}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-navy text-white text-xs font-semibold">PDF</button>` : ''}
+              ${inv.is_provisional ? '<span class="block text-[10px] text-amber-700 mt-0.5">Provisional</span>' : ''}
             </td>
           </tr>
         `).join('');

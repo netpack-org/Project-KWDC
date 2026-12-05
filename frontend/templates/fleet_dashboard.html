@@ -1966,9 +1966,12 @@
     }
 
     async function settleKwdcCommissionAll() {
-      if (!confirm('Mark all pending KTM-WDC platform commission dues as settled?')) return;
+      const ref = prompt('First pay the commission due to KTM-WDC (bank transfer / eSewa / Khalti).
+Then enter the transaction reference here. KTM-WDC will verify it:', '');
+      if (ref === null) return;
+      if (ref.trim().length < 4) { showToast('Please enter the transaction reference.', true); return; }
       try {
-        const res = await fetch('/api/fleet/commission/settle', { method: 'POST', headers: getAuthHeaders() });
+        const res = await fetch(`/api/fleet/commission/settle?payment_ref=${encodeURIComponent(ref.trim())}`, { method: 'POST', headers: getAuthHeaders() });
         const data = await res.json();
         if (res.ok) {
           showToast(data.message || 'Commission settlement recorded.');

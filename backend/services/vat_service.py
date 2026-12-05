@@ -43,10 +43,12 @@ def generate_ird_tax_invoice(
         gross_total_npr = round(taxable_amount + vat_13_percent, 2)
 
     # 3. Official IRD verification QR payload
-    seller_name = "Kathmandu Warehousing & Distribution Center Pvt. Ltd."
-    seller_pan = "600987654"
+    from backend.services.finance_service import company_profile
+    _company = company_profile()
+    seller_name = _company["name"]
+    seller_pan = _company["pan"]
     qr_payload = (
-        f"IRD_NEPAL:VAT52|INV:{invoice_number}|SELLER:{seller_pan}|"
+        f"{'IRD_NEPAL:VAT52' if _company['registered'] else 'KTM-WDC|PROVISIONAL'}|INV:{invoice_number}|SELLER:{seller_pan}|"
         f"BUYER:{buyer_pan or 'UNREGISTERED'}|TAXABLE:{taxable_amount:.2f}|"
         f"VAT13:{vat_13_percent:.2f}|TOTAL:{gross_total_npr:.2f}|"
         f"TS:{issued_date.strftime('%Y%m%d%H%M%S')}"

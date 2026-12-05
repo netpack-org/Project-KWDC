@@ -456,40 +456,20 @@ def _key_exists_with_prefix(prefix: str) -> bool:
 # Invoices
 # ---------------------------------------------------------------------------
 
+def _invoice_attachment(db, inv) -> Optional[tuple]:
+    if not inv or str(inv.invoice_number or "").startswith("DRAFT"):
+        return None
+    from backend.services import finance_service
+    kind = "Provisional-Invoice" if inv.is_provisional else "Tax-Invoice"
+    return (f"KTM-WDC-{kind}-{inv.invoice_number}.pdf", finance_service.tax_invoice_pdf(db, inv))
+
+
 def _tax_invoice_attachment(booking, client) -> Optional[tuple]:
     inv = getattr(booking, "invoice", None)
     if not inv:
         return None
-    from backend.services.pdf_documents import invoice_pdf
-    wh = getattr(booking, "warehouse", None)
-    paid = str(getattr(inv.payment_status, "value", inv.payment_status) or "").upper() == "PAID"
-    lines = [(f"Warehouse storage — {getattr(wh, 'title', 'KTM-WDC facility')} "
-              f"({float(booking.allocated_billed_sqft or 0):,.0f} sq ft, {_duration(booking)})",
-              float(inv.gross_total_npr or 0))]
-    pdf = invoice_pdf(
-        "TAX INVOICE", inv.invoice_number, inv.issued_at or datetime.now(), inv.buyer_name or client.full_name,
-        inv.buyer_pan_vat, lines, float(inv.taxable_base_amount or 0), float(inv.vat_13_percent or 0),
-        float(inv.gross_total_npr or 0), "PAID" if paid else "UNPAID", qr_payload=inv.qr_payload,
-        note="Amounts are VAT-inclusive. The refundable security deposit is not part of this tax invoice.",
-    )
-    return (f"KTM-WDC-Invoice-{inv.invoice_number}.pdf", pdf)
-
-
-def _rent_request_attachment(booking, client, due_date, cycle_no: int) -> tuple:
-    from backend.services.pdf_documents import invoice_pdf
-    wh = getattr(booking, "warehouse", None)
-    total = round(float(booking.total_monthly_bill or 0), 2)
-    taxable = round(total / 1.13, 2)
-    number = f"KWDC-RENT-{booking.id:04d}-M{cycle_no:02d}"
-    lines = [(f"Monthly storage rent, month {cycle_no + 1} — {getattr(wh, 'title', 'KTM-WDC facility')} "
-              f"({float(booking.allocated_billed_sqft or 0):,.0f} sq ft), due {_d(due_date)}", total)]
-    pdf = invoice_pdf(
-        "RENT INVOICE (PAYMENT REQUEST)", number, datetime.now(), client.full_name,
-        getattr(client, "kyc_pan_vat", None), lines, taxable, round(total - taxable, 2), total,
-        f"DUE {_d(due_date)}",
-        note="This is a payment request. Your official IRD tax invoice is issued once payment is received.",
-    )
-    return (f"KTM-WDC-Rent-{number}.pdf", pdf)
+    from sqlalchemy.orm import object_session
+    return _invoice_attachment(object_session(booking), inv)
 
 
 # ---------------------------------------------------------------------------
@@ -497,16 +477,18 @@ def _rent_request_attachment(booking, client, due_date, cycle_no: int) -> tuple:
 # ---------------------------------------------------------------------------
 
 @_safe
-def payment_reference_submitted(db, booking, client, reference: str) -> bool:
+def payment_reference_submitted(db, booking, client, reference: str, amount: Optional[float] = None,
+                                what: str = "") -> bool:
     wh = getattr(booking, "warehouse", None)
-    amount = round(float(booking.total_monthly_bill or 0) + float(getattr(booking, "security_deposit_npr", 0) or 0), 2)
-    rows = [("Booking", f"#{booking.id}"), ("Warehouse", getattr(wh, "title", "")),
+    if amount is None:
+        amount = round(float(booking.total_monthly_bill or 0) + float(getattr(booking, "security_deposit_npr", 0) or 0), 2)
+    rows = [("Booking", f"#{booking.id}"), ("For", what), ("Warehouse", getattr(wh, "title", "")),
             ("Amount", f"Rs. {amount:,.2f}"), ("Your Reference", reference)]
     _send_admins(db, f"[Payment] Verify bank payment — booking #{booking.id}",
                  _layout("Payment reference to verify",
                          f"<p><strong>{escape(client.full_name or '')}</strong> submitted a bank payment reference. "
-                         "Please check your bank statement and click <strong>Verify Payment</strong>.</p>" + _details_table(rows),
-                         ("Open Client Leases", site_url("/admin"))))
+                         "Please check your bank statement and verify it in <strong>Finance → Payments to verify</strong>.</p>" + _details_table(rows),
+                         ("Open Finance", site_url("/admin"))))
     return _send(client.email, client.full_name, f"KTM-WDC: Payment reference received — booking #{booking.id}",
                  _layout("We received your payment details",
                          f"<p>Namaste <strong>{escape(client.full_name or '')}</strong>,</p>"
@@ -546,31 +528,6 @@ def payment_received_admin(db, booking, client, method: str, amount: float, refe
 
 
 # ---------------------------------------------------------------------------
-# 2 + 3. Rent due reminders with rent invoice
-# ---------------------------------------------------------------------------
-
-@_safe
-def rent_due_reminder(booking, client, due_date, days_left: int, cycle_no: int) -> bool:
-    wh = getattr(booking, "warehouse", None)
-    amount = float(booking.total_monthly_bill or 0)
-    att = _rent_request_attachment(booking, client, due_date, cycle_no) if days_left >= 5 else None
-    when = "tomorrow" if days_left == 1 else f"in {days_left} days"
-    body = (
-        f"<p>Namaste <strong>{escape(client.full_name or '')}</strong>,</p>"
-        f"<p>This is a friendly reminder that your monthly rent is due <strong>{when}</strong> "
-        f"(<strong>{_d(due_date)}</strong>).</p>"
-        + _details_table([("Lease", f"KWDC-LEASE-{booking.id:04d}"), ("Warehouse", getattr(wh, "title", "")),
-                          ("Amount Due", f"Rs. {amount:,.2f} (VAT incl.)"), ("Due Date", _d(due_date))])
-        + "<p>Pay by bank transfer and submit the reference in your Client Hub (or online, if available). "
-          "Paying on time keeps your gate passes active.</p>"
-        + ("<p>Your rent invoice is attached.</p>" if att else "")
-    )
-    return _send(client.email, client.full_name, f"KTM-WDC: Rent of Rs. {amount:,.0f} due {when} ({_d(due_date)})",
-                 _layout("Rent due " + when, body, ("Pay now", site_url("/marketplace")), tone="#9a3412"),
-                 attachments=[att] if att else None)
-
-
-# ---------------------------------------------------------------------------
 # 4. Owner payout
 # ---------------------------------------------------------------------------
 
@@ -598,12 +555,140 @@ def insurance_premium_paid(db, policy, client) -> bool:
             ("Payment Ref.", policy.payment_ref)]
     _send_admins(db, f"[Insurance] Premium paid — {policy.policy_number}",
                  _layout("Insurance premium payment recorded",
-                         f"<p>{escape(client.full_name or '')} recorded a premium payment. Please check it against the bank statement.</p>"
-                         + _details_table(rows), ("Open Insurance", site_url("/admin"))))
-    return _send(client.email, client.full_name, f"KTM-WDC: Premium payment recorded — {policy.policy_number}",
-                 _layout("Premium payment recorded",
+                         f"<p>{escape(client.full_name or '')} submitted a premium payment. Please check it against the bank "
+                         "statement and verify it in Finance → Payments to verify.</p>"
+                         + _details_table(rows), ("Open Finance", site_url("/admin"))))
+    return _send(client.email, client.full_name, f"KTM-WDC: Premium payment received — {policy.policy_number}",
+                 _layout("Premium payment received",
                          f"<p>Namaste <strong>{escape(client.full_name or '')}</strong>,</p>"
-                         "<p>We have recorded your insurance premium payment. Thank you.</p>" + _details_table(rows)))
+                         "<p>Thank you. We will match your premium payment with our bank statement and confirm it by email.</p>"
+                         + _details_table(rows)))
+
+
+# ---------------------------------------------------------------------------
+# Phase 2: monthly bills, verification results, refunds, commissions, lease close
+# ---------------------------------------------------------------------------
+
+def _bank_html() -> str:
+    from backend.config import settings
+    if not settings.COMPANY_BANK_DETAILS:
+        return ""
+    return f"<p><strong>Bank details:</strong> {escape(settings.COMPANY_BANK_DETAILS)}</p>"
+
+
+@_safe
+def bill_notice(bill, client, days_left: int) -> bool:
+    """Rent bill issued (5 days before) / due tomorrow / due today — with the bill PDF."""
+    from backend.services import finance_service
+    b = bill.booking
+    wh = getattr(b, "warehouse", None)
+    amount = float(bill.amount_npr or 0)
+    when = "today" if days_left <= 0 else ("tomorrow" if days_left == 1 else f"in {days_left} days")
+    att = (f"KTM-WDC-Rent-Bill-{bill.bill_number}.pdf", finance_service.bill_pdf(bill, client))
+    body = (
+        f"<p>Namaste <strong>{escape(client.full_name or '')}</strong>,</p>"
+        f"<p>Your monthly rent bill is due <strong>{when}</strong> (<strong>{_d(bill.due_date)}</strong>).</p>"
+        + _details_table([("Bill No.", bill.bill_number), ("Lease", f"KWDC-LEASE-{bill.booking_id:04d}"),
+                          ("Warehouse", getattr(wh, "title", "")),
+                          ("Period", f"{_d(bill.period_start)} – {_d(bill.period_end)}"),
+                          ("Amount Due", f"Rs. {amount:,.2f} (VAT incl.)"), ("Due Date", _d(bill.due_date))])
+        + _bank_html()
+        + "<p>Pay by bank transfer and enter the transaction reference under <strong>My Bills</strong> in your "
+          "Client Hub (or pay online, if available). Paying on time keeps your gate passes active.</p>"
+          "<p>The bill is attached. Your invoice is emailed once the payment is confirmed.</p>"
+    )
+    return _send(client.email, client.full_name, f"KTM-WDC: Rent of Rs. {amount:,.0f} due {when} ({_d(bill.due_date)})",
+                 _layout("Rent due " + when, body, ("Pay now", site_url("/marketplace")), tone="#9a3412"),
+                 attachments=[att])
+
+
+@_safe
+def bill_payment_confirmed(db, bill, client, method: str = "") -> bool:
+    from backend.models import TaxInvoice
+    inv = db.query(TaxInvoice).filter(TaxInvoice.lease_bill_id == bill.id).first()
+    att = _invoice_attachment(db, inv)
+    rows = [("Bill No.", bill.bill_number), ("Amount", f"Rs. {float(bill.amount_npr or 0):,.2f}"),
+            ("Method", method or bill.payment_method), ("Reference", bill.payment_reference),
+            ("Invoice No.", getattr(inv, "invoice_number", ""))]
+    return _send(client.email, client.full_name, f"KTM-WDC: Rent payment confirmed — {bill.bill_number}",
+                 _layout("Rent payment confirmed",
+                         f"<p>Namaste <strong>{escape(client.full_name or '')}</strong>,</p>"
+                         "<p>Thank you. Your rent payment is <strong style='color:#16a34a;'>confirmed</strong>.</p>"
+                         + _details_table(rows) + ("<p>Your invoice is attached.</p>" if att else ""),
+                         ("Open Client Hub", site_url("/marketplace")), tone="#166534"),
+                 attachments=[att] if att else None)
+
+
+@_safe
+def payment_rejected(client, what: str, reference: str, note: str = "") -> bool:
+    rows = [("Payment for", what), ("Reference you gave", reference), ("Reason", note)]
+    return _send(client.email, client.full_name, f"KTM-WDC: We could not confirm your payment — {what}",
+                 _layout("Payment not confirmed",
+                         f"<p>Namaste <strong>{escape(client.full_name or '')}</strong>,</p>"
+                         "<p>We could not find this payment in our bank statement. Please check the reference and "
+                         "submit it again from your portal, or reply to this email with your bank receipt.</p>"
+                         + _details_table(rows), ("Open portal", site_url("/login")), tone="#9a3412"))
+
+
+@_safe
+def premium_confirmed(policy, client) -> bool:
+    rows = [("Policy No.", policy.policy_number), ("Amount", f"Rs. {float(policy.total_payable_npr or 0):,.2f}"),
+            ("Payment Ref.", policy.payment_ref)]
+    return _send(client.email, client.full_name, f"KTM-WDC: Premium payment confirmed — {policy.policy_number}",
+                 _layout("Premium payment confirmed",
+                         f"<p>Namaste <strong>{escape(client.full_name or '')}</strong>,</p>"
+                         "<p>Your insurance premium payment is confirmed. Your stock cover stays in force.</p>"
+                         + _details_table(rows), ("Open Client Hub", site_url("/marketplace")), tone="#166534"))
+
+
+@_safe
+def refund_paid(refund, client) -> bool:
+    kind = "security deposit" if refund.kind == "DEPOSIT" else "booking payment"
+    rows = [("Lease / Booking", f"#{refund.booking_id}"), ("Refund of", kind),
+            ("Amount held", f"Rs. {float(refund.amount_due_npr or 0):,.2f}"),
+            ("Deduction", f"Rs. {float(refund.deduction_npr or 0):,.2f}" if refund.deduction_npr else ""),
+            ("Deduction reason", refund.deduction_reason if refund.deduction_npr else ""),
+            ("Amount refunded", f"Rs. {float(refund.amount_paid_npr or 0):,.2f}"),
+            ("Method", refund.method), ("Transaction Ref.", refund.reference)]
+    return _send(client.email, client.full_name, f"KTM-WDC: Your {kind} refund has been sent",
+                 _layout("Refund sent",
+                         f"<p>Namaste <strong>{escape(client.full_name or '')}</strong>,</p>"
+                         f"<p>We have sent your {kind} refund. It may take 1–2 working days to reach your account.</p>"
+                         + _details_table(rows), tone="#166534"))
+
+
+@_safe
+def commission_verified(cp, partner, approved: bool) -> bool:
+    rows = [("Commission type", cp.partner_type.title()), ("Amount", f"Rs. {float(cp.amount_npr or 0):,.2f}"),
+            ("Your Reference", cp.reference), ("Note", cp.admin_note)]
+    if approved:
+        return _send(partner.email, partner.full_name, "KTM-WDC: Commission payment confirmed",
+                     _layout("Commission payment confirmed",
+                             f"<p>Namaste <strong>{escape(partner.full_name or '')}</strong>,</p>"
+                             "<p>Your commission payment is confirmed and the jobs are marked settled.</p>"
+                             + _details_table(rows), tone="#166534"))
+    return _send(partner.email, partner.full_name, "KTM-WDC: Commission payment not confirmed",
+                 _layout("Commission payment not confirmed",
+                         f"<p>Namaste <strong>{escape(partner.full_name or '')}</strong>,</p>"
+                         "<p>We could not match this payment with our bank statement. Please check the reference and "
+                         "submit again from your portal.</p>" + _details_table(rows), tone="#9a3412"))
+
+
+@_safe
+def lease_closed(booking, client, refund=None) -> bool:
+    wh = getattr(booking, "warehouse", None)
+    rows = [("Lease", f"KWDC-LEASE-{booking.id:04d}"), ("Warehouse", getattr(wh, "title", "")),
+            ("Closed on", _d(booking.lease_end_date))]
+    if refund:
+        rows += [("Deposit held", f"Rs. {float(refund.amount_due_npr or 0):,.2f}"),
+                 ("Proposed deduction", f"Rs. {float(refund.deduction_npr or 0):,.2f}" if refund.deduction_npr else "None")]
+    return _send(client.email, client.full_name, f"KTM-WDC: Lease KWDC-LEASE-{booking.id:04d} closed",
+                 _layout("Your lease is closed",
+                         f"<p>Namaste <strong>{escape(client.full_name or '')}</strong>,</p>"
+                         "<p>Your lease has been closed. Thank you for storing with KTM-WDC.</p>"
+                         + _details_table(rows)
+                         + ("<p>Your security deposit refund is being processed. You will get an email when it is sent.</p>"
+                            if refund else "")))
 
 
 # ---------------------------------------------------------------------------
@@ -781,6 +866,32 @@ def run_daily_email_reminders(db, today: Optional[datetime] = None) -> dict:
         log.exception("Reminder query failed")
         return counts
 
+    # Rent bills: make sure bills exist (idempotent), then email "bill issued" once and "due tomorrow/today" once.
+    try:
+        from backend.models import LeaseBill
+        from backend.services import finance_service
+        finance_service.ensure_due_bills(db, now)
+        db.commit()
+        for bill in db.query(LeaseBill).filter(LeaseBill.status == "DUE").all():
+            try:
+                bk = bill.booking
+                if not bk or bk.status != BookingStatus.ACTIVE_LEASED or getattr(bk, "is_forfeited", False):
+                    continue
+                client = bk.client or db.query(User).filter(User.id == bill.client_id).first()
+                if not client:
+                    continue
+                days_left = (bill.due_date.date() - today_d).days
+                if 0 <= days_left <= 1:
+                    claim_once(f"bill-issued:{bill.id}")
+                    if claim_once(f"bill-due1:{bill.id}"):
+                        counts["rent_due"] += bool(bill_notice(bill, client, days_left))
+                elif days_left >= 2 and claim_once(f"bill-issued:{bill.id}"):
+                    counts["rent_due"] += bool(bill_notice(bill, client, days_left))
+            except Exception:
+                log.exception("Bill email failed for bill %s", getattr(bill, "id", "?"))
+    except Exception:
+        log.exception("Bill emails failed")
+
     for b in leases:
         try:
             if getattr(b, "is_forfeited", False):
@@ -791,20 +902,6 @@ def run_daily_email_reminders(db, today: Optional[datetime] = None) -> dict:
             start = b.lease_start_date.replace(tzinfo=None)
             end = b.lease_end_date.replace(tzinfo=None)
             dtype = (getattr(b, "booking_duration_type", "MONTHLY") or "MONTHLY").upper()
-
-            # Rent due: monthly leases, every 30 days after start (month 1 is paid in advance)
-            if dtype == "MONTHLY" and client:
-                cycle = 1
-                while True:
-                    due = start + timedelta(days=30 * cycle)
-                    if due >= end:
-                        break
-                    days_left = (due.date() - today_d).days
-                    if days_left in (5, 1) and claim_once(f"rentdue:{b.id}:{cycle}:{days_left}"):
-                        counts["rent_due"] += bool(rent_due_reminder(b, client, due, days_left, cycle))
-                    if days_left > 5:
-                        break
-                    cycle += 1
 
             # Lease ending in 30 / 7 days
             days_to_end = (end.date() - today_d).days

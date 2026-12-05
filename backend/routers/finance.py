@@ -1,0 +1,525 @@
+"""
+Finance API (Phase 2) — /api/finance
+
+Admin (SuperAdmin):
+  GET  /summary                 money in/out today & this month, what is waiting
+  GET  /pending                 payments clients/partners reported, waiting for Admin to check the bank statement
+  POST /verify                  {kind, id, approve, note} kinds: BOOKING, BILL, PREMIUM, COMMISSION
+  GET  /payouts  POST /payouts/pay {payout_ids, method, reference}
+  GET  /refunds  POST /refunds/{id}/pay {deduction_npr, deduction_reason, method, reference}
+  POST /leases/{id}/close       end a lease, release space, open the deposit refund
+  GET  /ledger                  every confirmed money movement
+  GET  /export/{ledger|invoices|payouts}.csv
+  POST /run-billing             create due rent bills now (also runs in the daily cron)
+Client:
+  GET  /my-bills   POST /bills/{id}/submit-payment {payment_method, payment_ref}
+Shared:
+  GET  /invoices/{id}/pdf   GET /bills/{id}/pdf
+"""
+from __future__ import annotations
+
+import csv
+import io
+import json
+from datetime import datetime, timedelta
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
+from pydantic import BaseModel
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from backend.auth_utils import require_roles, require_user
+from backend.database import get_db
+from backend.models import (
+    BookingStatus, CommissionPayment, FinanceEntry, LeaseBill, OwnerPayout, Refund, StockInsurancePolicy,
+    TaxInvoice, User, UserRole, WarehouseRequest,
+)
+from backend.services import finance_service, notification_emails
+from backend.services.notification_sla_service import create_client_notification, notify_superadmins
+
+router = APIRouter(prefix="/api/finance", tags=["Finance"])
+admin_only = require_roles([UserRole.SUPERADMIN])
+
+
+class VerifyRequest(BaseModel):
+    kind: str
+    id: int
+    approve: bool = True
+    note: Optional[str] = ""
+
+
+class PayoutPayRequest(BaseModel):
+    payout_ids: List[int]
+    method: str = "BANK_TRANSFER"
+    reference: str
+
+
+class RefundPayRequest(BaseModel):
+    deduction_npr: float = 0.0
+    deduction_reason: Optional[str] = ""
+    method: str = "BANK_TRANSFER"
+    reference: str = ""
+
+
+class CloseLeaseRequest(BaseModel):
+    note: Optional[str] = ""
+
+
+class BillPaymentRequest(BaseModel):
+    payment_method: str = "BANK_TRANSFER"
+    payment_ref: str
+
+
+def _d(dt) -> Optional[str]:
+    return dt.strftime("%Y-%m-%d %H:%M") if dt else None
+
+
+def _name(db: Session, uid: Optional[int]) -> str:
+    u = db.query(User).filter(User.id == uid).first() if uid else None
+    return u.full_name if u else "-"
+
+
+def _need_ref(ref: str) -> str:
+    ref = (ref or "").strip()
+    if len(ref) < 4:
+        raise HTTPException(status_code=400, detail="Enter the bank / eSewa / Khalti / ConnectIPS transaction reference.")
+    return ref[:120]
+
+
+# ---------------------------------------------------------------------------
+# Summary & pending
+# ---------------------------------------------------------------------------
+
+@router.get("/summary")
+def finance_summary(current_user: User = Depends(admin_only), db: Session = Depends(get_db)):
+    now = datetime.utcnow()
+    day0 = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    month0 = day0.replace(day=1)
+
+    def total(direction, since):
+        return round(float(db.query(func.coalesce(func.sum(FinanceEntry.amount_npr), 0.0))
+                           .filter(FinanceEntry.direction == direction, FinanceEntry.created_at >= since).scalar() or 0), 2)
+
+    pend = _pending_items(db)
+    payouts_due = db.query(OwnerPayout).filter(OwnerPayout.status == "DUE").all()
+    refunds_due = db.query(Refund).filter(Refund.status == "DUE").all()
+    deposits_held = db.query(func.coalesce(func.sum(WarehouseRequest.security_deposit_npr), 0.0)).filter(
+        WarehouseRequest.deposit_status.in_(["HELD", "REFUND_DUE"])).scalar() or 0
+    bills_overdue = db.query(LeaseBill).filter(LeaseBill.status == "DUE", LeaseBill.due_date < now).all()
+    bills_due = db.query(LeaseBill).filter(LeaseBill.status == "DUE", LeaseBill.due_date >= now).all()
+    return {
+        "company": finance_service.company_profile(),
+        "fiscal_year": finance_service.fiscal_year_label(now),
+        "collected_today_npr": total("IN", day0),
+        "collected_month_npr": total("IN", month0),
+        "paid_out_month_npr": total("OUT", month0),
+        "pending_verification_count": len(pend),
+        "pending_verification_npr": round(sum(p["amount_npr"] for p in pend), 2),
+        "payouts_due_count": len(payouts_due),
+        "payouts_due_npr": round(sum(float(p.amount_npr or 0) for p in payouts_due), 2),
+        "refunds_due_count": len(refunds_due),
+        "refunds_due_npr": round(sum(float(r.amount_due_npr or 0) - float(r.deduction_npr or 0) for r in refunds_due), 2),
+        "deposits_held_npr": round(float(deposits_held), 2),
+        "bills_due_count": len(bills_due),
+        "bills_due_npr": round(sum(float(b.amount_npr or 0) for b in bills_due), 2),
+        "bills_overdue_count": len(bills_overdue),
+        "bills_overdue_npr": round(sum(float(b.amount_npr or 0) for b in bills_overdue), 2),
+    }
+
+
+def _pending_items(db: Session) -> list:
+    items = []
+    for b in db.query(WarehouseRequest).filter(WarehouseRequest.advance_payment_status == "SUBMITTED").all():
+        if b.status in (BookingStatus.CANCELLED, BookingStatus.COMPLETED):
+            continue
+        first = b.status == BookingStatus.PENDING_REVIEW
+        amt = float(b.total_monthly_bill or 0) + (float(b.security_deposit_npr or 0) if first else 0)
+        items.append({"kind": "BOOKING", "id": b.id, "title": f"{'Booking' if first else 'Overdue rent'} #{b.id}",
+                      "detail": getattr(b.warehouse, "title", ""), "party": _name(db, b.client_id),
+                      "amount_npr": round(amt, 2), "reference": b.payment_reference,
+                      "submitted_at": _d(b.payment_submitted_at)})
+    for bill in db.query(LeaseBill).filter(LeaseBill.status == "SUBMITTED").all():
+        items.append({"kind": "BILL", "id": bill.id, "title": f"Rent bill {bill.bill_number}",
+                      "detail": f"Lease KWDC-LEASE-{bill.booking_id:04d}", "party": _name(db, bill.client_id),
+                      "amount_npr": round(float(bill.amount_npr or 0), 2),
+                      "reference": f"{bill.payment_method or ''}:{bill.payment_reference or ''}",
+                      "submitted_at": _d(bill.submitted_at)})
+    for p in db.query(StockInsurancePolicy).filter(StockInsurancePolicy.payment_status == "PAYMENT_SUBMITTED").all():
+        items.append({"kind": "PREMIUM", "id": p.id, "title": f"Insurance premium {p.policy_number}",
+                      "detail": "Stock insurance", "party": _name(db, p.client_id),
+                      "amount_npr": round(float(p.total_payable_npr or 0), 2), "reference": p.payment_ref,
+                      "submitted_at": None})
+    for cp in db.query(CommissionPayment).filter(CommissionPayment.status == "SUBMITTED").all():
+        n = len(json.loads(cp.item_ids_json or "[]"))
+        items.append({"kind": "COMMISSION", "id": cp.id, "title": f"{cp.partner_type.title()} commission",
+                      "detail": f"{n} job(s)", "party": _name(db, cp.partner_id),
+                      "amount_npr": round(float(cp.amount_npr or 0), 2), "reference": f"{cp.method}:{cp.reference}",
+                      "submitted_at": _d(cp.created_at)})
+    return items
+
+
+@router.get("/pending")
+def pending_payments(current_user: User = Depends(admin_only), db: Session = Depends(get_db)):
+    return _pending_items(db)
+
+
+@router.post("/verify")
+def verify_payment(payload: VerifyRequest, current_user: User = Depends(admin_only), db: Session = Depends(get_db)):
+    kind = payload.kind.upper()
+    note = (payload.note or "").strip()
+
+    if kind == "BOOKING":
+        b = db.query(WarehouseRequest).filter(WarehouseRequest.id == payload.id).first()
+        if not b:
+            raise HTTPException(status_code=404, detail="Booking not found.")
+        if payload.approve:
+            from backend.routers.admin import admin_verify_booking_payment
+            return admin_verify_booking_payment(b.id, None, current_user, db)
+        ref = b.payment_reference or ""
+        finance_service.reject_booking_payment(db, b, note)
+        create_client_notification(db, user_id=b.client_id, event_type="PAYMENT_REJECTED",
+                                   title=f"Payment not confirmed: booking #{b.id}",
+                                   message=f"We could not find payment ref {ref} in our bank statement. {note}".strip(),
+                                   related_type="BOOKING", related_id=b.id)
+        db.commit()
+        c = db.query(User).filter(User.id == b.client_id).first()
+        if c:
+            notification_emails.payment_rejected(c, f"Booking #{b.id}", ref, note)
+        return {"message": f"Payment for booking #{b.id} marked as not received. The client was told to submit again."}
+
+    if kind == "BILL":
+        bill = db.query(LeaseBill).filter(LeaseBill.id == payload.id).first()
+        if not bill:
+            raise HTTPException(status_code=404, detail="Bill not found.")
+        c = db.query(User).filter(User.id == bill.client_id).first()
+        if payload.approve:
+            if bill.status == "CANCELLED":
+                raise HTTPException(status_code=400, detail="This bill was cancelled.")
+            inv = finance_service.confirm_bill_payment(db, bill, method=bill.payment_method or "BANK_TRANSFER",
+                                                       reference=bill.payment_reference or "", verified_by=current_user)
+            create_client_notification(db, user_id=bill.client_id, event_type="PAYMENT_VERIFIED",
+                                       title=f"Rent payment confirmed: {bill.bill_number}",
+                                       message=f"Invoice {inv.invoice_number if inv else ''} is ready to download.",
+                                       related_type="BOOKING", related_id=bill.booking_id)
+            db.commit()
+            if c:
+                notification_emails.bill_payment_confirmed(db, bill, c)
+            return {"message": f"Rent bill {bill.bill_number} confirmed. Invoice {inv.invoice_number if inv else ''} issued."}
+        if bill.status != "SUBMITTED":
+            raise HTTPException(status_code=400, detail="This bill is not waiting for verification.")
+        ref = bill.payment_reference or ""
+        bill.status = "DUE"
+        bill.payment_reference = None
+        bill.submitted_at = None
+        create_client_notification(db, user_id=bill.client_id, event_type="PAYMENT_REJECTED",
+                                   title=f"Payment not confirmed: {bill.bill_number}",
+                                   message=f"We could not find payment ref {ref}. Please submit again. {note}".strip(),
+                                   related_type="BOOKING", related_id=bill.booking_id)
+        db.commit()
+        if c:
+            notification_emails.payment_rejected(c, f"Rent bill {bill.bill_number}", ref, note)
+        return {"message": f"Bill {bill.bill_number} set back to DUE. The client was told to submit again."}
+
+    if kind == "PREMIUM":
+        pol = db.query(StockInsurancePolicy).filter(StockInsurancePolicy.id == payload.id).first()
+        if not pol:
+            raise HTTPException(status_code=404, detail="Policy not found.")
+        c = db.query(User).filter(User.id == pol.client_id).first()
+        if payload.approve:
+            finance_service.confirm_premium(db, pol, method=(pol.payment_ref or "BANK").split(":")[0],
+                                            reference=pol.payment_ref or "", verified_by=current_user)
+            db.commit()
+            if c:
+                notification_emails.premium_confirmed(pol, c)
+            return {"message": f"Premium for {pol.policy_number} confirmed."}
+        ref = pol.payment_ref or ""
+        pol.payment_status = "UNPAID"
+        db.commit()
+        if c:
+            notification_emails.payment_rejected(c, f"Insurance premium {pol.policy_number}", ref, note)
+        return {"message": f"Premium for {pol.policy_number} set back to UNPAID."}
+
+    if kind == "COMMISSION":
+        cp = db.query(CommissionPayment).filter(CommissionPayment.id == payload.id).first()
+        if not cp:
+            raise HTTPException(status_code=404, detail="Commission payment not found.")
+        if cp.status != "SUBMITTED":
+            raise HTTPException(status_code=400, detail="Already processed.")
+        finance_service.verify_commission(db, cp, payload.approve, current_user, note)
+        create_client_notification(db, user_id=cp.partner_id, event_type="COMMISSION_UPDATE",
+                                   title="Commission payment " + ("confirmed" if payload.approve else "not confirmed"),
+                                   message=f"Rs. {cp.amount_npr:,.2f} ref {cp.reference}. {note}".strip(),
+                                   related_type="COMMISSION", related_id=cp.id)
+        db.commit()
+        partner = db.query(User).filter(User.id == cp.partner_id).first()
+        if partner:
+            notification_emails.commission_verified(cp, partner, payload.approve)
+        return {"message": f"Commission payment {'confirmed' if payload.approve else 'rejected'}."}
+
+    raise HTTPException(status_code=400, detail="Unknown kind. Use BOOKING, BILL, PREMIUM or COMMISSION.")
+
+
+# ---------------------------------------------------------------------------
+# Owner payouts
+# ---------------------------------------------------------------------------
+
+def _payout_row(db: Session, p: OwnerPayout) -> dict:
+    b = db.query(WarehouseRequest).filter(WarehouseRequest.id == p.booking_id).first()
+    owner = db.query(User).filter(User.id == p.owner_id).first()
+    return {
+        "id": p.id, "booking_id": p.booking_id, "lease_number": f"KWDC-LEASE-{p.booking_id:04d}",
+        "warehouse_title": getattr(getattr(b, "warehouse", None), "title", ""), "period_label": p.period_label,
+        "owner_name": getattr(owner, "full_name", "-"), "owner_phone": getattr(owner, "phone_number", None),
+        "owner_bank": " / ".join(x for x in [getattr(owner, "bank_name", None), getattr(owner, "bank_account_name", None),
+                                             getattr(owner, "bank_account_number", None)] if x),
+        "gross_base_rent": p.gross_base_rent, "platform_fee": p.platform_fee, "amount_npr": p.amount_npr,
+        "status": p.status, "method": p.method, "reference": p.reference, "paid_at": _d(p.paid_at),
+        "created_at": _d(p.created_at),
+    }
+
+
+@router.get("/payouts")
+def list_payouts(status: Optional[str] = None, current_user: User = Depends(admin_only), db: Session = Depends(get_db)):
+    q = db.query(OwnerPayout)
+    if status:
+        q = q.filter(OwnerPayout.status == status.upper())
+    return [_payout_row(db, p) for p in q.order_by(OwnerPayout.status.asc(), OwnerPayout.created_at.desc()).all()]
+
+
+@router.post("/payouts/pay")
+def pay_payouts(payload: PayoutPayRequest, current_user: User = Depends(admin_only), db: Session = Depends(get_db)):
+    from backend.routers.admin import _pay_owner_payouts
+    rows = db.query(OwnerPayout).filter(OwnerPayout.id.in_(payload.payout_ids or [-1]), OwnerPayout.status == "DUE").all()
+    total = _pay_owner_payouts(db, rows, payload.method.upper(), payload.reference, current_user)
+    return {"message": f"{len(rows)} payout(s), Rs. {total:,.2f}, recorded as sent.", "amount_npr": total}
+
+
+# ---------------------------------------------------------------------------
+# Refunds & lease close
+# ---------------------------------------------------------------------------
+
+@router.get("/refunds")
+def list_refunds(status: Optional[str] = None, current_user: User = Depends(admin_only), db: Session = Depends(get_db)):
+    q = db.query(Refund)
+    if status:
+        q = q.filter(Refund.status == status.upper())
+    out = []
+    for r in q.order_by(Refund.status.asc(), Refund.created_at.desc()).all():
+        out.append({
+            "id": r.id, "kind": r.kind, "booking_id": r.booking_id, "client_name": _name(db, r.client_id),
+            "amount_due_npr": r.amount_due_npr, "deduction_npr": r.deduction_npr, "deduction_reason": r.deduction_reason,
+            "amount_paid_npr": r.amount_paid_npr, "status": r.status, "method": r.method, "reference": r.reference,
+            "paid_at": _d(r.paid_at), "created_at": _d(r.created_at),
+            "unpaid_bills_npr": finance_service.unpaid_bills_total(db, r.booking_id),
+        })
+    return out
+
+
+@router.post("/refunds/{refund_id}/pay")
+def pay_refund(refund_id: int, payload: RefundPayRequest, current_user: User = Depends(admin_only),
+               db: Session = Depends(get_db)):
+    r = db.query(Refund).filter(Refund.id == refund_id).first()
+    if not r:
+        raise HTTPException(status_code=404, detail="Refund not found.")
+    if r.status != "DUE":
+        raise HTTPException(status_code=400, detail="This refund is already completed.")
+    deduction = float(payload.deduction_npr or 0)
+    if deduction < 0:
+        raise HTTPException(status_code=400, detail="Deduction cannot be negative.")
+    if deduction > 0 and not (payload.deduction_reason or "").strip():
+        raise HTTPException(status_code=400, detail="Please write the reason for the deduction (the client will see it).")
+    if deduction < float(r.amount_due_npr or 0):
+        ref = _need_ref(payload.reference)
+    else:
+        ref = (payload.reference or "").strip() or "FULL-DEDUCTION"
+    finance_service.pay_refund(db, r, deduction=deduction, reason=payload.deduction_reason or "",
+                               method=payload.method.upper(), reference=ref, paid_by=current_user)
+    create_client_notification(db, user_id=r.client_id, event_type="REFUND_PAID",
+                               title=f"Refund sent: Rs. {r.amount_paid_npr:,.2f}",
+                               message=f"{'Security deposit' if r.kind == 'DEPOSIT' else 'Booking'} refund for #{r.booking_id} "
+                                       f"sent via {r.method} (ref {r.reference}).",
+                               related_type="BOOKING", related_id=r.booking_id)
+    db.commit()
+    c = db.query(User).filter(User.id == r.client_id).first()
+    if c:
+        notification_emails.refund_paid(r, c)
+    return {"message": f"Refund of Rs. {r.amount_paid_npr:,.2f} recorded.", "amount_paid_npr": r.amount_paid_npr}
+
+
+@router.post("/leases/{booking_id}/close")
+def close_lease(booking_id: int, payload: Optional[CloseLeaseRequest] = None, current_user: User = Depends(admin_only),
+                db: Session = Depends(get_db)):
+    b = db.query(WarehouseRequest).filter(WarehouseRequest.id == booking_id).first()
+    if not b:
+        raise HTTPException(status_code=404, detail="Lease not found.")
+    try:
+        refund = finance_service.close_lease(db, b, current_user, (payload.note if payload else "") or "")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    create_client_notification(db, user_id=b.client_id, event_type="LEASE_CLOSED",
+                               title=f"Lease closed: KWDC-LEASE-{b.id:04d}",
+                               message="Your lease is closed." + (" Your deposit refund is being processed." if refund else ""),
+                               related_type="BOOKING", related_id=b.id)
+    if b.warehouse and b.warehouse.owner_id:
+        create_client_notification(db, user_id=b.warehouse.owner_id, event_type="OWNER_LEASE_CLOSED",
+                                   title=f"Lease ended at {b.warehouse.title}",
+                                   message=f"{float(b.allocated_billed_sqft or 0):,.0f} sq ft is available again.",
+                                   related_type="BOOKING", related_id=b.id)
+    db.commit()
+    c = db.query(User).filter(User.id == b.client_id).first()
+    if c:
+        notification_emails.lease_closed(b, c, refund)
+    return {"message": f"Lease KWDC-LEASE-{b.id:04d} closed and space released."
+                       + (f" Deposit refund #{refund.id} is ready in Finance → Refunds." if refund else ""),
+            "refund_id": refund.id if refund else None}
+
+
+# ---------------------------------------------------------------------------
+# Ledger & exports
+# ---------------------------------------------------------------------------
+
+def _ledger_query(db: Session, date_from: Optional[str], date_to: Optional[str]):
+    q = db.query(FinanceEntry)
+    try:
+        if date_from:
+            q = q.filter(FinanceEntry.created_at >= datetime.fromisoformat(date_from))
+        if date_to:
+            q = q.filter(FinanceEntry.created_at < datetime.fromisoformat(date_to) + timedelta(days=1))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Dates must look like 2026-12-31.")
+    return q.order_by(FinanceEntry.created_at.desc(), FinanceEntry.id.desc())
+
+
+@router.get("/ledger")
+def ledger(date_from: Optional[str] = None, date_to: Optional[str] = None, limit: int = 500,
+           current_user: User = Depends(admin_only), db: Session = Depends(get_db)):
+    return [{
+        "id": e.id, "date": _d(e.created_at), "direction": e.direction, "category": e.category,
+        "amount_npr": e.amount_npr, "method": e.method, "reference": e.reference, "party": _name(db, e.party_user_id),
+        "booking_id": e.booking_id, "invoice_number": e.invoice_number, "note": e.note,
+    } for e in _ledger_query(db, date_from, date_to).limit(max(1, min(limit, 5000))).all()]
+
+
+def _csv(name: str, header: list, rows: list) -> Response:
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(header)
+    w.writerows(rows)
+    # BOM so Excel opens the Nepali/Unicode text correctly
+    return Response(content="﻿" + buf.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@router.get("/export/{what}.csv")
+def export_csv(what: str, date_from: Optional[str] = None, date_to: Optional[str] = None,
+               current_user: User = Depends(admin_only), db: Session = Depends(get_db)):
+    stamp = datetime.utcnow().strftime("%Y%m%d")
+    if what == "ledger":
+        rows = [[_d(e.created_at), e.direction, e.category, f"{e.amount_npr:.2f}", e.method or "", e.reference or "",
+                 _name(db, e.party_user_id), e.booking_id or "", e.invoice_number or "", e.note or ""]
+                for e in _ledger_query(db, date_from, date_to).all()]
+        return _csv(f"ktmwdc-ledger-{stamp}.csv", ["Date (UTC)", "In/Out", "Category", "Amount NPR", "Method", "Reference",
+                                                   "Party", "Booking", "Invoice", "Note"], rows)
+    if what == "invoices":
+        q = db.query(TaxInvoice).filter(TaxInvoice.fiscal_year.isnot(None)).order_by(TaxInvoice.issued_at.asc())
+        rows = [[i.invoice_number, i.fiscal_year, _d(i.issued_at), "Provisional" if i.is_provisional else "Tax invoice",
+                 i.buyer_name, i.buyer_pan_vat or "", f"{float(i.taxable_base_amount or 0):.2f}",
+                 f"{float(i.vat_13_percent or 0):.2f}", f"{float(i.gross_total_npr or 0):.2f}"] for i in q.all()]
+        return _csv(f"ktmwdc-invoices-{stamp}.csv", ["Invoice No.", "Fiscal Year", "Issued (UTC)", "Type", "Buyer",
+                                                     "Buyer PAN", "Taxable", "VAT 13%", "Total"], rows)
+    if what == "payouts":
+        rows = [[r["lease_number"], r["owner_name"], r["owner_bank"], r["period_label"], f"{r['gross_base_rent']:.2f}",
+                 f"{r['platform_fee']:.2f}", f"{r['amount_npr']:.2f}", r["status"], r["method"] or "", r["reference"] or "",
+                 r["paid_at"] or ""]
+                for r in [_payout_row(db, p) for p in db.query(OwnerPayout).order_by(OwnerPayout.created_at).all()]]
+        return _csv(f"ktmwdc-payouts-{stamp}.csv", ["Lease", "Owner", "Owner bank", "Period", "Base rent", "KTM-WDC fee 10%",
+                                                    "Owner payout 90%", "Status", "Method", "Reference", "Paid on"], rows)
+    raise HTTPException(status_code=404, detail="Unknown export. Use ledger, invoices or payouts.")
+
+
+@router.post("/run-billing")
+def run_billing(current_user: User = Depends(admin_only), db: Session = Depends(get_db)):
+    res = finance_service.run_daily_billing(db)
+    return {"message": f"{res['bills_created']} new rent bill(s) created.", **res}
+
+
+# ---------------------------------------------------------------------------
+# Client bills & documents
+# ---------------------------------------------------------------------------
+
+def _bill_row(bill: LeaseBill) -> dict:
+    b = bill.booking
+    return {
+        "id": bill.id, "bill_number": bill.bill_number, "booking_id": bill.booking_id,
+        "lease_number": f"KWDC-LEASE-{bill.booking_id:04d}",
+        "warehouse_title": getattr(getattr(b, "warehouse", None), "title", ""), "cycle_no": bill.cycle_no,
+        "period_start": bill.period_start.strftime("%Y-%m-%d"), "period_end": bill.period_end.strftime("%Y-%m-%d"),
+        "due_date": bill.due_date.strftime("%Y-%m-%d"), "amount_npr": bill.amount_npr, "status": bill.status,
+        "is_overdue": bill.status == "DUE" and bill.due_date < datetime.utcnow(),
+        "payment_reference": bill.payment_reference, "paid_at": _d(bill.paid_at),
+        "pdf_url": f"/api/finance/bills/{bill.id}/pdf",
+    }
+
+
+@router.get("/my-bills")
+def my_bills(current_user: User = Depends(require_user), db: Session = Depends(get_db)):
+    rows = (db.query(LeaseBill).filter(LeaseBill.client_id == current_user.id, LeaseBill.status != "CANCELLED")
+            .order_by(LeaseBill.due_date.desc()).all())
+    return {"bills": [_bill_row(b) for b in rows], "bank_details": finance_service.company_profile()["bank_details"]}
+
+
+@router.post("/bills/{bill_id}/submit-payment")
+def submit_bill_payment(bill_id: int, payload: BillPaymentRequest, current_user: User = Depends(require_user),
+                        db: Session = Depends(get_db)):
+    bill = db.query(LeaseBill).filter(LeaseBill.id == bill_id).first()
+    if not bill or bill.client_id != current_user.id:
+        raise HTTPException(status_code=404, detail="Bill not found.")
+    if bill.status != "DUE":
+        raise HTTPException(status_code=400, detail="This bill is already paid or waiting for verification.")
+    ref = _need_ref(payload.payment_ref)
+    finance_service.submit_bill_payment(db, bill, payload.payment_method.upper()[:30], ref)
+    notify_superadmins(db, event_type="ADMIN_PAYMENT_SUBMITTED", title=f"Rent payment to verify: {bill.bill_number}",
+                       message=f"{current_user.full_name} paid Rs. {bill.amount_npr:,.2f}, ref {ref}.",
+                       related_type="BOOKING", related_id=bill.booking_id)
+    db.commit()
+    notification_emails.payment_reference_submitted(db, bill.booking, current_user, ref, amount=float(bill.amount_npr),
+                                                    what=f"Rent bill {bill.bill_number}")
+    return {"message": f"Payment reference {ref} submitted for {bill.bill_number}. KTM-WDC will verify it and confirm by email.",
+            "status": bill.status}
+
+
+def _pdf(content: bytes, name: str) -> Response:
+    return Response(content=content, media_type="application/pdf",
+                    headers={"Content-Disposition": f'inline; filename="{name}"'})
+
+
+@router.get("/bills/{bill_id}/pdf")
+def bill_pdf(bill_id: int, current_user: User = Depends(require_user), db: Session = Depends(get_db)):
+    bill = db.query(LeaseBill).filter(LeaseBill.id == bill_id).first()
+    if not bill or (bill.client_id != current_user.id and current_user.role != UserRole.SUPERADMIN):
+        raise HTTPException(status_code=404, detail="Bill not found.")
+    client = db.query(User).filter(User.id == bill.client_id).first()
+    return _pdf(finance_service.bill_pdf(bill, client), f"KTM-WDC-Rent-Bill-{bill.bill_number}.pdf")
+
+
+@router.get("/invoices/{invoice_id}/pdf")
+def invoice_pdf(invoice_id: int, current_user: User = Depends(require_user), db: Session = Depends(get_db)):
+    inv = db.query(TaxInvoice).filter(TaxInvoice.id == invoice_id).first()
+    if not inv or str(inv.invoice_number or "").startswith("DRAFT"):
+        raise HTTPException(status_code=404, detail="Invoice not found (an invoice is issued once the payment is confirmed).")
+    owner_id = None
+    if inv.storage_booking_id and inv.storage_booking:
+        owner_id = inv.storage_booking.client_id
+    elif inv.lease_bill_id:
+        lb = db.query(LeaseBill).filter(LeaseBill.id == inv.lease_bill_id).first()
+        owner_id = lb.client_id if lb else None
+    elif inv.freight_order_id:
+        from backend.models import DispatchOrder
+        o = db.query(DispatchOrder).filter(DispatchOrder.id == inv.freight_order_id).first()
+        owner_id = o.client_id if o else None
+    if owner_id != current_user.id and current_user.role != UserRole.SUPERADMIN:
+        raise HTTPException(status_code=404, detail="Invoice not found.")
+    kind = "Provisional-Invoice" if inv.is_provisional else "Tax-Invoice"
+    return _pdf(finance_service.tax_invoice_pdf(db, inv), f"KTM-WDC-{kind}-{inv.invoice_number}.pdf")

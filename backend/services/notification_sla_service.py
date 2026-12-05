@@ -156,6 +156,10 @@ def try_activate_booking_option_a(db: Session, booking: WarehouseRequest) -> boo
             related_id=booking.id,
         )
 
+    # Owner payout for the first (already collected) rent period
+    from backend.services import finance_service
+    finance_service.advance_payout_on_activation(db, booking)
+
     # Emails: client gets lease details + contract; owner gets a notice WITHOUT client details.
     from backend.services import notification_emails
     client_user = booking.client or db.query(User).filter(User.id == booking.client_id).first()

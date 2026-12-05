@@ -212,6 +212,11 @@ def ensure_db_schema_extensions():
         add_col_if_missing("warehouse_requests", "payment_verified_by_id", "INTEGER")
         add_col_if_missing("warehouse_requests", "assigned_at", "TIMESTAMP")
         add_col_if_missing("platform_configs", "rate_guidance_json", "TEXT")
+        # Phase 2 finance: invoices linked to monthly bills, gateway payments for bills/premiums
+        add_col_if_missing("tax_invoices", "lease_bill_id", "INTEGER")
+        add_col_if_missing("tax_invoices", "fiscal_year", "VARCHAR(10)")
+        add_col_if_missing("tax_invoices", "is_provisional", "BOOLEAN DEFAULT 1" if is_sqlite else "BOOLEAN DEFAULT TRUE")
+        add_col_if_missing("payment_transactions", "reference_id", "INTEGER")
 
         if not is_sqlite:
             try:
