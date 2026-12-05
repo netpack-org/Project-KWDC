@@ -9,25 +9,37 @@ from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 from backend.config import settings
 
-db_url = settings.DATABASE_URL
+db_url = settings.DATABASE_URL or "sqlite:///./kwdc.db"
 if db_url.startswith("postgres://"):
     db_url = db_url.replace("postgres://", "postgresql+psycopg://", 1)
 elif db_url.startswith("postgresql://") and "+psycopg" not in db_url:
     db_url = db_url.replace("postgresql://", "postgresql+psycopg://", 1)
 
+DB_STARTUP_ERROR: str = ""
+
+
 def get_engine():
+    global DB_STARTUP_ERROR
+    is_sqlite_url = "sqlite" in db_url
     connect_args = (
         {"check_same_thread": False}
-        if "sqlite" in db_url
-        else {"prepare_threshold": None, "connect_timeout": 3}
+        if is_sqlite_url
+        else {"prepare_threshold": None, "connect_timeout": 5}
     )
+    eng = create_engine(db_url, connect_args=connect_args, echo=False, pool_pre_ping=True)
+    if is_sqlite_url:
+        return eng
     try:
-        eng = create_engine(db_url, connect_args=connect_args, echo=False, pool_pre_ping=True)
-        # Validate connection
-        with eng.connect() as conn:
+        with eng.connect():
             pass
         return eng
     except Exception as e:
+        DB_STARTUP_ERROR = str(e).splitlines()[0][:300]
+        if not settings.ALLOW_SQLITE_FALLBACK:
+            # On Vercel: keep the Postgres engine (it reconnects on the next request) instead of
+            # silently writing to a throw-away SQLite file that loses data.
+            print(f"[DATABASE ERROR] PostgreSQL unavailable at startup: {DB_STARTUP_ERROR}")
+            return eng
         print(f"[DATABASE NOTICE] Remote PostgreSQL unavailable ({e}). Using SQLite storage fallback.")
         sqlite_url = "sqlite:////tmp/kwdc.db" if os.environ.get("VERCEL") else "sqlite:///./kwdc.db"
         return create_engine(sqlite_url, connect_args={"check_same_thread": False}, echo=False)
@@ -36,6 +48,17 @@ engine = get_engine()
 is_sqlite = "sqlite" in str(engine.url)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
+
+def check_db_connection() -> tuple[bool, str]:
+    """Live connectivity check used by /health."""
+    try:
+        from sqlalchemy import text
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+        return True, ""
+    except Exception as e:
+        return False, str(e).splitlines()[0][:300]
+
 
 def get_db_info() -> dict:
     return {

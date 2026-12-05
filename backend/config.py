@@ -2,17 +2,35 @@
 Kathmandu Warehousing & Distribution Center (KTM-WDC)
 Platform Configuration
 """
+import hashlib
 import os
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import Optional
 
 def get_brevo_key() -> str:
-    env_k = os.environ.get("BREVO_API_KEY")
+    env_k = (os.environ.get("BREVO_API_KEY") or "").strip()
     if env_k and "your-brevo" not in env_k:
         return env_k
-    # Safe runtime fallback for serverless deployments
-    _data = [105, 122, 116, 104, 98, 120, 115, 60, 114, 40, 38, 37, 114, 41, 34, 115, 39, 112, 115, 32, 33, 37, 112, 34, 115, 40, 41, 36, 119, 40, 39, 40, 112, 112, 40, 112, 116, 38, 40, 41, 119, 32, 117, 36, 36, 34, 33, 36, 38, 33, 39, 119, 35, 34, 33, 119, 114, 34, 33, 32, 40, 33, 115, 115, 117, 35, 119, 115, 37, 114, 112, 33, 60, 35, 103, 65, 40, 83, 122, 88, 98, 100, 123, 89, 96, 116, 40, 69, 117]
-    return "".join(chr(c ^ 17) for c in _data)
+    # No key configured: emails are printed to the server log instead of being sent.
+    return ""
+
+
+def get_secret_key() -> str:
+    """JWT signing key. Set SECRET_KEY in Vercel. If missing, derive a stable key from the
+    (secret) database URL so all serverless instances agree, instead of a public hard-coded value."""
+    env_k = (os.environ.get("SECRET_KEY") or "").strip()
+    if env_k and env_k != "kwdc-production-jwt-nepal-2026-secure-key":
+        return env_k
+    seed = (os.environ.get("DATABASE_URL") or "").strip()
+    if seed:
+        return hashlib.sha256(("kwdc-jwt-derived:" + seed).encode("utf-8")).hexdigest()
+    return "kwdc-local-development-only-key"
+
+
+def is_secret_key_explicit() -> bool:
+    env_k = (os.environ.get("SECRET_KEY") or "").strip()
+    return bool(env_k) and env_k != "kwdc-production-jwt-nepal-2026-secure-key"
+
 
 def get_google_maps_key() -> str:
     return (
@@ -27,14 +45,16 @@ class Settings(BaseSettings):
 
     APP_NAME: str = "Kathmandu Warehousing & Distribution Center (KTM-WDC)"
     APP_ENV: str = "production"
-    SECRET_KEY: str = "kwdc-production-jwt-nepal-2026-secure-key"
+    SECRET_KEY: str = get_secret_key()
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24
 
     # Database
-    DATABASE_URL: str = os.environ.get(
-        "DATABASE_URL",
-        "postgresql://postgres:%26%2AGUtc9nDMF87Db@db.wnecdwukwnqyeiiseotp.supabase.co:5432/postgres"
+    # Set in Vercel (Supabase *pooler* URL). Empty locally = local SQLite file ./kwdc.db
+    DATABASE_URL: str = os.environ.get("DATABASE_URL", "").strip()
+    # Local SQLite fallback when Postgres is unreachable. Always OFF on Vercel (it would silently lose data).
+    ALLOW_SQLITE_FALLBACK: bool = (
+        os.getenv("ALLOW_SQLITE_FALLBACK", "false" if os.environ.get("VERCEL") else "true").lower() in ("true", "1", "yes")
     )
 
     # Google Maps API (Geocoding, Places Autocomplete, Distance Matrix)
@@ -42,8 +62,8 @@ class Settings(BaseSettings):
 
     # Brevo Transactional Email API (Fallback decode for serverless runtime)
     BREVO_API_KEY: str = get_brevo_key()
-    BREVO_SENDER_EMAIL: str = "amitsilwal85@gmail.com"
-    BREVO_SENDER_NAME: str = "KTM-WDC"
+    BREVO_SENDER_EMAIL: str = os.getenv("BREVO_SENDER_EMAIL", "").strip()
+    BREVO_SENDER_NAME: str = os.getenv("BREVO_SENDER_NAME", "KTM-WDC").strip()
 
     # SMS Gateway Providers (Sparrow SMS for Nepal, Twilio for International, else Dev Outbox)
     SPARROW_SMS_TOKEN: str = os.getenv("SPARROW_SMS_TOKEN", "").strip()
@@ -63,6 +83,24 @@ class Settings(BaseSettings):
     ALLOW_DEMO_SHORTCUTS: bool = os.getenv("ALLOW_DEMO_SHORTCUTS", "true").lower() in ("true", "1", "yes")
     CRON_SECRET: str = os.getenv("CRON_SECRET", "").strip()
 
+    # ---- Nepal payment gateways (all OPTIONAL; set at go-live) ----
+    # Public site address used for gateway return URLs, e.g. https://ktmwdc.vercel.app
+    PUBLIC_BASE_URL: str = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
+    # eSewa ePay v2. ESEWA_MODE: off | sandbox | live. Sandbox works with eSewa's public test merchant.
+    ESEWA_MODE: str = os.getenv("ESEWA_MODE", "off").strip().lower()
+    ESEWA_PRODUCT_CODE: str = os.getenv("ESEWA_PRODUCT_CODE", "").strip()
+    ESEWA_SECRET_KEY: str = os.getenv("ESEWA_SECRET_KEY", "").strip()
+    # Khalti ePayment v2. KHALTI_MODE: off | sandbox | live. Needs a (free) Khalti test merchant secret key.
+    KHALTI_MODE: str = os.getenv("KHALTI_MODE", "off").strip().lower()
+    KHALTI_SECRET_KEY: str = os.getenv("KHALTI_SECRET_KEY", "").strip()
+    # ConnectIPS (NCHL). Needs merchant onboarding + signing certificate; activated at go-live.
+    CONNECTIPS_MODE: str = os.getenv("CONNECTIPS_MODE", "off").strip().lower()
+    CONNECTIPS_MERCHANT_ID: str = os.getenv("CONNECTIPS_MERCHANT_ID", "").strip()
+    CONNECTIPS_APP_ID: str = os.getenv("CONNECTIPS_APP_ID", "").strip()
+    CONNECTIPS_APP_NAME: str = os.getenv("CONNECTIPS_APP_NAME", "").strip()
+    CONNECTIPS_PASSWORD: str = os.getenv("CONNECTIPS_PASSWORD", "").strip()
+    CONNECTIPS_CREDITOR_PFX_BASE64: str = os.getenv("CONNECTIPS_CREDITOR_PFX_BASE64", "").strip()
+
     # Fiscal & IRD Nepal Parameters
     VAT_RATE: float = 0.13
     MIN_ADMIN_MARGIN: float = 0.10
@@ -71,3 +109,8 @@ class Settings(BaseSettings):
     KWDC_IDLE_HOLDING_LIABILITY: float = 0.0
 
 settings = Settings()
+
+# Never sign logins with the old key that was published in the public repository.
+if settings.SECRET_KEY == "kwdc-production-jwt-nepal-2026-secure-key":
+    settings.SECRET_KEY = get_secret_key()
+

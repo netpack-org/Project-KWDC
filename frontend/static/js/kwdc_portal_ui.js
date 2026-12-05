@@ -65,7 +65,7 @@
       if (avatarEl) avatarEl.textContent = computeInitials(fullName, fallbackInit);
       if (dropNameEl) dropNameEl.textContent = fullName;
       if (dropEmailEl) dropEmailEl.textContent = email || role;
-      if (resetBtnEl) resetBtnEl.textContent = 'Reset Password';
+      if (resetBtnEl) resetBtnEl.textContent = 'Change Password';
     } else if (resetBtnEl) {
       resetBtnEl.textContent = 'Sign In / Reset PW';
     }
@@ -100,10 +100,99 @@
       }
       return;
     }
-    const email = (user && (user.user_email || user.email)) || '';
-    if (typeof window.openKwdcForgotPasswordModal === 'function') {
-      window.openKwdcForgotPasswordModal(email, false);
+    window.openKwdcChangePasswordDialog();
+  };
+
+  // Change Password dialog for signed-in users (current password + new password).
+  // "Forgot current password?" falls back to the email/SMS code reset flow.
+  window.openKwdcChangePasswordDialog = function () {
+    let dlg = document.getElementById('kwdcChangePwDialog');
+    if (!dlg) {
+      dlg = document.createElement('dialog');
+      dlg.id = 'kwdcChangePwDialog';
+      dlg.className = 'rounded-2xl p-0 w-[92vw] max-w-md shadow-2xl backdrop:bg-slate-900/50';
+      dlg.innerHTML = `
+        <form id="kwdcChangePwForm" class="p-6 space-y-4 text-sm text-slate-800" novalidate>
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <h3 class="text-lg font-bold text-slate-900">Change Password</h3>
+              <p class="text-xs text-slate-500 mt-0.5">Use at least 8 characters. Avoid passwords you use elsewhere.</p>
+            </div>
+            <button type="button" id="kwdcChangePwClose" class="text-slate-400 hover:text-slate-700 text-xl leading-none" aria-label="Close">&times;</button>
+          </div>
+          <div id="kwdcChangePwAlert" class="hidden rounded-lg px-3 py-2 text-xs font-medium"></div>
+          <label class="block">
+            <span class="block text-xs font-semibold text-slate-600 mb-1">Current password</span>
+            <input id="kwdcCpCurrent" type="password" autocomplete="current-password" required class="w-full rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:border-orange-500" />
+          </label>
+          <label class="block">
+            <span class="block text-xs font-semibold text-slate-600 mb-1">New password</span>
+            <input id="kwdcCpNew" type="password" autocomplete="new-password" minlength="8" required class="w-full rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:border-orange-500" />
+          </label>
+          <label class="block">
+            <span class="block text-xs font-semibold text-slate-600 mb-1">Confirm new password</span>
+            <input id="kwdcCpConfirm" type="password" autocomplete="new-password" minlength="8" required class="w-full rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:border-orange-500" />
+          </label>
+          <div class="flex items-center justify-between gap-3 pt-1">
+            <button type="button" id="kwdcCpForgot" class="text-xs font-semibold text-orange-600 hover:underline">Forgot current password?</button>
+            <button type="submit" id="kwdcCpSubmit" class="rounded-lg bg-orange-500 hover:bg-orange-600 text-white font-bold px-4 py-2">Update Password</button>
+          </div>
+        </form>`;
+      document.body.appendChild(dlg);
+      const showMsg = (msg, ok) => {
+        const el = document.getElementById('kwdcChangePwAlert');
+        el.textContent = msg;
+        el.className = 'rounded-lg px-3 py-2 text-xs font-medium ' + (ok ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700');
+      };
+      document.getElementById('kwdcChangePwClose').onclick = () => dlg.close();
+      document.getElementById('kwdcCpForgot').onclick = () => {
+        dlg.close();
+        const u = getStoredUser();
+        const email = (u && (u.user_email || u.email)) || '';
+        if (typeof window.openKwdcForgotPasswordModal === 'function') window.openKwdcForgotPasswordModal(email, false);
+      };
+      document.getElementById('kwdcChangePwForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const cur = document.getElementById('kwdcCpCurrent').value;
+        const nw = document.getElementById('kwdcCpNew').value;
+        const cf = document.getElementById('kwdcCpConfirm').value;
+        if (!cur || !nw) return showMsg('Please fill in all fields.', false);
+        if (nw.length < 8) return showMsg('New password must be at least 8 characters.', false);
+        if (nw !== cf) return showMsg('New password and confirmation do not match.', false);
+        const btn = document.getElementById('kwdcCpSubmit');
+        btn.disabled = true;
+        try {
+          const token = localStorage.getItem('kwdc_token') || localStorage.getItem('kwdc_admin_token') || '';
+          const res = await fetch('/api/auth/change-password', {
+            method: 'POST',
+            credentials: 'include',
+            headers: Object.assign(
+              { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+              token ? { Authorization: 'Bearer ' + token } : {}
+            ),
+            body: JSON.stringify({ current_password: cur, new_password: nw, confirm_password: cf }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            const d = data.detail;
+            showMsg(Array.isArray(d) ? (d[0] && d[0].msg) || 'Invalid input.' : d || 'Could not change password.', false);
+          } else {
+            showMsg('Password changed. Use the new password next time you sign in.', true);
+            document.getElementById('kwdcChangePwForm').reset();
+            setTimeout(() => dlg.close(), 1600);
+          }
+        } catch (err) {
+          showMsg('Connection error: ' + err.message, false);
+        } finally {
+          btn.disabled = false;
+        }
+      });
     }
+    const alertEl = document.getElementById('kwdcChangePwAlert');
+    if (alertEl) alertEl.className = 'hidden';
+    const form = document.getElementById('kwdcChangePwForm');
+    if (form) form.reset();
+    dlg.showModal();
   };
 
   // Global Cmd+K Search Indexer across active tabs and rendered DOM records

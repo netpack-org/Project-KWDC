@@ -11,11 +11,12 @@ from fastapi.templating import Jinja2Templates
 from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 from backend.config import settings
-from backend.database import init_db_if_needed, get_db_info, get_db
-from backend.routers import auth, warehouses, admin, incharge, fleet, insurance, maps, uploads, equipment, security
+from backend.database import init_db_if_needed, get_db_info, get_db, check_db_connection
+from backend.routers import auth, warehouses, admin, incharge, fleet, insurance, maps, uploads, equipment, security, payments, readiness
 from backend.services.overdue_monitor import run_overdue_sweep
 from backend.services.sms_service import get_sms_provider_mode
 from backend.services.cloud_storage import get_storage_status
+from backend.services.rate_limit import rate_limit_middleware
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -30,6 +31,7 @@ app = FastAPI(
     lifespan=lifespan
 )
 app.add_middleware(GZipMiddleware, minimum_size=500)
+app.middleware("http")(rate_limit_middleware)
 
 # Mount Routers
 app.include_router(auth.router)
@@ -42,6 +44,8 @@ app.include_router(maps.router)
 app.include_router(uploads.router)
 app.include_router(equipment.router)
 app.include_router(security.router)
+app.include_router(payments.router)
+app.include_router(readiness.router)
 
 # Ensure DB schema extensions & seed accounts run on serverless / TestClient imports too
 init_db_if_needed()
@@ -166,6 +170,7 @@ def stock_qr_scan_page(qr_hash: str, request: Request):
 def cron_overdue_sweep(
     authorization: str = Header(default=""),
     x_cron_secret: str = Header(default=""),
+    user_agent: str = Header(default=""),
     db: Session = Depends(get_db)
 ):
     """Scheduled automation endpoint (Vercel Cron / external scheduler) for daily lien & holdover stock checks."""
@@ -173,6 +178,9 @@ def cron_overdue_sweep(
         provided = x_cron_secret.strip() or authorization.replace("Bearer ", "").strip()
         if provided != settings.CRON_SECRET:
             raise HTTPException(status_code=401, detail="Invalid cron authorization secret.")
+    elif os.environ.get("VERCEL") and not user_agent.lower().startswith("vercel-cron"):
+        # Without CRON_SECRET only Vercel's own scheduler may trigger the sweep.
+        raise HTTPException(status_code=401, detail="Cron sweep is restricted to the Vercel scheduler.")
     actions = run_overdue_sweep(db)
     return {
         "status": "completed",
@@ -183,8 +191,10 @@ def cron_overdue_sweep(
 @app.get("/health")
 def health_check():
     db_info = get_db_info()
+    db_ok, _db_error = check_db_connection()  # details only in the admin readiness panel
     return {
-        "status": "healthy",
+        "status": "healthy" if db_ok else "degraded",
+        "database_connected": db_ok,
         "app": settings.APP_NAME,
         "database": db_info["label"],
         "database_engine": db_info["engine"],

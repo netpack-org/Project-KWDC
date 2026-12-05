@@ -208,7 +208,7 @@
               </button>
               <button type="button" onclick="triggerKwdcProfilePasswordAction()" id="clientAuthTopBtn" class="w-full text-left px-3.5 py-2 hover:bg-slate-50 text-slate-700 font-medium flex items-center gap-2">
                 <i data-lucide="key-round" class="w-3.5 h-3.5 text-slate-400"></i>
-                <span id="kwdcDropResetPwLabel">Reset Password</span>
+                <span id="kwdcDropResetPwLabel">Change Password</span>
                 <span id="clientAuthTopLabel" class="sr-only">Reset Password</span>
               </button>
               <button type="button" onclick="handleLogout()" class="w-full text-left px-3.5 py-2 hover:bg-rose-50 text-rose-600 font-medium flex items-center gap-2 border-t border-slate-100 mt-1 pt-2">
@@ -3949,15 +3949,79 @@
       }
     }
 
-    async function payAdvanceNow(bookingId, amount) {
-      if (!confirm(`Submit advance payment of Rs. ${Number(amount).toLocaleString('en-IN')} via ConnectIPS? KTM-WDC Admin will verify your payment and assign the warehouse to activate your lease.`)) return;
+    let kwdcPaymentMethodsCache = null;
+    async function loadPaymentMethods() {
+      if (kwdcPaymentMethodsCache) return kwdcPaymentMethodsCache;
       try {
-        const res = await fetch(`/api/warehouses/bookings/${bookingId}/pay-advance?payment_method=CONNECT_IPS`, {
+        const res = await fetch('/api/payments/methods');
+        kwdcPaymentMethodsCache = res.ok ? await res.json() : { online: [] };
+      } catch (e) {
+        kwdcPaymentMethodsCache = { online: [] };
+      }
+      return kwdcPaymentMethodsCache;
+    }
+
+    function closePaymentChooser() {
+      const dlg = document.getElementById('kwdcPayChooser');
+      if (dlg) { dlg.close(); dlg.remove(); }
+    }
+
+    async function payAdvanceNow(bookingId, amount) {
+      const methods = await loadPaymentMethods();
+      const online = Array.isArray(methods.online) ? methods.online : [];
+      closePaymentChooser();
+      const amtText = 'Rs. ' + Number(amount).toLocaleString('en-IN');
+      const gatewayColors = { ESEWA: 'bg-green-600 hover:bg-green-700', KHALTI: 'bg-purple-700 hover:bg-purple-800', CONNECT_IPS: 'bg-blue-700 hover:bg-blue-800' };
+      const onlineHtml = online.length ? `
+          <div class="space-y-2">
+            <p class="text-[11px] font-bold uppercase text-slate-500">Pay online (instant)</p>
+            <div class="grid grid-cols-1 sm:grid-cols-${Math.min(online.length, 3)} gap-2">
+              ${online.map(g => `
+                <button type="button" onclick="startOnlinePayment(${bookingId}, '${g.gateway}', this)" class="px-3 py-2.5 rounded-xl ${gatewayColors[g.gateway] || 'bg-navy'} text-white font-bold text-sm shadow-sm">
+                  ${escapeHtml(g.label)}${g.mode === 'sandbox' ? ' <span class="text-[10px] font-normal opacity-80">(test)</span>' : ''}
+                </button>`).join('')}
+            </div>
+            <p class="text-[11px] text-slate-500">Online payments are confirmed automatically. Admin then assigns your warehouse.</p>
+          </div>
+          <div class="flex items-center gap-2 text-[11px] text-slate-400"><span class="flex-1 border-t border-slate-200"></span>or<span class="flex-1 border-t border-slate-200"></span></div>` : '';
+      const dlg = document.createElement('dialog');
+      dlg.id = 'kwdcPayChooser';
+      dlg.className = 'rounded-2xl shadow-2xl p-0 w-full max-w-md border border-slate-200 backdrop:bg-slate-950/60';
+      dlg.innerHTML = `
+        <div class="p-5 space-y-4">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <h3 class="text-lg font-bold text-navy">Pay for Booking #${bookingId}</h3>
+              <p class="text-sm text-slate-600">Amount due: <strong class="font-mono">${amtText}</strong> (rent + refundable deposit)</p>
+            </div>
+            <button type="button" onclick="closePaymentChooser()" class="text-slate-400 hover:text-slate-700 text-xl leading-none" aria-label="Close">&times;</button>
+          </div>
+          ${onlineHtml}
+          <div class="space-y-2">
+            <p class="text-[11px] font-bold uppercase text-slate-500">Bank transfer / deposit slip</p>
+            <p class="text-[11px] text-slate-600">Pay ${amtText} to the KTM-WDC bank account, then type the bank reference / voucher number below. Admin will check it and confirm.</p>
+            <input id="kwdcPayRef" type="text" maxlength="100" placeholder="e.g. Bank voucher or IPS reference number" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            <button type="button" onclick="submitManualPayment(${bookingId}, this)" class="w-full px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm">Submit Payment Reference</button>
+          </div>
+        </div>`;
+      document.body.appendChild(dlg);
+      dlg.addEventListener('close', () => dlg.remove());
+      dlg.showModal();
+    }
+
+    async function submitManualPayment(bookingId, btn) {
+      const refEl = document.getElementById('kwdcPayRef');
+      const ref = (refEl && refEl.value || '').trim();
+      if (ref.length < 3) { showToast('Please type the bank reference / voucher number first.', true); refEl && refEl.focus(); return; }
+      btn.disabled = true;
+      try {
+        const res = await fetch(`/api/warehouses/bookings/${bookingId}/pay-advance?payment_method=BANK_TRANSFER&payment_ref=${encodeURIComponent(ref)}`, {
           method: 'POST',
           headers: getAuthHeaders()
         });
         const data = await res.json();
         if (res.ok) {
+          closePaymentChooser();
           showToast(data.message);
           loadMyBookings();
           loadCatalog();
@@ -3967,8 +4031,66 @@
         }
       } catch (e) {
         showToast("Payment error: " + e.message, true);
+      } finally {
+        btn.disabled = false;
       }
     }
+
+    async function startOnlinePayment(bookingId, gateway, btn) {
+      btn.disabled = true;
+      const oldText = btn.innerHTML;
+      btn.textContent = 'Opening…';
+      try {
+        const res = await fetch(`/api/payments/booking/${bookingId}/initiate`, {
+          method: 'POST',
+          headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+          body: JSON.stringify({ gateway })
+        });
+        const data = await res.json();
+        if (!res.ok) { showToast(formatToastMessage(data.detail), true); return; }
+        const co = data.checkout || {};
+        if (co.type === 'redirect' && co.url) { window.location.href = co.url; return; }
+        if (co.type === 'form' && co.action) {
+          const form = document.createElement('form');
+          form.method = co.method || 'POST';
+          form.action = co.action;
+          Object.entries(co.fields || {}).forEach(([k, v]) => {
+            const input = document.createElement('input');
+            input.type = 'hidden'; input.name = k; input.value = v;
+            form.appendChild(input);
+          });
+          document.body.appendChild(form);
+          form.submit();
+          return;
+        }
+        showToast('Could not open the payment page. Please use bank transfer.', true);
+      } catch (e) {
+        showToast('Payment error: ' + e.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = oldText;
+      }
+    }
+
+    function showPaymentReturnMessage() {
+      const params = new URLSearchParams(window.location.search);
+      const result = params.get('payment');
+      if (!result) return;
+      const gw = (params.get('gateway') || 'online').toUpperCase();
+      const msg = params.get('msg') || '';
+      const texts = {
+        success: [`Payment received via ${gw}. Admin will assign your warehouse shortly.`, false],
+        pending: [`${gw} has not confirmed the payment yet. ${msg} If money was deducted, it will be matched automatically or by Admin.`, true],
+        cancelled: [`${gw} payment was cancelled. You can try again or pay by bank transfer.`, true],
+        failed: [`${gw} payment failed. ${msg}`, true],
+      };
+      const [text, isErr] = texts[result] || texts.failed;
+      setTimeout(() => showToast(text, isErr), 600);
+      params.delete('payment'); params.delete('gateway'); params.delete('msg'); params.delete('booking');
+      const qs = params.toString();
+      window.history.replaceState({}, '', window.location.pathname + (qs ? '?' + qs : '') + window.location.hash);
+    }
+    document.addEventListener('DOMContentLoaded', showPaymentReturnMessage);
 
     function openModifyLeaseModal(bookingId, title) {
       document.getElementById('modBookingId').value = bookingId;
@@ -5189,7 +5311,7 @@
       lucide.createIcons();
     });
   </script>
-  <script src="/static/js/kwdc_portal_ui.js?v=20261205a"></script>
+  <script src="/static/js/kwdc_portal_ui.js?v=20261205b"></script>
   <script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script>
 </body>
 </html>

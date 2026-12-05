@@ -1188,3 +1188,41 @@ class ClientFeatureRequest(Base):
     client = relationship("User")
     warehouse = relationship("Warehouse")
     booking = relationship("WarehouseRequest")
+
+
+class AuthRateLimitEvent(Base):
+    """
+    Failed sign-in / OTP / PIN attempts and code-send requests, per client IP.
+    Used by the brute-force guard in backend/services/rate_limit.py (shared across serverless instances).
+    """
+    __tablename__ = "auth_rate_limit_events"
+
+    id = Column(Integer, primary_key=True, index=True)
+    bucket = Column(String(30), nullable=False, index=True)  # LOGIN, CODE_CHECK, CODE_SEND
+    client_ip = Column(String(64), nullable=False, index=True)
+    path = Column(String(120), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+class PaymentTransaction(Base):
+    """
+    Online payment attempt through a Nepal payment gateway (eSewa / Khalti / ConnectIPS).
+    Created when the client starts checkout; marked COMPLETE only after server-side verification
+    with the gateway. Gateways are optional: with no merchant keys configured, clients keep using
+    the manual bank-transfer / payment-proof flow.
+    """
+    __tablename__ = "payment_transactions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    gateway = Column(String(20), nullable=False, index=True)          # ESEWA, KHALTI, CONNECT_IPS
+    purpose = Column(String(30), nullable=False, default="BOOKING_ADVANCE")
+    booking_id = Column(Integer, ForeignKey("warehouse_requests.id"), nullable=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    amount_npr = Column(Float, nullable=False)
+    transaction_uuid = Column(String(80), nullable=False, unique=True, index=True)  # our reference
+    gateway_reference = Column(String(120), nullable=True)            # eSewa transaction_code / Khalti pidx
+    status = Column(String(20), nullable=False, default="INITIATED")  # INITIATED, COMPLETE, FAILED, CANCELLED
+    gateway_mode = Column(String(10), nullable=False, default="sandbox")  # sandbox | live
+    raw_response = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    completed_at = Column(DateTime, nullable=True)

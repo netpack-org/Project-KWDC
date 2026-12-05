@@ -8,6 +8,8 @@ Supports:
 """
 import json
 import random
+from typing import Optional
+from pydantic import BaseModel, Field
 from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, HTTPException, status, Response, Request
 from sqlalchemy.orm import Session
@@ -440,6 +442,34 @@ def logout(response: Response):
     return {"message": "Logged out successfully."}
 
 
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(..., min_length=1)
+    new_password: str = Field(..., min_length=8)
+    confirm_password: Optional[str] = None
+
+
+@router.post("/change-password")
+def change_password(
+    payload: ChangePasswordRequest,
+    current_user: User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    """Signed-in user changes their own password (requires the current password)."""
+    if payload.confirm_password is not None and payload.new_password != payload.confirm_password:
+        raise HTTPException(status_code=400, detail="New password and confirmation do not match.")
+    if not verify_password(payload.current_password, current_user.hashed_password):
+        raise HTTPException(status_code=400, detail="Current password is incorrect.")
+    if payload.new_password == payload.current_password:
+        raise HTTPException(status_code=400, detail="New password must be different from the current password.")
+    weak = {"admin@123", "password", "12345678", "password123", "kwdc@123"}
+    if payload.new_password.lower() in weak:
+        raise HTTPException(status_code=400, detail="This password is too common. Choose a stronger one.")
+    user = db.query(User).filter(User.id == current_user.id).first()
+    user.hashed_password = get_password_hash(payload.new_password)
+    db.commit()
+    return {"message": "Password changed successfully."}
+
+
 @router.post("/forgot-password")
 def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db)):
     """Generates a 6-digit password reset code and dispatches via Brevo Email + SMS."""
@@ -485,11 +515,12 @@ def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db))
     if not user:
         raise HTTPException(status_code=404, detail="Account not found.")
 
-    demo_bypass = settings.ALLOW_DEMO_SHORTCUTS and payload.otp_code == "123456"
-    if user.otp_code != payload.otp_code and not demo_bypass:
+    # No demo bypass here: a universal reset code would let anyone take over any account.
+    # During testing the real code is visible in SuperAdmin -> SMS Outbox (and sent by email).
+    if not user.otp_code or user.otp_code != payload.otp_code.strip():
         raise HTTPException(status_code=400, detail="Invalid password reset OTP code.")
 
-    if user.otp_expires_at and not demo_bypass:
+    if user.otp_expires_at:
         exp = user.otp_expires_at
         if exp.tzinfo is None:
             exp = exp.replace(tzinfo=timezone.utc)

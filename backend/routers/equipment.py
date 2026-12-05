@@ -579,8 +579,8 @@ def login_equipment_operator(
     op = find_record_by_phone(db, EquipmentOperator, phone_clean)
     if not op:
         raise HTTPException(status_code=401, detail="Equipment operator with this phone is not registered.")
-    pin_demo_ok = settings.ALLOW_DEMO_SHORTCUTS and pin_clean == "1234"
-    if op.login_pin != pin_clean and not pin_demo_ok:
+    # No universal demo PIN: it would let anyone sign in as any operator.
+    if op.login_pin != pin_clean:
         raise HTTPException(status_code=401, detail="Incorrect Operator PIN.")
 
     owner = op.owner

@@ -966,8 +966,8 @@ def driver_login(
         raise HTTPException(status_code=401, detail="Driver with this mobile number is not registered.")
 
     driver_pin = getattr(driver, "login_pin", "1234") or "1234"
-    pin_demo_ok = settings.ALLOW_DEMO_SHORTCUTS and pin_clean == "1234"
-    if driver_pin != pin_clean and not pin_demo_ok:
+    # No universal demo PIN: it would let anyone sign in as any driver.
+    if driver_pin != pin_clean:
         raise HTTPException(status_code=401, detail="Incorrect 4-digit access PIN. Contact your Fleet Manager.")
 
     token = create_access_token(

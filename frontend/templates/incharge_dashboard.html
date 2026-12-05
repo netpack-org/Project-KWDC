@@ -178,7 +178,7 @@
               </div>
               <button type="button" id="inchargeAuthTopBtn" onclick="toggleKwdcProfileMenu(false); triggerKwdcProfilePasswordAction();" class="w-full text-left px-3.5 py-2 hover:bg-slate-50 text-slate-700 font-medium flex items-center gap-2">
                 <i data-lucide="key-round" class="w-3.5 h-3.5 text-slate-400"></i>
-                <span id="kwdcDropResetPwLabel">Reset Password</span>
+                <span id="kwdcDropResetPwLabel">Change Password</span>
                 <span id="inchargeAuthTopLabel" class="sr-only">Reset Password</span>
               </button>
               <button type="button" onclick="handleLogout()" class="w-full text-left px-3.5 py-2 hover:bg-rose-50 text-rose-600 font-medium flex items-center gap-2 border-t border-slate-100 mt-1 pt-2">
@@ -578,6 +578,7 @@
         nav_logs: 'Shift Inspection Logs',
         nav_hazards: 'Hazard / Seepage Alert',
         btn_issue_gatepass: 'Issue New Gate Pass',
+        btn_log_shift: 'Log Shift Report',
         btn_police: '1-Click Police Escalation',
         btn_quick_gate: 'Gate Pass',
         facilities_heading: 'Facilities Under Your Oversight',
@@ -600,6 +601,7 @@
         nav_logs: 'दैनिक निरीक्षण रिपोर्ट',
         nav_hazards: 'जोखिम तथा चुहावट उजुरी',
         btn_issue_gatepass: 'गेट पास जारी गर्नुहोस्',
+        btn_log_shift: 'सिफ्ट रिपोर्ट दर्ता गर्नुहोस्',
         btn_police: 'प्रहरी / आपतकालीन सूचना',
         btn_quick_gate: 'गेट पास',
         facilities_heading: 'तपाईंको जिम्मामा रहेका गोदामहरू',
@@ -1289,7 +1291,7 @@
       lucide.createIcons();
     });
   </script>
-  <script src="/static/js/kwdc_portal_ui.js?v=20261205a"></script>
+  <script src="/static/js/kwdc_portal_ui.js?v=20261205b"></script>
   <script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script>
 </body>
 </html>

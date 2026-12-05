@@ -202,6 +202,11 @@
               <span class="flex items-center gap-2.5"><i data-lucide="users" class="w-4 h-4"></i> <span data-i18n="nav_users">User Directory &amp; RBAC</span></span>
               <span id="badgeUserCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
+
+            <button type="button" onclick="switchTab('go-live')" id="nav-go-live" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+              <span class="flex items-center gap-2.5"><i data-lucide="rocket" class="w-4 h-4"></i> <span>Go-Live Readiness</span></span>
+              <span id="badgeGoLive" class="text-[10px] font-mono font-semibold px-1.5 py-0.5"></span>
+            </button>
           </div>
         </div>
 
@@ -278,7 +283,7 @@
               </div>
               <button type="button" onclick="triggerKwdcProfilePasswordAction()" id="adminAuthTopBtn" class="w-full text-left px-3.5 py-2 hover:bg-slate-50 text-slate-700 font-medium flex items-center gap-2">
                 <i data-lucide="key-round" class="w-3.5 h-3.5 text-slate-400"></i>
-                <span id="kwdcDropResetPwLabel">Reset Password</span>
+                <span id="kwdcDropResetPwLabel">Change Password</span>
                 <span id="adminAuthTopLabel" class="sr-only">Reset Password</span>
               </button>
               <button type="button" onclick="handleLogout()" class="w-full text-left px-3.5 py-2 hover:bg-rose-50 text-rose-600 font-medium flex items-center gap-2 border-t border-slate-100 mt-1 pt-2">
@@ -1663,6 +1668,20 @@
         </section>
 
         <!-- View 10: Platform User Directory & RBAC -->
+        <section id="view-go-live" class="hidden space-y-4">
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 class="text-lg font-bold text-navy">Go-Live Readiness Checklist</h2>
+                <p class="text-xs text-slate-500">Shows which production settings are done. Secrets are never shown here — only whether they are set. Settings are changed in Vercel → Project → Settings → Environment Variables, then Redeploy.</p>
+              </div>
+              <button type="button" onclick="loadGoLiveReadiness()" class="px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700">Refresh</button>
+            </div>
+            <div id="goLiveSummary" class="px-5 pt-4"></div>
+            <div id="goLiveList" class="p-5 space-y-2 text-sm text-slate-500">Loading…</div>
+          </div>
+        </section>
+
         <section id="view-users" class="hidden space-y-4">
           <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
             <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -2266,6 +2285,7 @@
     }
 
     const TAB_TITLES = {
+      'go-live': 'Go-Live Readiness Checklist',
       overview: 'Executive Governance Console',
       pending: 'Property Audits & Inspection Dispatch',
       warehouses: 'Total Warehouses Master Registry',
@@ -2292,9 +2312,45 @@
 
     let currentAdminTab = 'overview';
 
+    async function loadGoLiveReadiness() {
+      const list = document.getElementById('goLiveList');
+      const summary = document.getElementById('goLiveSummary');
+      if (!list) return;
+      list.textContent = 'Loading…';
+      try {
+        const res = await fetch('/api/admin/go-live-readiness', { headers: getAuthHeaders() });
+        const data = await res.json();
+        if (!res.ok) { list.textContent = (data && data.detail) || 'Could not load the checklist.'; return; }
+        const style = {
+          ok: ['bg-emerald-50 border-emerald-200', 'bg-emerald-600', 'Done'],
+          warn: ['bg-amber-50 border-amber-200', 'bg-amber-500', 'To do'],
+          fail: ['bg-rose-50 border-rose-200', 'bg-rose-600', 'Fix now'],
+          optional: ['bg-slate-50 border-slate-200', 'bg-slate-400', 'Optional'],
+        };
+        summary.innerHTML = data.ready_for_live
+          ? '<div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-semibold">All required items are done. Optional items can be added any time.</div>'
+          : `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm font-semibold">${data.blocking_count} required item(s) still need attention before launch.</div>`;
+        list.innerHTML = data.items.map(it => {
+          const [box, dot, word] = style[it.state] || style.optional;
+          return `<div class="p-3 rounded-xl border ${box} flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+            <div class="min-w-0">
+              <p class="font-semibold text-navy text-sm">${escapeHtml(it.label)}${it.required_for_live ? '' : ' <span class="text-[10px] font-normal text-slate-500">(optional)</span>'}</p>
+              <p class="text-xs text-slate-600">${escapeHtml(it.detail)}</p>
+              ${it.state !== 'ok' && it.fix ? `<p class="text-xs text-slate-500 mt-1"><strong>How:</strong> ${escapeHtml(it.fix)}</p>` : ''}
+            </div>
+            <span class="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold text-white ${dot}">${word}</span>
+          </div>`;
+        }).join('');
+        const badge = document.getElementById('badgeGoLive');
+        if (badge) badge.textContent = data.blocking_count ? String(data.blocking_count) : '✓';
+      } catch (e) {
+        list.textContent = 'Could not load the checklist: ' + e.message;
+      }
+    }
+
     function switchTab(tabId) {
       currentAdminTab = tabId || 'overview';
-      const tabs = ['overview', 'pending', 'warehouses', 'bookings', 'client-requests', 'feature-requests', 'expiring-leases', 'owners', 'clients', 'notifications', 'incharges', 'logs', 'fleet-radar', 'vehicles', 'machineries', 'payouts', 'invoices', 'tariff-margin', 'maintenance-holds', 'lien-auctions', 'insurance', 'users'];
+      const tabs = ['overview', 'pending', 'warehouses', 'bookings', 'client-requests', 'feature-requests', 'expiring-leases', 'owners', 'clients', 'notifications', 'incharges', 'logs', 'fleet-radar', 'vehicles', 'machineries', 'payouts', 'invoices', 'tariff-margin', 'maintenance-holds', 'lien-auctions', 'insurance', 'users', 'go-live'];
       tabs.forEach(t => {
         const view = document.getElementById(`view-${t}`);
         const nav = document.getElementById(`nav-${t}`);
@@ -2352,6 +2408,8 @@
         loadLienAndAuctions();
       } else if (tabId === 'insurance') {
         loadInsuranceRequests();
+      } else if (tabId === 'go-live') {
+        loadGoLiveReadiness();
       } else if (tabId === 'users') {
         loadUsers();
         loadSecurityAgencies();
@@ -5292,6 +5350,7 @@ Locks physical specs and dispatches contract.`)) return;
         nav_machineries: "All Machineries",
         nav_payouts: "Owner Payouts (90/10)",
         nav_invoices: "IRD VAT Invoices",
+        nav_tariff: "Freight Tariff & Margin",
         nav_insurance: "Cargo & Stock Insurance",
         nav_maintenance_holds: "Maintenance Holds",
         nav_users: "User Directory & RBAC"
@@ -5318,6 +5377,7 @@ Locks physical specs and dispatches contract.`)) return;
         nav_machineries: "सबै हेभी मेसिनरीहरू",
         nav_payouts: "जग्गाधनी भुक्तानी (९०/१०)",
         nav_invoices: "आन्तरिक राजस्व भ्याट बिजक",
+        nav_tariff: "ढुवानी भाडा दर र मार्जिन",
         nav_insurance: "स्टक तथा कार्गो बिमा",
         nav_maintenance_holds: "मर्मत तथा होल्डहरू",
         nav_users: "प्रयोगकर्ता तथा पहुँच नियन्त्रण"
@@ -5377,7 +5437,7 @@ Locks physical specs and dispatches contract.`)) return;
       lucide.createIcons();
     });
   </script>
-  <script src="/static/js/kwdc_portal_ui.js?v=20261205a"></script>
+  <script src="/static/js/kwdc_portal_ui.js?v=20261205b"></script>
   <script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script>
 </body>
 </html>
