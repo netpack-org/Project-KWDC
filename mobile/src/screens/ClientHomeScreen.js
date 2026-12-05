@@ -131,14 +131,13 @@ export default function ClientHomeScreen({ session }) {
 
   async function dispatchFreight() {
     try {
-      const res = await apiRequest('/api/fleet/client-orders', {
+      const res = await apiRequest('/api/fleet/dispatch-orders', {
         method: 'POST',
         body: {
           movement_type: 'DIRECT_HAUL',
           pickup_address: pickup,
           pickup_contact_name: session.user.full_name || 'Client',
           pickup_contact_phone: session.user.phone_number || '+977-9800000000',
-          pickup_phone: session.user.phone_number || undefined,
           destination_address: dest,
           consignee_name: 'Receiver Desk',
           consignee_phone: '+977-9841000000',

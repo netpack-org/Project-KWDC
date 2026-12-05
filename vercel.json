@@ -1,15 +1,27 @@
 {
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": "express",
-  "installCommand": "npm install",
-  "buildCommand": "npm run build",
-  "functions": {
-    "server.ts": {
-      "includeFiles": "{frontend/**,public/**,drizzle/**,firebase-applet-config.json}",
-      "maxDuration": 60
+  "version": 2,
+  "builds": [
+    {
+      "src": "api/index.py",
+      "use": "@vercel/python",
+      "config": {
+        "includeFiles": [
+          "frontend/**",
+          "backend/**"
+        ]
+      }
     }
-  },
+  ],
+  "routes": [
+    {
+      "src": "/(.*)",
+      "dest": "api/index.py"
+    }
+  ],
   "crons": [
-    { "path": "/api/cron/overdue-sweep", "schedule": "0 3 * * *" }
+    {
+      "path": "/api/cron/overdue-sweep",
+      "schedule": "0 3 * * *"
+    }
   ]
 }
