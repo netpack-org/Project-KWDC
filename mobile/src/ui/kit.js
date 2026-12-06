@@ -5,6 +5,18 @@ import {
 } from 'react-native';
 import { absoluteUrl } from '../api/client';
 import { useApp } from '../context';
+import NE, { NE_STATUS } from '../i18n_phrases_ne';
+
+// Language for the fixed words on screens. App.js calls setKitLang() on every render.
+let LANG = 'en';
+export function setKitLang(l) { LANG = l === 'ne' ? 'ne' : 'en'; }
+/** Nepali for a whole fixed English phrase when the app is in Nepali; anything else is returned as it is. */
+export function tr(x) {
+  if (LANG !== 'ne') return x;
+  if (typeof x === 'string') return NE[x] || NE[x.trim()] || x;
+  if (Array.isArray(x)) return x.map((y) => (typeof y === 'string' ? (NE[y] || y) : y));
+  return x;
+}
 
 // Brand colours (same in light and dark): navy header, amber accent.
 const BRAND = { navy: '#0f172a', navy2: '#1e293b', amber: '#f59e0b' };
@@ -169,15 +181,15 @@ export function Card({ children, style, onPress }) {
   return <View style={[s.card, style]}>{children}</View>;
 }
 
-export function H1({ children, style }) { return <Text style={[s.h1, style]}>{children}</Text>; }
-export function H2({ children, style }) { return <Text style={[s.h2, style]}>{children}</Text>; }
-export function P({ children, style, numberOfLines }) { return <Text style={[s.p, style]} numberOfLines={numberOfLines}>{children}</Text>; }
-export function Muted({ children, style, numberOfLines }) { return <Text style={[s.muted, style]} numberOfLines={numberOfLines}>{children}</Text>; }
+export function H1({ children, style }) { return <Text style={[s.h1, style]}>{tr(children)}</Text>; }
+export function H2({ children, style }) { return <Text style={[s.h2, style]}>{tr(children)}</Text>; }
+export function P({ children, style, numberOfLines }) { return <Text style={[s.p, style]} numberOfLines={numberOfLines}>{tr(children)}</Text>; }
+export function Muted({ children, style, numberOfLines }) { return <Text style={[s.muted, style]} numberOfLines={numberOfLines}>{tr(children)}</Text>; }
 
 export function Row({ label, value, strong }) {
   return (
     <View style={s.row}>
-      <Text style={s.rowLabel}>{label}</Text>
+      <Text style={s.rowLabel}>{tr(label)}</Text>
       <Text style={[s.rowValue, strong && { fontWeight: '800' }]}>{value === undefined || value === null || value === '' ? '-' : String(value)}</Text>
     </View>
   );
@@ -200,7 +212,7 @@ export function Button({ title, onPress, kind = 'primary', loading, disabled, st
         s.btn, small && s.btnSmall, { backgroundColor: palette.bg, opacity: off ? 0.55 : pressed ? 0.85 : 1 }, style,
       ]}
     >
-      {loading ? <ActivityIndicator color={palette.fg} /> : <Text style={[s.btnText, small && { fontSize: 13 }, { color: palette.fg }]}>{title}</Text>}
+      {loading ? <ActivityIndicator color={palette.fg} /> : <Text style={[s.btnText, small && { fontSize: 13 }, { color: palette.fg }]}>{tr(title)}</Text>}
     </Pressable>
   );
 }
@@ -208,9 +220,9 @@ export function Button({ title, onPress, kind = 'primary', loading, disabled, st
 export function Field({ label, hint, style, ...props }) {
   return (
     <View style={[{ marginBottom: 12 }, style]}>
-      {label ? <Text style={s.label}>{label}</Text> : null}
-      <TextInput placeholderTextColor={C.placeholder} style={[s.input, props.multiline && { minHeight: 80, textAlignVertical: 'top' }]} {...props} />
-      {hint ? <Text style={s.hint}>{hint}</Text> : null}
+      {label ? <Text style={s.label}>{tr(label)}</Text> : null}
+      <TextInput placeholderTextColor={C.placeholder} style={[s.input, props.multiline && { minHeight: 80, textAlignVertical: 'top' }]} {...props} placeholder={tr(props.placeholder)} />
+      {hint ? <Text style={s.hint}>{tr(hint)}</Text> : null}
     </View>
   );
 }
@@ -220,11 +232,11 @@ export function Choice({ label, options, value, onChange }) {
   const opts = options.map((o) => (typeof o === 'string' ? { value: o, label: o } : o));
   return (
     <View style={{ marginBottom: 12 }}>
-      {label ? <Text style={s.label}>{label}</Text> : null}
+      {label ? <Text style={s.label}>{tr(label)}</Text> : null}
       <View style={s.chips}>
         {opts.map((o) => (
           <Pressable key={String(o.value)} onPress={() => onChange(o.value)} style={[s.chip, value === o.value && s.chipOn]}>
-            <Text style={[s.chipText, value === o.value && s.chipTextOn]}>{o.label}</Text>
+            <Text style={[s.chipText, value === o.value && s.chipTextOn]}>{tr(o.label)}</Text>
           </Pressable>
         ))}
       </View>
@@ -238,13 +250,13 @@ export function MultiChoice({ label, options, value = [], onChange }) {
   const toggle = (v) => onChange(value.includes(v) ? value.filter((x) => x !== v) : [...value, v]);
   return (
     <View style={{ marginBottom: 12 }}>
-      {label ? <Text style={s.label}>{label}</Text> : null}
+      {label ? <Text style={s.label}>{tr(label)}</Text> : null}
       <View style={s.chips}>
         {opts.map((o) => {
           const on = value.includes(o.value);
           return (
             <Pressable key={String(o.value)} onPress={() => toggle(o.value)} style={[s.chip, on && s.chipOn]}>
-              <Text style={[s.chipText, on && s.chipTextOn]}>{on ? '✓ ' : ''}{o.label}</Text>
+              <Text style={[s.chipText, on && s.chipTextOn]}>{on ? '✓ ' : ''}{tr(o.label)}</Text>
             </Pressable>
           );
         })}
@@ -264,13 +276,13 @@ export function Badge({ text }) {
   if (BADGE.green.includes(t)) { bg = C.greenBg; fg = C.green; }
   else if (BADGE.red.includes(t)) { bg = C.redBg; fg = C.red; }
   else if (BADGE.blue.includes(t)) { bg = C.blueBg; fg = C.blue; }
-  return <Text style={[s.badge, { backgroundColor: bg, color: fg }]}>{t.replace(/_/g, ' ')}</Text>;
+  return <Text style={[s.badge, { backgroundColor: bg, color: fg }]}>{(LANG === 'ne' && (NE_STATUS[t] || NE_STATUS[t.replace(/_/g, ' ')])) || t.replace(/_/g, ' ')}</Text>;
 }
 
 export function Banner({ kind = 'info', children }) {
   const map = { info: [C.blueBg, C.blue], warn: [C.amberBg, C.amberDark], ok: [C.greenBg, C.green], error: [C.redBg, C.red] };
   const [bg, fg] = map[kind] || map.info;
-  return <View style={[s.banner, { backgroundColor: bg }]}><Text style={{ color: fg, fontSize: 13, fontWeight: '600' }}>{children}</Text></View>;
+  return <View style={[s.banner, { backgroundColor: bg }]}><Text style={{ color: fg, fontSize: 13, fontWeight: '600' }}>{tr(children)}</Text></View>;
 }
 
 export function Loading({ text = 'Loading...' }) {
@@ -388,7 +400,7 @@ export function Tabs({ tabs, dark }) {
             <Pressable key={t.key} onPress={() => setActive(t.key)} style={s.tab}>
               <View style={[s.tabDot, on && { backgroundColor: C.amber }]} />
               <Text style={[s.tabText, dark && { color: '#94a3b8' }, on && { color: dark ? '#fff' : C.text, fontWeight: '800' }]} numberOfLines={1}>
-                {t.label}
+                {tr(t.label)}
               </Text>
             </Pressable>
           );
@@ -402,7 +414,7 @@ export function Section({ title, right, children }) {
   return (
     <View style={{ marginBottom: 14 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-        <Text style={s.section}>{title}</Text>
+        <Text style={s.section}>{tr(title)}</Text>
         {right || null}
       </View>
       {children}

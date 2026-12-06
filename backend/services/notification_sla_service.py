@@ -25,7 +25,13 @@ def create_client_notification(
     related_type: Optional[str] = None,
     related_id: Optional[int] = None,
     commit: bool = False,
+    push_data: Optional[dict] = None,
+    push_channel: str = "default",
 ) -> ClientNotification:
+    # Also sent to the user's phones (after the save succeeds). See push_service.
+    from backend.services.push_service import queue_push
+    queue_push(db, title, message, user_ids=[user_id], channel=push_channel,
+               data={"event_type": event_type, "related_type": related_type, "related_id": related_id, **(push_data or {})})
     notif = ClientNotification(
         user_id=user_id,
         event_type=event_type,

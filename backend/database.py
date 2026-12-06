@@ -155,6 +155,9 @@ def ensure_db_schema_extensions():
 
         add_col_if_missing("dispatch_orders", "commission_settled", "BOOLEAN DEFAULT 0" if is_sqlite else "BOOLEAN DEFAULT FALSE")
         add_col_if_missing("dispatch_orders", "commission_settled_at", "TIMESTAMP")
+        add_col_if_missing("dispatch_orders", "client_rating", "INTEGER")
+        add_col_if_missing("dispatch_orders", "client_rating_note", "VARCHAR(300)")
+        add_col_if_missing("dispatch_orders", "rated_at", "TIMESTAMP")
 
         add_col_if_missing("stock_items", "booking_id", "INTEGER")
         add_col_if_missing("stock_items", "reserved_quantity", "INTEGER DEFAULT 0")

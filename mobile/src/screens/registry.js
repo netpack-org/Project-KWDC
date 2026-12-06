@@ -6,6 +6,7 @@ import Profile from './common/Profile';
 import Kyc from './common/Kyc';
 import Notifications from './common/Notifications';
 import ClientHome from './client/ClientHome';
+import { SpaceMap, Track } from './client/ClientToday';
 import { AddStock, Dispatch, Inbound, StockLabels } from './client/ClientStock';
 import { ChangeBooking, Contract, FeatureRequests, FindSpace, InsuranceClaim, SavedAddresses } from './client/ClientMore';
 import { BookEquipment, FreightDetail, Insurance, Invoices, NewFreight, WarehouseDetail } from './client/ClientForms';
@@ -27,6 +28,8 @@ export const SCREENS = {
   Kyc,
   Notifications,
   WarehouseDetail,
+  Track,
+  SpaceMap,
   NewFreight,
   FreightDetail,
   BookEquipment,

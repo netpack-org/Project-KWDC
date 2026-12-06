@@ -6,8 +6,9 @@ import { AppContext } from './src/context';
 import { translate } from './src/i18n';
 import { IS_OPS, APP_TITLE } from './src/config';
 import { clearSession, get, getLang, loadSession, saveSession, setLangStored, setUnauthorizedHandler, getApiBaseUrl } from './src/api/client';
-import { Avatar, Button, C, H2, Muted, applyScheme, themed } from './src/ui/kit';
+import { Avatar, Button, C, H2, Muted, applyScheme, setKitLang, themed } from './src/ui/kit';
 import { SCREENS, homeFor, roleLabel } from './src/screens/registry';
+import { onNotificationTap, registerPush } from './src/notify';
 
 export default function App() {
   return (
@@ -27,6 +28,7 @@ function Root() {
   // Sign-in screens always use the brand look (Client app white, Ops app navy).
   // After sign-in the app follows the phone's light / dark setting.
   applyScheme(session ? phoneScheme === 'dark' : IS_OPS);
+  setKitLang(lang);
 
   useEffect(() => {
     (async () => {
@@ -63,6 +65,25 @@ function Root() {
     return () => { alive = false; clearInterval(timer); };
   }, [session, stack.length]);
   const pop = useCallback(() => setStack((st) => st.slice(0, -1)), []);
+
+  // Push notifications: register this phone, and open the right screen when one is tapped.
+  const signedIn = session ? `${session.kind}-${(session.user && session.user.id) || ''}` : '';
+  useEffect(() => {
+    if (!session) return undefined;
+    registerPush(session);
+    return onNotificationTap((data) => {
+      if (!data) return;
+      if (!IS_OPS && ['freight', 'assist', 'pass'].includes(data.kind) && data.id) {
+        setStack([{ name: 'Track', props: { title: data.ref || '', kind: data.kind, id: data.id } }]);
+      } else if (data.kind === 'rating') {
+        setStack([]);
+        setTabRequest({ key: 'trip', at: Date.now() });
+      } else if (session.kind === 'user') {
+        setStack([{ name: 'Notifications', props: { title: translate(lang, 'notifications') } }]);
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signedIn]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -129,6 +150,14 @@ function Root() {
             <Text style={styles.headerName} numberOfLines={1}>{user.full_name || APP_TITLE}</Text>
             <Text style={styles.headerRole} numberOfLines={1}>{roleLabel(session, lang)}</Text>
           </View>
+          {IS_OPS ? (
+            <Pressable
+              onPress={async () => { const l = lang === 'ne' ? 'en' : 'ne'; setLang(l); await setLangStored(l); }}
+              hitSlop={8} style={styles.langBtn} accessibilityLabel="Switch language"
+            >
+              <Text style={styles.langText}>{lang === 'ne' ? 'EN' : 'नेपाली'}</Text>
+            </Pressable>
+          ) : null}
           {session.kind === 'user' ? (
             <Pressable onPress={() => push('Notifications', { title: translate(lang, 'notifications') })} hitSlop={8} style={styles.bell}>
               <Text style={{ fontSize: 20 }}>🔔</Text>
@@ -180,6 +209,8 @@ const styles = themed(() => StyleSheet.create({
   backText: { color: C.amber, fontSize: 16, fontWeight: '800' },
   subTitle: { color: '#fff', fontSize: 16, fontWeight: '800', flex: 1 },
   bell: { marginRight: 14, padding: 2 },
+  langBtn: { marginRight: 12, borderWidth: 1, borderColor: C.amber, borderRadius: 10, paddingHorizontal: 10, minHeight: 34, justifyContent: 'center' },
+  langText: { color: C.amber, fontSize: 13, fontWeight: '900' },
   bellBadge: { position: 'absolute', top: -4, right: -8, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: '#ef4444', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   bellText: { color: '#fff', fontSize: 10, fontWeight: '900' },
 }));

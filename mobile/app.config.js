@@ -40,6 +40,7 @@ const plugins = [
     cameraPermission: 'KTM-WDC uses the camera to scan gate-pass QR codes and take photos.',
   }],
   'expo-status-bar',
+  ['expo-notifications', { color: '#f59e0b' }],
 ];
 if (VARIANT === 'ops') {
   plugins.push(['expo-location', {
@@ -70,8 +71,8 @@ module.exports = {
         backgroundColor: v.background,
       },
       permissions: VARIANT === 'ops'
-        ? ['CAMERA', 'ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION']
-        : ['CAMERA'],
+        ? ['CAMERA', 'ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION', 'VIBRATE', 'POST_NOTIFICATIONS']
+        : ['CAMERA', 'VIBRATE', 'POST_NOTIFICATIONS'],
       blockedPermissions: ['android.permission.ACCESS_BACKGROUND_LOCATION', 'android.permission.RECORD_AUDIO'],
     },
     ios: {

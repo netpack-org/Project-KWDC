@@ -514,6 +514,10 @@ class DispatchOrder(Base):
     client_payment_method = Column(String(30), nullable=True)
     client_payment_ref = Column(String(120), nullable=True)
     client_paid_at = Column(DateTime, nullable=True)
+    # The client's star rating of the delivery (1-5), shown to the driver as their score
+    client_rating = Column(Integer, nullable=True)
+    client_rating_note = Column(String(300), nullable=True)
+    rated_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     client = relationship("User", foreign_keys=[client_id], back_populates="dispatch_orders_as_client")
@@ -1617,3 +1621,16 @@ class InboundAssistRequest(Base):
 
     warehouse = relationship("Warehouse")
     client = relationship("User", foreign_keys=[client_id])
+
+
+class PushToken(Base):
+    """A phone that receives push notifications (Expo push token). Either a user account or a driver."""
+    __tablename__ = "push_tokens"
+
+    id = Column(Integer, primary_key=True, index=True)
+    token = Column(String(255), unique=True, nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
+    driver_id = Column(Integer, ForeignKey("drivers.id"), nullable=True, index=True)
+    app = Column(String(20), nullable=True)          # client / ops
+    platform = Column(String(20), nullable=True)     # android / ios
+    updated_at = Column(DateTime, default=datetime.utcnow)

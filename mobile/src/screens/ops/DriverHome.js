@@ -1,13 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Image, Linking, Text, View } from 'react-native';
+import { Alert, Image, Linking, Pressable, Text, View } from 'react-native';
 import * as Location from 'expo-location';
 import { get, post } from '../../api/client';
 import { useApp } from '../../context';
 import {
-  Badge, Banner, Button, Card, Field, FormModal, H2, LoadState, Muted, P, Row, Screen, Tabs, confirm, money, useLoad,
+  Badge, Banner, Button, C, Card, Field, FormModal, H2, LoadState, Muted, P, Row, Screen, Tabs, confirm, money, useLoad,
 } from '../../ui/kit';
 import { PhotoField } from '../../ui/photo';
 import { SignatureField } from '../../ui/signature';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Ring, SlideToConfirm, Stat, buzz } from '../../ui/fx';
 
 export default function DriverHome() {
   const { t, session } = useApp();
@@ -50,7 +52,60 @@ function useTripGps(orderId, active) {
   return state;
 }
 
+/** Streak, trips and today's earnings against the driver's own goal. */
+function DriverScores({ refreshKey }) {
+  const q = useLoad(() => get('/api/app/driver/scores'), [refreshKey]);
+  const [goal, setGoal] = useState(3000);
+  const [edit, setEdit] = useState(false);
+  useEffect(() => { AsyncStorage.getItem('driver_goal_npr').then((v) => { if (Number(v) > 0) setGoal(Number(v)); }).catch(() => {}); }, []);
+  const d = q.data;
+  if (!d) return null;
+  const earned = Number(d.earned_today_npr || 0);
+  const pct = Math.min(100, Math.round((100 * earned) / Math.max(1, goal)));
+  return (
+    <Card>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+        <Pressable onPress={() => setEdit(true)} accessibilityLabel="Change daily goal">
+          <Ring size={84} stroke={9} pct={pct} color={pct >= 100 ? '#22c55e' : '#f59e0b'}>
+            <Text style={{ fontSize: 13, fontWeight: '900', color: C.text }}>{earned.toLocaleString('en-IN')}</Text>
+            <Text style={{ fontSize: 9, color: C.muted }}>of {goal.toLocaleString('en-IN')}</Text>
+          </Ring>
+        </Pressable>
+        <View style={{ flex: 1 }}>
+          <P style={{ fontWeight: '900' }}>{pct >= 100 ? 'Goal reached today!' : "Today's earnings"}</P>
+          <Muted>{d.delivered_today} deliveries today. Tap the ring to change your goal.</Muted>
+          {d.next_badge ? <Muted style={{ marginTop: 4 }}>Next badge: {d.next_badge.label} ({d.to_next_badge} to go)</Muted> : <Muted style={{ marginTop: 4 }}>All badges earned!</Muted>}
+        </View>
+      </View>
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+        <Stat value={`${d.streak_days}`} label="days in a row" />
+        <Stat value={`${d.trips_month}`} label="trips this month" />
+        <Stat value={d.rating_avg ? `★ ${d.rating_avg}` : '-'} label={d.ratings_count ? `${d.ratings_count} rating${d.ratings_count > 1 ? 's' : ''}` : 'no ratings yet'} />
+        <Stat value={`${d.completion_percent}%`} label="trips completed" />
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+        {d.badges.filter((b) => b.earned).map((b) => <Badge key={b.at} text={b.label} />)}
+      </View>
+      {(d.recent_comments || []).slice(0, 2).map((c, i) => (
+        <Muted key={i} style={{ marginTop: 6 }}>{'★'.repeat(c.stars)} “{c.note}”</Muted>
+      ))}
+      <FormModal
+        visible={edit} title="Daily earnings goal" submitLabel="Save"
+        fields={[{ key: 'goal', label: 'Goal for one day (Rs)', keyboardType: 'number-pad', default: goal }]}
+        onClose={() => setEdit(false)}
+        onSubmit={async (v) => {
+          const n = parseInt(v.goal, 10);
+          if (!(n > 0)) throw new Error('Enter an amount in rupees.');
+          setGoal(n); await AsyncStorage.setItem('driver_goal_npr', String(n)); setEdit(false);
+        }}
+      />
+    </Card>
+  );
+}
+
 function TripTab() {
+  const { t } = useApp();
+  const [scoreKey, setScoreKey] = useState(0);
   const q = useLoad(() => get('/api/fleet/driver/active-trip'));
   const trip = q.data && q.data.trip;
   const st = trip ? String(trip.status).toUpperCase() : '';
@@ -64,12 +119,18 @@ function TripTab() {
 
   async function act(fn) {
     setBusy(true);
-    try { const r = await fn(); if (r && r.message) Alert.alert('Done', r.message); q.reload(); } catch (e) { Alert.alert('Could not complete', e.message); } finally { setBusy(false); }
+    try {
+      const r = await fn();
+      buzz(60);
+      if (r && r.message) Alert.alert('Done', r.message);
+      q.reload(); setScoreKey((k) => k + 1);
+    } catch (e) { Alert.alert('Could not complete', e.message); } finally { setBusy(false); }
   }
 
   if (!trip) {
     return (
-      <Screen onRefresh={q.reload} refreshing={q.loading}>
+      <Screen onRefresh={() => { q.reload(); setScoreKey((k) => k + 1); }} refreshing={q.loading}>
+        <DriverScores refreshKey={scoreKey} />
         <LoadState q={q} />
         {!q.loading && !q.error && <Banner kind="info">No active trip. Check the Jobs tab, or wait for your manager to assign one.</Banner>}
       </Screen>
@@ -82,7 +143,8 @@ function TripTab() {
     : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr || '')}`);
 
   return (
-    <Screen onRefresh={q.reload} refreshing={q.loading}>
+    <Screen onRefresh={() => { q.reload(); setScoreKey((k) => k + 1); }} refreshing={q.loading}>
+      <DriverScores refreshKey={scoreKey} />
       <Card>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
           <H2>{trip.order_number}</H2>
@@ -136,7 +198,7 @@ function TripTab() {
       ))}
 
       {st === 'ASSIGNED' && (
-        <Button kind="green" title="Start trip (goods loaded)" loading={busy} onPress={() => act(() => post(`/api/fleet/driver/trips/${trip.id}/start`))} />
+        <SlideToConfirm label={t('loaded')} disabled={busy} onConfirm={() => act(() => post(`/api/fleet/driver/trips/${trip.id}/start`))} />
       )}
 
       {onRoad && (
@@ -153,9 +215,9 @@ function TripTab() {
             <PhotoField label="Proof of delivery photo" value={photo} onChange={setPhoto} category="DELIVERY_PROOF" />
             <SignatureField value={sign} onChange={setSign} />
             <Field label="Receiver name / remarks (optional)" value={remarks} onChangeText={setRemarks} />
-            <Button kind="green" title="Delivered" loading={busy} onPress={() => {
+            <SlideToConfirm label={t('delivered')} disabled={busy} onConfirm={() => {
               if (trip.delivery_code_required && !otp.trim()) return Alert.alert('Delivery code', 'Ask the receiver for the delivery code.');
-              act(async () => {
+              return act(async () => {
                 const r = await post(`/api/fleet/driver/trips/${trip.id}/complete`, {
                   delivery_otp: otp.trim() || undefined, proof_photo_url: photo || undefined, signature_url: sign || undefined,
                   consignee_remarks: remarks.trim() || undefined,

@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 from backend.config import settings
 from backend.database import init_db_if_needed, get_db_info, get_db, check_db_connection
-from backend.routers import auth, warehouses, admin, incharge, incharge_tools, inbound_assist, fleet, insurance, maps, uploads, equipment, security, payments, readiness, finance
+from backend.routers import auth, warehouses, admin, incharge, incharge_tools, inbound_assist, fleet, insurance, maps, uploads, equipment, security, payments, readiness, finance, app_home
 from backend.services.overdue_monitor import run_overdue_sweep
 from backend.services.sms_service import get_sms_provider_mode
 from backend.services.cloud_storage import get_storage_status
@@ -40,6 +40,8 @@ app.include_router(admin.router)
 app.include_router(incharge.router)
 app.include_router(incharge_tools.router)
 app.include_router(inbound_assist.router)
+app.include_router(app_home.router)
+import backend.services.push_service  # noqa: E402,F401  (phone push + freight trip progress)
 app.include_router(fleet.router)
 app.include_router(insurance.router)
 app.include_router(maps.router)

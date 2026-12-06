@@ -7,11 +7,14 @@ import {
 } from '../../ui/kit';
 import { BankPayModal } from '../../ui/pay';
 import { StockTab } from './ClientStock';
+import { RentRing, TodayTab } from './ClientToday';
+import { daysUntil } from '../../ui/fx';
 
 export default function ClientHome() {
   const { t } = useApp();
   return (
     <Tabs tabs={[
+      { key: 'today', label: t('today'), render: () => <TodayTab /> },
       { key: 'storage', label: t('storage'), render: () => <StorageTab /> },
       { key: 'space', label: t('mySpace'), render: () => <MySpaceTab /> },
       { key: 'stock', label: t('stock'), render: () => <StockTab /> },
@@ -64,9 +67,37 @@ function MySpaceTab() {
   const bList = Array.isArray(bookings.data) ? bookings.data : (bookings.data && bookings.data.bookings) || [];
   const billList = (bills.data && bills.data.bills) || [];
   const reload = () => { bookings.reload(); bills.reload(); featReqs.reload(); };
+  const [lateInfo, setLateInfo] = useState(false);
+  const next = billList.filter((b) => ['DUE', 'ISSUED', 'OVERDUE', 'UNPAID'].includes(String(b.status).toUpperCase()))
+    .sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)))[0];
+  const payBill = (b) => setPay({
+    title: `Pay ${b.bill_number}`, amount: b.amount_npr, note: `Use ${b.bill_number} as the payment remark.`, online: `/api/payments/bill/${b.id}/initiate`,
+    submit: async (ref) => (await post(`/api/finance/bills/${b.id}/submit-payment`, { payment_method: 'BANK_TRANSFER', payment_ref: ref })).message,
+  });
 
   return (
     <Screen onRefresh={reload} refreshing={bookings.loading || bills.loading}>
+      {next ? (
+        <Card style={{ alignItems: 'center', paddingVertical: 20 }}>
+          <RentRing rent={{ days_left: daysUntil(next.due_date), period_days: 30 }} size={150} />
+          <P style={{ fontWeight: '800', marginTop: 12 }}>{daysUntil(next.due_date) < 0 ? 'Rent is overdue' : 'Next rent'} · {money(next.amount_npr)}</P>
+          <Muted>{next.warehouse_title} · due {next.due_date} · VAT included</Muted>
+          <Button kind="primary" title={`Pay ${money(next.amount_npr)}`} onPress={() => payBill(next)} style={{ alignSelf: 'stretch', marginTop: 12 }} />
+          <Button small kind="ghost" title={lateInfo ? 'Hide' : 'What if I pay late?'} onPress={() => setLateInfo(!lateInfo)} />
+          {lateInfo ? (
+            <View style={{ alignSelf: 'stretch' }}>
+              <View style={{ flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden', marginTop: 6 }}>
+                <View style={{ flex: 30, backgroundColor: '#7dd3fc' }} /><View style={{ flex: 15, backgroundColor: '#fcd34d' }} />
+                <View style={{ flex: 10, backgroundColor: '#fb923c' }} /><View style={{ flex: 5, backgroundColor: '#c2410c' }} />
+              </View>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
+                {['Due', 'Day 30', 'Day 45', 'Day 55', 'Day 60'].map((x) => <Muted key={x} style={{ fontSize: 11 }}>{x}</Muted>)}
+              </View>
+              <Muted style={{ marginTop: 8 }}>We remind you kindly first. Notices start at day 45, the gate freezes at day 55 (goods cannot leave), and goods can be held at day 60.</Muted>
+            </View>
+          ) : null}
+        </Card>
+      ) : null}
       <Section title="Rent bills">
         <LoadState q={bills} empty={!billList.length} emptyText="No rent bills yet." />
         {billList.map((b) => (
@@ -80,10 +111,7 @@ function MySpaceTab() {
             <Row label="Due" value={b.due_date} />
             <Row label="Amount" value={money(b.amount_npr)} strong />
             {['ISSUED', 'OVERDUE', 'UNPAID', 'DUE'].includes(String(b.status).toUpperCase()) && (
-              <Button small kind="green" title="Pay by bank transfer" onPress={() => setPay({
-                title: `Pay ${b.bill_number}`, amount: b.amount_npr, note: `Use ${b.bill_number} as the payment remark.`, online: `/api/payments/bill/${b.id}/initiate`,
-                submit: async (ref) => (await post(`/api/finance/bills/${b.id}/submit-payment`, { payment_method: 'BANK_TRANSFER', payment_ref: ref })).message,
-              })} />
+              <Button small kind="green" title="Pay by bank transfer" onPress={() => payBill(b)} />
             )}
           </Card>
         ))}

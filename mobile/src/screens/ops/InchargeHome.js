@@ -9,6 +9,7 @@ import {
 import { getHere } from '../../ui/location';
 import { PhotoField } from '../../ui/photo';
 import QrScanner from '../../ui/QrScanner';
+import { SlideToConfirm, buzz } from '../../ui/fx';
 import InchargeReports from './InchargeReports';
 import InchargeShift, { ShiftStrip } from './InchargeShift';
 import InchargeStock from './InchargeStock';
@@ -123,6 +124,8 @@ function useAutoSend(onSent) {
 }
 
 function GateTab({ sites, site, picker }) {
+  const { t } = useApp();
+  const [hit, setHit] = useState(null); // what the last scan turned out to be (sticker / unknown truck)
   const q = useLoad(() => cachedGet(() => get('/api/incharge/gate-passes'), 'gate_passes'));
   const arrivals = useLoad(() => get('/api/incharge/arrivals-today'));
   const assist = useLoad(() => get('/api/inbound-assist/site'));
@@ -146,14 +149,16 @@ function GateTab({ sites, site, picker }) {
     q.setData((cur) => (cur || []).map((g) => (g.id === id ? { ...g, status, remarks: `${g.remarks || ''} (saved offline)` } : g)));
   }
 
-  async function decide(g, status) {
+  async function decide(g, status, slid = false) {
     const label = status === 'COMPLETED' ? 'approve (vehicle may pass)' : 'reject';
-    if (!(await confirm(`${g.pass_token}`, `Do you want to ${label} this gate pass?`))) return;
+    // A slide is already a deliberate confirmation; a tap still asks.
+    if (!slid && !(await confirm(`${g.pass_token}`, `Do you want to ${label} this gate pass?`))) return;
     const remarks = status === 'COMPLETED' ? 'Checked at gate (mobile)' : 'Rejected at gate (mobile)';
     try {
       const r = await doOrQueue(() => post(`/api/incharge/gate-passes/${g.id}/process`, { status, remarks }),
         'gate_decision', { pass_id: g.id, status, remarks }, `${g.pass_token} ${status.toLowerCase()}`);
       setFound(null);
+      buzz(60);
       if (r.online) { Alert.alert('Done', r.result.message); reload(); }
       else { markLocal(g.id, status); Alert.alert('Saved on phone', 'No internet. This will be sent automatically when the signal comes back.'); }
     } catch (e) { Alert.alert('Could not update', e.message); }
@@ -161,6 +166,22 @@ function GateTab({ sites, site, picker }) {
 
   async function onScanned(text) {
     setScan(false);
+    setHit(null);
+    // 1. Ask the server what this code is (gate pass, sticker or truck number) before changing anything.
+    try {
+      const r = await get('/api/app/scan-lookup', { code: text });
+      buzz(25);
+      if (r.kind === 'GATE_PASS') {
+        setFound(list.find((x) => x.id === r.id) || { ...r, id: r.id, item_name: r.goods, expected_quantity: r.quantity });
+        return;
+      }
+      setFound(null);
+      setHit({ ...r, raw: text });
+      return;
+    } catch (e) {
+      if (!e.network) { Alert.alert('Not found', e.message); return; }
+      // 2. No internet: use the list saved on the phone, as before.
+    }
     const m = text.match(/GP-2083-(\d+)/i);
     if (m) {
       const id = parseInt(m[1], 10);
@@ -209,10 +230,8 @@ function GateTab({ sites, site, picker }) {
             {g.pass_type === 'INWARD' && !g.discrepancy ? (
               <Button small kind="ghost" title="⚠ Goods short or damaged?" onPress={() => setProblem(g)} />
             ) : null}
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Button small kind="green" title="Approve" onPress={() => decide(g, 'COMPLETED')} style={{ flex: 1 }} />
-              <Button small kind="danger" title="Reject" onPress={() => decide(g, 'REJECTED')} style={{ flex: 1 }} />
-            </View>
+            <SlideToConfirm label={g.pass_type === 'INWARD' ? t('letIn') : t('letOut')} onConfirm={() => decide(g, 'COMPLETED', true)} />
+            <Button small kind="danger" title={t('reject')} onPress={() => decide(g, 'REJECTED')} />
           </>
         )}
       </Card>
@@ -258,10 +277,12 @@ function GateTab({ sites, site, picker }) {
           }} />
         </Card>
       ) : null}
-      <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
-        <Button kind="amber" title="Scan QR code" onPress={() => setScan(true)} style={{ flex: 1 }} />
-        <Button kind="light" title="+ Walk-in vehicle" onPress={() => setWalkIn(true)} style={{ flex: 1 }} />
-      </View>
+      <Pressable onPress={() => setScan(true)} style={({ pressed }) => [{ height: 92, borderRadius: 22, backgroundColor: C.amber, alignItems: 'center', justifyContent: 'center', marginBottom: 10 }, pressed && { opacity: 0.85 }]}>
+        <Text style={{ fontSize: 24, fontWeight: '900', color: C.navy }}>{t('scan')}</Text>
+        <Text style={{ fontSize: 12, fontWeight: '700', color: C.navy }}>{t('scanHint')}</Text>
+      </Pressable>
+      <Button kind="light" title={t('walkIn')} onPress={() => setWalkIn(true)} style={{ marginBottom: 12 }} />
+      {hit ? <ScanHit hit={hit} onClose={() => setHit(null)} onWalkIn={() => { setHit(null); setWalkIn(true); }} onDone={() => { setHit(null); reload(); }} /> : null}
       {walkIn ? <WalkInPass sites={sites} onClose={() => setWalkIn(false)} onDone={() => { setWalkIn(false); reload(); }} /> : null}
       {problem ? <ProblemForm pass={problem} onClose={() => setProblem(null)} onDone={() => { setProblem(null); setFound(null); reload(); }} /> : null}
       {pickFor ? <PickList pass={pickFor} onClose={() => setPickFor(null)} /> : null}
@@ -289,6 +310,44 @@ function GateTab({ sites, site, picker }) {
       <View style={{ height: 70 }} />
       <QrScanner visible={scan} onScanned={onScanned} onClose={() => setScan(false)} />
     </Screen>
+  );
+}
+
+/* What a scanned code is, when it is not a gate pass: a stock sticker or a truck without a pass. */
+function ScanHit({ hit, onClose, onWalkIn, onDone }) {
+  const { t } = useApp();
+  async function verify() {
+    try {
+      const r = await doOrQueue(() => post(`/api/incharge/units/${encodeURIComponent(hit.raw)}/verify`, { status: 'VERIFIED_IN_STORAGE' }),
+        'unit_scan', { code: hit.raw }, `Sticker ${String(hit.raw).slice(-12)}`);
+      buzz(60);
+      Alert.alert(r.online ? 'Sticker checked' : 'Saved on phone', r.online ? (r.result.message || 'Verified.') : 'Will be sent when internet is back.');
+      onDone();
+    } catch (e) { Alert.alert('Could not update', e.message); }
+  }
+  return (
+    <Card style={{ borderColor: C.amber, borderWidth: 2 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Badge text={hit.kind === 'STOCK_UNIT' ? 'STOCK STICKER' : 'TRUCK'} />
+        <Button small kind="ghost" title={t('scanAnother')} onPress={onClose} style={{ marginTop: 0 }} />
+      </View>
+      {hit.kind === 'STOCK_UNIT' ? (
+        <>
+          <H2 style={{ marginTop: 6 }}>{hit.item_name}</H2>
+          <Row label="Owner" value={hit.client_name} />
+          <Row label="Sticker" value={hit.serial} />
+          <Row label="Bay" value={hit.bay} strong />
+          <Row label="Status" value={String(hit.status || '').replace(/_/g, ' ').toLowerCase()} />
+          {hit.action ? <SlideToConfirm label={t('stickerOk')} onConfirm={verify} /> : <Banner kind="ok">Already checked. Nothing to do.</Banner>}
+        </>
+      ) : (
+        <>
+          <H2 style={{ marginTop: 6 }}>{hit.vehicle_plate}</H2>
+          <Muted>{hit.message}</Muted>
+          <Button kind="amber" title={t('walkIn')} onPress={onWalkIn} />
+        </>
+      )}
+    </Card>
   );
 }
 
