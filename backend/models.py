@@ -505,6 +505,11 @@ class DispatchOrder(Base):
     reassignment_reason = Column(String(500), nullable=True)
     commission_settled = Column(Boolean, default=False)
     commission_settled_at = Column(DateTime, nullable=True)
+    # Phase 2: client may prepay the fare to KTM-WDC (online or bank) instead of cash to the driver
+    client_payment_status = Column(String(20), default="UNPAID")   # UNPAID, SUBMITTED, PAID
+    client_payment_method = Column(String(30), nullable=True)
+    client_payment_ref = Column(String(120), nullable=True)
+    client_paid_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     client = relationship("User", foreign_keys=[client_id], back_populates="dispatch_orders_as_client")
@@ -676,6 +681,7 @@ class TaxInvoice(Base):
     
     storage_booking_id = Column(Integer, ForeignKey("warehouse_requests.id"), nullable=True)
     freight_order_id = Column(Integer, ForeignKey("dispatch_orders.id"), nullable=True)
+    equipment_job_id = Column(Integer, nullable=True, index=True)
     
     buyer_name = Column(String(255), nullable=False)
     buyer_pan_vat = Column(String(50), nullable=True)
@@ -800,6 +806,10 @@ class EquipmentJob(Base):
     vat_13_percent = Column(Float, default=0.0)
     total_cost_npr = Column(Float, nullable=False)
     commission_settled = Column(Boolean, default=False)
+    client_payment_status = Column(String(20), default="UNPAID")   # UNPAID, SUBMITTED, PAID
+    client_payment_method = Column(String(30), nullable=True)
+    client_payment_ref = Column(String(120), nullable=True)
+    client_paid_at = Column(DateTime, nullable=True)
     status = Column(String(50), default="CONFIRMED")
     start_date = Column(DateTime, default=datetime.utcnow)
 
@@ -1323,6 +1333,29 @@ class OwnerPayout(Base):
     platform_fee = Column(Float, nullable=False)                   # 10%
     amount_npr = Column(Float, nullable=False)                     # 90% to owner
     status = Column(String(20), nullable=False, default="DUE")     # DUE, PAID
+    method = Column(String(40), nullable=True)
+    reference = Column(String(120), nullable=True)
+    paid_at = Column(DateTime, nullable=True)
+    paid_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class PartnerPayout(Base):
+    """
+    Money KTM-WDC owes a fleet partner / machinery owner because the client prepaid the job to KTM-WDC.
+    Becomes payable when the trip is DELIVERED / the rental is COMPLETED.
+    """
+    __tablename__ = "partner_payouts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    partner_type = Column(String(20), nullable=False)               # FLEET, EQUIPMENT
+    partner_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    related_id = Column(Integer, nullable=False, index=True)        # dispatch_orders.id / equipment_jobs.id
+    source_key = Column(String(60), unique=True, nullable=False)    # freight:<id> / equipment:<id>
+    gross_amount = Column(Float, nullable=False)                    # VAT-exclusive job value
+    platform_fee = Column(Float, nullable=False)                    # KTM-WDC commission kept
+    amount_npr = Column(Float, nullable=False)                      # paid to partner
+    status = Column(String(20), nullable=False, default="DUE")      # DUE, PAID
     method = Column(String(40), nullable=True)
     reference = Column(String(120), nullable=True)
     paid_at = Column(DateTime, nullable=True)

@@ -68,7 +68,14 @@ def go_live_readiness(
     items.append(_item("admin_password", "Admin password",
                        "fail" if admin_default else "ok",
                        "An admin account still uses the default password Admin@123!" if admin_default else "Changed from default.",
-                       "Profile menu (top right) → Change Password."))
+                       "Add ADMIN_PASSWORD in Vercel (then Redeploy), or Profile menu (top right) → Change Password."))
+    import os as _os
+    legacy_admin = db.query(User).filter(User.email == "admin@kwdc.com.np").first()
+    items.append(_item("admin_email", "Admin e-mail (ADMIN_EMAIL)",
+                       "ok" if (_os.getenv("ADMIN_EMAIL") and not legacy_admin) else "warn",
+                       f"Admin signs in with {_os.getenv('ADMIN_EMAIL')}." if (_os.getenv("ADMIN_EMAIL") and not legacy_admin)
+                       else "Admin still uses the built-in address admin@kwdc.com.np.",
+                       "Add ADMIN_EMAIL (your real e-mail) and ADMIN_PASSWORD in Vercel, then Redeploy."))
 
     items.append(_item("demo_shortcuts", "Test shortcuts (OTP 123456 / delivery code 1234)",
                        "warn" if settings.ALLOW_DEMO_SHORTCUTS else "ok",

@@ -3210,6 +3210,7 @@
                   <span class="text-[10px] text-slate-400 uppercase font-mono">Agreed / Offered Fare</span>
                   <p class="text-sm font-black text-navy font-mono">Rs. ${Number(o.agreed_fare_npr || o.total_fare_npr).toLocaleString('en-IN')}</p>
                   <span class="text-[10px] text-emerald-600 font-medium block">Matched Net Trip Fare • Zero VAT</span>
+                  ${servicePayBadge('FREIGHT', o)}
                   <div class="mt-2 flex flex-wrap justify-end gap-1.5">
                     ${(o.status === 'IN_TRANSIT' || o.status === 'ASSIGNED' || o.status === 'PICKUP_IN_PROGRESS') ? `
                       <button onclick="openLiveTrackingModal(${o.id})" class="px-2.5 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-[11px] font-bold flex items-center gap-1 shadow-xs">
@@ -3272,7 +3273,7 @@
                 <p class="font-semibold text-slate-800">${escapeHtml(o.driver_name)}</p>
                 <p class="text-[10px] text-slate-500 font-mono">${escapeHtml(o.vehicle_plate)}</p>
               </td>
-              <td class="p-3 font-bold text-emerald-700">Rs. ${Number(o.total_fare_npr).toLocaleString('en-IN')}</td>
+              <td class="p-3 font-bold text-emerald-700">Rs. ${Number(o.total_fare_npr).toLocaleString('en-IN')}${servicePayBadge('FREIGHT', o)}</td>
               <td class="p-3 space-y-1">
                 <span class="px-2 py-0.5 rounded text-[10px] font-bold block w-fit ${o.status === 'DELIVERED' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
                   ${escapeHtml(o.status)}
@@ -4103,6 +4104,42 @@
       }
     }
 
+    function servicePayBadge(kind, o) {
+      const st = String(o.client_payment_status || 'UNPAID').toUpperCase();
+      const status = String(o.status || '').toUpperCase();
+      if (st === 'PAID') return '<span class="block mt-1 text-[10px] font-bold text-emerald-700 font-sans">Paid to KTM-WDC</span>';
+      if (st === 'SUBMITTED') return '<span class="block mt-1 text-[10px] font-bold text-sky-700 font-sans">Payment being verified</span>';
+      if (st === 'CASH_COLLECTED') return '<span class="block mt-1 text-[10px] font-bold text-emerald-700 font-sans">Paid in cash to driver</span>';
+      if (status === 'CANCELLED') return '';
+      if (kind === 'FREIGHT' && (status === 'REQUESTED' || !o.driver_name || o.driver_name === 'Awaiting Driver')) {
+        return '<span class="block mt-1 text-[10px] text-slate-400 font-sans">Pay after a carrier accepts</span>';
+      }
+      const amount = kind === 'FREIGHT' ? Number(o.total_fare_npr || o.agreed_fare_npr || 0) : Number(o.total_cost_npr || 0);
+      const label = kind === 'FREIGHT' ? escapeHtml(o.order_number || '') : escapeHtml(o.job_ref || '');
+      const codHint = kind === 'FREIGHT' ? '<span class="block text-[10px] text-slate-400 font-sans">or pay the driver in cash (COD)</span>' : '';
+      return codHint + `<button type="button" onclick="payServiceNow('${kind}', ${o.id}, ${amount}, '${label}')" class="mt-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold font-sans">Pay ${kind === 'FREIGHT' ? 'fare' : 'rental'} online / bank</button>`;
+    }
+
+    function payServiceNow(kind, id, amount, label) {
+      const path = kind === 'FREIGHT' ? 'freight' : 'equipment';
+      openGenericPayDialog({
+        heading: `Pay ${label}`,
+        amount,
+        note: kind === 'FREIGHT' ? 'trip fare — the driver will not collect cash' : 'machinery rental, VAT incl.',
+        initiateUrl: `/api/payments/${path}/${id}/initiate`,
+        submitManual: async (ref) => {
+          const res = await fetch(`/api/finance/${path}/${id}/submit-payment`, {
+            method: 'POST', headers: getAuthHeaders(),
+            body: JSON.stringify({ payment_method: 'BANK_TRANSFER', payment_ref: ref })
+          });
+          const d = await res.json();
+          if (!res.ok) throw new Error(formatToastMessage(d.detail) || 'Could not submit.');
+          showToast(d.message);
+          if (kind === 'FREIGHT') loadClientOrders(); else loadClientEquipment();
+        }
+      });
+    }
+
     async function loadClientBills() {
       const box = document.getElementById('billsList');
       if (!box) return;
@@ -4373,7 +4410,7 @@
               <td class="p-3">${escapeHtml(r.equipment_model)} (${escapeHtml(r.equipment_type)})</td>
               <td class="p-3">${escapeHtml(r.site_address)}</td>
               <td class="p-3 font-mono">${r.duration_units} ${r.duration_type}</td>
-              <td class="p-3 font-mono font-bold text-emerald-700">Rs. ${Number(r.total_cost_npr).toLocaleString()}</td>
+              <td class="p-3 font-mono font-bold text-emerald-700">Rs. ${Number(r.total_cost_npr).toLocaleString()}${servicePayBadge('EQUIPMENT', r)}</td>
               <td class="p-3 font-bold">${r.status}</td>
             </tr>
           `).join('') : '<tr><td colspan="6" class="p-6 text-center text-slate-400">No machinery rentals yet.</td></tr>';

@@ -33,8 +33,8 @@ from sqlalchemy.orm import Session
 from backend.auth_utils import require_roles, require_user
 from backend.database import get_db
 from backend.models import (
-    BookingStatus, CommissionPayment, FinanceEntry, LeaseBill, OwnerPayout, Refund, StockInsurancePolicy,
-    TaxInvoice, User, UserRole, WarehouseRequest,
+    BookingStatus, CommissionPayment, DispatchOrder, EquipmentJob, FinanceEntry, LeaseBill, OwnerPayout,
+    PartnerPayout, Refund, StockInsurancePolicy, TaxInvoice, User, UserRole, WarehouseRequest,
 )
 from backend.services import finance_service, notification_emails
 from backend.services.notification_sla_service import create_client_notification, notify_superadmins
@@ -104,6 +104,8 @@ def finance_summary(current_user: User = Depends(admin_only), db: Session = Depe
 
     pend = _pending_items(db)
     payouts_due = db.query(OwnerPayout).filter(OwnerPayout.status == "DUE").all()
+    partner_due = [p for p in db.query(PartnerPayout).filter(PartnerPayout.status == "DUE").all()
+                   if finance_service.partner_payout_ready(db, p)]
     refunds_due = db.query(Refund).filter(Refund.status == "DUE").all()
     deposits_held = db.query(func.coalesce(func.sum(WarehouseRequest.security_deposit_npr), 0.0)).filter(
         WarehouseRequest.deposit_status.in_(["HELD", "REFUND_DUE"])).scalar() or 0
@@ -117,8 +119,9 @@ def finance_summary(current_user: User = Depends(admin_only), db: Session = Depe
         "paid_out_month_npr": total("OUT", month0),
         "pending_verification_count": len(pend),
         "pending_verification_npr": round(sum(p["amount_npr"] for p in pend), 2),
-        "payouts_due_count": len(payouts_due),
-        "payouts_due_npr": round(sum(float(p.amount_npr or 0) for p in payouts_due), 2),
+        "payouts_due_count": len(payouts_due) + len(partner_due),
+        "payouts_due_npr": round(sum(float(p.amount_npr or 0) for p in payouts_due + partner_due), 2),
+        "partner_payouts_due_count": len(partner_due),
         "refunds_due_count": len(refunds_due),
         "refunds_due_npr": round(sum(float(r.amount_due_npr or 0) - float(r.deduction_npr or 0) for r in refunds_due), 2),
         "deposits_held_npr": round(float(deposits_held), 2),
@@ -151,6 +154,13 @@ def _pending_items(db: Session) -> list:
                       "detail": "Stock insurance", "party": _name(db, p.client_id),
                       "amount_npr": round(float(p.total_payable_npr or 0), 2), "reference": p.payment_ref,
                       "submitted_at": None})
+    for kind, model in (("FREIGHT", DispatchOrder), ("EQUIPMENT", EquipmentJob)):
+        for it in db.query(model).filter(model.client_payment_status == "SUBMITTED").all():
+            items.append({"kind": kind, "id": it.id, "title": notification_emails._service_label(kind, it.id),
+                          "detail": "Freight fare (zero VAT)" if kind == "FREIGHT" else "Machinery rental (VAT incl.)",
+                          "party": _name(db, it.client_id), "amount_npr": finance_service.service_amount(kind, it),
+                          "reference": f"{it.client_payment_method or ''}:{it.client_payment_ref or ''}",
+                          "submitted_at": None})
     for cp in db.query(CommissionPayment).filter(CommissionPayment.status == "SUBMITTED").all():
         n = len(json.loads(cp.item_ids_json or "[]"))
         items.append({"kind": "COMMISSION", "id": cp.id, "title": f"{cp.partner_type.title()} commission",
@@ -258,7 +268,38 @@ def verify_payment(payload: VerifyRequest, current_user: User = Depends(admin_on
             notification_emails.commission_verified(cp, partner, payload.approve)
         return {"message": f"Commission payment {'confirmed' if payload.approve else 'rejected'}."}
 
-    raise HTTPException(status_code=400, detail="Unknown kind. Use BOOKING, BILL, PREMIUM or COMMISSION.")
+    if kind in ("FREIGHT", "EQUIPMENT"):
+        model = DispatchOrder if kind == "FREIGHT" else EquipmentJob
+        it = db.query(model).filter(model.id == payload.id).first()
+        if not it:
+            raise HTTPException(status_code=404, detail="Not found.")
+        c = db.query(User).filter(User.id == it.client_id).first()
+        label = notification_emails._service_label(kind, it.id)
+        if payload.approve:
+            inv = finance_service.confirm_service_payment(db, kind, it, method=it.client_payment_method or "BANK_TRANSFER",
+                                                          reference=it.client_payment_ref or "", verified_by=current_user)
+            create_client_notification(db, user_id=it.client_id, event_type="PAYMENT_VERIFIED",
+                                       title=f"Payment confirmed: {label}",
+                                       message=f"Invoice {inv.invoice_number if inv else ''} is ready to download.",
+                                       related_type=kind, related_id=it.id)
+            db.commit()
+            if c:
+                notification_emails.service_payment_confirmed(db, kind, it, c)
+            return {"message": f"{label} payment confirmed. Invoice {inv.invoice_number if inv else ''} issued."}
+        if it.client_payment_status != "SUBMITTED":
+            raise HTTPException(status_code=400, detail="This payment is not waiting for verification.")
+        ref = it.client_payment_ref or ""
+        finance_service.reject_service_payment(it)
+        create_client_notification(db, user_id=it.client_id, event_type="PAYMENT_REJECTED",
+                                   title=f"Payment not confirmed: {label}",
+                                   message=f"We could not find payment ref {ref}. {note}".strip(),
+                                   related_type=kind, related_id=it.id)
+        db.commit()
+        if c:
+            notification_emails.payment_rejected(c, label, ref, note)
+        return {"message": f"{label} set back to unpaid. The client was told to submit again."}
+
+    raise HTTPException(status_code=400, detail="Unknown kind. Use BOOKING, BILL, PREMIUM, COMMISSION, FREIGHT or EQUIPMENT.")
 
 
 # ---------------------------------------------------------------------------
@@ -294,6 +335,89 @@ def pay_payouts(payload: PayoutPayRequest, current_user: User = Depends(admin_on
     rows = db.query(OwnerPayout).filter(OwnerPayout.id.in_(payload.payout_ids or [-1]), OwnerPayout.status == "DUE").all()
     total = _pay_owner_payouts(db, rows, payload.method.upper(), payload.reference, current_user)
     return {"message": f"{len(rows)} payout(s), Rs. {total:,.2f}, recorded as sent.", "amount_npr": total}
+
+
+class ServicePaymentRequest(BaseModel):
+    payment_method: str = "BANK_TRANSFER"
+    payment_ref: str
+
+
+@router.get("/partner-payouts")
+def list_partner_payouts(status: Optional[str] = None, current_user: User = Depends(admin_only),
+                         db: Session = Depends(get_db)):
+    q = db.query(PartnerPayout)
+    if status:
+        q = q.filter(PartnerPayout.status == status.upper())
+    out = []
+    for p in q.order_by(PartnerPayout.status.asc(), PartnerPayout.created_at.desc()).all():
+        partner = db.query(User).filter(User.id == p.partner_id).first()
+        out.append({
+            "id": p.id, "partner_type": p.partner_type, "related_id": p.related_id,
+            "job_label": notification_emails._service_label(p.partner_type, p.related_id),
+            "partner_name": getattr(partner, "full_name", "-"),
+            "partner_bank": " / ".join(x for x in [getattr(partner, "bank_name", None), getattr(partner, "bank_account_name", None),
+                                                   getattr(partner, "bank_account_number", None)] if x),
+            "gross_amount": p.gross_amount, "platform_fee": p.platform_fee, "amount_npr": p.amount_npr,
+            "status": p.status, "ready": finance_service.partner_payout_ready(db, p),
+            "method": p.method, "reference": p.reference, "paid_at": _d(p.paid_at),
+        })
+    return out
+
+
+@router.post("/partner-payouts/pay")
+def pay_partner_payouts(payload: PayoutPayRequest, current_user: User = Depends(admin_only), db: Session = Depends(get_db)):
+    ref = _need_ref(payload.reference)
+    rows = db.query(PartnerPayout).filter(PartnerPayout.id.in_(payload.payout_ids or [-1]), PartnerPayout.status == "DUE").all()
+    if not rows:
+        raise HTTPException(status_code=400, detail="No payout is due.")
+    not_ready = [p for p in rows if not finance_service.partner_payout_ready(db, p)]
+    if not_ready:
+        raise HTTPException(status_code=400, detail="Pay only after the trip is delivered / the rental is completed.")
+    total = 0.0
+    for p in rows:
+        finance_service.pay_partner_payout(db, p, method=payload.method.upper(), reference=ref, paid_by=current_user)
+        total += float(p.amount_npr or 0)
+        create_client_notification(db, user_id=p.partner_id, event_type="PARTNER_PAYOUT",
+                                   title=f"Payout sent: Rs. {float(p.amount_npr):,.2f}",
+                                   message=f"{notification_emails._service_label(p.partner_type, p.related_id)} — ref {ref}.",
+                                   related_type="PAYOUT", related_id=p.id)
+    db.commit()
+    for p in rows:
+        partner = db.query(User).filter(User.id == p.partner_id).first()
+        if partner:
+            notification_emails.partner_payout_sent(p, partner)
+    return {"message": f"{len(rows)} payout(s), Rs. {total:,.2f}, recorded as sent.", "amount_npr": round(total, 2)}
+
+
+def _submit_service(db: Session, kind: str, item_id: int, payload: ServicePaymentRequest, user: User) -> dict:
+    model = DispatchOrder if kind == "FREIGHT" else EquipmentJob
+    it = db.query(model).filter(model.id == item_id).first()
+    if not it or it.client_id != user.id:
+        raise HTTPException(status_code=404, detail="Not found.")
+    err = finance_service.freight_payable_error(it) if kind == "FREIGHT" else finance_service.equipment_payable_error(it)
+    if err:
+        raise HTTPException(status_code=400, detail=err)
+    ref = _need_ref(payload.payment_ref)
+    finance_service.submit_service_payment(it, payload.payment_method.upper(), ref)
+    label = notification_emails._service_label(kind, it.id)
+    amount = finance_service.service_amount(kind, it)
+    notify_superadmins(db, event_type="ADMIN_PAYMENT_SUBMITTED", title=f"Payment to verify: {label}",
+                       message=f"{user.full_name} paid Rs. {amount:,.2f}, ref {ref}.", related_type=kind, related_id=it.id)
+    db.commit()
+    return {"message": f"Payment reference {ref} submitted for {label}. KTM-WDC will verify it and confirm by email.",
+            "client_payment_status": it.client_payment_status}
+
+
+@router.post("/freight/{order_id}/submit-payment")
+def submit_freight_payment(order_id: int, payload: ServicePaymentRequest, current_user: User = Depends(require_user),
+                           db: Session = Depends(get_db)):
+    return _submit_service(db, "FREIGHT", order_id, payload, current_user)
+
+
+@router.post("/equipment/{job_id}/submit-payment")
+def submit_equipment_payment(job_id: int, payload: ServicePaymentRequest, current_user: User = Depends(require_user),
+                             db: Session = Depends(get_db)):
+    return _submit_service(db, "EQUIPMENT", job_id, payload, current_user)
 
 
 # ---------------------------------------------------------------------------
@@ -434,6 +558,10 @@ def export_csv(what: str, date_from: Optional[str] = None, date_to: Optional[str
                  f"{r['platform_fee']:.2f}", f"{r['amount_npr']:.2f}", r["status"], r["method"] or "", r["reference"] or "",
                  r["paid_at"] or ""]
                 for r in [_payout_row(db, p) for p in db.query(OwnerPayout).order_by(OwnerPayout.created_at).all()]]
+        for p in db.query(PartnerPayout).order_by(PartnerPayout.created_at).all():
+            rows.append([notification_emails._service_label(p.partner_type, p.related_id), _name(db, p.partner_id), "",
+                         "Prepaid job", f"{p.gross_amount:.2f}", f"{p.platform_fee:.2f}", f"{p.amount_npr:.2f}", p.status,
+                         p.method or "", p.reference or "", _d(p.paid_at) or ""])
         return _csv(f"ktmwdc-payouts-{stamp}.csv", ["Lease", "Owner", "Owner bank", "Period", "Base rent", "KTM-WDC fee 10%",
                                                     "Owner payout 90%", "Status", "Method", "Reference", "Paid on"], rows)
     raise HTTPException(status_code=404, detail="Unknown export. Use ledger, invoices or payouts.")
@@ -516,9 +644,11 @@ def invoice_pdf(invoice_id: int, current_user: User = Depends(require_user), db:
         lb = db.query(LeaseBill).filter(LeaseBill.id == inv.lease_bill_id).first()
         owner_id = lb.client_id if lb else None
     elif inv.freight_order_id:
-        from backend.models import DispatchOrder
         o = db.query(DispatchOrder).filter(DispatchOrder.id == inv.freight_order_id).first()
         owner_id = o.client_id if o else None
+    elif inv.equipment_job_id:
+        j = db.query(EquipmentJob).filter(EquipmentJob.id == inv.equipment_job_id).first()
+        owner_id = j.client_id if j else None
     if owner_id != current_user.id and current_user.role != UserRole.SUPERADMIN:
         raise HTTPException(status_code=404, detail="Invoice not found.")
     kind = "Provisional-Invoice" if inv.is_provisional else "Tax-Invoice"

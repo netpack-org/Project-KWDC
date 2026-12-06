@@ -154,9 +154,9 @@ def test_equipment_operator_and_enhancements():
             u_ids = [u.id for u in db.query(models.User).filter(models.User.email.in_(emails)).all()]
             if created_eq_ids:
                 eq_jobs = db.query(models.EquipmentJob).filter(models.EquipmentJob.equipment_id.in_(created_eq_ids)).all()
-                inv_nums = [f"INV-EQ-{j.id:05d}" for j in eq_jobs]
-                if inv_nums:
-                    db.query(models.TaxInvoice).filter(models.TaxInvoice.invoice_number.in_(inv_nums)).delete(synchronize_session=False)
+                job_ids = [j.id for j in eq_jobs]
+                if job_ids:
+                    db.query(models.TaxInvoice).filter(models.TaxInvoice.equipment_job_id.in_(job_ids)).delete(synchronize_session=False)
                 db.query(models.EquipmentJob).filter(models.EquipmentJob.equipment_id.in_(created_eq_ids)).delete(synchronize_session=False)
                 db.query(models.EquipmentOperator).filter(models.EquipmentOperator.owner_id.in_(u_ids)).delete(synchronize_session=False)
                 db.query(models.HeavyEquipment).filter(models.HeavyEquipment.id.in_(created_eq_ids)).delete(synchronize_session=False)

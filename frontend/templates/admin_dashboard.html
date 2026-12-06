@@ -1718,6 +1718,26 @@
 
           <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
             <div class="p-5 border-b border-slate-200">
+              <h3 class="font-bold text-navy text-base">2b. Fleet &amp; machinery payouts (prepaid jobs)</h3>
+              <p class="text-xs text-slate-500 mt-0.5">When a client prepays a trip or rental to KTM-WDC, the partner's share (job value minus our commission) is paid here — only after the trip is delivered / the rental is completed.</p>
+            </div>
+            <div class="overflow-x-auto"><table class="w-full text-left text-xs sm:text-sm">
+              <thead class="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-200 text-[11px]"><tr>
+                <th class="px-5 py-3"></th><th class="px-5 py-3">Job</th><th class="px-5 py-3">Partner &amp; bank</th><th class="px-5 py-3">Job value</th><th class="px-5 py-3">KTM-WDC fee</th><th class="px-5 py-3">Pay partner</th>
+              </tr></thead>
+              <tbody id="finPartnerPayoutBody" class="divide-y divide-slate-100"></tbody>
+            </table></div>
+            <div class="p-4 border-t border-slate-100 flex flex-wrap gap-2 items-center justify-end">
+              <select id="finPartnerMethod" class="rounded-lg border border-slate-300 px-2 py-1.5 text-xs">
+                <option value="BANK_TRANSFER">Bank transfer</option><option value="CONNECT_IPS">ConnectIPS</option><option value="ESEWA">eSewa</option><option value="KHALTI">Khalti</option><option value="CHEQUE">Cheque</option>
+              </select>
+              <input id="finPartnerRef" placeholder="Bank transfer reference" class="rounded-lg border border-slate-300 px-2 py-1.5 text-xs font-mono">
+              <button onclick="paySelectedPartnerPayouts()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Mark selected as paid</button>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="p-5 border-b border-slate-200">
               <h3 class="font-bold text-navy text-base">3. Refunds due</h3>
               <p class="text-xs text-slate-500 mt-0.5">Security deposits of closed leases, and paid bookings that were rejected. Unpaid rent is suggested as a deduction — you can change it.</p>
             </div>
@@ -3941,7 +3961,7 @@ Locks physical specs and dispatches contract.`)) return;
         const badge = document.getElementById('badgeFinancePending');
         if (badge) badge.textContent = s.pending_verification_count ? s.pending_verification_count : '';
       } catch (err) { showToast(err.message, true); }
-      loadFinancePending(); loadFinancePayouts(); loadFinanceRefunds(); loadFinanceLedger();
+      loadFinancePending(); loadFinancePayouts(); loadFinancePartnerPayouts(); loadFinanceRefunds(); loadFinanceLedger();
     }
     async function loadFinancePending() {
       const tb = document.getElementById('finPendingBody');
@@ -3997,6 +4017,33 @@ Locks physical specs and dispatches contract.`)) return;
       try {
         const d = await finFetch('/api/finance/payouts/pay', { method: 'POST', body: JSON.stringify({ payout_ids: ids, method, reference }) });
         document.getElementById('finPayoutRef').value = '';
+        showToast(d.message); loadFinance();
+      } catch (err) { showToast(err.message, true); }
+    }
+    async function loadFinancePartnerPayouts() {
+      const tb = document.getElementById('finPartnerPayoutBody');
+      try {
+        const rows = await finFetch('/api/finance/partner-payouts?status=DUE');
+        tb.innerHTML = rows.length ? rows.map(p => `<tr>
+            <td class="px-5 py-3">${p.ready ? `<input type="checkbox" class="fin-partner-cb" value="${p.id}">` : ''}</td>
+            <td class="px-5 py-3"><p class="font-semibold text-navy">${escapeHtml(p.job_label)}</p><p class="text-[11px] ${p.ready ? 'text-emerald-700' : 'text-amber-700'}">${p.ready ? 'Work done — ready to pay' : 'Waiting for delivery / completion'}</p></td>
+            <td class="px-5 py-3">${escapeHtml(p.partner_name)}<span class="block text-[10px] font-mono text-slate-500">${escapeHtml(p.partner_bank || 'No bank details on file')}</span></td>
+            <td class="px-5 py-3 font-mono">${npr(p.gross_amount)}</td>
+            <td class="px-5 py-3 font-mono text-amber-700">${npr(p.platform_fee)}</td>
+            <td class="px-5 py-3 font-mono font-bold text-emerald-700">${npr(p.amount_npr)}</td></tr>`).join('')
+          : '<tr><td colspan="6" class="px-5 py-6 text-center text-slate-400">No prepaid jobs waiting for payout.</td></tr>';
+      } catch (err) { tb.innerHTML = `<tr><td colspan="6" class="px-5 py-6 text-center text-red-500">${escapeHtml(err.message)}</td></tr>`; }
+    }
+    async function paySelectedPartnerPayouts() {
+      const ids = [...document.querySelectorAll('.fin-partner-cb:checked')].map(cb => Number(cb.value));
+      const reference = document.getElementById('finPartnerRef').value.trim();
+      const method = document.getElementById('finPartnerMethod').value;
+      if (!ids.length) return showToast('Tick at least one payout first.', true);
+      if (reference.length < 4) return showToast('Enter the transfer reference from your bank.', true);
+      if (!confirm(`Mark ${ids.length} partner payout(s) as paid with reference ${reference}?`)) return;
+      try {
+        const d = await finFetch('/api/finance/partner-payouts/pay', { method: 'POST', body: JSON.stringify({ payout_ids: ids, method, reference }) });
+        document.getElementById('finPartnerRef').value = '';
         showToast(d.message); loadFinance();
       } catch (err) { showToast(err.message, true); }
     }

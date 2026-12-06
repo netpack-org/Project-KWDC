@@ -217,6 +217,12 @@ def ensure_db_schema_extensions():
         add_col_if_missing("tax_invoices", "fiscal_year", "VARCHAR(10)")
         add_col_if_missing("tax_invoices", "is_provisional", "BOOLEAN DEFAULT 1" if is_sqlite else "BOOLEAN DEFAULT TRUE")
         add_col_if_missing("payment_transactions", "reference_id", "INTEGER")
+        add_col_if_missing("tax_invoices", "equipment_job_id", "INTEGER")
+        for _t in ("dispatch_orders", "equipment_jobs"):
+            add_col_if_missing(_t, "client_payment_status", "VARCHAR(20) DEFAULT 'UNPAID'")
+            add_col_if_missing(_t, "client_payment_method", "VARCHAR(30)")
+            add_col_if_missing(_t, "client_payment_ref", "VARCHAR(120)")
+            add_col_if_missing(_t, "client_paid_at", "TIMESTAMP")
 
         if not is_sqlite:
             try:
@@ -234,6 +240,81 @@ def ensure_db_schema_extensions():
 
 _db_initialized = False
 
+LEGACY_ADMIN_EMAIL = "admin@kwdc.com.np"
+
+
+def sync_master_admin(db, models, bcrypt) -> None:
+    """
+    Make sure a SuperAdmin exists.
+
+    - ADMIN_EMAIL set (Vercel): that address is the master admin. The old built-in admin@kwdc.com.np
+      account is renamed to it (keeps its history), or a new admin is created.
+    - ADMIN_PASSWORD set: applied once per new value. Changing it in Vercel resets the admin password;
+      changing the password inside the app afterwards is NOT overwritten on the next restart.
+    - Nothing set (local / tests): the built-in admin@kwdc.com.np / Admin@123 is used.
+    Passwords are never printed.
+    """
+    import hashlib
+
+    env_email = (os.getenv("ADMIN_EMAIL") or "").strip().lower()
+    env_password = os.getenv("ADMIN_PASSWORD") or ""
+    env_name = (os.getenv("ADMIN_NAME") or "").strip()
+    env_phone = (os.getenv("ADMIN_PHONE") or "").strip()
+
+    if not env_email:
+        admin = db.query(models.User).filter(models.User.email == LEGACY_ADMIN_EMAIL).first()
+        if not admin and not db.query(models.User).filter(models.User.role == models.UserRole.SUPERADMIN).first():
+            admin = models.User(
+                email=LEGACY_ADMIN_EMAIL, phone_number="+977-9801000001", full_name="KTM-WDC Master Admin",
+                hashed_password=bcrypt.hashpw(b"Admin@123", bcrypt.gensalt()).decode("utf-8"),
+                role=models.UserRole.SUPERADMIN, is_active=True, is_verified=True,
+                kyc_status=models.KycStatus.VERIFIED,
+            )
+            db.add(admin)
+            print(f"[DATABASE INIT] Built-in Master Admin created ({LEGACY_ADMIN_EMAIL}). Set ADMIN_EMAIL/ADMIN_PASSWORD for production.")
+        return
+
+    admin = db.query(models.User).filter(models.User.email == env_email).first()
+    if admin and admin.role != models.UserRole.SUPERADMIN:
+        print(f"[DATABASE INIT] WARNING: ADMIN_EMAIL belongs to a non-admin account; it was NOT made admin. Use another e-mail.")
+        return
+    if not admin:
+        legacy = db.query(models.User).filter(models.User.email == LEGACY_ADMIN_EMAIL).first()
+        if legacy:
+            legacy.email = env_email
+            admin = legacy
+            print("[DATABASE INIT] Master Admin e-mail moved to ADMIN_EMAIL.")
+        else:
+            if not env_password:
+                print("[DATABASE INIT] WARNING: ADMIN_EMAIL is set without ADMIN_PASSWORD; no admin created.")
+                return
+            phone = env_phone or "+977-9801000001"
+            if db.query(models.User).filter(models.User.phone_number == phone).first():
+                phone = f"+977-98010{abs(hash(env_email)) % 100000:05d}"
+            admin = models.User(
+                email=env_email, phone_number=phone, full_name=env_name or "KTM-WDC Master Admin",
+                hashed_password="!", role=models.UserRole.SUPERADMIN, is_active=True, is_verified=True,
+                kyc_status=models.KycStatus.VERIFIED,
+            )
+            db.add(admin)
+            print("[DATABASE INIT] Master Admin created from ADMIN_EMAIL.")
+    if env_name and admin.full_name in (None, "", "KTM-WDC Master Admin"):
+        admin.full_name = env_name
+    if env_phone and admin.phone_number != env_phone and not db.query(models.User).filter(
+            models.User.phone_number == env_phone, models.User.id != (admin.id or 0)).first():
+        admin.phone_number = env_phone
+    admin.is_active = True
+
+    if env_password:
+        if len(env_password) < 8:
+            print("[DATABASE INIT] WARNING: ADMIN_PASSWORD is shorter than 8 characters and was ignored.")
+            return
+        marker = "admin-env-password:" + hashlib.sha256(f"{env_email}|{env_password}".encode()).hexdigest()[:40]
+        if not db.query(models.EmailEventLog.id).filter(models.EmailEventLog.event_key == marker).first():
+            admin.hashed_password = bcrypt.hashpw(env_password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+            db.add(models.EmailEventLog(event_key=marker))
+            print("[DATABASE INIT] Master Admin password set from ADMIN_PASSWORD.")
+
 
 def init_db_if_needed():
     global _db_initialized
@@ -246,22 +327,8 @@ def init_db_if_needed():
         ensure_db_schema_extensions()
         db = SessionLocal()
 
-        # 1. Master SuperAdmin
-        admin = db.query(models.User).filter(models.User.email == "admin@kwdc.com.np").first()
-        if not admin:
-            hashed = bcrypt.hashpw(b"Admin@123", bcrypt.gensalt()).decode("utf-8")
-            admin = models.User(
-                email="admin@kwdc.com.np",
-                phone_number="+977-9801000001",
-                full_name="KTM-WDC Master Admin",
-                hashed_password=hashed,
-                role=models.UserRole.SUPERADMIN,
-                is_active=True,
-                is_verified=True,
-                kyc_status=models.KycStatus.VERIFIED
-            )
-            db.add(admin)
-            print("[DATABASE INIT] Master Admin created: admin@kwdc.com.np / Admin@123")
+        # 1. Master SuperAdmin (real e-mail + password can come from ADMIN_EMAIL / ADMIN_PASSWORD)
+        sync_master_admin(db, models, bcrypt)
 
         # Optional Demo/Audit Users (only seeded if SEED_AUDIT_USERS=true)
         if os.getenv("SEED_AUDIT_USERS", "false").lower() == "true":

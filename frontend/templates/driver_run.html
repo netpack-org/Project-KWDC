@@ -594,6 +594,16 @@
     // -------------------------------------------------------------
     // Load Active Trip
     // -------------------------------------------------------------
+    async function markCashCollected(orderId, fare) {
+      if (!confirm(`Did you receive Rs. ${Number(fare).toLocaleString('en-IN')} in cash from the client?`)) return;
+      try {
+        const res = await fetch(`/api/fleet/driver/trips/${orderId}/cash-collected`, { method: 'POST', headers: getDriverHeaders() });
+        const d = await res.json();
+        showToast(res.ok ? d.message : (d.detail || 'Could not save.'), !res.ok);
+        if (res.ok) loadActiveTrip();
+      } catch (e) { showToast('Network error: ' + e.message, true); }
+    }
+
     async function loadActiveTrip() {
       try {
         const res = await fetch('/api/fleet/driver/active-trip', {
@@ -656,6 +666,27 @@
         if (fareEl) {
           const fare = Number(trip.agreed_fare_npr || 0);
           fareEl.textContent = `Rs. ${fare.toLocaleString('en-IN')}` + (isIndependent ? ` (Net: Rs. ${Number(trip.net_retained_npr || fare).toLocaleString('en-IN')})` : '');
+          let noteEl = document.getElementById('tripPaymentNote');
+          if (!noteEl) {
+            noteEl = document.createElement('p');
+            noteEl.id = 'tripPaymentNote';
+            fareEl.insertAdjacentElement('afterend', noteEl);
+          }
+          noteEl.className = trip.prepaid_to_kwdc
+            ? 'mt-1 text-[11px] font-bold text-[#047857] bg-[#ecfdf5] border border-[#a7f3d0] rounded px-2 py-1'
+            : 'mt-1 text-[11px] text-[#64748b]';
+          noteEl.textContent = trip.payment_note || '';
+          let cashBtn = document.getElementById('tripCashBtn');
+          if (!cashBtn) {
+            cashBtn = document.createElement('button');
+            cashBtn.id = 'tripCashBtn';
+            cashBtn.type = 'button';
+            cashBtn.className = 'mt-1 px-3 py-1.5 rounded-[6px] bg-[#0f172a] hover:bg-[#1e293b] text-white text-[11px] font-bold';
+            noteEl.insertAdjacentElement('afterend', cashBtn);
+          }
+          cashBtn.textContent = `Cash collected (Rs. ${fare.toLocaleString('en-IN')})`;
+          cashBtn.classList.toggle('hidden', !trip.can_mark_cash);
+          cashBtn.onclick = () => markCashCollected(trip.id, fare);
         }
 
         // Status Badge (uppercase safe)

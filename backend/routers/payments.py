@@ -110,6 +110,22 @@ def _apply_successful_payment(db: Session, txn: PaymentTransaction, gateway_ref:
             notification_emails.payment_received_admin(db, bill.booking, payer, label, txn.amount_npr, ref_text)
         return
 
+    if txn.purpose in ("FREIGHT_FARE", "EQUIPMENT_RENTAL"):
+        from backend.models import DispatchOrder, EquipmentJob
+        kind = "FREIGHT" if txn.purpose == "FREIGHT_FARE" else "EQUIPMENT"
+        model = DispatchOrder if kind == "FREIGHT" else EquipmentJob
+        item = db.query(model).filter(model.id == txn.reference_id).first()
+        if item:
+            finance_service.confirm_service_payment(db, kind, item, method=txn.gateway, reference=ref_text)
+            notify_superadmins(db, event_type="ADMIN_PAYMENT_SUBMITTED",
+                               title=f"Online payment: {notification_emails._service_label(kind, item.id)}",
+                               message=f"Rs. {txn.amount_npr:,.2f} received via {label} ({ref_text}).",
+                               related_type=kind, related_id=item.id)
+        db.commit()
+        if item and payer:
+            notification_emails.service_payment_confirmed(db, kind, item, payer, label)
+        return
+
     if txn.purpose == "INSURANCE_PREMIUM":
         from backend.models import StockInsurancePolicy
         policy = db.query(StockInsurancePolicy).filter(StockInsurancePolicy.id == txn.reference_id).first()
@@ -286,6 +302,52 @@ def initiate_bill_payment(
     return _start_checkout(db, request, current_user, cfg, purpose="LEASE_BILL", amount=float(bill.amount_npr),
                            booking_id=bill.booking_id, reference_id=bill.id,
                            order_name=f"KTM-WDC Rent {bill.bill_number}", id_prefix=f"KB{bill.id}")
+
+
+@router.post("/freight/{order_id}/initiate")
+def initiate_freight_payment(
+    order_id: int,
+    payload: InitiatePaymentRequest,
+    request: Request,
+    current_user: User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    from backend.models import DispatchOrder
+    from backend.services import finance_service
+    cfg = _enabled_cfg(payload.gateway)
+    order = db.query(DispatchOrder).filter(DispatchOrder.id == order_id).first()
+    if not order or order.client_id != current_user.id:
+        raise HTTPException(status_code=404, detail="Freight order not found.")
+    err = finance_service.freight_payable_error(order)
+    if err:
+        raise HTTPException(status_code=400, detail=err)
+    return _start_checkout(db, request, current_user, cfg, purpose="FREIGHT_FARE",
+                           amount=finance_service.service_amount("FREIGHT", order), booking_id=None,
+                           reference_id=order.id, order_name=f"KTM-WDC Freight FRT-2083-{order.id:04d}",
+                           id_prefix=f"KF{order.id}")
+
+
+@router.post("/equipment/{job_id}/initiate")
+def initiate_equipment_payment(
+    job_id: int,
+    payload: InitiatePaymentRequest,
+    request: Request,
+    current_user: User = Depends(require_user),
+    db: Session = Depends(get_db),
+):
+    from backend.models import EquipmentJob
+    from backend.services import finance_service
+    cfg = _enabled_cfg(payload.gateway)
+    job = db.query(EquipmentJob).filter(EquipmentJob.id == job_id).first()
+    if not job or job.client_id != current_user.id:
+        raise HTTPException(status_code=404, detail="Rental not found.")
+    err = finance_service.equipment_payable_error(job)
+    if err:
+        raise HTTPException(status_code=400, detail=err)
+    return _start_checkout(db, request, current_user, cfg, purpose="EQUIPMENT_RENTAL",
+                           amount=finance_service.service_amount("EQUIPMENT", job), booking_id=None,
+                           reference_id=job.id, order_name=f"KTM-WDC Machinery EQJOB-2083-{job.id:04d}",
+                           id_prefix=f"KE{job.id}")
 
 
 @router.post("/insurance/{policy_id}/initiate")

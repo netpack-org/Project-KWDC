@@ -2963,16 +2963,18 @@ def get_my_tax_invoices(
     db: Session = Depends(get_db)
 ):
     """Returns real IRD Schedule 13 Tax Invoices linked to the client's storage leases and freight orders."""
-    from backend.models import LeaseBill
+    from backend.models import EquipmentJob, LeaseBill
     invoices = (
         db.query(TaxInvoice)
         .outerjoin(WarehouseRequest, TaxInvoice.storage_booking_id == WarehouseRequest.id)
         .outerjoin(DispatchOrder, TaxInvoice.freight_order_id == DispatchOrder.id)
         .outerjoin(LeaseBill, TaxInvoice.lease_bill_id == LeaseBill.id)
+        .outerjoin(EquipmentJob, TaxInvoice.equipment_job_id == EquipmentJob.id)
         .filter(
             (WarehouseRequest.client_id == current_user.id) |
             (DispatchOrder.client_id == current_user.id) |
-            (LeaseBill.client_id == current_user.id)
+            (LeaseBill.client_id == current_user.id) |
+            (EquipmentJob.client_id == current_user.id)
         )
         .order_by(TaxInvoice.issued_at.desc(), TaxInvoice.id.desc())
         .all()
@@ -2998,7 +3000,8 @@ def get_my_tax_invoices(
             "payment_status": inv.payment_status.value if hasattr(inv.payment_status, "value") else str(inv.payment_status),
             "issued_at": inv.issued_at.strftime("%Y-%m-%d %H:%M") if inv.issued_at else "",
             "is_provisional": bool(inv.is_provisional),
-            "kind": "Monthly rent" if inv.lease_bill_id else ("Freight" if inv.freight_order_id else "First payment"),
+            "kind": ("Monthly rent" if inv.lease_bill_id else "Freight" if inv.freight_order_id
+                     else "Machinery rental" if inv.equipment_job_id else "First payment"),
             "pdf_url": None if str(inv.invoice_number or "").startswith("DRAFT") else f"/api/finance/invoices/{inv.id}/pdf",
         })
     return out

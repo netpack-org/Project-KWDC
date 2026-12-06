@@ -261,34 +261,23 @@ def book_heavy_equipment(
     db.commit()
     db.refresh(job)
 
-    import random
-    inv_num = f"INV-EQ-{job.id:05d}"
-    if db.query(TaxInvoice).filter(TaxInvoice.invoice_number == inv_num).first():
-        inv_num = f"INV-EQ-{job.id:05d}-{random.randint(100, 999)}"
-    vat_data = generate_ird_tax_invoice(
-        invoice_number=inv_num,
-        buyer_name=current_user.company_name or current_user.full_name,
-        buyer_pan=current_user.kyc_pan_vat or "UNREGISTERED",
-        service_type="EQUIPMENT_RENTAL",
-        base_tariff=base_cost,
-        margin_percent=0.10
-    )
     invoice = TaxInvoice(
-        invoice_number=inv_num,
+        invoice_number=f"DRAFT-EQ-{job.id:05d}",
+        equipment_job_id=job.id,
         buyer_name=current_user.company_name or current_user.full_name,
         buyer_pan_vat=current_user.kyc_pan_vat,
         taxable_base_amount=base_cost,
-        kwdc_admin_margin=platform_fee,
+        kwdc_admin_margin=0.0,
         vat_13_percent=vat_amt,
         gross_total_npr=total_cost,
-        qr_payload=vat_data["qr_payload"],
+        qr_payload="-",
         payment_status=PaymentStatus.UNPAID
     )
     db.add(invoice)
     db.commit()
 
     return {
-        "message": f"Booked {eq.model_name} ({payload.duration_units} {dtype.lower()} units). Schedule 13 VAT invoice issued.",
+        "message": f"Booked {eq.model_name} ({payload.duration_units} {dtype.lower()} units). Pay online or by bank transfer from My Rentals; your invoice is issued when payment is confirmed.",
         "job_id": job.id,
         "job_ref": f"EQJOB-2083-{job.id:04d}",
         "base_cost_npr": base_cost,
@@ -315,6 +304,8 @@ def get_client_equipment_rentals(
             "site_address": getattr(j, "site_address", "Kathmandu"),
             "total_cost_npr": j.total_cost_npr,
             "status": j.status,
+            "client_payment_status": j.client_payment_status or "UNPAID",
+            "client_payment_ref": j.client_payment_ref,
             "start_date": j.start_date.strftime("%Y-%m-%d") if j.start_date else "-"
         }
         for j in jobs

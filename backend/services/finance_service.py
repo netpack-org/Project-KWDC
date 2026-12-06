@@ -149,7 +149,9 @@ def tax_invoice_pdf(db: Session, inv: TaxInvoice) -> bytes:
             desc = (f"Warehouse storage rent {bill.period_start.strftime('%d %b %Y')} – {bill.period_end.strftime('%d %b %Y')} "
                     f"— {getattr(getattr(b, 'warehouse', None), 'title', 'KTM-WDC facility')}, bill {bill.bill_number}")
     elif inv.freight_order_id:
-        desc = f"Freight service, order #{inv.freight_order_id}"
+        desc = f"Freight transport, order FRT-2083-{inv.freight_order_id:04d} (zero-VAT trip fare)"
+    elif getattr(inv, "equipment_job_id", None):
+        desc = f"Heavy equipment rental, job EQJOB-2083-{inv.equipment_job_id:04d}"
     title = "PROVISIONAL INVOICE" if provisional else "TAX INVOICE"
     note = ("KTM-WDC is completing company and VAT registration. This is a provisional invoice / payment receipt "
             "and NOT an IRD tax invoice. A tax invoice will be issued once registration is complete. "
@@ -490,6 +492,159 @@ def pending_commission_item_ids(db: Session, partner_type: str, partner_id: int)
                                                  CommissionPayment.status == "SUBMITTED").all():
         ids.update(json.loads(cp.item_ids_json or "[]"))
     return ids
+
+
+# ---------------------------------------------------------------------------
+# Freight fare & machinery rental prepaid to KTM-WDC
+# ---------------------------------------------------------------------------
+
+def service_amount(kind: str, item) -> float:
+    if kind == "FREIGHT":
+        return round(float(item.base_freight_tariff or item.client_offered_fare_npr or item.total_fare_npr or 0), 2)
+    return round(float(item.total_cost_npr or 0), 2)
+
+
+def freight_payable_error(order) -> Optional[str]:
+    st = str(getattr(order.status, "value", order.status))
+    if st == "CANCELLED":
+        return "This freight order was cancelled."
+    if not order.fleet_partner_id or st == "REQUESTED":
+        return "The fare can be paid once a carrier has accepted the order."
+    if (order.client_payment_status or "UNPAID") == "PAID":
+        return "This fare is already paid."
+    if order.client_payment_status == "CASH_COLLECTED":
+        return "The driver already collected this fare in cash."
+    if order.client_payment_status == "SUBMITTED":
+        return "A payment for this order is already waiting for verification."
+    return None
+
+
+def mark_cash_collected(order) -> None:
+    """COD: the driver/rider took the fare in cash. KTM-WDC received nothing, so the partner still owes the commission."""
+    st = order.client_payment_status or "UNPAID"
+    if st == "PAID":
+        raise ValueError("This trip is PREPAID to KTM-WDC. Do not collect cash.")
+    if st == "SUBMITTED":
+        raise ValueError("The client has paid online / by bank and it is being verified. Do not collect cash.")
+    if st == "CASH_COLLECTED":
+        return
+    if str(getattr(order.status, "value", order.status)) in ("REQUESTED", "CANCELLED"):
+        raise ValueError("This trip is not active.")
+    order.client_payment_status = "CASH_COLLECTED"
+    order.client_payment_method = "CASH"
+    order.client_paid_at = utcnow()
+
+
+def equipment_payable_error(job) -> Optional[str]:
+    if (job.status or "").upper() == "CANCELLED":
+        return "This rental was cancelled."
+    if (job.client_payment_status or "UNPAID") == "PAID":
+        return "This rental is already paid."
+    if job.client_payment_status == "SUBMITTED":
+        return "A payment for this rental is already waiting for verification."
+    return None
+
+
+def submit_service_payment(item, method: str, reference: str) -> None:
+    item.client_payment_status = "SUBMITTED"
+    item.client_payment_method = (method or "BANK_TRANSFER")[:30]
+    item.client_payment_ref = (reference or "")[:120]
+
+
+def reject_service_payment(item) -> None:
+    item.client_payment_status = "UNPAID"
+    item.client_payment_ref = None
+
+
+def _service_invoice(db: Session, kind: str, item, client: Optional[User]) -> TaxInvoice:
+    if kind == "FREIGHT":
+        inv = db.query(TaxInvoice).filter(TaxInvoice.freight_order_id == item.id).first()
+        total = service_amount("FREIGHT", item)
+        taxable, vat = total, 0.0                     # freight fare is zero-VAT on this platform
+        draft = f"DRAFT-FR-{item.id:05d}"
+    else:
+        inv = db.query(TaxInvoice).filter(TaxInvoice.equipment_job_id == item.id).first()
+        total = service_amount("EQUIPMENT", item)
+        vat = round(float(item.vat_13_percent or 0), 2)
+        taxable = round(total - vat, 2)
+        draft = f"DRAFT-EQ-{item.id:05d}"
+    if not inv:
+        inv = TaxInvoice(invoice_number=draft, buyer_name=getattr(client, "company_name", None) or getattr(client, "full_name", "Client"),
+                         buyer_pan_vat=getattr(client, "kyc_pan_vat", None), taxable_base_amount=taxable,
+                         kwdc_admin_margin=0.0, vat_13_percent=vat, gross_total_npr=total, qr_payload="-",
+                         payment_status=PaymentStatus.UNPAID)
+        if kind == "FREIGHT":
+            inv.freight_order_id = item.id
+        else:
+            inv.equipment_job_id = item.id
+        db.add(inv)
+        db.flush()
+    return _stamp_invoice(db, inv)
+
+
+def confirm_service_payment(db: Session, kind: str, item, *, method: str, reference: str,
+                            verified_by: Optional[User] = None) -> Optional[TaxInvoice]:
+    """kind FREIGHT (DispatchOrder) or EQUIPMENT (EquipmentJob). Idempotent."""
+    from backend.models import PartnerPayout
+    category = "FREIGHT_FARE" if kind == "FREIGHT" else "EQUIPMENT_RENTAL"
+    if db.query(FinanceEntry.id).filter(FinanceEntry.category == category, FinanceEntry.related_id == item.id).first():
+        item.client_payment_status = "PAID"
+        return (db.query(TaxInvoice).filter(TaxInvoice.freight_order_id == item.id).first() if kind == "FREIGHT"
+                else db.query(TaxInvoice).filter(TaxInvoice.equipment_job_id == item.id).first())
+    client = db.query(User).filter(User.id == item.client_id).first()
+    item.client_payment_status = "PAID"
+    item.client_payment_method = (method or "BANK_TRANSFER")[:30]
+    if reference:
+        item.client_payment_ref = reference[:120]
+    item.client_paid_at = utcnow()
+    inv = _service_invoice(db, kind, item, client)
+    total = service_amount(kind, item)
+    record_entry(db, "IN", category, total, method=method, reference=item.client_payment_ref, party_user_id=item.client_id,
+                 related_type=kind, related_id=item.id, invoice_number=inv.invoice_number,
+                 recorded_by_id=getattr(verified_by, "id", None))
+    # KTM-WDC now holds the money: its commission is settled, and the partner's share becomes a payout.
+    if kind == "FREIGHT":
+        partner_id = item.fleet_partner_id
+        fee = round(float(item.kwdc_margin_amount or 0), 2)
+        gross = total
+    else:
+        eq = item.equipment
+        partner_id = eq.owner_id if eq else None
+        fee = round(float(item.platform_fee_npr or 0), 2)
+        gross = round(float(item.base_cost_npr or 0), 2)
+    item.commission_settled = True
+    if hasattr(item, "commission_settled_at"):
+        item.commission_settled_at = datetime.now(timezone.utc)
+    key = f"{kind.lower()}:{item.id}"
+    if partner_id and not db.query(PartnerPayout.id).filter(PartnerPayout.source_key == key).first():
+        db.add(PartnerPayout(partner_type=kind, partner_id=partner_id, related_id=item.id, source_key=key,
+                             gross_amount=gross, platform_fee=fee, amount_npr=round(max(0.0, gross - fee), 2), status="DUE"))
+    return inv
+
+
+def partner_payout_ready(db: Session, p) -> bool:
+    """A prepaid job's payout can be paid once the work is done."""
+    from backend.models import DispatchOrder, EquipmentJob
+    if p.partner_type == "FREIGHT":
+        o = db.query(DispatchOrder).filter(DispatchOrder.id == p.related_id).first()
+        return bool(o and str(getattr(o.status, "value", o.status)) == "DELIVERED")
+    j = db.query(EquipmentJob).filter(EquipmentJob.id == p.related_id).first()
+    return bool(j and (j.status or "").upper() == "COMPLETED")
+
+
+def pay_partner_payout(db: Session, p, *, method: str, reference: str, paid_by: User):
+    if p.status == "PAID":
+        return p
+    p.status = "PAID"
+    p.method = method
+    p.reference = (reference or "")[:120]
+    p.paid_at = utcnow()
+    p.paid_by_id = paid_by.id
+    record_entry(db, "OUT", f"{p.partner_type}_PARTNER_PAYOUT", p.amount_npr, method=method, reference=reference,
+                 party_user_id=p.partner_id, related_type="PARTNER_PAYOUT", related_id=p.id,
+                 note=f"{'Trip FRT-2083-' if p.partner_type == 'FREIGHT' else 'Rental EQJOB-2083-'}{p.related_id:04d}",
+                 recorded_by_id=paid_by.id)
+    return p
 
 
 # ---------------------------------------------------------------------------

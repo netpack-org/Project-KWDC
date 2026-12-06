@@ -1056,7 +1056,19 @@ def _serialize_driver_trip(order: DispatchOrder, driver: Driver) -> dict:
         }
         for s in sorted(order.stops or [], key=lambda x: x.stop_sequence)
     ]
+    pay_st = getattr(order, "client_payment_status", None) or "UNPAID"
+    prepaid = pay_st == "PAID"
+    notes = {
+        "PAID": "PREPAID to KTM-WDC — do NOT collect cash. KTM-WDC pays your share after delivery.",
+        "SUBMITTED": "Client paid online / by bank (being verified) — do NOT collect cash.",
+        "CASH_COLLECTED": f"Cash Rs. {agreed_fare:,.2f} collected (COD).",
+    }
     return {
+        "prepaid_to_kwdc": prepaid,
+        "client_payment_status": pay_st,
+        "can_mark_cash": pay_st == "UNPAID",
+        "cash_to_collect_npr": agreed_fare if pay_st == "UNPAID" else 0.0,
+        "payment_note": notes.get(pay_st, f"COD: collect Rs. {agreed_fare:,.2f} in cash, then tap 'Cash collected'."),
         "id": order.id,
         "order_id": order.id,
         "order_number": f"FRT-2083-{order.id:04d}",
@@ -1391,6 +1403,44 @@ def update_driver_location(
     return {"status": "ok", "timestamp": now.isoformat()}
 
 
+def _cash_collected(db: Session, order) -> dict:
+    from backend.services import finance_service
+    try:
+        finance_service.mark_cash_collected(order)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    db.commit()
+    fare = round(float(order.base_freight_tariff or order.total_fare_npr or 0), 2)
+    return {"message": f"Cash Rs. {fare:,.2f} recorded as collected for FRT-2083-{order.id:04d}.",
+            "client_payment_status": order.client_payment_status}
+
+
+@router.post("/driver/trips/{order_id}/cash-collected")
+def driver_mark_cash_collected(
+    order_id: int,
+    current_driver: Driver = Depends(require_driver),
+    db: Session = Depends(get_db)
+):
+    """COD: driver / rider confirms the client paid the trip fare in cash."""
+    order = db.query(DispatchOrder).filter(DispatchOrder.id == order_id).first()
+    if not order or order.driver_id != current_driver.id:
+        raise HTTPException(status_code=404, detail="Trip not found.")
+    return _cash_collected(db, order)
+
+
+@router.post("/orders/{order_id}/cash-collected")
+def partner_mark_cash_collected(
+    order_id: int,
+    current_user: User = Depends(require_fleet_partner),
+    db: Session = Depends(get_db)
+):
+    """COD: fleet partner confirms the trip fare was collected in cash."""
+    order = db.query(DispatchOrder).filter(DispatchOrder.id == order_id).first()
+    if not order or order.fleet_partner_id != current_user.id:
+        raise HTTPException(status_code=404, detail="Order not found.")
+    return _cash_collected(db, order)
+
+
 @router.post("/driver/trips/{order_id}/complete")
 def complete_driver_trip(
     order_id: int,
@@ -1489,7 +1539,8 @@ def get_fleet_earnings(
             "platform_fee": fee,
             "net_payout": round(max(0.0, fare - fee), 2),
             "commission_settled": is_paid,
-            "status": "SETTLED" if is_paid else ("BEING VERIFIED" if o.id in verifying else ("DUE TO KTM-WDC" if o.status == FreightStatus.DELIVERED else "IN PROGRESS")),
+            "status": ("PREPAID — KTM-WDC PAYS YOU" if (o.client_payment_status or "") == "PAID" else
+                       "SETTLED" if is_paid else ("BEING VERIFIED" if o.id in verifying else ("DUE TO KTM-WDC" if o.status == FreightStatus.DELIVERED else "IN PROGRESS"))),
             "payout_method": "Direct COD / ConnectIPS -> KTM-WDC Commission"
         })
 
@@ -1756,7 +1807,9 @@ def get_client_dispatch_orders(
             "consignee_signature_url": getattr(o, "consignee_signature_url", None),
             "reassignment_reason": getattr(o, "reassignment_reason", None),
             "last_telemetry_at": o.last_telemetry_at.strftime("%Y-%m-%d %H:%M") if o.last_telemetry_at else None,
-            "created_at": o.created_at.strftime("%Y-%m-%d %H:%M") if o.created_at else "Today"
+            "created_at": o.created_at.strftime("%Y-%m-%d %H:%M") if o.created_at else "Today",
+            "client_payment_status": o.client_payment_status or "UNPAID",
+            "client_payment_ref": o.client_payment_ref,
         })
 
     return results

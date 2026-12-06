@@ -674,6 +674,45 @@ def commission_verified(cp, partner, approved: bool) -> bool:
                          "submit again from your portal.</p>" + _details_table(rows), tone="#9a3412"))
 
 
+def _service_label(kind: str, item_id: int) -> str:
+    return f"Freight order FRT-2083-{item_id:04d}" if kind == "FREIGHT" else f"Machinery rental EQJOB-2083-{item_id:04d}"
+
+
+@_safe
+def service_payment_confirmed(db, kind: str, item, client, method: str = "") -> bool:
+    from backend.models import TaxInvoice
+    inv = (db.query(TaxInvoice).filter(TaxInvoice.freight_order_id == item.id).first() if kind == "FREIGHT"
+           else db.query(TaxInvoice).filter(TaxInvoice.equipment_job_id == item.id).first())
+    att = _invoice_attachment(db, inv)
+    from backend.services.finance_service import service_amount
+    rows = [("For", _service_label(kind, item.id)), ("Amount", f"Rs. {service_amount(kind, item):,.2f}"),
+            ("Method", method or item.client_payment_method), ("Reference", item.client_payment_ref),
+            ("Invoice No.", getattr(inv, "invoice_number", ""))]
+    extra = ("<p>The driver will <strong>not</strong> ask you for cash for this trip.</p>" if kind == "FREIGHT" else "")
+    return _send(client.email, client.full_name, f"KTM-WDC: Payment confirmed — {_service_label(kind, item.id)}",
+                 _layout("Payment confirmed",
+                         f"<p>Namaste <strong>{escape(client.full_name or '')}</strong>,</p>"
+                         "<p>Your payment is <strong style='color:#16a34a;'>confirmed</strong>. Thank you.</p>" + extra
+                         + _details_table(rows) + ("<p>Your invoice is attached.</p>" if att else ""),
+                         ("Open Client Hub", site_url("/marketplace")), tone="#166534"),
+                 attachments=[att] if att else None)
+
+
+@_safe
+def partner_payout_sent(payout, partner) -> bool:
+    rows = [("For", _service_label(payout.partner_type, payout.related_id)),
+            ("Job value", f"Rs. {float(payout.gross_amount or 0):,.2f}"),
+            ("KTM-WDC commission", f"Rs. {float(payout.platform_fee or 0):,.2f}"),
+            ("Paid to you", f"Rs. {float(payout.amount_npr or 0):,.2f}"), ("Method", payout.method),
+            ("Transaction Ref.", payout.reference)]
+    return _send(partner.email, partner.full_name, f"KTM-WDC: Payout of Rs. {float(payout.amount_npr or 0):,.0f} sent",
+                 _layout("Your payout has been sent",
+                         f"<p>Namaste <strong>{escape(partner.full_name or '')}</strong>,</p>"
+                         "<p>The client prepaid this job to KTM-WDC. We have sent you your share "
+                         "(our commission is already deducted, so nothing is due from you).</p>"
+                         + _details_table(rows), tone="#166534"))
+
+
 @_safe
 def lease_closed(booking, client, refund=None) -> bool:
     wh = getattr(booking, "warehouse", None)
