@@ -530,8 +530,7 @@
     }
 
     async function settleEqCommission() {
-      const ref = prompt('First pay the commission due to KTM-WDC (bank transfer / eSewa / Khalti).
-Then enter the transaction reference here. KTM-WDC will verify it:', '');
+      const ref = prompt('First pay the commission due to KTM-WDC (bank transfer / eSewa / Khalti).\nThen enter the transaction reference here. KTM-WDC will verify it:', '');
       if (ref === null) return;
       if (ref.trim().length < 4) { showToast('Please enter the transaction reference.', true); return; }
       const res = await fetch(`/api/equipment/commission/settle?payment_ref=${encodeURIComponent(ref.trim())}`, { method: 'POST', headers: getAuthHeaders() });
@@ -690,5 +689,6 @@ Then enter the transaction reference here. KTM-WDC will verify it:', '');
   </script>
   <script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script>
   <script src="/static/js/kwdc_portal_ui.js?v=20261205b"></script>
+  <script src="/static/js/kwdc_notify.js?v=20261206a"></script>
 </body>
 </html>

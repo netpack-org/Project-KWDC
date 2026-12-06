@@ -3592,7 +3592,7 @@ Locks physical specs and dispatches contract.`)) return;
     async function openAdminPriorNotif(notifId) {
       dismissAdminPriorPopup(notifId);
       await markAdminNotificationRead(notifId, false);
-      switchTab('notifications');
+      switchTab('notifications');  // fallback; pop-ups now use kwdcOpenNotif
     }
 
     async function markAdminNotificationRead(notifId, reloadList = true) {
@@ -3615,6 +3615,8 @@ Locks physical specs and dispatches contract.`)) return;
     }
 
     function renderAdminPriorPopup(n) {
+      // Compact pop-ups (max 2, bottom-right, fade after 12 s); a click opens the related tab.
+      if (typeof window.kwdcShowNotifPopup === 'function') { window.kwdcShowNotifPopup(n); return; }
       const popWrap = document.getElementById('adminPriorPopupContainer');
       if (!popWrap) return;
       if (document.getElementById(`adminPriorPopup-${n.id}`)) return;
@@ -3677,7 +3679,7 @@ Locks physical specs and dispatches contract.`)) return;
             feed.innerHTML = `<div class="px-5 py-8 text-center text-xs text-slate-400">${filterMode === 'unread' ? 'All notifications have been read.' : 'No platform notifications yet.'}</div>`;
           } else {
             feed.innerHTML = filteredList.map(n => `
-              <div class="px-5 py-3.5 flex items-start justify-between gap-3 ${n.is_read ? 'bg-white' : 'bg-orange-50/40'} hover:bg-slate-50 transition">
+              <div onclick="kwdcOpenNotif(${n.id}, '${String(n.event_type || '').replace(/[^A-Z_]/g, '')}', '${String(n.related_type || '').replace(/[^A-Z_]/g, '')}')" title="Open" style="cursor:pointer" class="px-5 py-3.5 flex items-start justify-between gap-3 ${n.is_read ? 'bg-white' : 'bg-orange-50/40'} hover:bg-slate-50 transition">
                 <div class="min-w-0">
                   <div class="flex items-center gap-2 flex-wrap">
                     ${!n.is_read ? '<span class="w-2 h-2 rounded-full bg-[#f97316] shrink-0"></span>' : ''}
@@ -3687,7 +3689,7 @@ Locks physical specs and dispatches contract.`)) return;
                   <p class="text-xs text-slate-600 mt-1">${escapeHtml(n.message || '')}</p>
                   <p class="text-[10px] font-mono text-slate-400 mt-1">${escapeHtml(n.created_at || '')}</p>
                 </div>
-                ${!n.is_read ? `<button type="button" onclick="markAdminNotificationRead(${n.id}, true)" class="shrink-0 px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-navy hover:bg-slate-100">Mark Read</button>` : '<span class="text-[10px] text-slate-400 shrink-0">Read</span>'}
+                ${!n.is_read ? `<button type="button" onclick="event.stopPropagation(); markAdminNotificationRead(${n.id}, true)" class="shrink-0 px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-navy hover:bg-slate-100">Mark Read</button>` : '<span class="text-[10px] text-slate-400 shrink-0">Read</span>'}
               </div>
             `).join('');
           }
@@ -5779,6 +5781,7 @@ Locks physical specs and dispatches contract.`)) return;
     });
   </script>
   <script src="/static/js/kwdc_portal_ui.js?v=20261205b"></script>
+  <script src="/static/js/kwdc_notify.js?v=20261206a"></script>
   <script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script>
 </body>
 </html>

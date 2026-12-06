@@ -5194,7 +5194,7 @@
           return;
         }
         box.innerHTML = list.map(n => `
-          <div class="py-4 px-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${n.is_read ? 'opacity-75' : 'bg-amber-50/40 rounded-xl px-3'}">
+          <div onclick="kwdcOpenNotif(${n.id}, '${String(n.event_type || '').replace(/[^A-Z_]/g, '')}', '${String(n.related_type || '').replace(/[^A-Z_]/g, '')}')" title="Open" style="cursor:pointer" class="py-4 px-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50 rounded-xl ${n.is_read ? 'opacity-75' : 'bg-amber-50/40 px-3'}">
             <div>
               <div class="flex flex-wrap items-center gap-2">
                 ${!n.is_read ? '<span class="w-2 h-2 rounded-full bg-amber-500"></span>' : ''}
@@ -5205,7 +5205,7 @@
               <span class="block text-[10px] font-mono text-slate-400 mt-1">${escapeHtml(n.created_at)}</span>
             </div>
             <div class="flex items-center gap-2 shrink-0">
-              ${!n.is_read ? `<button type="button" onclick="markNotificationRead(${n.id})" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-bold text-[11px] text-navy">Mark Read</button>` : '<span class="text-[10px] text-emerald-700 font-bold">Read</span>'}
+              ${!n.is_read ? `<button type="button" onclick="event.stopPropagation(); markNotificationRead(${n.id})" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-bold text-[11px] text-navy">Mark Read</button>` : '<span class="text-[10px] text-emerald-700 font-bold">Read</span>'}
             </div>
           </div>
         `).join('');
@@ -5515,6 +5515,7 @@
     });
   </script>
   <script src="/static/js/kwdc_portal_ui.js?v=20261205b"></script>
+  <script src="/static/js/kwdc_notify.js?v=20261206a"></script>
   <script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script>
 </body>
 </html>

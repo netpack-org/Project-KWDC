@@ -4,6 +4,7 @@ import {
   ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { absoluteUrl } from '../api/client';
+import { useApp } from '../context';
 
 // Brand colours (same in light and dark): navy header, amber accent.
 const BRAND = { navy: '#0f172a', navy2: '#1e293b', amber: '#f59e0b' };
@@ -370,6 +371,12 @@ export function FormModal({ visible, title, note, fields = [], submitLabel = 'Su
 /** Bottom tab layout. tabs: [{key,label,render:()=>node}] */
 export function Tabs({ tabs, dark }) {
   const [active, setActive] = useState(tabs[0] ? tabs[0].key : null);
+  const app = useApp();
+  const req = app && app.tabRequest;
+  useEffect(() => {
+    if (req && tabs.some((t) => t.key === req.key)) setActive(req.key);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [req]);
   const cur = tabs.find((t) => t.key === active) || tabs[0];
   return (
     <View style={{ flex: 1 }}>

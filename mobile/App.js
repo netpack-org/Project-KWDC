@@ -22,6 +22,7 @@ function Root() {
   const [session, setSession] = useState(null);
   const [lang, setLang] = useState('en');
   const [stack, setStack] = useState([]); // [{name, props}]
+  const [tabRequest, setTabRequest] = useState(null); // {key, at}: a notification asks the home screen to show a tab
   const phoneScheme = useColorScheme();
   // Sign-in screens always use the brand look (Client app white, Ops app navy).
   // After sign-in the app follows the phone's light / dark setting.
@@ -88,7 +89,9 @@ function Root() {
     signOut,
     push,
     pop,
-  }), [session, lang, signOut, push, pop]);
+    tabRequest,
+    openTab: (key) => setTabRequest({ key, at: Date.now() }),
+  }), [session, lang, signOut, push, pop, tabRequest]);
 
   if (booting) {
     return (
