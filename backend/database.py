@@ -199,6 +199,7 @@ def ensure_db_schema_extensions():
         add_col_if_missing("gate_passes", "expires_at", "TIMESTAMP")
         add_col_if_missing("gate_passes", "verified_at", "TIMESTAMP")
         add_col_if_missing("gate_passes", "dispatch_order_id", "INTEGER")
+        add_col_if_missing("gate_passes", "driver_phone", "VARCHAR(50)")
         add_col_if_missing("stock_items", "unit_value_npr", "FLOAT")
         add_col_if_missing("stock_insurance_policies", "covered_quantity", "INTEGER")
 

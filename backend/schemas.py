@@ -290,6 +290,7 @@ class GatePassCreate(BaseModel):
     pass_type: Optional[str] = "inbound"
     vehicle_plate: str
     driver_name: str
+    driver_phone: Optional[str] = None
     cargo_manifest: Optional[str] = None
     pallet_count: Optional[int] = 1
     unit_type: InventoryUnitType = InventoryUnitType.CARTOON

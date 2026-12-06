@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Image, Modal, Pressable, Text, View } from 'react-native';
-import { del, get, post } from '../../api/client';
+import { absoluteUrl, del, get, post } from '../../api/client';
 import { useApp } from '../../context';
 import {
   Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, MultiChoice, P, Row, Screen, Section, money, useLoad,
@@ -28,17 +28,54 @@ export function showInsuranceWarning(push, warning, warehouseId) {
   ]);
 }
 
+/* In-charge found goods short / damaged when unloading: client sees photos and replies */
+function ArrivalProblem({ d, onDone }) {
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function ack() {
+    setBusy(true);
+    try {
+      const r = await post(`/api/incharge/discrepancies/${d.id}/acknowledge`, { note: note.trim() || undefined });
+      Alert.alert('Sent', r.message);
+      onDone();
+    } catch (e) { Alert.alert('Could not send', e.message); } finally { setBusy(false); }
+  }
+  return (
+    <Card style={{ borderColor: C.red, borderWidth: 2 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <P style={{ fontWeight: '800' }}>{d.pass_token} · {d.vehicle_plate}</P>
+        <Badge text={d.kind} />
+      </View>
+      <Muted>{d.warehouse_title} · {d.created_at}</Muted>
+      <Row label="Expected" value={d.expected_qty} />
+      <Row label="Arrived" value={d.received_qty} strong />
+      {d.damaged_qty ? <Row label="Damaged" value={d.damaged_qty} /> : null}
+      {d.notes ? <P>{d.notes}</P> : null}
+      {(d.photos || []).length ? (
+        <View style={{ flexDirection: 'row', gap: 6, marginVertical: 6 }}>
+          {d.photos.map((u) => <Image key={u} source={{ uri: absoluteUrl(u) }} style={{ width: 90, height: 90, borderRadius: 8, backgroundColor: C.border }} />)}
+        </View>
+      ) : null}
+      <Field label="Your reply (optional)" value={note} onChangeText={setNote} autoCapitalize="sentences" placeholder="e.g. OK, I will claim from the transporter" />
+      <Button small title="I have seen this" onPress={ack} loading={busy} />
+      <Muted style={{ marginTop: 6 }}>If goods are insured, you can also file an insurance claim.</Muted>
+    </Card>
+  );
+}
+
 /* ---------------- Stock tab (home) ---------------- */
 export function StockTab() {
   const { push } = useApp();
   const inv = useInventory();
   const passes = useLoad(() => get('/api/incharge/my-gate-passes'));
+  const problems = useLoad(() => get('/api/incharge/discrepancies'));
   const [qr, setQr] = useState(null);
   const items = (inv.data && inv.data.items) || [];
   const sum = (inv.data && inv.data.summary) || {};
   const bookings = (inv.data && inv.data.active_bookings) || [];
   const openPasses = (passes.data || []).filter((g) => g.status === 'PENDING');
-  const reload = () => { inv.reload(); passes.reload(); };
+  const reload = () => { inv.reload(); passes.reload(); problems.reload(); };
+  const openProblems = (problems.data || []).filter((d) => d.status === 'OPEN');
 
   return (
     <Screen onRefresh={reload} refreshing={inv.loading}>
@@ -55,6 +92,12 @@ export function StockTab() {
         <Row label="Units waiting to go out" value={sum.total_reserved_units || 0} />
         <Row label="Space used" value={sum.utilization_percent !== undefined ? `${sum.utilization_percent}%` : '-'} />
       </Card>
+
+      {openProblems.length ? (
+        <Section title="⚠ Problems with goods arriving">
+          {openProblems.map((d) => <ArrivalProblem key={d.id} d={d} onDone={reload} />)}
+        </Section>
+      ) : null}
 
       {openPasses.length ? (
         <Section title="Open gate passes">

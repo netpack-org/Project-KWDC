@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Alert, Share, View } from 'react-native';
-import { get, post } from '../../api/client';
+import { get, post, put } from '../../api/client';
 import { useApp } from '../../context';
-import { Badge, Banner, Button, Card, Choice, Field, H2, LoadState, Muted, P, Row, Screen, Section, money, useLoad } from '../../ui/kit';
+import { Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, P, Row, Screen, Section, Thumb, money, useLoad } from '../../ui/kit';
+import { PhotoField } from '../../ui/photo';
 
 const num = (v) => { const n = parseFloat(String(v || '').replace(/,/g, '')); return Number.isFinite(n) ? n : undefined; };
 
@@ -105,33 +106,121 @@ export function OwnerContract({ warehouseId }) {
   );
 }
 
-/* O5 */
+/* O5: what the in-charge reports, repair requests and site activity */
 export function FacilityHealth() {
   const q = useLoad(() => get('/api/warehouses/owner-facility-health'));
+  const act = useLoad(() => get('/api/incharge/site-activity'));
   const logs = (q.data && q.data.activity_logs) || [];
   const inc = (q.data && q.data.incidents) || [];
-  const [tab, setTab] = useState('inc');
+  const a = act.data || {};
+  const reps = a.repairs || [];
+  const openReps = reps.filter((r) => r.status !== 'CLOSED');
+  const [tab, setTab] = useState(openReps.length ? 'rep' : 'inc');
+  const reload = () => { q.reload(); act.reload(); };
+  const tabs = [
+    { value: 'rep', label: `Repairs (${openReps.length})` }, { value: 'inc', label: `Problems (${inc.length})` },
+    { value: 'shift', label: 'In-charge shifts' }, { value: 'check', label: 'Daily checks' },
+    { value: 'vis', label: 'Visitors' }, { value: 'temp', label: 'Temperature' }, { value: 'log', label: `Reports (${logs.length})` },
+  ];
   return (
-    <Screen onRefresh={q.reload} refreshing={q.loading}>
-      <Choice value={tab} onChange={setTab} options={[{ value: 'inc', label: `Problems (${inc.length})` }, { value: 'log', label: `Daily checks (${logs.length})` }]} />
-      <LoadState q={q} empty={tab === 'inc' ? !inc.length : !logs.length} emptyText="Nothing reported." />
+    <Screen onRefresh={reload} refreshing={q.loading || act.loading}>
+      <Choice value={tab} onChange={setTab} options={tabs} />
+      <LoadState q={tab === 'inc' || tab === 'log' ? q : act} />
+      {tab === 'rep' ? (reps.length ? reps.map((r) => <OwnerRepair key={r.id} r={r} onDone={act.reload} />) : <Muted>No repair requests.</Muted>) : null}
       {tab === 'inc' ? inc.map((i) => (
         <Card key={i.id}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <P style={{ fontWeight: '800', flex: 1 }}>{i.category}</P>
+            <P style={{ fontWeight: '800', flex: 1 }}>{String(i.category).replace(/_/g, ' ')}</P>
             <Badge text={i.severity} />
           </View>
           <Muted>{i.warehouse_title} · {i.created_at}</Muted>
           <P>{i.description}</P>
-          <Muted>Action: {i.action_taken}</Muted>
+          {i.action_taken ? <Muted>Action: {i.action_taken}</Muted> : null}
         </Card>
-      )) : logs.map((l) => (
+      )) : null}
+      {tab === 'shift' ? (a.shifts || []).map((x) => (
+        <Card key={x.id}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <P style={{ fontWeight: '800', flex: 1 }}>{x.incharge_name}</P>
+            <Badge text={x.open ? 'IN_PROGRESS' : x.in_on_site ? 'ON_SITE' : 'AWAY'} />
+          </View>
+          <Muted>{x.warehouse_title} · {x.check_in_at} – {x.check_out_at || 'now'} · {x.hours} h</Muted>
+          {x.in_selfie_url ? <Thumb url={x.in_selfie_url} style={{ height: 120, width: 120, marginTop: 6 }} /> : null}
+        </Card>
+      )) : null}
+      {tab === 'check' ? (a.checklists || []).map((c) => (
+        <Card key={c.id}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <P style={{ fontWeight: '800' }}>{c.date} · {c.warehouse_title}</P>
+            <Badge text={c.failed ? `${c.failed} PROBLEM` : 'OK'} />
+          </View>
+          {c.items.filter((x) => !x.ok).map((x) => <Muted key={x.key}>✗ {x.label}{x.note ? ` – ${x.note}` : ''}</Muted>)}
+          {c.notes ? <Muted>{c.notes}</Muted> : null}
+        </Card>
+      )) : null}
+      {tab === 'vis' ? (a.visitors || []).map((v) => (
+        <Card key={v.id}>
+          <P style={{ fontWeight: '800' }}>{v.name}{v.company ? ` (${v.company})` : ''}</P>
+          <Muted>{v.warehouse_title} · {v.purpose} · {v.time_in} – {v.time_out || 'still inside'}</Muted>
+        </Card>
+      )) : null}
+      {tab === 'temp' ? (a.temperatures || []).map((t) => (
+        <Card key={t.id}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <P style={{ fontWeight: '800' }}>{t.temp_c} °C</P>
+            <Badge text={t.out_of_range ? 'OUT OF RANGE' : 'OK'} />
+          </View>
+          <Muted>{t.warehouse_title} · {t.created_at}</Muted>
+        </Card>
+      )) : null}
+      {tab === 'log' ? logs.map((l) => (
         <Card key={l.id}>
           <P style={{ fontWeight: '800' }}>{l.summary}</P>
           <Muted>{l.warehouse_title} · {String(l.log_type).replace(/_/g, ' ')} · {l.created_at}</Muted>
           {l.detailed_notes ? <Muted>{l.detailed_notes}</Muted> : null}
         </Card>
-      ))}
+      )) : null}
     </Screen>
+  );
+}
+
+/* Owner moves a repair along: seen -> working -> fixed (the in-charge then confirms). */
+function OwnerRepair({ r, onDone }) {
+  const [note, setNote] = useState('');
+  const [photo, setPhoto] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function move(status) {
+    setBusy(true);
+    try {
+      const res = await put(`/api/incharge/repairs/${r.id}`, { status, note: note.trim() || undefined, photo_url: photo || undefined });
+      Alert.alert('Updated', res.message);
+      setNote(''); setPhoto('');
+      onDone();
+    } catch (e) { Alert.alert('Could not update', e.message); } finally { setBusy(false); }
+  }
+  const canMove = ['OPEN', 'ACKNOWLEDGED', 'IN_PROGRESS'].includes(r.status);
+  return (
+    <Card style={r.urgency === 'URGENT' && canMove ? { borderColor: C.red, borderWidth: 2 } : null}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <P style={{ fontWeight: '800', flex: 1 }}>{r.title}</P>
+        <Badge text={r.status} />
+      </View>
+      <Muted>{r.warehouse_title} · {r.urgency === 'URGENT' ? 'URGENT · ' : ''}by {r.raised_by} · {r.created_at} · {r.days_open} day(s)</Muted>
+      {r.details ? <P>{r.details}</P> : null}
+      {r.photo_url ? <Thumb url={r.photo_url} style={{ marginVertical: 6 }} /> : null}
+      {r.owner_note ? <Muted>Notes: {r.owner_note}</Muted> : null}
+      {r.status === 'FIXED' ? <Muted>Waiting for the in-charge to confirm it is fixed.</Muted> : null}
+      {canMove ? (
+        <>
+          <Field label="Note to the in-charge (optional)" value={note} onChangeText={setNote} autoCapitalize="sentences" placeholder="e.g. Plumber coming Monday" />
+          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+            {r.status === 'OPEN' ? <Button small kind="light" title="Seen" onPress={() => move('ACKNOWLEDGED')} loading={busy} style={{ flex: 1 }} /> : null}
+            {r.status !== 'IN_PROGRESS' ? <Button small kind="light" title="Working on it" onPress={() => move('IN_PROGRESS')} loading={busy} style={{ flex: 1 }} /> : null}
+          </View>
+          <PhotoField label="Photo after repair (optional)" value={photo} onChange={setPhoto} category="REPAIR_PHOTO" />
+          <Button small kind="green" title="Mark as fixed" onPress={() => move('FIXED')} loading={busy} />
+        </>
+      ) : null}
+    </Card>
   );
 }

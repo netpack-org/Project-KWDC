@@ -18,7 +18,7 @@ async function shrink(uri) {
  * Takes or picks a photo, uploads it and returns its link (or null if cancelled).
  * source: 'camera' | 'gallery'
  */
-export async function takeAndUpload({ source = 'camera', category = 'GENERAL', filename = 'photo.jpg', square = false } = {}) {
+export async function takeAndUpload({ source = 'camera', category = 'GENERAL', filename = 'photo.jpg', square = false, front = false } = {}) {
   const perm = source === 'camera'
     ? await ImagePicker.requestCameraPermissionsAsync()
     : await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -29,6 +29,7 @@ export async function takeAndUpload({ source = 'camera', category = 'GENERAL', f
     return null;
   }
   const opts = { mediaTypes: ['images'], quality: 0.8, allowsEditing: square, aspect: square ? [1, 1] : undefined };
+  if (front) opts.cameraType = ImagePicker.CameraType.front;
   const res = source === 'camera' ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
   if (res.canceled || !res.assets || !res.assets[0]) return null;
   const base64 = await shrink(res.assets[0].uri);

@@ -109,7 +109,9 @@ export async function api(path, { method = 'GET', body, query, auth = true, time
       signal: controller ? controller.signal : undefined,
     });
   } catch (e) {
-    throw new Error('No internet connection, or the KTM-WDC server did not answer. Please try again.');
+    const err = new Error('No internet connection, or the KTM-WDC server did not answer. Please try again.');
+    err.network = true;
+    throw err;
   } finally {
     if (timer) clearTimeout(timer);
   }

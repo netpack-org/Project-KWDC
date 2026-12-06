@@ -112,7 +112,7 @@ function OwnerMore() {
   return (
     <Screen>
       <Button kind="light" title={t('kyc')} onPress={() => push('Kyc', { title: t('kyc') })} />
-      <Button kind="light" title="Facility health (in-charge reports)" onPress={() => push('FacilityHealth', { title: 'Facility health' })} style={{ marginTop: 10 }} />
+      <Button kind="light" title="Facility health: repairs, in-charge shifts, checks" onPress={() => push('FacilityHealth', { title: 'Facility health' })} style={{ marginTop: 10 }} />
       <Button kind="light" title={t('notifications')} onPress={() => push('Notifications', { title: t('notifications') })} style={{ marginTop: 10 }} />
       <Button kind="light" title={t('profile')} onPress={() => push('Profile', { title: t('profile') })} style={{ marginTop: 10 }} />
       <Muted style={{ textAlign: 'center', marginTop: 14 }}>Tap “Manage” on a listing to change rent, pause it, or read your contract.</Muted>

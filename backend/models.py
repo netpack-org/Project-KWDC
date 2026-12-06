@@ -661,6 +661,7 @@ class GatePass(Base):
     pass_type = Column(String(20), nullable=False) # INWARD, OUTWARD
     vehicle_plate = Column(String(50), nullable=False)
     driver_name = Column(String(255), nullable=False)
+    driver_phone = Column(String(50), nullable=True)
     unit_type = Column(Enum(InventoryUnitType), default=InventoryUnitType.CARTOON)
     scanned_units_count = Column(Integer, default=0)
     status = Column(String(30), default="PENDING") # PENDING, COMPLETED, REJECTED, CANCELLED, EXPIRED
@@ -1407,4 +1408,179 @@ class CommissionPayment(Base):
     admin_note = Column(String(255), nullable=True)
     verified_at = Column(DateTime, nullable=True)
     verified_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+# ---------------------------------------------------------------------------
+# Warehouse in-charge tools (Ops app round 3)
+# ---------------------------------------------------------------------------
+class ArrivalDiscrepancy(Base):
+    """Goods short, extra or damaged when a truck arrives; client is told before the goods are accepted."""
+    __tablename__ = "arrival_discrepancies"
+
+    id = Column(Integer, primary_key=True, index=True)
+    gate_pass_id = Column(Integer, ForeignKey("gate_passes.id"), nullable=False, index=True)
+    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False, index=True)
+    client_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    incharge_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    kind = Column(String(20), nullable=False)               # SHORT, EXCESS, DAMAGED, SHORT_AND_DAMAGED
+    expected_qty = Column(Integer, default=0)
+    received_qty = Column(Integer, default=0)
+    damaged_qty = Column(Integer, default=0)
+    notes = Column(Text, nullable=True)
+    photos_json = Column(Text, nullable=True)
+    status = Column(String(20), default="OPEN")              # OPEN, ACKNOWLEDGED
+    client_note = Column(Text, nullable=True)
+    acknowledged_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    gate_pass = relationship("GatePass")
+    warehouse = relationship("Warehouse")
+
+
+class WarehouseBay(Base):
+    """A bay / rack the in-charge defines, with how many units it holds (for the bay map)."""
+    __tablename__ = "warehouse_bays"
+    __table_args__ = (UniqueConstraint("warehouse_id", "code", name="uq_warehouse_bay_code"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False, index=True)
+    code = Column(String(60), nullable=False)
+    label = Column(String(120), nullable=True)
+    capacity_units = Column(Integer, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class StockCountSession(Base):
+    """One bay counted by scanning stickers: what was missing, extra or unknown."""
+    __tablename__ = "stock_count_sessions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False, index=True)
+    incharge_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    bay = Column(String(100), nullable=False)
+    expected_count = Column(Integer, default=0)
+    found_count = Column(Integer, default=0)
+    missing_json = Column(Text, nullable=True)
+    extra_json = Column(Text, nullable=True)
+    unknown_json = Column(Text, nullable=True)
+    moves_applied = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class TemperatureLog(Base):
+    __tablename__ = "temperature_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False, index=True)
+    incharge_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    temp_c = Column(Float, nullable=False)
+    humidity_pct = Column(Float, nullable=True)
+    out_of_range = Column(Boolean, default=False)
+    notes = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class WarehouseVisitor(Base):
+    """People who come to the warehouse without goods (owner, surveyor, inspector...)."""
+    __tablename__ = "warehouse_visitors"
+
+    id = Column(Integer, primary_key=True, index=True)
+    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False, index=True)
+    incharge_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    name = Column(String(255), nullable=False)
+    phone = Column(String(50), nullable=True)
+    company = Column(String(255), nullable=True)
+    purpose = Column(String(255), nullable=False)
+    photo_url = Column(String(500), nullable=True)
+    time_in = Column(DateTime, default=datetime.utcnow)
+    time_out = Column(DateTime, nullable=True)
+
+
+class DailyChecklist(Base):
+    __tablename__ = "daily_checklists"
+
+    id = Column(Integer, primary_key=True, index=True)
+    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False, index=True)
+    incharge_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    check_date = Column(String(10), nullable=False, index=True)   # YYYY-MM-DD (Nepal time)
+    items_json = Column(Text, nullable=False)
+    failed_count = Column(Integer, default=0)
+    notes = Column(Text, nullable=True)
+    photo_url = Column(String(500), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class InchargeShift(Base):
+    """In-charge arrives / leaves: selfie + GPS so admin and the owner can see someone was on site."""
+    __tablename__ = "incharge_shifts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    incharge_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False, index=True)
+    check_in_at = Column(DateTime, default=datetime.utcnow)
+    in_lat = Column(Float, nullable=True)
+    in_lng = Column(Float, nullable=True)
+    in_distance_m = Column(Float, nullable=True)
+    in_selfie_url = Column(String(500), nullable=True)
+    check_out_at = Column(DateTime, nullable=True)
+    out_lat = Column(Float, nullable=True)
+    out_lng = Column(Float, nullable=True)
+    out_distance_m = Column(Float, nullable=True)
+    out_selfie_url = Column(String(500), nullable=True)
+
+    incharge = relationship("User", foreign_keys=[incharge_id])
+    warehouse = relationship("Warehouse")
+
+
+class ShiftHandover(Base):
+    __tablename__ = "shift_handovers"
+
+    id = Column(Integer, primary_key=True, index=True)
+    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False, index=True)
+    from_incharge_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    shift_id = Column(Integer, ForeignKey("incharge_shifts.id"), nullable=True)
+    notes = Column(Text, nullable=False)
+    open_items = Column(Text, nullable=True)
+    read_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    read_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    from_incharge = relationship("User", foreign_keys=[from_incharge_id])
+    read_by = relationship("User", foreign_keys=[read_by_id])
+
+
+class RepairRequest(Base):
+    """In-charge asks the owner to fix something; tracked until the in-charge confirms it is fixed."""
+    __tablename__ = "repair_requests"
+
+    id = Column(Integer, primary_key=True, index=True)
+    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False, index=True)
+    raised_by_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    title = Column(String(255), nullable=False)
+    details = Column(Text, nullable=True)
+    photo_url = Column(String(500), nullable=True)
+    urgency = Column(String(20), default="NORMAL")       # LOW, NORMAL, URGENT
+    status = Column(String(20), default="OPEN")          # OPEN, ACKNOWLEDGED, IN_PROGRESS, FIXED, CLOSED
+    owner_note = Column(Text, nullable=True)
+    fixed_photo_url = Column(String(500), nullable=True)
+    fixed_at = Column(DateTime, nullable=True)
+    closed_at = Column(DateTime, nullable=True)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    warehouse = relationship("Warehouse")
+    raised_by = relationship("User", foreign_keys=[raised_by_id])
+
+
+class InchargeOfflineAction(Base):
+    """Gate actions done without internet and sent later; the ref makes re-sending safe."""
+    __tablename__ = "incharge_offline_actions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    incharge_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    client_ref = Column(String(80), unique=True, nullable=False, index=True)
+    action = Column(String(40), nullable=False)
+    done_at_phone = Column(String(40), nullable=True)
+    result_json = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)

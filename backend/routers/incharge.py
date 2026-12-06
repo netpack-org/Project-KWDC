@@ -128,12 +128,28 @@ def get_assigned_warehouses(
             "has_forklift_ramp": bool(w.has_forklift_ramp),
             "has_cctv": bool(w.has_cctv),
             "has_cold_storage": bool(w.has_cold_storage),
+            "temp_min_c": w.temp_min_c,
+            "temp_max_c": w.temp_max_c,
+            "latitude": w.latitude,
+            "longitude": w.longitude,
+            "owner_name": w.owner.full_name if w.owner else None,
+            "owner_phone": w.owner.phone_number if w.owner else None,
             "photos": [p.photo_url for p in (w.photos or []) if p.photo_url],
             "video_urls": [v.strip() for v in (getattr(w, "video_urls", None) or "").split(",") if v.strip()],
             # Clients renting space here (for gate passes created at the gate)
             "tenants": _warehouse_tenants(db, w.id),
         })
     return results
+
+
+def incharge_site_ids(db: Session, user) -> list:
+    """Warehouses this in-charge works at (active assignments + sites they audit)."""
+    ids = {a.warehouse_id for a in db.query(WarehouseInchargeAssignment).filter(
+        WarehouseInchargeAssignment.incharge_id == user.id,
+        WarehouseInchargeAssignment.is_active == True  # noqa: E712
+    ).all()}
+    ids |= {w.id for w in db.query(Warehouse).filter(Warehouse.audited_by_incharge_id == user.id).all()}
+    return sorted(ids)
 
 
 def _warehouse_tenants(db: Session, warehouse_id: int) -> list:
@@ -403,6 +419,7 @@ def process_gate_pass(
         pass_type=p_type,
         vehicle_plate=payload.vehicle_plate,
         driver_name=payload.driver_name,
+        driver_phone=(payload.driver_phone or "").strip() or None,
         unit_type=payload.unit_type,
         scanned_units_count=units,
         status=initial_status,
@@ -906,9 +923,13 @@ def get_gate_passes(
     current_user: User = Depends(require_roles([UserRole.WAREHOUSE_INCHARGE, UserRole.SUPERADMIN])),
     db: Session = Depends(get_db)
 ):
-    """Retrieves all digital gate passes issued across facilities."""
+    """Gate passes for the in-charge's own warehouses (admin sees all), newest first."""
     sweep_expired_sla_and_gate_passes(db)
-    passes = db.query(GatePass).order_by(GatePass.created_at.desc()).limit(50).all()
+    q = db.query(GatePass)
+    if current_user.role != UserRole.SUPERADMIN:
+        q = q.filter(GatePass.warehouse_id.in_(incharge_site_ids(db, current_user) or [-1]))
+    passes = q.order_by(GatePass.created_at.desc()).limit(80).all()
+    from backend.models import ArrivalDiscrepancy, DispatchOrder
     results = []
     for g in passes:
         wh_title = g.warehouse.title if getattr(g, 'warehouse', None) else f"Warehouse #{g.warehouse_id}"
@@ -922,11 +943,28 @@ def get_gate_passes(
             }
             for lk in (g.stock_links or [])
         ]
+        driver_phone = getattr(g, "driver_phone", None)
+        if getattr(g, "dispatch_order_id", None):
+            order = db.query(DispatchOrder).filter(DispatchOrder.id == g.dispatch_order_id).first()
+            if order and order.driver:
+                driver_phone = order.driver.phone_number
+        disc = db.query(ArrivalDiscrepancy).filter(ArrivalDiscrepancy.gate_pass_id == g.id).order_by(ArrivalDiscrepancy.id.desc()).first()
+        first = linked[0] if linked else {}
         results.append({
             "id": g.id,
             "pass_token": f"GP-2083-{g.id:04d}",
             "warehouse_id": g.warehouse_id,
             "client_id": g.client_id,
+            "client_name": (g.client.company_name or g.client.full_name) if g.client else None,
+            "client_phone": g.client.phone_number if g.client else None,
+            "driver_phone": driver_phone,
+            "dispatch_order_id": getattr(g, "dispatch_order_id", None),
+            "item_name": first.get("item_name") or None,
+            "sku_code": first.get("sku_code") or None,
+            "linked_quantity": sum(int(x.get("linked_quantity") or 0) for x in linked) or None,
+            "expected_quantity": sum(int(x.get("linked_quantity") or 0) for x in linked) or int(g.scanned_units_count or 0),
+            "discrepancy": {"id": disc.id, "kind": disc.kind, "status": disc.status, "received_qty": disc.received_qty,
+                            "damaged_qty": disc.damaged_qty, "client_note": disc.client_note} if disc else None,
             "warehouse_title": wh_title,
             "pass_type": g.pass_type,
             "status": (getattr(g, "status", "PENDING") or "PENDING").upper(),

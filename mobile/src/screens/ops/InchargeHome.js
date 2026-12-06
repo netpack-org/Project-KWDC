@@ -1,47 +1,158 @@
-import React, { useState } from 'react';
-import { Alert, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Alert, Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { get, post } from '../../api/client';
+import { cachedGet, doOrQueue, flushQueue, useQueueCount } from '../../api/offline';
 import { useApp } from '../../context';
 import {
-  Badge, Banner, Button, Card, Choice, Field, FormModal, H2, LoadState, Muted, P, Row, Screen, Tabs, confirm, shortDate, useLoad,
+  Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, P, Row, Screen, Tabs, confirm, useLoad,
 } from '../../ui/kit';
+import { getHere } from '../../ui/location';
 import { PhotoField } from '../../ui/photo';
 import QrScanner from '../../ui/QrScanner';
+import InchargeReports from './InchargeReports';
+import InchargeShift, { ShiftStrip } from './InchargeShift';
+import InchargeStock from './InchargeStock';
+import { siteId } from './inchargeUtil';
 
 const CLOSED = ['COMPLETED', 'REJECTED', 'CANCELLED', 'EXPIRED'];
 
 export default function InchargeHome() {
   const { t } = useApp();
-  const sites = useLoad(() => get('/api/incharge/assigned-warehouses'));
+  const sites = useLoad(() => cachedGet(() => get('/api/incharge/assigned-warehouses'), 'sites'));
+  const [pick, setPick] = useState(null);
+  const list = sites.data || [];
+  const site = list.find((w) => siteId(w) === pick) || list[0] || null;
+  const picker = list.length > 1
+    ? <Choice label="Warehouse" value={siteId(site)} onChange={setPick} options={list.map((w) => ({ value: siteId(w), label: w.title }))} />
+    : null;
+  const common = { sites, site, picker };
   return (
-    <Tabs dark tabs={[
-      { key: 'gate', label: t('gate'), render: () => <GateTab sites={sites} /> },
-      { key: 'stock', label: t('stock'), render: () => <StockTab /> },
-      { key: 'log', label: t('log'), render: () => <LogTab sites={sites} /> },
-      { key: 'sites', label: 'Sites', render: () => <SitesTab sites={sites} /> },
-    ]} />
+    <View style={{ flex: 1 }}>
+      <Tabs dark tabs={[
+        { key: 'gate', label: t('gate'), render: () => <GateTab {...common} /> },
+        { key: 'stock', label: t('stock'), render: () => <InchargeStock {...common} /> },
+        { key: 'log', label: 'Reports', render: () => <InchargeReports {...common} /> },
+        { key: 'shift', label: 'Shift', render: () => <InchargeShift {...common} /> },
+        { key: 'sites', label: 'Sites', render: () => <SitesTab sites={sites} /> },
+      ]} />
+      <SosButton site={site} />
+    </View>
   );
 }
 
-/* ---------------- Gate passes ---------------- */
-function GateTab({ sites }) {
-  const q = useLoad(() => get('/api/incharge/gate-passes'));
+/* ---------------- 9. SOS ---------------- */
+const SOS_KINDS = [
+  { value: 'FIRE', label: '🔥 Fire' }, { value: 'THEFT', label: '🚨 Theft / break-in' },
+  { value: 'MEDICAL', label: '🚑 Injury / medical' }, { value: 'ATTACK', label: '⚠ Threat / fight' }, { value: 'OTHER', label: 'Other' },
+];
+const EMERGENCY = [{ label: 'Police', number: '100' }, { label: 'Fire brigade', number: '101' }, { label: 'Ambulance', number: '102' }];
+
+function SosButton({ site }) {
+  const [open, setOpen] = useState(false);
+  const [kind, setKind] = useState('FIRE');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(null);
+  const close = () => { setOpen(false); setSent(null); setNote(''); };
+  async function send() {
+    if (!site) return Alert.alert('No warehouse', 'You are not assigned to a warehouse.');
+    setBusy(true);
+    try {
+      const here = await getHere({ ask: false });
+      const r = await post('/api/incharge/sos', { warehouse_id: siteId(site), kind, note: note.trim() || undefined, lat: here && here.lat, lng: here && here.lng });
+      setSent(r.message);
+    } catch (e) {
+      setSent(e.network ? 'No internet - the alert could NOT be sent. Call now:' : e.message);
+    } finally { setBusy(false); }
+  }
+  return (
+    <>
+      <Pressable onPress={() => setOpen(true)} style={{
+        position: 'absolute', right: 16, bottom: 78, width: 58, height: 58, borderRadius: 29, backgroundColor: '#dc2626',
+        alignItems: 'center', justifyContent: 'center', elevation: 6, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 6,
+      }}>
+        <Text style={{ color: '#fff', fontWeight: '900', fontSize: 15 }}>SOS</Text>
+      </Pressable>
+      <Modal visible={open} transparent animationType="slide" onRequestClose={close}>
+        <View style={{ flex: 1, backgroundColor: C.overlay, justifyContent: 'flex-end' }}>
+          <ScrollView style={{ maxHeight: '90%', backgroundColor: C.card, borderTopLeftRadius: 20, borderTopRightRadius: 20 }} contentContainerStyle={{ padding: 20 }}>
+            <H2 style={{ color: '#dc2626' }}>Emergency (SOS)</H2>
+            {!sent ? (
+              <>
+                <Muted style={{ marginBottom: 10 }}>KTM-WDC admin and the warehouse owner get an alert with your location straight away.</Muted>
+                <Choice label="What is happening?" value={kind} onChange={setKind} options={SOS_KINDS} />
+                <Field label="Short note (optional)" value={note} onChangeText={setNote} autoCapitalize="sentences" />
+                <Button kind="danger" title="SEND SOS NOW" onPress={send} loading={busy} />
+              </>
+            ) : <Banner kind={/not|could/i.test(sent) ? 'error' : 'ok'}>{sent}</Banner>}
+            <Muted style={{ marginTop: 14, marginBottom: 8 }}>Call for help:</Muted>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {EMERGENCY.map((n) => (
+                <Button key={n.number} small kind="light" title={`${n.label} ${n.number}`} onPress={() => Linking.openURL(`tel:${n.number}`)} style={{ flex: 1 }} />
+              ))}
+            </View>
+            {site && site.owner_phone ? <Button small kind="ghost" title={`Call owner (${site.owner_phone})`} onPress={() => Linking.openURL(`tel:${site.owner_phone}`)} /> : null}
+            <Button kind="light" title="Close" onPress={close} style={{ marginTop: 10 }} />
+          </ScrollView>
+        </View>
+      </Modal>
+    </>
+  );
+}
+
+/* ---------------- Gate passes (1 offline, 2 problems, 3 arrivals, 4 call, 6 pick list) ---------------- */
+function useAutoSend(onSent) {
+  const waiting = useQueueCount();
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const tick = async () => {
+      try {
+        const r = await flushQueue();
+        if (r && r.sent) {
+          onSent();
+          if (r.failed.length) Alert.alert('Some offline actions failed', r.failed.map((f) => `${f.label}: ${f.message}`).join('\n\n'));
+        }
+      } catch (e) { /* server error: try again next time */ }
+    };
+    tick();
+    const id = setInterval(tick, 30000);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waiting]);
+  return waiting;
+}
+
+function GateTab({ sites, site, picker }) {
+  const q = useLoad(() => cachedGet(() => get('/api/incharge/gate-passes'), 'gate_passes'));
+  const arrivals = useLoad(() => get('/api/incharge/arrivals-today'));
   const [scan, setScan] = useState(false);
   const [found, setFound] = useState(null);
-  const [view, setView] = useState('waiting');
+  const [view, setView] = useState('arriving');
   const [walkIn, setWalkIn] = useState(false);
+  const [problem, setProblem] = useState(null);
+  const [pickFor, setPickFor] = useState(null);
+  const reload = () => { q.reload(); arrivals.reload(); };
+  const waiting = useAutoSend(reload);
   const list = q.data || [];
+  const offlineAt = q.data && q.data._offlineAt;
   const open = list.filter((g) => !CLOSED.includes(String(g.status).toUpperCase()));
   const done = list.filter((g) => CLOSED.includes(String(g.status).toUpperCase()));
+  const arr = arrivals.data || [];
+
+  function markLocal(id, status) {
+    q.setData((cur) => (cur || []).map((g) => (g.id === id ? { ...g, status, remarks: `${g.remarks || ''} (saved offline)` } : g)));
+  }
 
   async function decide(g, status) {
     const label = status === 'COMPLETED' ? 'approve (vehicle may pass)' : 'reject';
     if (!(await confirm(`${g.pass_token}`, `Do you want to ${label} this gate pass?`))) return;
+    const remarks = status === 'COMPLETED' ? 'Checked at gate (mobile)' : 'Rejected at gate (mobile)';
     try {
-      const r = await post(`/api/incharge/gate-passes/${g.id}/process`, { status, remarks: status === 'COMPLETED' ? 'Checked at gate (mobile)' : 'Rejected at gate (mobile)' });
-      Alert.alert('Done', r.message);
+      const r = await doOrQueue(() => post(`/api/incharge/gate-passes/${g.id}/process`, { status, remarks }),
+        'gate_decision', { pass_id: g.id, status, remarks }, `${g.pass_token} ${status.toLowerCase()}`);
       setFound(null);
-      q.reload();
+      if (r.online) { Alert.alert('Done', r.result.message); reload(); }
+      else { markLocal(g.id, status); Alert.alert('Saved on phone', 'No internet. This will be sent automatically when the signal comes back.'); }
     } catch (e) { Alert.alert('Could not update', e.message); }
   }
 
@@ -50,94 +161,231 @@ function GateTab({ sites }) {
     const m = text.match(/GP-2083-(\d+)/i);
     if (m) {
       const id = parseInt(m[1], 10);
-      const all = q.data || (await get('/api/incharge/gate-passes'));
-      const g = all.find((x) => x.id === id);
+      const g = list.find((x) => x.id === id);
       if (g) setFound(g);
-      else Alert.alert('Not found', `${m[0]} is not a gate pass for your warehouse.`);
+      else Alert.alert('Not found', `${m[0]} is not a gate pass for your warehouse.${offlineAt ? ' (You are offline - the list may be old.)' : ''}`);
       return;
     }
-    if (/^GP-FRT/i.test(text)) {
-      Alert.alert('Freight driver pass', text);
-      return;
-    }
-    // Otherwise it is a stock sticker
+    if (/^GP-FRT/i.test(text)) { Alert.alert('Freight driver pass', text); return; }
     try {
-      const r = await post(`/api/incharge/units/${encodeURIComponent(text)}/verify`, { status: 'VERIFIED_IN_STORAGE' });
-      Alert.alert('Stock unit checked', r.message || 'Verified.');
-    } catch (e) {
-      Alert.alert('Unknown QR code', `${text}\n\n${e.message}`);
-    }
+      const r = await doOrQueue(() => post(`/api/incharge/units/${encodeURIComponent(text)}/verify`, { status: 'VERIFIED_IN_STORAGE' }),
+        'unit_scan', { code: text }, `Sticker ${text.slice(-12)}`);
+      Alert.alert(r.online ? 'Stock unit checked' : 'Saved on phone', r.online ? (r.result.message || 'Verified.') : 'Will be sent when internet is back.');
+    } catch (e) { Alert.alert('Unknown QR code', `${text}\n\n${e.message}`); }
   }
 
-  const renderPass = (g, big) => (
-    <Card key={g.id} style={big ? { borderColor: '#f59e0b', borderWidth: 2 } : null}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <P style={{ fontWeight: '900' }}>{g.pass_token}</P>
-        <Badge text={g.status} />
-      </View>
-      <Muted>{g.warehouse_title} · {String(g.pass_type || '').replace(/_/g, ' ')}</Muted>
-      <Row label="Vehicle" value={g.vehicle_plate} strong />
-      <Row label="Driver" value={g.driver_name} />
-      <Row label="Goods" value={`${g.item_name || '-'} ${g.sku_code ? `(${g.sku_code})` : ''}`} />
-      <Row label="Quantity" value={`${g.linked_quantity || g.scanned_units_count || '-'} ${g.unit_type || ''}`} />
-      {g.remarks ? <Muted>{g.remarks}</Muted> : null}
-      {!CLOSED.includes(String(g.status).toUpperCase()) && (
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Button small kind="green" title="Approve" onPress={() => decide(g, 'COMPLETED')} style={{ flex: 1 }} />
-          <Button small kind="danger" title="Reject" onPress={() => decide(g, 'REJECTED')} style={{ flex: 1 }} />
+  const call = (n) => Linking.openURL(`tel:${n}`);
+
+  const renderPass = (g, big) => {
+    const isOpen = !CLOSED.includes(String(g.status).toUpperCase());
+    return (
+      <Card key={g.id} style={big ? { borderColor: C.amber, borderWidth: 2 } : null}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          <P style={{ fontWeight: '900' }}>{g.pass_token}</P>
+          <Badge text={g.status} />
         </View>
-      )}
-    </Card>
-  );
+        <Muted>{g.warehouse_title} · {g.pass_type === 'INWARD' ? 'Goods coming in' : 'Goods going out'}{g.dispatch_order_id ? ' · KTM truck' : ''}</Muted>
+        <Row label="Vehicle" value={g.vehicle_plate} strong />
+        <Row label="Driver" value={g.driver_name} />
+        {g.client_name ? <Row label="Client" value={g.client_name} /> : null}
+        <Row label="Goods" value={`${g.item_name || g.remarks || '-'} ${g.sku_code ? `(${g.sku_code})` : ''}`} />
+        <Row label="Quantity" value={`${g.expected_quantity || g.linked_quantity || g.scanned_units_count || '-'} ${g.unit_type || ''}`} />
+        {g.discrepancy ? (
+          <Banner kind="error">
+            Problem reported: {String(g.discrepancy.kind).replace(/_/g, ' ').toLowerCase()} (received {g.discrepancy.received_qty}, damaged {g.discrepancy.damaged_qty}).
+            {g.discrepancy.client_note ? `\nClient: ${g.discrepancy.client_note}` : g.discrepancy.status === 'OPEN' ? '\nWaiting for the client to reply.' : ''}
+          </Banner>
+        ) : null}
+        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+          {g.driver_phone ? <Button small kind="light" title="📞 Driver" onPress={() => call(g.driver_phone)} style={{ flex: 1 }} /> : null}
+          {g.client_phone ? <Button small kind="light" title="📞 Client" onPress={() => call(g.client_phone)} style={{ flex: 1 }} /> : null}
+          {g.pass_type === 'OUTWARD' && isOpen ? <Button small kind="light" title="Pick list" onPress={() => setPickFor(g)} style={{ flex: 1 }} /> : null}
+        </View>
+        {isOpen && (
+          <>
+            {g.pass_type === 'INWARD' && !g.discrepancy ? (
+              <Button small kind="ghost" title="⚠ Goods short or damaged?" onPress={() => setProblem(g)} />
+            ) : null}
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Button small kind="green" title="Approve" onPress={() => decide(g, 'COMPLETED')} style={{ flex: 1 }} />
+              <Button small kind="danger" title="Reject" onPress={() => decide(g, 'REJECTED')} style={{ flex: 1 }} />
+            </View>
+          </>
+        )}
+      </Card>
+    );
+  };
+
+  const renderArrival = (a) => {
+    const g = list.find((x) => x.id === a.id);
+    return (
+      <Card key={a.id} onPress={g ? () => setFound(g) : undefined}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          <P style={{ fontWeight: '900', flex: 1 }}>{a.vehicle_plate}</P>
+          {a.eta_minutes != null ? <Badge text={`~${a.eta_minutes} MIN`} /> : <Badge text={a.pass_type === 'INWARD' ? 'COMING IN' : 'GOING OUT'} />}
+        </View>
+        <Muted>{a.pass_token} · {a.client_name || ''} · {a.quantity} pcs</Muted>
+        {a.ktm_truck ? (
+          <Muted>KTM truck · {String(a.truck_status || '').replace(/_/g, ' ').toLowerCase()}
+            {a.distance_km != null ? ` · ${a.distance_km} km away (seen ${a.last_seen})` : ' · location not shared yet'}</Muted>
+        ) : <Muted>Client's own vehicle · valid until {a.expires_at || '-'}</Muted>}
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+          {a.driver_phone ? <Button small kind="light" title="📞 Driver" onPress={() => call(a.driver_phone)} style={{ flex: 1 }} /> : null}
+          {a.client_phone ? <Button small kind="light" title="📞 Client" onPress={() => call(a.client_phone)} style={{ flex: 1 }} /> : null}
+        </View>
+      </Card>
+    );
+  };
 
   return (
-    <Screen onRefresh={q.reload} refreshing={q.loading}>
+    <Screen onRefresh={reload} refreshing={q.loading}>
+      <ShiftStrip />
+      {offlineAt ? <Banner kind="warn">No internet. Showing the list saved at {offlineAt}. You can still approve, reject and scan - it is sent later.</Banner> : null}
+      {waiting ? (
+        <Card style={{ borderColor: C.amber, borderWidth: 1 }}>
+          <P style={{ fontWeight: '800' }}>{waiting} action(s) saved on the phone</P>
+          <Muted>They are sent automatically when internet comes back.</Muted>
+          <Button small kind="light" title="Send now" onPress={async () => {
+            try {
+              const r = await flushQueue();
+              if (!r) return Alert.alert('Still offline', 'No internet yet. Try again later.');
+              Alert.alert('Sent', `${r.sent} sent.${r.failed.length ? `\n\nNot accepted:\n${r.failed.map((f) => `${f.label}: ${f.message}`).join('\n')}` : ''}`);
+              reload();
+            } catch (e) { Alert.alert('Could not send', e.message); }
+          }} />
+        </Card>
+      ) : null}
       <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
         <Button kind="amber" title="Scan QR code" onPress={() => setScan(true)} style={{ flex: 1 }} />
         <Button kind="light" title="+ Walk-in vehicle" onPress={() => setWalkIn(true)} style={{ flex: 1 }} />
       </View>
-      {walkIn ? <WalkInPass sites={sites} onClose={() => setWalkIn(false)} onDone={() => { setWalkIn(false); q.reload(); }} /> : null}
+      {walkIn ? <WalkInPass sites={sites} onClose={() => setWalkIn(false)} onDone={() => { setWalkIn(false); reload(); }} /> : null}
+      {problem ? <ProblemForm pass={problem} onClose={() => setProblem(null)} onDone={() => { setProblem(null); setFound(null); reload(); }} /> : null}
+      {pickFor ? <PickList pass={pickFor} onClose={() => setPickFor(null)} /> : null}
       {found ? renderPass(found, true) : null}
-      <Choice value={view} onChange={setView} options={[{ value: 'waiting', label: `Waiting (${open.length})` }, { value: 'history', label: `History (${done.length})` }]} />
-      <LoadState q={q} empty={view === 'waiting' ? !open.length : !done.length} emptyText={view === 'waiting' ? 'No gate passes waiting.' : 'No finished gate passes yet.'} />
-      {(view === 'waiting' ? open : done.slice(0, 60)).map((g) => renderPass(g))}
+      <Choice value={view} onChange={setView} options={[
+        { value: 'arriving', label: `Expected (${arr.length})` },
+        { value: 'waiting', label: `Waiting (${open.length})` },
+        { value: 'history', label: `History (${done.length})` },
+      ]} />
+      {view === 'arriving' ? (
+        <>
+          <Muted style={{ marginBottom: 8 }}>Trucks expected at your gate. KTM trucks show how far away they are.</Muted>
+          <LoadState q={arrivals} empty={!arr.length} emptyText="No trucks expected right now." />
+          {arr.map(renderArrival)}
+        </>
+      ) : (
+        <>
+          <LoadState q={q} empty={view === 'waiting' ? !open.length : !done.length} emptyText={view === 'waiting' ? 'No gate passes waiting.' : 'No finished gate passes yet.'} />
+          {(view === 'waiting' ? open : done.slice(0, 60)).map((g) => renderPass(g))}
+        </>
+      )}
+      <View style={{ height: 70 }} />
       <QrScanner visible={scan} onScanned={onScanned} onClose={() => setScan(false)} />
     </Screen>
   );
 }
 
-/* I1: gate pass made by the in-charge for a vehicle that arrives without one. Stamped straight away. */
+/* 2: goods short / extra / damaged when unloading */
+function ProblemForm({ pass, onClose, onDone }) {
+  const expected = pass.expected_quantity || pass.scanned_units_count || 0;
+  const [f, setF] = useState({ received: String(expected), damaged: '0', notes: '', p1: '', p2: '', p3: '' });
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (v) => setF((c) => ({ ...c, [k]: v }));
+  async function save() {
+    const received = parseInt(f.received, 10);
+    const damaged = parseInt(f.damaged || '0', 10) || 0;
+    if (!Number.isFinite(received)) return Alert.alert('Missing', 'Enter how many arrived.');
+    const photos = [f.p1, f.p2, f.p3].filter(Boolean);
+    if (damaged > 0 && !photos.length) return Alert.alert('Photo needed', 'Take at least one photo of the damaged goods.');
+    setBusy(true);
+    try {
+      const r = await post(`/api/incharge/gate-passes/${pass.id}/discrepancy`, { received_qty: received, damaged_qty: damaged, notes: f.notes.trim() || undefined, photo_urls: photos });
+      Alert.alert('Client told', `${r.message}\n\nWait for the client's reply before you approve, if you can.`);
+      onDone();
+    } catch (e) { Alert.alert('Could not send', e.message); } finally { setBusy(false); }
+  }
+  return (
+    <Card style={{ borderColor: '#dc2626', borderWidth: 2 }}>
+      <H2>Problem with {pass.pass_token}</H2>
+      <Muted style={{ marginBottom: 10 }}>The pass says {expected}. Count what really arrived. The client gets an alert with your photos straight away.</Muted>
+      <Field label="How many arrived?" value={f.received} onChangeText={set('received')} keyboardType="number-pad" />
+      <Field label="How many are damaged?" value={f.damaged} onChangeText={set('damaged')} keyboardType="number-pad" />
+      <Field label="What happened?" value={f.notes} onChangeText={set('notes')} multiline autoCapitalize="sentences" placeholder="e.g. 2 cartons missing, 1 wet from rain" />
+      <PhotoField label="Photo 1" value={f.p1} onChange={set('p1')} category="ARRIVAL_PROBLEM" />
+      {f.p1 ? <PhotoField label="Photo 2" value={f.p2} onChange={set('p2')} category="ARRIVAL_PROBLEM" /> : null}
+      {f.p2 ? <PhotoField label="Photo 3" value={f.p3} onChange={set('p3')} category="ARRIVAL_PROBLEM" /> : null}
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Button kind="light" title="Cancel" onPress={onClose} style={{ flex: 1 }} />
+        <Button kind="danger" title="Tell the client" onPress={save} loading={busy} style={{ flex: 1 }} />
+      </View>
+    </Card>
+  );
+}
+
+/* 6: what to take from which bay for an outgoing pass */
+function PickList({ pass, onClose }) {
+  const q = useLoad(() => get(`/api/incharge/gate-passes/${pass.id}/pick-list`), [pass.id]);
+  const d = q.data || {};
+  return (
+    <Card style={{ borderColor: C.amber, borderWidth: 2 }}>
+      <H2>Pick list · {pass.pass_token}</H2>
+      <LoadState q={q} />
+      {d.note ? <Banner kind="warn">{d.note}</Banner> : null}
+      {(d.lines || []).map((l) => (
+        <View key={l.stock_item_id} style={{ borderBottomWidth: 1, borderBottomColor: C.border, paddingVertical: 8 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <P style={{ fontWeight: '800', flex: 1 }}>{l.item_name}</P>
+            <P style={{ fontWeight: '900' }}>{l.quantity} {String(l.unit_type || '').toLowerCase()}</P>
+          </View>
+          <Muted>{l.sku_code} · take from: {l.location}</Muted>
+          {l.pick_units && l.pick_units.length ? (
+            <Muted>Boxes: {l.pick_units.slice(0, 12).map((u) => `${u.serial} (${u.bay})`).join(', ')}{l.pick_units.length > 12 ? ` +${l.pick_units.length - 12} more` : ''}</Muted>
+          ) : null}
+        </View>
+      ))}
+      {d.total_units ? <Row label="Total to load" value={d.total_units} strong /> : null}
+      <Button kind="light" title="Close" onPress={onClose} />
+    </Card>
+  );
+}
+
+/* I1: gate pass made by the in-charge for a vehicle that arrives without one. Works offline too. */
 function WalkInPass({ sites, onClose, onDone }) {
   const whs = sites.data || [];
-  const [whId, setWhId] = useState(whs[0] ? (whs[0].warehouse_id || whs[0].id) : null);
-  const wh = whs.find((w) => (w.warehouse_id || w.id) === whId) || {};
+  const [whId, setWhId] = useState(whs[0] ? siteId(whs[0]) : null);
+  const wh = whs.find((w) => siteId(w) === whId) || {};
   const tenants = wh.tenants || [];
-  const [f, setF] = useState({ client_id: tenants[0] ? tenants[0].client_id : null, dir: 'INWARD', plate: '', driver: '', count: '1', goods: '' });
+  const [f, setF] = useState({ client_id: tenants[0] ? tenants[0].client_id : null, dir: 'INWARD', plate: '', driver: '', phone: '', count: '1', goods: '' });
   const [busy, setBusy] = useState(false);
   const set = (k) => (v) => setF((c) => ({ ...c, [k]: v }));
   async function save() {
     if (!whId || !f.client_id) return Alert.alert('Choose', 'Pick the warehouse and the client.');
     if (!f.plate.trim() || !f.driver.trim()) return Alert.alert('Missing', 'Enter the vehicle number and driver name.');
     setBusy(true);
+    const body = {
+      warehouse_id: whId, client_id: f.client_id, movement_type: f.dir, vehicle_plate: f.plate.trim().toUpperCase(),
+      driver_name: f.driver.trim(), driver_phone: f.phone.trim() || undefined, pallet_count: parseInt(f.count, 10) || 1,
+      cargo_manifest: f.goods.trim() || undefined,
+    };
     try {
-      const r = await post('/api/incharge/gate-pass', {
-        warehouse_id: whId, client_id: f.client_id, movement_type: f.dir, vehicle_plate: f.plate.trim().toUpperCase(),
-        driver_name: f.driver.trim(), pallet_count: parseInt(f.count, 10) || 1, cargo_manifest: f.goods.trim() || undefined,
-      });
-      Alert.alert('Gate pass stamped', [r.message, r.insurance_warning].filter(Boolean).join('\n\n'));
+      const r = await doOrQueue(() => post('/api/incharge/gate-pass', body), 'walk_in', body, `Walk-in ${body.vehicle_plate}`);
+      if (r.online) Alert.alert('Gate pass stamped', [r.result.message, r.result.insurance_warning].filter(Boolean).join('\n\n'));
+      else Alert.alert('Saved on phone', 'No internet. The pass will be created when the signal comes back.');
       onDone();
     } catch (e) { Alert.alert('Could not create', e.message); } finally { setBusy(false); }
   }
   return (
-    <Card style={{ borderColor: '#f59e0b', borderWidth: 2 }}>
+    <Card style={{ borderColor: C.amber, borderWidth: 2 }}>
       <H2>Walk-in vehicle</H2>
-      {whs.length > 1 ? <Choice label="Warehouse" value={whId} onChange={(v) => { setWhId(v); set('client_id')(null); }} options={whs.map((w) => ({ value: w.warehouse_id || w.id, label: w.title }))} /> : null}
+      {whs.length > 1 ? <Choice label="Warehouse" value={whId} onChange={(v) => { setWhId(v); set('client_id')(null); }} options={whs.map((w) => ({ value: siteId(w), label: w.title }))} /> : null}
       {tenants.length ? (
         <Choice label="Whose goods?" value={f.client_id} onChange={set('client_id')} options={tenants.map((tn) => ({ value: tn.client_id, label: tn.name }))} />
       ) : <Banner kind="warn">No client is renting space here yet.</Banner>}
       <Choice label="Direction" value={f.dir} onChange={set('dir')} options={[{ value: 'INWARD', label: 'Goods coming in' }, { value: 'OUTWARD', label: 'Goods going out' }]} />
       <Field label="Vehicle number" value={f.plate} onChangeText={set('plate')} autoCapitalize="characters" />
       <Field label="Driver name" value={f.driver} onChangeText={set('driver')} autoCapitalize="words" />
+      <Field label="Driver mobile (optional)" value={f.phone} onChangeText={set('phone')} keyboardType="phone-pad" />
       <Field label="Pallets / packages" value={f.count} onChangeText={set('count')} keyboardType="number-pad" />
       <Field label="Goods (short)" value={f.goods} onChangeText={set('goods')} autoCapitalize="sentences" />
       <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -145,161 +393,6 @@ function WalkInPass({ sites, onClose, onDone }) {
         <Button title="Stamp pass" onPress={save} loading={busy} style={{ flex: 1 }} disabled={!tenants.length} />
       </View>
     </Card>
-  );
-}
-
-/* ---------------- Stock check at the dock ---------------- */
-function StockTab() {
-  const q = useLoad(() => get('/api/incharge/stock-queue'));
-  const [item, setItem] = useState(null);
-  const list = q.data || [];
-  return (
-    <Screen onRefresh={q.reload} refreshing={q.loading}>
-      <Muted style={{ marginBottom: 10 }}>Goods that arrived and need counting. Count them, note the bay / rack, then confirm.</Muted>
-      <LoadState q={q} empty={!list.length} emptyText="Nothing waiting to be checked." />
-      {list.map((s) => (
-        <Card key={s.id}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <P style={{ fontWeight: '800', flex: 1 }}>{s.item_name}</P>
-            <Badge text={s.verification_status} />
-          </View>
-          <Muted>{s.sku_code} · {s.warehouse_title}</Muted>
-          <Row label="Declared" value={`${s.total_quantity} ${s.unit_type || ''}`} />
-          <Row label="Location" value={s.bay_rack_location} />
-          <Button small title="Count & confirm" onPress={() => setItem(s)} />
-        </Card>
-      ))}
-      <FormModal
-        visible={!!item}
-        title={item ? `Check ${item.item_name}` : ''}
-        fields={[
-          { key: 'qty', label: 'Quantity you counted', keyboardType: 'numeric', default: item ? item.total_quantity : '' },
-          { key: 'bay', label: 'Bay / rack', default: item ? item.bay_rack_location || '' : '', autoCapitalize: 'characters' },
-          { key: 'notes', label: 'Notes (damage, shortage...)', multiline: true },
-        ]}
-        submitLabel="Confirm"
-        onClose={() => setItem(null)}
-        onSubmit={async (v) => {
-          const r = await post(`/api/incharge/stock/${item.id}/verify`, {
-            verified_quantity: parseFloat(v.qty), bay_rack_location: v.bay || undefined, notes: v.notes || undefined,
-          });
-          Alert.alert('Saved', r.message || 'Stock checked.');
-          setItem(null);
-          q.reload();
-        }}
-      />
-    </Screen>
-  );
-}
-
-/* ---------------- Daily log + incidents ---------------- */
-function LogTab({ sites }) {
-  const logs = useLoad(() => get('/api/incharge/my-logs'));
-  const list = sites.data || [];
-  const [wh, setWh] = useState(null);
-  const [mode, setMode] = useState('log');
-  const [f, setF] = useState({ summary: '', notes: '', severity: 'MINOR', category: 'Water leakage', photo: '', police: false });
-  const [busy, setBusy] = useState(false);
-  const whId = wh || (list[0] && (list[0].warehouse_id || list[0].id));
-  const set = (k) => (v) => setF((c) => ({ ...c, [k]: v }));
-
-  async function submit() {
-    if (!whId) return Alert.alert('No warehouse', 'You are not assigned to a warehouse yet.');
-    if (mode === 'audit') return;
-    if (!f.summary.trim() || !f.notes.trim()) return Alert.alert('Missing', 'Write a short title and the details.');
-    setBusy(true);
-    try {
-      let r;
-      if (mode === 'log') {
-        r = await post('/api/incharge/activity-log', { warehouse_id: whId, log_type: 'daily_report', summary: f.summary.trim(), detailed_notes: f.notes.trim() + (f.photo ? `\nPhoto: ${f.photo}` : '') });
-      } else {
-        r = await post('/api/incharge/incident-report', {
-          warehouse_id: whId, severity: f.severity, title: f.summary.trim(), incident_category: f.category,
-          description: f.notes.trim() + (f.photo ? `\nPhoto: ${f.photo}` : ''), observation_notes: f.notes.trim(),
-          police_alert_dispatched: !!f.police,
-        });
-      }
-      Alert.alert('Sent', r.message || 'Report sent to KTM-WDC.');
-      setF({ summary: '', notes: '', severity: 'MINOR', category: 'Water leakage', photo: '', police: false });
-      logs.reload();
-    } catch (e) { Alert.alert('Could not send', e.message); } finally { setBusy(false); }
-  }
-
-  const myLogs = logs.data || [];
-  return (
-    <Screen onRefresh={logs.reload} refreshing={logs.loading}>
-      <Card>
-        <Choice value={mode} onChange={setMode} options={[{ value: 'log', label: 'Daily report' }, { value: 'incident', label: 'Report a problem' }, { value: 'audit', label: 'Site audit' }]} />
-        {list.length > 1 && <Choice label="Warehouse" value={whId} onChange={setWh} options={list.map((w) => ({ value: w.warehouse_id || w.id, label: w.title }))} />}
-        {mode === 'audit' ? <AuditForm site={list.find((w) => (w.warehouse_id || w.id) === whId)} onDone={() => logs.reload()} /> : null}
-        {mode === 'incident' && (
-          <>
-            <Choice label="How serious?" value={f.severity} onChange={set('severity')} options={[
-              { value: 'MINOR', label: 'Minor' }, { value: 'MODERATE', label: 'Moderate' }, { value: 'MAJOR', label: 'Major' }, { value: 'CRITICAL', label: 'Critical' },
-            ]} />
-            <Choice label="Type" value={f.category} onChange={set('category')} options={['Water leakage', 'Rats / pests', 'Fire risk', 'Theft / break-in', 'Damage', 'Power', 'Other']} />
-            <Choice label="Police / fire brigade informed?" value={f.police} onChange={set('police')} options={[{ value: false, label: 'No' }, { value: true, label: 'Yes, already called' }]} />
-          </>
-        )}
-        {mode !== 'audit' && (<>
-        <Field label="Title" value={f.summary} onChangeText={set('summary')} autoCapitalize="sentences" placeholder={mode === 'log' ? 'e.g. Morning round OK' : 'e.g. Roof leaking in bay B'} />
-        <Field label="Details" value={f.notes} onChangeText={set('notes')} multiline autoCapitalize="sentences" />
-        <PhotoField label="Photo (optional)" value={f.photo} onChange={set('photo')} category="INCIDENT_PHOTO" />
-        <Button kind={mode === 'incident' ? 'danger' : 'primary'} title={mode === 'incident' ? 'Send problem report' : 'Send daily report'} onPress={submit} loading={busy} />
-        {mode === 'incident' && f.severity === 'CRITICAL' && <Banner kind="error">For fire or break-in, call 100 (police) / 101 (fire) first.</Banner>}
-        </>)}
-      </Card>
-      <H2>My recent reports</H2>
-      <LoadState q={logs} empty={!myLogs.length} emptyText="No reports yet." />
-      {myLogs.slice(0, 20).map((l, i) => (
-        <Card key={`${l.id}-${i}`}>
-          <P style={{ fontWeight: '800' }}>{l.summary || l.title}</P>
-          <Muted>{l.warehouse_title || ''} · {shortDate(l.created_at || l.timestamp)}</Muted>
-        </Card>
-      ))}
-    </Screen>
-  );
-}
-
-/* I2: physical audit of the site (sizes, power, safety) */
-function AuditForm({ site, onDone }) {
-  const s = site || {};
-  const str = (v) => (v ? String(v) : '');
-  const [f, setF] = useState({
-    status: s.physical_audit_status || 'PENDING_INSPECTION', ceiling: str(s.clear_ceiling_height_ft), road: str(s.road_access_ft),
-    power: !!s.has_three_phase_power, ramp: !!s.has_forklift_ramp, cctv: !!s.has_cctv, cold: !!s.has_cold_storage, notes: s.physical_audit_notes || '',
-  });
-  const [busy, setBusy] = useState(false);
-  const set = (k) => (v) => setF((c) => ({ ...c, [k]: v }));
-  const yn = [{ value: true, label: 'Yes' }, { value: false, label: 'No' }];
-  if (!site) return <Muted>No warehouse.</Muted>;
-  async function save() {
-    setBusy(true);
-    try {
-      const n = (v) => { const x = parseFloat(v); return Number.isFinite(x) ? x : undefined; };
-      const r = await post(`/api/incharge/warehouses/${s.warehouse_id || s.id}/media-details`, {
-        physical_audit_status: f.status, audit_notes: f.notes.trim() || undefined, clear_ceiling_height_ft: n(f.ceiling),
-        road_access_ft: n(f.road), has_three_phase_power: f.power, has_forklift_ramp: f.ramp, has_cctv: f.cctv, has_cold_storage: f.cold,
-      });
-      Alert.alert('Saved', r.message || 'Audit saved.');
-      onDone();
-    } catch (e) { Alert.alert('Could not save', e.message); } finally { setBusy(false); }
-  }
-  return (
-    <View>
-      <Choice label="Result" value={f.status} onChange={set('status')} options={[
-        { value: 'VERIFIED_PASSED', label: 'Passed' }, { value: 'REPAIRS_REQUIRED', label: 'Needs repairs' },
-        { value: 'AUDIT_SCHEDULED', label: 'Scheduled' }, { value: 'PENDING_INSPECTION', label: 'Not checked' },
-      ]} />
-      <Field label="Ceiling height (ft)" value={f.ceiling} onChangeText={set('ceiling')} keyboardType="numeric" />
-      <Field label="Road width at gate (ft)" value={f.road} onChangeText={set('road')} keyboardType="numeric" />
-      <Choice label="3-phase power" value={f.power} onChange={set('power')} options={yn} />
-      <Choice label="Forklift ramp" value={f.ramp} onChange={set('ramp')} options={yn} />
-      <Choice label="CCTV working" value={f.cctv} onChange={set('cctv')} options={yn} />
-      <Choice label="Cold storage" value={f.cold} onChange={set('cold')} options={yn} />
-      <Field label="Audit notes" value={f.notes} onChangeText={set('notes')} multiline />
-      <Button title="Save audit" onPress={save} loading={busy} />
-    </View>
   );
 }
 
@@ -312,23 +405,28 @@ function SitesTab({ sites }) {
     <Screen onRefresh={sites.reload} refreshing={sites.loading}>
       <LoadState q={sites} empty={!list.length} emptyText="You are not assigned to a warehouse yet." />
       {list.map((w) => (
-        <Card key={w.warehouse_id || w.id}>
+        <Card key={siteId(w)}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             <P style={{ fontWeight: '800', flex: 1 }}>{w.title}</P>
             <Badge text={w.is_on_maintenance_hold ? 'ON_HOLD' : w.physical_audit_status || 'ACTIVE'} />
           </View>
           <Muted>{[w.municipality, w.district].filter(Boolean).join(', ')}</Muted>
           <Row label="Free space" value={`${Number(w.available_sqft || 0).toLocaleString('en-IN')} / ${Number(w.total_sqft || 0).toLocaleString('en-IN')} sq.ft`} />
-          <Button small kind="light" title="Add inspection photo" onPress={() => setPhotoFor(w)} />
+          {w.has_cold_storage ? <Row label="Cold storage" value={`${w.temp_min_c != null ? w.temp_min_c : 2} – ${w.temp_max_c != null ? w.temp_max_c : 8} °C`} /> : null}
+          {w.owner_name ? <Row label="Owner" value={w.owner_name} /> : null}
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Button small kind="light" title="Add inspection photo" onPress={() => setPhotoFor(w)} style={{ flex: 1 }} />
+            {w.owner_phone ? <Button small kind="light" title="📞 Owner" onPress={() => Linking.openURL(`tel:${w.owner_phone}`)} style={{ flex: 1 }} /> : null}
+          </View>
         </Card>
       ))}
       {photoFor && (
-        <Card style={{ borderColor: '#f59e0b', borderWidth: 2 }}>
+        <Card style={{ borderColor: C.amber, borderWidth: 2 }}>
           <H2>Photo for {photoFor.title}</H2>
           <PhotoField value="" onChange={async (url) => {
             if (!url) return;
             try {
-              const r = await post(`/api/incharge/warehouses/${photoFor.warehouse_id || photoFor.id}/media-details`, { photo_urls: [url], caption: 'Inspection photo (mobile)' });
+              const r = await post(`/api/incharge/warehouses/${siteId(photoFor)}/media-details`, { photo_urls: [url], caption: 'Inspection photo (mobile)' });
               Alert.alert('Saved', r.message || 'Photo added.');
               setPhotoFor(null);
               sites.reload();
@@ -338,6 +436,7 @@ function SitesTab({ sites }) {
         </Card>
       )}
       <Button kind="light" title={t('profile')} onPress={() => push('Profile', { title: t('profile') })} />
+      <View style={{ height: 70 }} />
     </Screen>
   );
 }

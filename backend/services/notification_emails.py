@@ -953,3 +953,23 @@ def run_daily_email_reminders(db, today: Optional[datetime] = None) -> dict:
         except Exception:
             log.exception("Reminder failed for booking %s", getattr(b, "id", "?"))
     return counts
+
+
+# ---------------------------------------------------------------------------
+# Warehouse in-charge alerts (Ops app)
+# ---------------------------------------------------------------------------
+
+@_safe
+def site_alert(db, warehouse, subject: str, heading: str, intro: str, rows: list,
+               to_owner: bool = True, to_admins: bool = True, extra_user=None, tone: str = "#0f172a") -> int:
+    """One email to the warehouse owner and/or admins (and optionally a client) about something at the site."""
+    body = f"<p>{escape(intro)}</p>" + _details_table([("Warehouse", getattr(warehouse, "title", ""))] + list(rows))
+    sent = 0
+    if to_admins:
+        sent += _send_admins(db, subject, _layout(heading, body, ("Open admin", site_url("/admin")), tone=tone))
+    owner = getattr(warehouse, "owner", None)
+    if to_owner and owner is not None and getattr(owner, "email", None):
+        sent += 1 if _send(owner.email, owner.full_name or "", subject, _layout(heading, body, ("Open dashboard", _portal_link(owner)), tone=tone)) else 0
+    if extra_user is not None and getattr(extra_user, "email", None):
+        sent += 1 if _send(extra_user.email, extra_user.full_name or "", subject, _layout(heading, body, ("Open dashboard", _portal_link(extra_user)), tone=tone)) else 0
+    return sent
