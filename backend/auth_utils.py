@@ -139,6 +139,26 @@ def require_roles(allowed_roles: List[UserRole]):
     return role_checker
 
 
+def clean_photo_url(value: Optional[str]) -> Optional[str]:
+    """Validates an optional profile photo link. Returns None for blank; raises 400 for anything unsafe."""
+    v = (value or "").strip()
+    if not v:
+        return None
+    if len(v) > 500 or not (v.startswith("https://") or v.startswith("http://") or v.startswith("/api/uploads/media/")):
+        raise HTTPException(status_code=400, detail="Profile photo must be an uploaded image link.")
+    return v
+
+
+def validate_login_pin(pin: str) -> str:
+    """4-6 digit PIN, not trivially guessable."""
+    p = (pin or "").strip()
+    if not p.isdigit() or not (4 <= len(p) <= 6):
+        raise HTTPException(status_code=400, detail="PIN must be 4 to 6 digits.")
+    if len(set(p)) == 1 or p in ("1234", "12345", "123456", "4321", "0123"):
+        raise HTTPException(status_code=400, detail="This PIN is too easy to guess. Choose another one.")
+    return p
+
+
 def find_record_by_phone(db: Session, model, phone_number: str):
     """Matches a Driver or EquipmentOperator record across common Nepal phone formats."""
     phone_clean = (phone_number or "").strip()

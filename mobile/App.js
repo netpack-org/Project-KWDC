@@ -1,87 +1,156 @@
-import React, { useEffect, useState } from 'react';
-import { SafeAreaView, View, Text, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, BackHandler, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { loadSession, clearSession } from './src/api/client';
-import LoginScreen from './src/screens/LoginScreen';
-import ClientHomeScreen from './src/screens/ClientHomeScreen';
-import OwnerHomeScreen from './src/screens/OwnerHomeScreen';
-import EquipmentHomeScreen from './src/screens/EquipmentHomeScreen';
-import FleetDriverScreen from './src/screens/FleetDriverScreen';
-import InchargeHomeScreen from './src/screens/InchargeHomeScreen';
+import { AppContext } from './src/context';
+import { translate } from './src/i18n';
+import { IS_OPS, APP_TITLE } from './src/config';
+import { clearSession, getLang, loadSession, saveSession, setLangStored, setUnauthorizedHandler, getApiBaseUrl } from './src/api/client';
+import { Avatar, Button, C, H2, Muted } from './src/ui/kit';
+import { SCREENS, homeFor, roleLabel } from './src/screens/registry';
 
 export default function App() {
-  const [session, setSession] = useState(null);
+  return (
+    <SafeAreaProvider>
+      <Root />
+    </SafeAreaProvider>
+  );
+}
+
+function Root() {
   const [booting, setBooting] = useState(true);
+  const [session, setSession] = useState(null);
+  const [lang, setLang] = useState('en');
+  const [stack, setStack] = useState([]); // [{name, props}]
 
   useEffect(() => {
-    loadSession().then((s) => {
+    (async () => {
+      await getApiBaseUrl();
+      const [s, l] = await Promise.all([loadSession(), getLang()]);
       setSession(s);
+      setLang(l);
       setBooting(false);
-    });
+    })();
   }, []);
 
-  async function handleLogout() {
+  const signOut = useCallback(async () => {
     await clearSession();
+    setStack([]);
     setSession(null);
-  }
+  }, []);
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => { signOut(); });
+  }, [signOut]);
+
+  const push = useCallback((name, props = {}) => setStack((st) => [...st, { name, props }]), []);
+  const pop = useCallback(() => setStack((st) => st.slice(0, -1)), []);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (stack.length) { pop(); return true; }
+      return false;
+    });
+    return () => sub.remove();
+  }, [stack.length, pop]);
+
+  const ctx = useMemo(() => ({
+    session,
+    lang,
+    t: (k) => translate(lang, k),
+    setLang: async (l) => { setLang(l); await setLangStored(l); },
+    signIn: async (s) => { await saveSession(s); setStack([]); setSession(s); },
+    updateUser: async (patch) => {
+      setSession((cur) => {
+        if (!cur) return cur;
+        const next = { ...cur, user: { ...cur.user, ...patch } };
+        saveSession(next);
+        return next;
+      });
+    },
+    signOut,
+    push,
+    pop,
+  }), [session, lang, signOut, push, pop]);
 
   if (booting) {
     return (
-      <SafeAreaView style={styles.center}>
-        <ActivityIndicator size="large" color="#0f172a" />
-      </SafeAreaView>
+      <View style={[styles.center, { backgroundColor: IS_OPS ? C.navy : '#fff' }]}>
+        <Image source={require('./assets/logo-mark.png')} style={{ width: 72, height: 72, marginBottom: 16 }} />
+        <ActivityIndicator color={C.amber} />
+      </View>
     );
   }
 
+  let body;
   if (!session) {
-    return (
-      <SafeAreaView style={styles.root}>
-        <StatusBar style="dark" />
-        <LoginScreen onAuthenticated={setSession} />
-      </SafeAreaView>
+    const Login = SCREENS[IS_OPS ? 'OpsLogin' : 'ClientLogin'];
+    body = <Login />;
+  } else if (stack.length) {
+    const top = stack[stack.length - 1];
+    const Comp = SCREENS[top.name];
+    body = (
+      <View style={{ flex: 1 }}>
+        <View style={styles.subHeader}>
+          <Pressable onPress={pop} hitSlop={12} style={styles.backBtn}><Text style={styles.backText}>‹ {translate(lang, 'back')}</Text></Pressable>
+          <Text style={styles.subTitle} numberOfLines={1}>{top.props.title || ''}</Text>
+        </View>
+        {Comp ? <Comp {...top.props} /> : <Muted>Screen not found.</Muted>}
+      </View>
+    );
+  } else {
+    const Home = homeFor(session);
+    const user = session.user || {};
+    body = (
+      <View style={{ flex: 1 }}>
+        <View style={styles.header}>
+          <Image source={require('./assets/logo-mark.png')} style={{ width: 30, height: 30, marginRight: 10 }} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.headerName} numberOfLines={1}>{user.full_name || APP_TITLE}</Text>
+            <Text style={styles.headerRole} numberOfLines={1}>{roleLabel(session, lang)}</Text>
+          </View>
+          <Pressable onPress={() => push('Profile', { title: translate(lang, 'profile') })} hitSlop={8}>
+            <Avatar url={user.profile_photo_url} name={user.full_name} size={38} />
+          </Pressable>
+        </View>
+        {Home ? <Home /> : <Unsupported />}
+      </View>
     );
   }
-
-  const role = session.mode === 'driver'
-    ? 'driver_cab'
-    : (session.mode === 'equipment_operator' ? 'equipment_owner' : (session.user?.user_role || session.user?.role || 'commercial_client'));
-
-  let ScreenComp = ClientHomeScreen;
-  if (role === 'property_owner') ScreenComp = OwnerHomeScreen;
-  else if (role === 'equipment_owner') ScreenComp = EquipmentHomeScreen;
-  else if (role === 'fleet_partner' || role === 'driver_cab') ScreenComp = FleetDriverScreen;
-  else if (role === 'warehouse_incharge') ScreenComp = InchargeHomeScreen;
 
   return (
-    <SafeAreaView style={styles.root}>
-      <StatusBar style="light" />
-      <View style={styles.topBar}>
-        <View>
-          <Text style={styles.topName}>{session.user?.full_name || 'KTM-WDC User'}</Text>
-          <Text style={styles.topRole}>{role.replace('_', ' ').toUpperCase()}</Text>
-        </View>
-        <TouchableOpacity onPress={handleLogout} style={styles.logoutBtn}>
-          <Text style={styles.logoutText}>Sign Out</Text>
-        </TouchableOpacity>
-      </View>
-      <ScreenComp session={session} />
-    </SafeAreaView>
+    <AppContext.Provider value={ctx}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: C.navy }} edges={['top', 'bottom']}>
+        <StatusBar style="light" />
+        <View style={{ flex: 1, backgroundColor: C.bg }}>{body}</View>
+      </SafeAreaView>
+    </AppContext.Provider>
+  );
+}
+
+function Unsupported() {
+  const { signOut, session } = React.useContext(AppContext);
+  const role = session && session.user ? session.user.user_role : '';
+  return (
+    <View style={{ padding: 24 }}>
+      <H2>This account works on the website</H2>
+      <Muted style={{ marginBottom: 16 }}>
+        {role === 'warehouse_incharge'
+          ? 'Warehouse in-charges use the KTM-WDC Ops app (phone + PIN).'
+          : 'Please use https://ktmwdc.vercel.app for this account type.'}
+      </Muted>
+      <Button title="Sign out" onPress={signOut} />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#f8fafc' },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  topBar: {
-    backgroundColor: '#0f172a',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  topName: { color: '#fff', fontSize: 15, fontWeight: '800' },
-  topRole: { color: '#f59e0b', fontSize: 10, fontWeight: '800', marginTop: 2 },
-  logoutBtn: { backgroundColor: '#1e293b', paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10 },
-  logoutText: { color: '#e2e8f0', fontSize: 12, fontWeight: '700' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  header: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.navy, paddingHorizontal: 14, paddingVertical: 10 },
+  headerName: { color: '#fff', fontSize: 16, fontWeight: '800' },
+  headerRole: { color: C.amber, fontSize: 11, fontWeight: '800', marginTop: 2, letterSpacing: 0.5 },
+  subHeader: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.navy, paddingHorizontal: 12, paddingVertical: 12 },
+  backBtn: { paddingRight: 12 },
+  backText: { color: C.amber, fontSize: 16, fontWeight: '800' },
+  subTitle: { color: '#fff', fontSize: 16, fontWeight: '800', flex: 1 },
 });

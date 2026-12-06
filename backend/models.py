@@ -132,6 +132,9 @@ class User(Base):
     kyc_pan_vat = Column(String(50), nullable=True)
     kyc_document_url = Column(String(500), nullable=True)
     kyc_verified_at = Column(DateTime, nullable=True)
+    # Optional face photo (KYC / app avatar) and optional phone+PIN sign-in (warehouse in-charge app)
+    profile_photo_url = Column(String(500), nullable=True)
+    login_pin_hash = Column(String(255), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     # Relationships
@@ -439,6 +442,7 @@ class Driver(Base):
     license_photo_front_url = Column(String(500), nullable=True)
     license_photo_back_url = Column(String(500), nullable=True)
     citizenship_photo_url = Column(String(500), nullable=True)
+    profile_photo_url = Column(String(500), nullable=True)
     id_doc_front_url = Column(String(500), nullable=True)
     id_doc_back_url = Column(String(500), nullable=True)
     blood_group = Column(String(10), nullable=True)
@@ -780,6 +784,7 @@ class EquipmentOperator(Base):
     full_name = Column(String(255), nullable=False)
     phone_number = Column(String(50), unique=True, nullable=False)
     certification_no = Column(String(100), nullable=True)
+    profile_photo_url = Column(String(500), nullable=True)
     login_pin = Column(String(20), default="1234")
     pin_reset_otp = Column(String(10), nullable=True)
     pin_reset_expires_at = Column(DateTime, nullable=True)

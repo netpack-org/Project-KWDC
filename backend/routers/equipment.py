@@ -607,11 +607,30 @@ def login_equipment_operator(
             "full_name": op.full_name,
             "phone_number": op.phone_number,
             "certification_no": op.certification_no,
+            "profile_photo_url": getattr(op, "profile_photo_url", None),
             "operator_mode": op_mode,
             "assigned_equipment_id": op.assigned_equipment_id,
             "assigned_equipment": f"{eq.model_name} ({eq.equipment_type})" if eq else "Unassigned"
         }
     }
+
+
+class OperatorPhotoRequest(BaseModel):
+    photo_url: Optional[str] = None
+
+
+@router.post("/operator/profile-photo")
+def operator_set_profile_photo(
+    payload: OperatorPhotoRequest,
+    current_op: EquipmentOperator = Depends(require_equipment_operator),
+    db: Session = Depends(get_db)
+):
+    """Optional: heavy-machine operator sets or removes their own photo from the Ops app."""
+    from backend.auth_utils import clean_photo_url
+    current_op.profile_photo_url = clean_photo_url(payload.photo_url)
+    db.commit()
+    return {"message": "Photo saved." if current_op.profile_photo_url else "Photo removed.",
+            "profile_photo_url": current_op.profile_photo_url}
 
 
 @router.post("/operator/forgot-pin")

@@ -76,6 +76,9 @@ class SubmitKycRequest(BaseModel):
     fleet_operator_reg_no: Optional[str] = None
     fleet_operator_doc_url: Optional[str] = None
 
+    # Any role: optional face photo ("" removes it)
+    profile_photo_url: Optional[str] = None
+
 class PhysicalAuditSubmit(BaseModel):
     warehouse_id: int
     status: PhysicalAuditStatus
@@ -367,6 +370,7 @@ class DriverCreate(BaseModel):
     citizenship_photo_url: Optional[str] = None
     id_doc_front_url: Optional[str] = None
     id_doc_back_url: Optional[str] = None
+    profile_photo_url: Optional[str] = None
     has_clean_traffic_record: Optional[bool] = True
     is_standby: Optional[bool] = False
     is_self_driver: Optional[bool] = False

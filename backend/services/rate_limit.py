@@ -19,6 +19,8 @@ LIMITED_PATHS = {
     "/api/auth/login": ("LOGIN", 10, "failures"),
     "/api/fleet/driver/login": ("LOGIN", 10, "failures"),
     "/api/equipment/operator/login": ("LOGIN", 10, "failures"),
+    "/api/incharge/pin-login": ("LOGIN", 10, "failures"),
+    "/api/incharge/set-pin": ("CODE_CHECK", 10, "failures"),
     "/api/auth/verify-otp": ("CODE_CHECK", 10, "failures"),
     "/api/auth/reset-password": ("CODE_CHECK", 10, "failures"),
     "/api/fleet/driver/reset-pin-otp": ("CODE_CHECK", 10, "failures"),

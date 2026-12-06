@@ -452,6 +452,21 @@
 
             <!-- KYC Form -->
             <form onsubmit="submitOwnerKyc(event)" class="mt-6 space-y-6 max-w-3xl">
+              <!-- Optional face photo -->
+              <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2">
+                <div class="flex items-center gap-2 text-xs font-bold text-navy uppercase tracking-wider">
+                  <i data-lucide="user-circle" class="w-4 h-4 text-sky-600"></i>
+                  <span>Your Photo <span class="normal-case font-normal text-slate-400">(optional)</span></span>
+                </div>
+                <div class="flex gap-1.5">
+                  <input type="text" id="ownerPhoto" placeholder="Upload a clear face photo (optional)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono bg-white" oninput="renderOwnerFilePreview('ownerPhoto')">
+                  <label class="px-3 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold cursor-pointer shrink-0 flex items-center">
+                    Upload <input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" class="hidden" onchange="handleOwnerDocUpload(this, 'ownerPhoto', 'PROFILE_PHOTO')">
+                  </label>
+                </div>
+                <div id="ownerPhoto_progress" class="mt-1.5"></div>
+                <div id="ownerPhoto_preview" class="mt-1.5"></div>
+              </div>
               <!-- Block 1: Citizenship Details -->
               <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-4">
                 <div class="flex items-center gap-2 text-xs font-bold text-navy uppercase tracking-wider">
@@ -1387,6 +1402,7 @@
         if (data.profile) {
           const p = data.profile;
           if (p.citizenship_number) document.getElementById('ownerCtzNo').value = p.citizenship_number;
+          if (data.profile_photo_url) { document.getElementById('ownerPhoto').value = data.profile_photo_url; renderOwnerFilePreview('ownerPhoto'); }
           if (p.citizenship_front_url) { document.getElementById('ownerCtzFront').value = p.citizenship_front_url; renderOwnerFilePreview('ownerCtzFront'); }
           if (p.citizenship_back_url) { document.getElementById('ownerCtzBack').value = p.citizenship_back_url; renderOwnerFilePreview('ownerCtzBack'); }
           if (p.owner_pan_number && document.getElementById('ownerPanNo')) document.getElementById('ownerPanNo').value = p.owner_pan_number;
@@ -1472,6 +1488,7 @@
         bank_proof_doc_url: document.getElementById('ownerBankProof').value.trim(),
         owner_pan_number: document.getElementById('ownerPanNo')?.value.trim() || undefined,
         owner_pan_doc_url: document.getElementById('ownerPanDoc')?.value.trim() || undefined,
+        profile_photo_url: document.getElementById('ownerPhoto')?.value.trim() ?? undefined,
       };
 
       try {

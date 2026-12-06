@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Request
 from sqlalchemy.orm import Session
 from datetime import datetime, timezone, timedelta
 from typing import List, Optional
+from pydantic import BaseModel
 import json
 import jwt
 from jwt.exceptions import PyJWTError
@@ -32,7 +33,7 @@ from backend.schemas import (
 )
 from backend.auth_utils import (
     require_user, require_roles, create_access_token, oauth2_scheme,
-    find_record_by_phone, issue_pin_reset_otp, verify_pin_reset_otp
+    find_record_by_phone, issue_pin_reset_otp, verify_pin_reset_otp, clean_photo_url
 )
 from backend.services.vat_service import generate_ird_tax_invoice
 from backend.services.fare_service import calculate_freight_benchmark, get_platform_config
@@ -210,6 +211,7 @@ def get_my_fleet(
                 "license_photo_back_url": getattr(d, 'license_photo_back_url', None),
                 "id_doc_front_url": getattr(d, 'id_doc_front_url', None) or getattr(d, 'citizenship_photo_url', None),
                 "id_doc_back_url": getattr(d, 'id_doc_back_url', None),
+                "profile_photo_url": getattr(d, 'profile_photo_url', None),
                 "blood_group": getattr(d, 'blood_group', 'O+'),
                 "emergency_contact_name": getattr(d, 'emergency_contact_name', None),
                 "emergency_contact_phone": getattr(d, 'emergency_contact_phone', None),
@@ -249,6 +251,7 @@ def register_driver(
     lic_back = (payload.license_photo_back_url or "").strip() or None
     id_front = (payload.id_doc_front_url or payload.citizenship_photo_url or "").strip() or None
     id_back = (payload.id_doc_back_url or "").strip() or None
+    photo = clean_photo_url(payload.profile_photo_url) if payload.profile_photo_url else None
     standby_flag = bool(payload.is_standby)
 
     existing_self = None
@@ -326,6 +329,8 @@ def register_driver(
         driver.citizenship_photo_url = id_front
         driver.id_doc_front_url = id_front
         driver.id_doc_back_url = id_back
+        if photo:
+            driver.profile_photo_url = photo
         driver.blood_group = payload.blood_group or "O+"
         driver.emergency_contact_name = payload.emergency_contact_name
         driver.emergency_contact_phone = payload.emergency_contact_phone
@@ -352,6 +357,7 @@ def register_driver(
             citizenship_photo_url=id_front,
             id_doc_front_url=id_front,
             id_doc_back_url=id_back,
+            profile_photo_url=photo,
             blood_group=payload.blood_group or "O+",
             emergency_contact_name=payload.emergency_contact_name,
             emergency_contact_phone=payload.emergency_contact_phone,
@@ -948,6 +954,23 @@ def require_driver(
     return driver
 
 
+class PersonPhotoRequest(BaseModel):
+    photo_url: Optional[str] = None
+
+
+@router.post("/driver/profile-photo")
+def driver_set_profile_photo(
+    payload: PersonPhotoRequest,
+    current_driver: Driver = Depends(require_driver),
+    db: Session = Depends(get_db)
+):
+    """Optional: driver / rider sets or removes their own photo from the Ops app."""
+    current_driver.profile_photo_url = clean_photo_url(payload.photo_url)
+    db.commit()
+    return {"message": "Photo saved." if current_driver.profile_photo_url else "Photo removed.",
+            "profile_photo_url": current_driver.profile_photo_url}
+
+
 @router.post("/driver/login")
 def driver_login(
     payload: DriverLoginRequest,
@@ -987,6 +1010,7 @@ def driver_login(
         "driver_id": driver.id,
         "full_name": driver.full_name,
         "phone_number": driver.phone_number,
+        "profile_photo_url": getattr(driver, "profile_photo_url", None),
         "license_number": getattr(driver, "license_number", "-"),
         "license_category": getattr(driver, "license_category", "Category B"),
         "blood_group": getattr(driver, "blood_group", "O+"),

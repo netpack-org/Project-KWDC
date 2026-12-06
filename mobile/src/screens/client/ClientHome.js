@@ -1,0 +1,218 @@
+import React, { useState } from 'react';
+import { Linking, View } from 'react-native';
+import { get, post } from '../../api/client';
+import { useApp } from '../../context';
+import {
+  Badge, Banner, Button, Card, Field, H2, LoadState, Muted, P, Row, Screen, Section, Tabs, Thumb, money, shortDate, useAction, useLoad,
+} from '../../ui/kit';
+import { BankPayModal } from '../../ui/pay';
+
+export default function ClientHome() {
+  const { t } = useApp();
+  return (
+    <Tabs tabs={[
+      { key: 'storage', label: t('storage'), render: () => <StorageTab /> },
+      { key: 'space', label: t('mySpace'), render: () => <MySpaceTab /> },
+      { key: 'freight', label: t('freight'), render: () => <FreightTab /> },
+      { key: 'machinery', label: t('machinery'), render: () => <MachineryTab /> },
+      { key: 'more', label: t('more'), render: () => <MoreTab /> },
+    ]} />
+  );
+}
+
+/* ---------------- Storage marketplace ---------------- */
+function StorageTab() {
+  const { push } = useApp();
+  const [area, setArea] = useState('');
+  const [search, setSearch] = useState('');
+  const q = useLoad(() => get('/api/warehouses/catalog', { area: search || undefined }), [search]);
+  const list = Array.isArray(q.data) ? q.data : (q.data && (q.data.warehouses || q.data.items)) || [];
+  return (
+    <Screen onRefresh={q.reload} refreshing={q.loading}>
+      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
+        <Field style={{ flex: 1 }} placeholder="Area e.g. Balaju, Teku" value={area} onChangeText={setArea} returnKeyType="search" onSubmitEditing={() => setSearch(area.trim())} />
+        <Button small title="Search" onPress={() => setSearch(area.trim())} style={{ marginTop: 0, paddingVertical: 12 }} />
+      </View>
+      <LoadState q={q} empty={!list.length} emptyText="No storage space found. Try another area." />
+      {list.map((w) => (
+        <Card key={w.id} onPress={() => push('WarehouseDetail', { title: w.title, warehouse: w })}>
+          <Thumb url={w.cover_photo_url || (w.photos && w.photos[0] && (w.photos[0].url || w.photos[0]))} style={{ marginBottom: 10 }} />
+          <H2>{w.title}</H2>
+          <Muted>{[w.neighborhood_landmark, w.municipality, w.district].filter(Boolean).join(', ')}</Muted>
+          <Row label="Available" value={`${Number(w.available_sqft || 0).toLocaleString('en-IN')} sq.ft`} />
+          <Row label="Rate" value={`${money(w.monthly_rate_per_sqft)} / sq.ft / month`} strong />
+        </Card>
+      ))}
+    </Screen>
+  );
+}
+
+/* ---------------- My space: bookings + rent bills ---------------- */
+function MySpaceTab() {
+  const bookings = useLoad(() => get('/api/warehouses/my-bookings'));
+  const bills = useLoad(() => get('/api/finance/my-bills'));
+  const [pay, setPay] = useState(null);
+  const bList = Array.isArray(bookings.data) ? bookings.data : (bookings.data && bookings.data.bookings) || [];
+  const billList = (bills.data && bills.data.bills) || [];
+  const reload = () => { bookings.reload(); bills.reload(); };
+
+  return (
+    <Screen onRefresh={reload} refreshing={bookings.loading || bills.loading}>
+      <Section title="Rent bills">
+        <LoadState q={bills} empty={!billList.length} emptyText="No rent bills yet." />
+        {billList.map((b) => (
+          <Card key={b.id}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              <P style={{ fontWeight: '800' }}>{b.bill_number}</P>
+              <Badge text={b.is_overdue && b.status !== 'PAID' ? 'OVERDUE' : b.status} />
+            </View>
+            <Muted>{b.warehouse_title}</Muted>
+            <Row label="Period" value={`${b.period_start} → ${b.period_end}`} />
+            <Row label="Due" value={b.due_date} />
+            <Row label="Amount" value={money(b.amount_npr)} strong />
+            {['ISSUED', 'OVERDUE', 'UNPAID', 'DUE'].includes(String(b.status).toUpperCase()) && (
+              <Button small kind="green" title="Pay by bank transfer" onPress={() => setPay({
+                title: `Pay ${b.bill_number}`, amount: b.amount_npr, note: `Use ${b.bill_number} as the payment remark.`,
+                submit: async (ref) => (await post(`/api/finance/bills/${b.id}/submit-payment`, { payment_method: 'BANK_TRANSFER', payment_ref: ref })).message,
+              })} />
+            )}
+          </Card>
+        ))}
+      </Section>
+
+      <Section title="My bookings">
+        <LoadState q={bookings} empty={!bList.length} emptyText="No bookings yet. Find space in the Storage tab." />
+        {bList.map((b) => {
+          const unpaid = !['PAID', 'VERIFIED', 'PAYMENT_SUBMITTED', 'SUBMITTED'].includes(String(b.payment_status || b.advance_payment_status || '').toUpperCase());
+          return (
+            <Card key={b.id}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                <P style={{ fontWeight: '800', flex: 1 }}>{b.warehouse_title || b.name || `Booking #${b.id}`}</P>
+                <Badge text={b.booking_stage || b.status} />
+              </View>
+              <Row label="Space" value={`${Number(b.allocated_billed_sqft || b.requested_sqft || 0).toLocaleString('en-IN')} sq.ft`} />
+              <Row label="Lease" value={b.lease_start_date ? `${b.lease_start_date} → ${b.lease_end_date || ''}` : 'Not started'} />
+              <Row label="Monthly bill" value={money(b.total_monthly_bill || b.monthly_base_rent)} />
+              <Row label="Payment" value={String(b.payment_status || b.advance_payment_status || '-').replace(/_/g, ' ')} />
+              {b.assigned_incharge_name ? <Row label="In-charge" value={`${b.assigned_incharge_name} ${b.assigned_incharge_phone || ''}`} /> : null}
+              {b.admin_confirmed && unpaid && Number(b.initial_payable_npr) > 0 && (
+                <Button small kind="green" title={`Pay first payment ${money(b.initial_payable_npr)}`} onPress={() => setPay({
+                  title: 'Pay first rent + deposit', amount: b.initial_payable_npr,
+                  submit: async (ref) => (await post(`/api/warehouses/bookings/${b.id}/pay-advance`, undefined, { payment_method: 'BANK_TRANSFER', payment_ref: ref })).message,
+                })} />
+              )}
+            </Card>
+          );
+        })}
+      </Section>
+      <BankPayModal pay={pay} onClose={() => setPay(null)} onDone={reload} />
+    </Screen>
+  );
+}
+
+/* ---------------- Freight ---------------- */
+export function freightPayStatus(o) {
+  const st = String(o.client_payment_status || 'UNPAID').toUpperCase();
+  if (st === 'PAID') return 'Paid to KTM-WDC';
+  if (st === 'SUBMITTED') return 'Payment being checked';
+  if (st === 'CASH_COLLECTED') return 'Paid in cash to driver';
+  return 'Not paid (pay online/bank or cash to driver)';
+}
+
+function FreightTab() {
+  const { push } = useApp();
+  const q = useLoad(() => get('/api/fleet/client-orders'));
+  const list = Array.isArray(q.data) ? q.data : (q.data && q.data.orders) || [];
+  return (
+    <Screen onRefresh={q.reload} refreshing={q.loading}>
+      <Button kind="amber" title="+ Book a truck / delivery" onPress={() => push('NewFreight', { title: 'New freight order', onCreated: q.reload })} style={{ marginBottom: 12 }} />
+      <LoadState q={q} empty={!list.length} emptyText="No freight orders yet." />
+      {list.map((o) => (
+        <Card key={o.id} onPress={() => push('FreightDetail', { title: o.order_number, orderId: o.id })}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <P style={{ fontWeight: '800' }}>{o.order_number}</P>
+            <Badge text={o.status} />
+          </View>
+          <Muted numberOfLines={1}>{o.pickup_address} → {o.destination_address}</Muted>
+          <Row label="Fare" value={money(o.agreed_fare_npr || o.total_fare_npr || o.client_offered_fare_npr)} strong />
+          <Row label="Payment" value={freightPayStatus(o)} />
+          {o.counter_offers_count ? <Banner kind="warn">{o.counter_offers_count} carrier offer(s) — tap to review</Banner> : null}
+        </Card>
+      ))}
+    </Screen>
+  );
+}
+
+/* ---------------- Machinery ---------------- */
+function MachineryTab() {
+  const { push } = useApp();
+  const cat = useLoad(() => get('/api/equipment/catalog'));
+  const rentals = useLoad(() => get('/api/equipment/my-rentals'));
+  const [pay, setPay] = useState(null);
+  const machines = Array.isArray(cat.data) ? cat.data : (cat.data && cat.data.equipment) || [];
+  const rList = Array.isArray(rentals.data) ? rentals.data : (rentals.data && rentals.data.rentals) || [];
+  const reload = () => { cat.reload(); rentals.reload(); };
+  return (
+    <Screen onRefresh={reload} refreshing={cat.loading || rentals.loading}>
+      <Section title="My rentals">
+        <LoadState q={rentals} empty={!rList.length} emptyText="No machinery rentals yet." />
+        {rList.map((r) => {
+          const st = String(r.client_payment_status || 'UNPAID').toUpperCase();
+          return (
+            <Card key={r.id}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                <P style={{ fontWeight: '800' }}>{r.job_ref}</P>
+                <Badge text={r.status} />
+              </View>
+              <Muted>{r.equipment_model} · {r.equipment_type}</Muted>
+              <Row label="Site" value={r.site_address} />
+              <Row label="Duration" value={`${r.duration_units} × ${r.duration_type}`} />
+              <Row label="Total (VAT incl.)" value={money(r.total_cost_npr)} strong />
+              <Row label="Payment" value={st === 'PAID' ? 'Paid' : st === 'SUBMITTED' ? 'Being checked' : 'Not paid'} />
+              {st === 'UNPAID' && String(r.status).toUpperCase() !== 'CANCELLED' && (
+                <Button small kind="green" title="Pay rental" onPress={() => setPay({
+                  title: `Pay ${r.job_ref}`, amount: r.total_cost_npr,
+                  submit: async (ref) => (await post(`/api/finance/equipment/${r.id}/submit-payment`, { payment_method: 'BANK_TRANSFER', payment_ref: ref })).message,
+                })} />
+              )}
+            </Card>
+          );
+        })}
+      </Section>
+      <Section title="Hire machinery">
+        <LoadState q={cat} empty={!machines.length} emptyText="No machines listed right now." />
+        {machines.map((m) => (
+          <Card key={m.id} onPress={() => push('BookEquipment', { title: m.model_name, machine: m, onBooked: rentals.reload })}>
+            <Thumb url={m.photo_url} style={{ marginBottom: 8, height: 120 }} />
+            <P style={{ fontWeight: '800' }}>{m.model_name}</P>
+            <Muted>{m.equipment_type} · {m.capacity_ton} ton · {m.location_city || 'Kathmandu'}</Muted>
+            <Row label="Per day" value={money(m.daily_rate_npr)} strong />
+            <Row label="Operator" value={m.operator_included ? 'Included' : 'Not included'} />
+          </Card>
+        ))}
+      </Section>
+      <BankPayModal pay={pay} onClose={() => setPay(null)} onDone={reload} />
+    </Screen>
+  );
+}
+
+/* ---------------- More ---------------- */
+function MoreTab() {
+  const { push, t, session } = useApp();
+  return (
+    <Screen>
+      {session.user.kyc_status !== 'VERIFIED' && (
+        <Banner kind="warn">Complete your KYC so KTM-WDC can approve your bookings.</Banner>
+      )}
+      <Button kind="light" title={t('kyc')} onPress={() => push('Kyc', { title: t('kyc') })} />
+      <Button kind="light" title={t('insurance')} onPress={() => push('Insurance', { title: t('insurance') })} style={{ marginTop: 10 }} />
+      <Button kind="light" title={t('invoices')} onPress={() => push('Invoices', { title: t('invoices') })} style={{ marginTop: 10 }} />
+      <Button kind="light" title={t('notifications')} onPress={() => push('Notifications', { title: t('notifications') })} style={{ marginTop: 10 }} />
+      <Button kind="light" title={t('profile')} onPress={() => push('Profile', { title: t('profile') })} style={{ marginTop: 10 }} />
+      <Button kind="ghost" title="Open the full website" onPress={() => Linking.openURL('https://ktmwdc.vercel.app/login')} style={{ marginTop: 10 }} />
+      <Muted style={{ textAlign: 'center', marginTop: 10 }}>Stock / inventory and contracts are on the website for now.</Muted>
+    </Screen>
+  );
+}
+
+export { shortDate, useAction };

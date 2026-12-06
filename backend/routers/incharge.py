@@ -22,12 +22,68 @@ from backend.schemas import (
     InchargeReportCreate, IncidentReportCreate, GatePassCreate,
     GatePassProcessRequest, InchargeStockVerifyRequest, WarehouseMediaDetailsUpdate
 )
-from backend.auth_utils import require_user, require_roles
+from backend.auth_utils import (
+    require_user, require_roles, find_record_by_phone, verify_password,
+    get_password_hash, create_access_token, validate_login_pin
+)
 from backend.services.notification_sla_service import (
     create_client_notification, sweep_expired_sla_and_gate_passes
 )
 
 router = APIRouter(prefix="/api/incharge", tags=["Warehouse Incharge"])
+
+
+class InchargePinLoginRequest(BaseModel):
+    phone_number: str
+    pin: str
+
+
+class InchargeSetPinRequest(BaseModel):
+    current_password: str
+    pin: str
+
+
+@router.post("/pin-login")
+def incharge_pin_login(payload: InchargePinLoginRequest, db: Session = Depends(get_db)):
+    """KTM-WDC Ops app: warehouse in-charge signs in with mobile number + PIN (set by admin or by themself)."""
+    user = find_record_by_phone(db, User, (payload.phone_number or "").strip())
+    if (not user or user.role != UserRole.WAREHOUSE_INCHARGE or not user.is_active
+            or not getattr(user, "login_pin_hash", None)
+            or not verify_password((payload.pin or "").strip(), user.login_pin_hash)):
+        raise HTTPException(status_code=401, detail="Wrong mobile number or PIN. Ask KTM-WDC admin to set your app PIN.")
+    token = create_access_token(data={
+        "sub": str(user.id),
+        "email": user.email,
+        "role": user.role.value,
+        "full_name": user.full_name,
+        "company_name": user.company_name or user.full_name,
+        "phone_number": user.phone_number,
+        "operating_location": user.operating_location or "Kathmandu Valley",
+    })
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "user_role": user.role.value,
+        "user_id": user.id,
+        "full_name": user.full_name,
+        "email": user.email,
+        "phone_number": user.phone_number,
+        "profile_photo_url": getattr(user, "profile_photo_url", None),
+    }
+
+
+@router.post("/set-pin")
+def incharge_set_own_pin(
+    payload: InchargeSetPinRequest,
+    current_user: User = Depends(require_roles([UserRole.WAREHOUSE_INCHARGE])),
+    db: Session = Depends(get_db)
+):
+    """In-charge sets their own app PIN (confirms with their portal password)."""
+    if not verify_password(payload.current_password or "", current_user.hashed_password):
+        raise HTTPException(status_code=401, detail="Current password is wrong.")
+    current_user.login_pin_hash = get_password_hash(validate_login_pin(payload.pin))
+    db.commit()
+    return {"message": "App PIN saved. Use your mobile number + this PIN in the KTM-WDC Ops app."}
 
 @router.get("/assigned-warehouses")
 def get_assigned_warehouses(

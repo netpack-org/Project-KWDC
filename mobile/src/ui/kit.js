@@ -1,0 +1,365 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator, Alert, Image, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl,
+  ScrollView, StyleSheet, Text, TextInput, View,
+} from 'react-native';
+import { absoluteUrl } from '../api/client';
+
+export const C = {
+  navy: '#0f172a',
+  navy2: '#1e293b',
+  amber: '#f59e0b',
+  amberDark: '#b45309',
+  bg: '#f1f5f9',
+  card: '#ffffff',
+  border: '#e2e8f0',
+  text: '#0f172a',
+  muted: '#64748b',
+  green: '#047857',
+  greenBg: '#ecfdf5',
+  red: '#b91c1c',
+  redBg: '#fef2f2',
+  blue: '#0369a1',
+  blueBg: '#f0f9ff',
+  amberBg: '#fffbeb',
+};
+
+export function money(n) {
+  const v = Number(n || 0);
+  return `Rs. ${v.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+}
+
+export function shortDate(s) {
+  if (!s) return '-';
+  return String(s).replace('T', ' ').slice(0, 16);
+}
+
+/** Loads data with pull-to-refresh support. */
+export function useLoad(fn, deps = []) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const alive = useRef(true);
+  const reload = useCallback(async () => {
+    setLoading(true);
+    try {
+      const d = await fn();
+      if (alive.current) { setData(d); setError(null); }
+    } catch (e) {
+      if (alive.current) setError(e.message || String(e));
+    } finally {
+      if (alive.current) setLoading(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  useEffect(() => {
+    alive.current = true;
+    reload();
+    return () => { alive.current = false; };
+  }, [reload]);
+  return { data, error, loading, reload, setData };
+}
+
+/** Runs an action with a spinner flag and shows the server's message or error. */
+export function useAction() {
+  const [busy, setBusy] = useState(false);
+  const run = useCallback(async (fn, { success, silent } = {}) => {
+    setBusy(true);
+    try {
+      const res = await fn();
+      if (!silent) {
+        const msg = success || (res && res.message);
+        if (msg) Alert.alert('Done', String(msg));
+      }
+      return res;
+    } catch (e) {
+      Alert.alert('Could not complete', e.message || String(e));
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  return { busy, run };
+}
+
+export function Screen({ children, onRefresh, refreshing = false, scroll = true, style }) {
+  if (!scroll) return <View style={[s.screen, style]}>{children}</View>;
+  return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView
+        style={s.screenScroll}
+        contentContainerStyle={[s.screen, style]}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined}
+      >
+        {children}
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+export function Card({ children, style, onPress }) {
+  if (onPress) {
+    return (
+      <Pressable onPress={onPress} style={({ pressed }) => [s.card, style, pressed && { opacity: 0.85 }]}>
+        {children}
+      </Pressable>
+    );
+  }
+  return <View style={[s.card, style]}>{children}</View>;
+}
+
+export function H1({ children, style }) { return <Text style={[s.h1, style]}>{children}</Text>; }
+export function H2({ children, style }) { return <Text style={[s.h2, style]}>{children}</Text>; }
+export function P({ children, style, numberOfLines }) { return <Text style={[s.p, style]} numberOfLines={numberOfLines}>{children}</Text>; }
+export function Muted({ children, style, numberOfLines }) { return <Text style={[s.muted, style]} numberOfLines={numberOfLines}>{children}</Text>; }
+
+export function Row({ label, value, strong }) {
+  return (
+    <View style={s.row}>
+      <Text style={s.rowLabel}>{label}</Text>
+      <Text style={[s.rowValue, strong && { fontWeight: '800' }]}>{value === undefined || value === null || value === '' ? '-' : String(value)}</Text>
+    </View>
+  );
+}
+
+export function Button({ title, onPress, kind = 'primary', loading, disabled, style, small }) {
+  const palette = {
+    primary: { bg: C.navy, fg: '#fff' },
+    amber: { bg: C.amber, fg: C.navy },
+    green: { bg: C.green, fg: '#fff' },
+    danger: { bg: C.red, fg: '#fff' },
+    light: { bg: '#e2e8f0', fg: C.navy },
+    ghost: { bg: 'transparent', fg: C.blue },
+  }[kind] || { bg: C.navy, fg: '#fff' };
+  const off = disabled || loading;
+  return (
+    <Pressable
+      onPress={off ? undefined : onPress}
+      style={({ pressed }) => [
+        s.btn, small && s.btnSmall, { backgroundColor: palette.bg, opacity: off ? 0.55 : pressed ? 0.85 : 1 }, style,
+      ]}
+    >
+      {loading ? <ActivityIndicator color={palette.fg} /> : <Text style={[s.btnText, small && { fontSize: 13 }, { color: palette.fg }]}>{title}</Text>}
+    </Pressable>
+  );
+}
+
+export function Field({ label, hint, style, ...props }) {
+  return (
+    <View style={[{ marginBottom: 12 }, style]}>
+      {label ? <Text style={s.label}>{label}</Text> : null}
+      <TextInput placeholderTextColor="#94a3b8" style={[s.input, props.multiline && { minHeight: 80, textAlignVertical: 'top' }]} {...props} />
+      {hint ? <Text style={s.hint}>{hint}</Text> : null}
+    </View>
+  );
+}
+
+/** Pick one option from chips. options: [{value,label}] or strings */
+export function Choice({ label, options, value, onChange }) {
+  const opts = options.map((o) => (typeof o === 'string' ? { value: o, label: o } : o));
+  return (
+    <View style={{ marginBottom: 12 }}>
+      {label ? <Text style={s.label}>{label}</Text> : null}
+      <View style={s.chips}>
+        {opts.map((o) => (
+          <Pressable key={String(o.value)} onPress={() => onChange(o.value)} style={[s.chip, value === o.value && s.chipOn]}>
+            <Text style={[s.chipText, value === o.value && s.chipTextOn]}>{o.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+const BADGE = {
+  green: ['VERIFIED', 'PAID', 'ACTIVE', 'APPROVED', 'COMPLETED', 'DELIVERED', 'CONFIRMED', 'DISBURSED', 'CASH_COLLECTED', 'ISSUED', 'IN_FORCE'],
+  red: ['REJECTED', 'CANCELLED', 'OVERDUE', 'EXPIRED', 'FAILED', 'FORFEITED'],
+  blue: ['SUBMITTED', 'UNDER_REVIEW', 'IN_PROGRESS', 'IN_TRANSIT', 'ASSIGNED', 'ACCEPTED', 'PAYMENT_SUBMITTED', 'EN_ROUTE', 'PICKED_UP'],
+};
+export function Badge({ text }) {
+  const t = String(text || '-').toUpperCase();
+  let bg = C.amberBg; let fg = C.amberDark;
+  if (BADGE.green.includes(t)) { bg = C.greenBg; fg = C.green; }
+  else if (BADGE.red.includes(t)) { bg = C.redBg; fg = C.red; }
+  else if (BADGE.blue.includes(t)) { bg = C.blueBg; fg = C.blue; }
+  return <Text style={[s.badge, { backgroundColor: bg, color: fg }]}>{t.replace(/_/g, ' ')}</Text>;
+}
+
+export function Banner({ kind = 'info', children }) {
+  const map = { info: [C.blueBg, C.blue], warn: [C.amberBg, C.amberDark], ok: [C.greenBg, C.green], error: [C.redBg, C.red] };
+  const [bg, fg] = map[kind] || map.info;
+  return <View style={[s.banner, { backgroundColor: bg }]}><Text style={{ color: fg, fontSize: 13, fontWeight: '600' }}>{children}</Text></View>;
+}
+
+export function Loading({ text = 'Loading...' }) {
+  return (
+    <View style={{ padding: 30, alignItems: 'center' }}>
+      <ActivityIndicator color={C.navy} />
+      <Muted style={{ marginTop: 8 }}>{text}</Muted>
+    </View>
+  );
+}
+
+export function Empty({ text = 'Nothing here yet.' }) {
+  return <View style={{ padding: 24, alignItems: 'center' }}><Muted>{text}</Muted></View>;
+}
+
+/** Standard top-of-list states for useLoad results. */
+export function LoadState({ q, empty, emptyText }) {
+  if (q.loading && !q.data) return <Loading />;
+  if (q.error) return <Banner kind="error">{q.error}</Banner>;
+  if (empty) return <Empty text={emptyText} />;
+  return null;
+}
+
+export function Avatar({ url, name, size = 56 }) {
+  const initials = String(name || '?').split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  const src = absoluteUrl(url);
+  if (src) return <Image source={{ uri: src }} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: C.border }} />;
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: C.amber, alignItems: 'center', justifyContent: 'center' }}>
+      <Text style={{ color: C.navy, fontWeight: '900', fontSize: size / 2.6 }}>{initials || '?'}</Text>
+    </View>
+  );
+}
+
+export function Thumb({ url, style }) {
+  const src = absoluteUrl(url);
+  if (!src) return null;
+  return <Image source={{ uri: src }} style={[{ width: '100%', height: 150, borderRadius: 10, backgroundColor: C.border }, style]} resizeMode="cover" />;
+}
+
+/**
+ * A small pop-up form. fields: [{key,label,placeholder,keyboardType,secure,multiline,default}]
+ * onSubmit(values) may throw; the error is shown and the form stays open.
+ */
+export function FormModal({ visible, title, note, fields = [], submitLabel = 'Submit', onSubmit, onClose }) {
+  const [vals, setVals] = useState({});
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (visible) {
+      const init = {};
+      fields.forEach((f) => { init[f.key] = f.default !== undefined ? String(f.default) : ''; });
+      setVals(init);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible]);
+  async function submit() {
+    setBusy(true);
+    try {
+      await onSubmit(vals);
+    } catch (e) {
+      Alert.alert('Could not complete', e.message || String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <KeyboardAvoidingView style={s.modalWrap} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <View style={s.modalCard}>
+          <ScrollView keyboardShouldPersistTaps="handled">
+            <H2>{title}</H2>
+            {note ? <Muted style={{ marginBottom: 12 }}>{note}</Muted> : null}
+            {fields.map((f) => (
+              <Field
+                key={f.key}
+                label={f.label}
+                placeholder={f.placeholder}
+                keyboardType={f.keyboardType}
+                secureTextEntry={f.secure}
+                multiline={f.multiline}
+                autoCapitalize={f.autoCapitalize || 'none'}
+                value={vals[f.key] || ''}
+                onChangeText={(t) => setVals((v) => ({ ...v, [f.key]: t }))}
+              />
+            ))}
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+              <Button title="Cancel" kind="light" onPress={onClose} style={{ flex: 1 }} />
+              <Button title={submitLabel} onPress={submit} loading={busy} style={{ flex: 1 }} />
+            </View>
+          </ScrollView>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+/** Bottom tab layout. tabs: [{key,label,render:()=>node}] */
+export function Tabs({ tabs, dark }) {
+  const [active, setActive] = useState(tabs[0] ? tabs[0].key : null);
+  const cur = tabs.find((t) => t.key === active) || tabs[0];
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={{ flex: 1 }}>{cur ? cur.render() : null}</View>
+      <View style={[s.tabBar, dark && { backgroundColor: C.navy, borderTopColor: C.navy2 }]}>
+        {tabs.map((t) => {
+          const on = t.key === cur.key;
+          return (
+            <Pressable key={t.key} onPress={() => setActive(t.key)} style={s.tab}>
+              <View style={[s.tabDot, on && { backgroundColor: C.amber }]} />
+              <Text style={[s.tabText, dark && { color: '#94a3b8' }, on && { color: dark ? '#fff' : C.navy, fontWeight: '800' }]} numberOfLines={1}>
+                {t.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+export function Section({ title, right, children }) {
+  return (
+    <View style={{ marginBottom: 14 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+        <Text style={s.section}>{title}</Text>
+        {right || null}
+      </View>
+      {children}
+    </View>
+  );
+}
+
+export function confirm(title, message) {
+  return new Promise((resolve) => {
+    Alert.alert(title, message, [
+      { text: 'No', style: 'cancel', onPress: () => resolve(false) },
+      { text: 'Yes', onPress: () => resolve(true) },
+    ], { cancelable: true, onDismiss: () => resolve(false) });
+  });
+}
+
+const s = StyleSheet.create({
+  screenScroll: { flex: 1, backgroundColor: C.bg },
+  screen: { padding: 16, paddingBottom: 40, backgroundColor: C.bg, flexGrow: 1 },
+  card: { backgroundColor: C.card, borderRadius: 14, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: C.border },
+  h1: { fontSize: 22, fontWeight: '900', color: C.text, marginBottom: 6 },
+  h2: { fontSize: 17, fontWeight: '800', color: C.text, marginBottom: 6 },
+  p: { fontSize: 14, color: C.text, lineHeight: 20 },
+  muted: { fontSize: 13, color: C.muted, lineHeight: 18 },
+  section: { fontSize: 13, fontWeight: '900', color: C.muted, letterSpacing: 0.6, textTransform: 'uppercase' },
+  row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4, gap: 12 },
+  rowLabel: { color: C.muted, fontSize: 13, flexShrink: 0 },
+  rowValue: { color: C.text, fontSize: 13, fontWeight: '600', flex: 1, textAlign: 'right' },
+  btn: { borderRadius: 12, paddingVertical: 13, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', marginTop: 6 },
+  btnSmall: { paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10 },
+  btnText: { fontWeight: '800', fontSize: 15 },
+  label: { fontSize: 13, fontWeight: '700', color: C.text, marginBottom: 5 },
+  hint: { fontSize: 12, color: C.muted, marginTop: 4 },
+  input: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 11, fontSize: 15, color: C.text },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7, backgroundColor: '#fff' },
+  chipOn: { backgroundColor: C.navy, borderColor: C.navy },
+  chipText: { color: C.text, fontSize: 13, fontWeight: '600' },
+  chipTextOn: { color: '#fff' },
+  badge: { alignSelf: 'flex-start', fontSize: 11, fontWeight: '800', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, overflow: 'hidden' },
+  banner: { borderRadius: 12, padding: 12, marginBottom: 12 },
+  modalWrap: { flex: 1, backgroundColor: 'rgba(15,23,42,0.6)', justifyContent: 'flex-end' },
+  modalCard: { backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 18, maxHeight: '88%' },
+  tabBar: { flexDirection: 'row', backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: C.border, paddingBottom: 6 },
+  tab: { flex: 1, alignItems: 'center', paddingTop: 8, paddingBottom: 4 },
+  tabDot: { width: 18, height: 4, borderRadius: 2, backgroundColor: 'transparent', marginBottom: 5 },
+  tabText: { fontSize: 11, color: C.muted, fontWeight: '600' },
+});

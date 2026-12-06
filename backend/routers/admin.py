@@ -35,7 +35,7 @@ from backend.schemas import ScheduledSpaceRequestProcess, ClientFeatureRequestPr
 from backend.services.notification_sla_service import (
     create_client_notification, try_activate_booking_option_a, sweep_expired_sla_and_gate_passes
 )
-from backend.auth_utils import require_user, require_roles, get_password_hash, resolve_warehouse_incharge, resolve_warehouses_incharges_map
+from backend.auth_utils import require_user, require_roles, get_password_hash, resolve_warehouse_incharge, resolve_warehouses_incharges_map, validate_login_pin
 from backend.services.sms_service import get_sms_provider_mode
 from backend.services.contract_service import generate_master_lease_contract
 from backend.services.email_service import send_contract_approval_email, send_otp_email
@@ -53,6 +53,11 @@ class InchargeProvisionRequest(BaseModel):
     phone_number: str
     warehouse_id: Optional[int] = None
     password: Optional[str] = None
+    login_pin: Optional[str] = None   # optional phone + PIN sign-in for the Field Ops app
+
+
+class InchargePinRequest(BaseModel):
+    pin: str
 
 class InchargeReassignRequest(BaseModel):
     warehouse_id: int
@@ -841,6 +846,7 @@ def provision_incharge_staff(
 
     # Determine password
     raw_password = payload.password.strip() if payload.password and payload.password.strip() else f"KTMwdc@{random.randint(1000, 9999)}"
+    pin_clean = validate_login_pin(payload.login_pin) if (payload.login_pin or "").strip() else None
 
     incharge_user = User(
         email=email_clean,
@@ -852,7 +858,8 @@ def provision_incharge_staff(
         role=UserRole.WAREHOUSE_INCHARGE,
         is_active=True,
         is_verified=True,
-        kyc_status=KycStatus.VERIFIED
+        kyc_status=KycStatus.VERIFIED,
+        login_pin_hash=get_password_hash(pin_clean) if pin_clean else None
     )
     db.add(incharge_user)
     db.commit()
@@ -874,10 +881,29 @@ def provision_incharge_staff(
         "email": incharge_user.email,
         "phone_number": incharge_user.phone_number,
         "temporary_password": raw_password,
+        "login_pin": pin_clean,
         "assigned_facility_id": warehouse.id if warehouse else None,
         "assigned_facility_name": warehouse.title if warehouse else "Unassigned (Assign via Property Audits)",
         "login_portal_url": "https://ktmwdc.vercel.app/login"
     }
+
+@router.post("/incharges/{incharge_id}/set-pin")
+def admin_set_incharge_pin(
+    incharge_id: int,
+    payload: InchargePinRequest,
+    current_user: User = Depends(require_roles([UserRole.SUPERADMIN])),
+    db: Session = Depends(get_db)
+):
+    """Sets / resets the phone + PIN sign-in for a warehouse in-charge (KTM-WDC Ops app)."""
+    inc = db.query(User).filter(User.id == incharge_id, User.role == UserRole.WAREHOUSE_INCHARGE).first()
+    if not inc:
+        raise HTTPException(status_code=404, detail="Warehouse in-charge not found.")
+    pin = validate_login_pin(payload.pin)
+    inc.login_pin_hash = get_password_hash(pin)
+    db.commit()
+    return {"message": f"App PIN set for {inc.full_name}. They sign in with {inc.phone_number} + this PIN.",
+            "phone_number": inc.phone_number}
+
 
 @router.put("/incharges/{incharge_id}/reassign")
 def reassign_incharge_facility(
@@ -1373,6 +1399,7 @@ def get_user_kyc_dossier(
                 "license_photo_back_url": getattr(d, "license_photo_back_url", None),
                 "id_doc_front_url": getattr(d, "id_doc_front_url", None) or getattr(d, "citizenship_photo_url", None),
                 "id_doc_back_url": getattr(d, "id_doc_back_url", None),
+                "profile_photo_url": getattr(d, "profile_photo_url", None),
                 "kyc_status": d.kyc_status.value if hasattr(d.kyc_status, "value") else str(d.kyc_status),
             })
 
@@ -1385,6 +1412,7 @@ def get_user_kyc_dossier(
         "fleet_operator_type": getattr(u, "fleet_operator_type", None),
         "kyc_status": u.kyc_status.value,
         "is_verified": u.is_verified,
+        "profile_photo_url": getattr(u, "profile_photo_url", None),
         "vehicles": fleet_vehicles,
         "drivers": fleet_drivers,
         "profile": {

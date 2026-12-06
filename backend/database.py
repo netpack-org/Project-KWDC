@@ -218,6 +218,9 @@ def ensure_db_schema_extensions():
         add_col_if_missing("tax_invoices", "is_provisional", "BOOLEAN DEFAULT 1" if is_sqlite else "BOOLEAN DEFAULT TRUE")
         add_col_if_missing("payment_transactions", "reference_id", "INTEGER")
         add_col_if_missing("tax_invoices", "equipment_job_id", "INTEGER")
+        for _t in ("users", "drivers", "equipment_operators"):
+            add_col_if_missing(_t, "profile_photo_url", "VARCHAR(500)")
+        add_col_if_missing("users", "login_pin_hash", "VARCHAR(255)")
         for _t in ("dispatch_orders", "equipment_jobs"):
             add_col_if_missing(_t, "client_payment_status", "VARCHAR(20) DEFAULT 'UNPAID'")
             add_col_if_missing(_t, "client_payment_method", "VARCHAR(30)")

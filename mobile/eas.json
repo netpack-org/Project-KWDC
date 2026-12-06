@@ -1,0 +1,26 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "local"
+  },
+  "build": {
+    "client-apk": {
+      "distribution": "internal",
+      "android": { "buildType": "apk" },
+      "env": { "EXPO_PUBLIC_APP_VARIANT": "client", "EXPO_PUBLIC_API_URL": "https://ktmwdc.vercel.app" }
+    },
+    "ops-apk": {
+      "distribution": "internal",
+      "android": { "buildType": "apk" },
+      "env": { "EXPO_PUBLIC_APP_VARIANT": "ops", "EXPO_PUBLIC_API_URL": "https://ktmwdc.vercel.app" }
+    },
+    "client-store": {
+      "android": { "buildType": "app-bundle" },
+      "env": { "EXPO_PUBLIC_APP_VARIANT": "client", "EXPO_PUBLIC_API_URL": "https://ktmwdc.vercel.app" }
+    },
+    "ops-store": {
+      "android": { "buildType": "app-bundle" },
+      "env": { "EXPO_PUBLIC_APP_VARIANT": "ops", "EXPO_PUBLIC_API_URL": "https://ktmwdc.vercel.app" }
+    }
+  }
+}

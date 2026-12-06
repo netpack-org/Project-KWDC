@@ -1,117 +1,155 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { DEFAULT_API_URL, APP_VARIANT } from '../config';
 
-const DEFAULT_API_URL = '';
-const API_KEY = 'kwdc_mobile_api_url';
-const TOKEN_KEY = 'kwdc_mobile_token';
-const USER_KEY = 'kwdc_mobile_user';
-const MODE_KEY = 'kwdc_mobile_mode'; // 'user' | 'driver'
+// Separate storage keys per app so both apps can sit on one test phone.
+const K = (name) => `kwdc_${APP_VARIANT}_${name}`;
+const API_KEY = K('api_url');
+const SESSION_KEY = K('session');
+const LANG_KEY = K('lang');
+
+let memo = { base: null, token: null };
+let onUnauthorized = null;
+
+export function setUnauthorizedHandler(fn) {
+  onUnauthorized = fn;
+}
 
 export function normalizeBaseUrl(raw) {
   let u = (raw || '').trim();
   if (!u) return '';
-  if (!/^https?:\/\//i.test(u)) {
-    u = 'https://' + u;
-  }
-  try {
-    const parsed = new URL(u);
-    return parsed.origin;
-  } catch {
-    return u.replace(/\/+$/, '');
-  }
+  if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+  const m = u.match(/^(https?:\/\/[^/?#]+)/i);
+  return m ? m[1] : u.replace(/\/+$/, '');
 }
 
 export async function getApiBaseUrl() {
+  if (memo.base) return memo.base;
   const saved = await AsyncStorage.getItem(API_KEY);
-  return normalizeBaseUrl(saved || DEFAULT_API_URL);
+  memo.base = normalizeBaseUrl(saved || DEFAULT_API_URL);
+  return memo.base;
 }
 
+/** Advanced: point the app at another server (e.g. a laptop on the same Wi-Fi). Empty = default. */
 export async function setApiBaseUrl(url) {
   const clean = normalizeBaseUrl(url);
-  await AsyncStorage.setItem(API_KEY, clean);
-  return clean;
+  if (clean) await AsyncStorage.setItem(API_KEY, clean);
+  else await AsyncStorage.removeItem(API_KEY);
+  memo.base = clean || normalizeBaseUrl(DEFAULT_API_URL);
+  return memo.base;
 }
 
-export async function saveSession({ token, user, mode = 'user' }) {
-  await AsyncStorage.setItem(TOKEN_KEY, token);
-  await AsyncStorage.setItem(USER_KEY, JSON.stringify(user));
-  await AsyncStorage.setItem(MODE_KEY, mode);
+/** session = { token, kind: 'user'|'driver'|'operator', user: {...} } */
+export async function saveSession(session) {
+  memo.token = session.token;
+  await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(session));
 }
 
 export async function loadSession() {
-  const [token, userStr, mode] = await Promise.all([
-    AsyncStorage.getItem(TOKEN_KEY),
-    AsyncStorage.getItem(USER_KEY),
-    AsyncStorage.getItem(MODE_KEY),
-  ]);
-  if (!token || !userStr) return null;
-  return { token, user: JSON.parse(userStr), mode: mode || 'user' };
+  try {
+    const raw = await AsyncStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const s = JSON.parse(raw);
+    memo.token = s.token;
+    return s;
+  } catch {
+    return null;
+  }
 }
 
 export async function clearSession() {
-  await AsyncStorage.multiRemove([TOKEN_KEY, USER_KEY, MODE_KEY]);
+  memo.token = null;
+  await AsyncStorage.removeItem(SESSION_KEY);
 }
 
-export async function apiRequest(path, { method = 'GET', body = null, token = null } = {}) {
-  const base = await getApiBaseUrl();
-  if (!base || base.includes('your-vercel-project.vercel.app')) {
-    throw new Error('Please paste your real Vercel app URL (or http://<laptop-ip>:8000) in Backend Server URL and tap Save & Test.');
+export async function getLang() {
+  return (await AsyncStorage.getItem(LANG_KEY)) || 'en';
+}
+
+export async function setLangStored(lang) {
+  await AsyncStorage.setItem(LANG_KEY, lang);
+}
+
+function toQuery(params) {
+  if (!params) return '';
+  const parts = Object.entries(params)
+    .filter(([, v]) => v !== undefined && v !== null && v !== '')
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`);
+  return parts.length ? `?${parts.join('&')}` : '';
+}
+
+function errorText(data, status) {
+  const d = data && data.detail;
+  if (typeof d === 'string') return d;
+  if (Array.isArray(d)) {
+    return d.map((e) => {
+      const field = Array.isArray(e.loc) ? e.loc[e.loc.length - 1] : '';
+      return field ? `${field}: ${e.msg}` : e.msg;
+    }).join('\n');
   }
-  const authToken = token || (await AsyncStorage.getItem(TOKEN_KEY));
-  const headers = { 'Content-Type': 'application/json' };
-  if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+  if (status === 429) return 'Too many attempts. Please wait 15 minutes and try again.';
+  return `Server error (${status}). Please try again.`;
+}
 
-  const fullUrl = `${base}${path}`;
-  const res = await fetch(fullUrl, {
-    method,
-    headers,
-    body: body ? JSON.stringify(body) : undefined,
-  });
-
-  const text = await res.text();
-  let data;
+/**
+ * api('/api/x', { method, body, query, auth }) -> parsed JSON. Throws Error(message) on failure.
+ */
+export async function api(path, { method = 'GET', body, query, auth = true, timeoutMs = 30000 } = {}) {
+  const base = await getApiBaseUrl();
+  const headers = { Accept: 'application/json' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (auth && memo.token) headers.Authorization = `Bearer ${memo.token}`;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  let res;
   try {
-    data = JSON.parse(text);
+    res = await fetch(`${base}${path}${toQuery(query)}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: controller ? controller.signal : undefined,
+    });
+  } catch (e) {
+    throw new Error('No internet connection, or the KTM-WDC server did not answer. Please try again.');
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+  const text = await res.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : {};
   } catch {
-    data = { detail: text || `HTTP ${res.status}` };
+    data = { detail: text };
   }
   if (!res.ok) {
-    if (res.status === 404 && String(text).includes('NOT_FOUND')) {
-      throw new Error(`Endpoint 404 at ${fullUrl}. Check that Backend Server URL is the root Vercel domain (without /admin or /client).`);
-    }
-    throw new Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail || data));
+    if (res.status === 401 && auth && memo.token && onUnauthorized) onUnauthorized();
+    const err = new Error(errorText(data, res.status));
+    err.status = res.status;
+    throw err;
   }
   return data;
 }
 
-export async function uploadBase64Image({ filename, base64, mimeType = 'image/jpeg', category = 'GENERAL' }) {
-  const res = await apiRequest('/api/uploads/image-base64', {
+export const get = (path, query) => api(path, { query });
+export const post = (path, body, query) => api(path, { method: 'POST', body: body === undefined ? {} : body, query });
+export const put = (path, body, query) => api(path, { method: 'PUT', body: body === undefined ? {} : body, query });
+
+/** Uploads a base64 image (from expo-image-picker) and returns its link. */
+export async function uploadImageBase64(base64, { filename = 'photo.jpg', mimeType = 'image/jpeg', category = 'GENERAL' } = {}) {
+  const res = await api('/api/uploads/image-base64', {
     method: 'POST',
-    body: {
-      filename,
-      content_type: mimeType,
-      category,
-      data_base64: base64,
-    },
+    body: { filename, content_type: mimeType, category, data_base64: base64 },
+    timeoutMs: 60000,
   });
-  return res.url; // Cloud CDN URL or /api/uploads/media/12
+  return res.url;
 }
 
-export async function uploadCloudAsset({ uri, filename = 'asset.bin', mimeType = 'application/octet-stream', category = 'GENERAL' }) {
-  const base = await getApiBaseUrl();
-  if (!base) throw new Error('Set Backend Server URL first.');
-  const authToken = await AsyncStorage.getItem(TOKEN_KEY);
-  const headers = authToken ? { Authorization: `Bearer ${authToken}` } : {};
+/** Absolute link for a server path like /api/uploads/media/12 (for <Image source>). */
+export function absoluteUrl(url) {
+  if (!url) return null;
+  if (/^https?:\/\//i.test(url)) return url;
+  return `${memo.base || normalizeBaseUrl(DEFAULT_API_URL)}${url.startsWith('/') ? '' : '/'}${url}`;
+}
 
-  const form = new FormData();
-  form.append('file', { uri, name: filename, type: mimeType });
-  form.append('category', category);
-
-  const res = await fetch(`${base}/api/uploads/file`, {
-    method: 'POST',
-    headers,
-    body: form,
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.detail || 'Cloud file upload failed');
-  return data.url;
+export function authToken() {
+  return memo.token;
 }

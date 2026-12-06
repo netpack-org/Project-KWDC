@@ -1,0 +1,208 @@
+import React, { useState } from 'react';
+import { Alert, Pressable, Text, View } from 'react-native';
+import { get, post } from '../../api/client';
+import { useApp } from '../../context';
+import {
+  Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, P, Row, Screen, Tabs, Thumb, money, useLoad,
+} from '../../ui/kit';
+import { PhotoField, choosePhoto } from '../../ui/photo';
+
+export default function OwnerHome() {
+  const { t } = useApp();
+  return (
+    <Tabs tabs={[
+      { key: 'listings', label: t('listings'), render: () => <ListingsTab /> },
+      { key: 'leases', label: t('leases'), render: () => <LeasesTab /> },
+      { key: 'payouts', label: t('payouts'), render: () => <PayoutsTab /> },
+      { key: 'more', label: t('more'), render: () => <OwnerMore /> },
+    ]} />
+  );
+}
+
+function ListingsTab() {
+  const { push, session } = useApp();
+  const q = useLoad(() => get('/api/warehouses/my-listings'));
+  const list = q.data || [];
+  return (
+    <Screen onRefresh={q.reload} refreshing={q.loading}>
+      {session.user.kyc_status !== 'VERIFIED' && <Banner kind="warn">Finish your KYC (citizenship + bank) so KTM-WDC can approve listings and pay you.</Banner>}
+      <Button kind="amber" title="+ List a new space" onPress={() => push('NewListing', { title: 'List a new space', onCreated: q.reload })} style={{ marginBottom: 12 }} />
+      <LoadState q={q} empty={!list.length} emptyText="You have no listings yet." />
+      {list.map((w) => (
+        <Card key={w.id}>
+          <Thumb url={w.cover_photo_url || (w.photos || [])[0]} style={{ marginBottom: 8, height: 130 }} />
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <P style={{ fontWeight: '800', flex: 1 }}>{w.title}</P>
+            <Badge text={w.is_approved ? (w.is_on_maintenance_hold ? 'ON_HOLD' : 'ACTIVE') : 'UNDER_REVIEW'} />
+          </View>
+          <Muted>{[w.municipality, w.district].filter(Boolean).join(', ')}</Muted>
+          <Row label="Occupied" value={`${Number(w.occupied_sqft || 0).toLocaleString('en-IN')} / ${Number(w.total_sqft || 0).toLocaleString('en-IN')} sq.ft (${Math.round(w.occupancy_percent || 0)}%)`} />
+          <Row label="Rate" value={`${money(w.monthly_rate_per_sqft)} / sq.ft`} />
+          <Row label="Earning now" value={money(w.realized_monthly_yield_npr)} strong />
+          {w.assigned_incharge_name ? <Row label="In-charge" value={w.assigned_incharge_name} /> : null}
+          {w.admin_notes ? <Muted>KTM-WDC: {w.admin_notes}</Muted> : null}
+          <Button small kind="light" title="Add photos" onPress={() => addPhotos(w.id, q.reload)} />
+        </Card>
+      ))}
+    </Screen>
+  );
+}
+
+async function addPhotos(id, done) {
+  const url = await choosePhoto({ category: 'WAREHOUSE_PHOTO' });
+  if (!url) return;
+  try {
+    const d = await post(`/api/warehouses/${id}/media`, { photo_urls: [url] });
+    Alert.alert('Added', d.message || 'Photo added.');
+    done();
+  } catch (e) { Alert.alert('Could not add photo', e.message); }
+}
+
+function LeasesTab() {
+  const q = useLoad(() => get('/api/warehouses/owner-leases'));
+  const list = q.data || [];
+  return (
+    <Screen onRefresh={q.reload} refreshing={q.loading}>
+      <LoadState q={q} empty={!list.length} emptyText="No tenants yet." />
+      {list.map((l) => (
+        <Card key={l.id || l.booking_id}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <P style={{ fontWeight: '800', flex: 1 }}>{l.lease_ref || l.lease_number}</P>
+            <Badge text={l.status} />
+          </View>
+          <Muted>{l.warehouse_title}</Muted>
+          <Row label="Space" value={`${Number(l.allocated_sqft || 0).toLocaleString('en-IN')} sq.ft`} />
+          <Row label="Period" value={`${l.lease_start_date || '-'} → ${l.lease_end_date || '-'}`} />
+          <Row label="Monthly rent" value={money(l.monthly_gross_rent)} />
+          <Row label="You receive" value={money(l.net_bank_deposit_npr || l.monthly_rent_disbursement)} strong />
+        </Card>
+      ))}
+    </Screen>
+  );
+}
+
+function PayoutsTab() {
+  const q = useLoad(() => get('/api/warehouses/my-payouts'));
+  const list = q.data || [];
+  return (
+    <Screen onRefresh={q.reload} refreshing={q.loading}>
+      <Muted style={{ marginBottom: 10 }}>KTM-WDC pays your share to your bank after the tenant's rent is received.</Muted>
+      <LoadState q={q} empty={!list.length} emptyText="No payouts yet." />
+      {list.map((p, i) => (
+        <Card key={`${p.lease_number}-${i}`}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <P style={{ fontWeight: '800', flex: 1 }}>{p.warehouse_title}</P>
+            <Badge text={p.payout_status} />
+          </View>
+          <Row label="Lease" value={p.lease_number} />
+          <Row label="Gross rent" value={money(p.monthly_gross_rent)} />
+          <Row label="To your bank" value={money(p.net_bank_deposit_npr)} strong />
+          <Row label="Via" value={p.settlement_channel} />
+        </Card>
+      ))}
+    </Screen>
+  );
+}
+
+function OwnerMore() {
+  const { push, t } = useApp();
+  return (
+    <Screen>
+      <Button kind="light" title={t('kyc')} onPress={() => push('Kyc', { title: t('kyc') })} />
+      <Button kind="light" title={t('notifications')} onPress={() => push('Notifications', { title: t('notifications') })} style={{ marginTop: 10 }} />
+      <Button kind="light" title={t('profile')} onPress={() => push('Profile', { title: t('profile') })} style={{ marginTop: 10 }} />
+      <Muted style={{ textAlign: 'center', marginTop: 14 }}>Contracts, rate changes and maintenance holds are on the website.</Muted>
+    </Screen>
+  );
+}
+
+const SPACE_TYPES = [
+  { value: 'COVERED_GODOWN', label: 'Godown' },
+  { value: 'COMMERCIAL_SHUTTER', label: 'Shutter / shop' },
+  { value: 'RESIDENTIAL_BASEMENT', label: 'Basement' },
+  { value: 'WALLED_LAND_PLOT', label: 'Walled land' },
+];
+
+const AMENITIES = [
+  ['has_cctv', 'CCTV'], ['has_three_phase_power', '3-phase power'], ['has_security_guard', 'Guard'],
+  ['has_fire_safety', 'Fire safety'], ['has_forklift_access', 'Forklift access'], ['has_cold_storage', 'Cold storage'],
+];
+
+export function NewListing({ onCreated }) {
+  const { pop } = useApp();
+  const [f, setF] = useState({
+    title: '', space_type: 'COVERED_GODOWN', total_sqft: '', monthly_rate_per_sqft: '', district: 'Kathmandu',
+    municipality: '', ward_no: '', neighborhood_landmark: '', ceiling_height_ft: '', road_access_ft: '',
+  });
+  const [flags, setFlags] = useState({});
+  const [photos, setPhotos] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (v) => setF((cur) => ({ ...cur, [k]: v }));
+  const n = (v) => { const x = parseFloat(String(v || '').replace(/,/g, '')); return Number.isFinite(x) ? x : undefined; };
+
+  async function submit() {
+    if (!f.title.trim() || !n(f.total_sqft) || !n(f.monthly_rate_per_sqft) || !f.municipality.trim()) {
+      return Alert.alert('Missing details', 'Fill in title, size, rate and municipality.');
+    }
+    setBusy(true);
+    try {
+      const d = await post('/api/warehouses/list-space', {
+        ...f,
+        total_sqft: n(f.total_sqft), input_unit: 'SQFT', input_value: n(f.total_sqft),
+        monthly_rate_per_sqft: n(f.monthly_rate_per_sqft), base_rate_per_sqft: n(f.monthly_rate_per_sqft),
+        ceiling_height_ft: n(f.ceiling_height_ft), road_access_ft: n(f.road_access_ft), road_access_width_ft: n(f.road_access_ft),
+        ...flags,
+        photo_urls: photos, cover_photo_url: photos[0] || undefined,
+      });
+      Alert.alert('Submitted', d.message || 'KTM-WDC will inspect and approve your space.');
+      if (onCreated) onCreated();
+      pop();
+    } catch (e) {
+      Alert.alert('Could not submit', e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Screen>
+      <Card>
+        <Field label="Listing title *" value={f.title} onChangeText={set('title')} placeholder="e.g. Dry godown near Balaju chowk" autoCapitalize="sentences" />
+        <Choice label="Type of space" value={f.space_type} onChange={set('space_type')} options={SPACE_TYPES} />
+        <Field label="Total size (sq.ft) *" value={f.total_sqft} onChangeText={set('total_sqft')} keyboardType="numeric" />
+        <Field label="Rent per sq.ft per month (Rs.) *" value={f.monthly_rate_per_sqft} onChangeText={set('monthly_rate_per_sqft')} keyboardType="numeric" />
+      </Card>
+      <Card>
+        <H2>Location</H2>
+        <Field label="District" value={f.district} onChangeText={set('district')} autoCapitalize="words" />
+        <Field label="Municipality *" value={f.municipality} onChangeText={set('municipality')} autoCapitalize="words" />
+        <Field label="Ward no." value={f.ward_no} onChangeText={set('ward_no')} keyboardType="number-pad" />
+        <Field label="Nearby landmark" value={f.neighborhood_landmark} onChangeText={set('neighborhood_landmark')} autoCapitalize="sentences" />
+      </Card>
+      <Card>
+        <H2>Details</H2>
+        <Field label="Ceiling height (ft)" value={f.ceiling_height_ft} onChangeText={set('ceiling_height_ft')} keyboardType="numeric" />
+        <Field label="Road width at gate (ft)" value={f.road_access_ft} onChangeText={set('road_access_ft')} keyboardType="numeric" />
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {AMENITIES.map(([k, label]) => (
+            <Pressable key={k} onPress={() => setFlags((c) => ({ ...c, [k]: !c[k] }))} style={{
+              borderWidth: 1, borderColor: flags[k] ? C.navy : '#cbd5e1', backgroundColor: flags[k] ? C.navy : '#fff',
+              borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7,
+            }}>
+              <Text style={{ color: flags[k] ? '#fff' : C.text, fontWeight: '600', fontSize: 13 }}>{flags[k] ? '✓ ' : ''}{label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </Card>
+      <Card>
+        <H2>Photos</H2>
+        <Muted style={{ marginBottom: 8 }}>The first photo is the cover. Add the gate, inside and the road.</Muted>
+        {photos.map((p, i) => (
+          <PhotoField key={p} value={p} onChange={(v) => setPhotos((cur) => (v ? cur.map((x, j) => (j === i ? v : x)) : cur.filter((_, j) => j !== i)))} category="WAREHOUSE_PHOTO" />
+        ))}
+        {photos.length < 8 && <PhotoField label={photos.length ? 'Another photo' : 'Cover photo'} value="" onChange={(v) => v && setPhotos((cur) => [...cur, v])} category="WAREHOUSE_PHOTO" />}
+      </Card>
+      <Button title="Submit for approval" onPress={submit} loading={busy} />
+    </Screen>
+  );
+}

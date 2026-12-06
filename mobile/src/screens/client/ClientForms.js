@@ -1,0 +1,355 @@
+import React, { useState } from 'react';
+import { Alert, Linking, Pressable, Text, View } from 'react-native';
+import { get, post } from '../../api/client';
+import { useApp } from '../../context';
+import {
+  Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, P, Row, Screen, Section, Thumb, confirm, money, useLoad,
+} from '../../ui/kit';
+import { BankPayModal } from '../../ui/pay';
+import { freightPayStatus } from './ClientHome';
+
+const VEHICLES = [
+  { value: 'TWO_WHEELER', label: 'Bike' },
+  { value: 'THREE_WHEELER', label: 'Tempo' },
+  { value: 'MINI_TRUCK', label: 'Mini truck' },
+  { value: 'MEDIUM_PICKUP', label: 'Pickup (3 ton)' },
+  { value: 'SIX_WHEELER', label: '6-wheeler' },
+  { value: 'TEN_WHEELER', label: '10-wheeler' },
+  { value: 'CONTAINER_TRAILER', label: 'Container' },
+];
+
+function num(v) {
+  const n = parseFloat(String(v || '').replace(/,/g, ''));
+  return Number.isFinite(n) ? n : undefined;
+}
+
+/* ---------------- Book warehouse space ---------------- */
+export function WarehouseDetail({ warehouse: w }) {
+  const { pop } = useApp();
+  const [sqft, setSqft] = useState('');
+  const [months, setMonths] = useState('3');
+  const [use, setUse] = useState('');
+  const [agree, setAgree] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const photos = (w.photos || []).map((p) => (typeof p === 'string' ? p : p.url)).filter(Boolean);
+  const est = (num(sqft) || 0) * Number(w.monthly_rate_per_sqft || 0);
+
+  async function book() {
+    if (!num(sqft)) return Alert.alert('Space needed', 'Enter how many square feet you need.');
+    if (!agree) return Alert.alert('Terms', 'Please accept the KTM-WDC storage terms.');
+    setBusy(true);
+    try {
+      const d = await post('/api/warehouses/book', {
+        warehouse_id: w.id, requested_sqft: num(sqft), booking_duration_type: 'MONTHLY',
+        duration_value: parseInt(months, 10) || 3, duration_months: parseInt(months, 10) || 3,
+        client_intended_use: use.trim() || undefined, accepted_terms: true, terms_accepted: true,
+      });
+      Alert.alert('Request sent', d.message || 'KTM-WDC will confirm your booking.');
+      pop();
+    } catch (e) {
+      Alert.alert('Could not book', e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Screen>
+      <Thumb url={w.cover_photo_url || photos[0]} style={{ height: 190, marginBottom: 10 }} />
+      <H2>{w.title}</H2>
+      <Muted>{[w.neighborhood_landmark, w.municipality, w.district].filter(Boolean).join(', ')}</Muted>
+      <Card style={{ marginTop: 10 }}>
+        <Row label="Type" value={String(w.space_type || '').replace(/_/g, ' ')} />
+        <Row label="Available" value={`${Number(w.available_sqft || 0).toLocaleString('en-IN')} sq.ft`} />
+        <Row label="Rate" value={`${money(w.monthly_rate_per_sqft)} / sq.ft / month`} strong />
+        <Row label="Ceiling" value={w.ceiling_height_ft ? `${w.ceiling_height_ft} ft` : '-'} />
+        <Row label="Road access" value={w.road_access_ft || w.road_access_width_ft ? `${w.road_access_ft || w.road_access_width_ft} ft` : '-'} />
+        <Row label="CCTV / 3-phase / Cold" value={[w.has_cctv ? 'CCTV' : null, w.has_three_phase_power ? '3-phase' : null, w.has_cold_storage ? 'Cold' : null].filter(Boolean).join(' · ') || '-'} />
+        {w.latitude && w.longitude ? (
+          <Button small kind="ghost" title="Open in Google Maps" onPress={() => Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${w.latitude},${w.longitude}`)} />
+        ) : null}
+      </Card>
+      <Section title="Request this space">
+        <Card>
+          <Field label="Space needed (sq.ft)" value={sqft} onChangeText={setSqft} keyboardType="numeric" />
+          <Choice label="For how many months?" value={months} onChange={setMonths} options={['1', '3', '6', '12', '24']} />
+          <Field label="What will you store? (optional)" value={use} onChangeText={setUse} />
+          {est > 0 && <Banner kind="info">Approx. rent {money(est)} per month + VAT and deposit. KTM-WDC confirms the final amount.</Banner>}
+          <Pressable onPress={() => setAgree(!agree)} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+            <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: C.navy, backgroundColor: agree ? C.navy : '#fff', marginRight: 10 }} />
+            <Text style={{ flex: 1, color: C.text }}>I accept the KTM-WDC storage terms and conditions.</Text>
+          </Pressable>
+          <Button title="Send booking request" onPress={book} loading={busy} />
+        </Card>
+      </Section>
+    </Screen>
+  );
+}
+
+/* ---------------- New freight order ---------------- */
+export function NewFreight({ onCreated }) {
+  const { pop, session } = useApp();
+  const [f, setF] = useState({
+    cargo_description: '', cargo_weight_kg: '', required_vehicle_category: 'MINI_TRUCK',
+    pickup_address: '', pickup_contact_name: session.user.full_name || '', pickup_contact_phone: '',
+    destination_address: '', consignee_name: '', consignee_phone: '', estimated_distance_km: '', client_offered_fare_npr: '',
+  });
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (v) => setF((cur) => ({ ...cur, [k]: v }));
+
+  async function submit() {
+    const need = ['cargo_description', 'pickup_address', 'pickup_contact_name', 'pickup_contact_phone', 'destination_address', 'consignee_name', 'consignee_phone'];
+    if (need.some((k) => !String(f[k]).trim())) return Alert.alert('Missing details', 'Please fill in goods, pickup and delivery details.');
+    setBusy(true);
+    try {
+      const d = await post('/api/fleet/client-orders', {
+        ...f,
+        cargo_weight_kg: num(f.cargo_weight_kg),
+        estimated_distance_km: num(f.estimated_distance_km),
+        client_offered_fare_npr: num(f.client_offered_fare_npr),
+      });
+      Alert.alert('Order placed', d.message || 'Carriers will now see your order.');
+      if (onCreated) onCreated();
+      pop();
+    } catch (e) {
+      Alert.alert('Could not place order', e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Screen>
+      <Card>
+        <Field label="What are you sending? *" value={f.cargo_description} onChangeText={set('cargo_description')} placeholder="e.g. 40 bags of cement" autoCapitalize="sentences" />
+        <Field label="Weight (kg)" value={f.cargo_weight_kg} onChangeText={set('cargo_weight_kg')} keyboardType="numeric" />
+        <Choice label="Vehicle" value={f.required_vehicle_category} onChange={set('required_vehicle_category')} options={VEHICLES} />
+      </Card>
+      <Card>
+        <H2>Pickup</H2>
+        <Field label="Pickup address *" value={f.pickup_address} onChangeText={set('pickup_address')} autoCapitalize="sentences" />
+        <Field label="Contact name *" value={f.pickup_contact_name} onChangeText={set('pickup_contact_name')} autoCapitalize="words" />
+        <Field label="Contact phone *" value={f.pickup_contact_phone} onChangeText={set('pickup_contact_phone')} keyboardType="phone-pad" />
+      </Card>
+      <Card>
+        <H2>Delivery</H2>
+        <Field label="Delivery address *" value={f.destination_address} onChangeText={set('destination_address')} autoCapitalize="sentences" />
+        <Field label="Receiver name *" value={f.consignee_name} onChangeText={set('consignee_name')} autoCapitalize="words" />
+        <Field label="Receiver phone *" value={f.consignee_phone} onChangeText={set('consignee_phone')} keyboardType="phone-pad" />
+      </Card>
+      <Card>
+        <Field label="Distance (km, approx.)" value={f.estimated_distance_km} onChangeText={set('estimated_distance_km')} keyboardType="numeric" />
+        <Field label="Your offered fare (Rs.)" value={f.client_offered_fare_npr} onChangeText={set('client_offered_fare_npr')} keyboardType="numeric" hint="Optional. Carriers may accept it or send a counter offer. Freight has no VAT." />
+        <Button title="Place order" onPress={submit} loading={busy} />
+      </Card>
+    </Screen>
+  );
+}
+
+/* ---------------- Freight order detail & tracking ---------------- */
+export function FreightDetail({ orderId }) {
+  const q = useLoad(() => get('/api/fleet/client-orders'));
+  const [pay, setPay] = useState(null);
+  const o = (q.data || []).find((x) => x.id === orderId);
+  if (!o) return <Screen onRefresh={q.reload} refreshing={q.loading}><LoadState q={q} empty emptyText="Order not found." /></Screen>;
+  const st = String(o.status || '').toUpperCase();
+  const payable = String(o.client_payment_status || 'UNPAID').toUpperCase() === 'UNPAID' && !['REQUESTED', 'CANCELLED'].includes(st) && o.driver_name && o.driver_name !== 'Awaiting Driver';
+
+  async function acceptOffer(off) {
+    if (!(await confirm('Accept offer?', `${off.fleet_partner_name} for ${money(off.offered_fare_npr)}`))) return;
+    try {
+      const d = await post(`/api/fleet/counter-offers/${off.id}/accept`);
+      Alert.alert('Accepted', d.message || 'Carrier confirmed.');
+      q.reload();
+    } catch (e) { Alert.alert('Could not accept', e.message); }
+  }
+
+  return (
+    <Screen onRefresh={q.reload} refreshing={q.loading}>
+      <Card>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          <H2>{o.order_number}</H2>
+          <Badge text={o.status} />
+        </View>
+        <Row label="Goods" value={o.cargo_description} />
+        <Row label="From" value={o.pickup_address} />
+        <Row label="To" value={o.destination_address} />
+        <Row label="Receiver" value={`${o.consignee_name || ''} ${o.consignee_phone || ''}`} />
+        <Row label="Fare" value={money(o.agreed_fare_npr || o.total_fare_npr || o.client_offered_fare_npr)} strong />
+        <Row label="Payment" value={freightPayStatus(o)} />
+      </Card>
+      {o.driver_name && o.driver_name !== 'Awaiting Driver' ? (
+        <Card>
+          <H2>Driver</H2>
+          <Row label="Name" value={o.driver_name} />
+          <Row label="Phone" value={o.driver_phone} />
+          <Row label="Carrier" value={o.fleet_partner_name} />
+          {o.driver_phone ? <Button small kind="light" title="Call driver" onPress={() => Linking.openURL(`tel:${o.driver_phone}`)} /> : null}
+          {o.live_lat && o.live_lng && ['IN_TRANSIT', 'PICKED_UP', 'EN_ROUTE', 'ASSIGNED', 'ACCEPTED'].includes(st) ? (
+            <Button small kind="ghost" title="See truck on Google Maps" onPress={() => Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${o.live_lat},${o.live_lng}`)} />
+          ) : null}
+          {o.last_telemetry_at ? <Muted>Last location: {o.last_telemetry_at}</Muted> : null}
+        </Card>
+      ) : null}
+      {o.delivery_otp && st !== 'DELIVERED' ? (
+        <Banner kind="info">Delivery code: {o.delivery_otp} — give this to the receiver. The driver needs it to finish delivery.</Banner>
+      ) : null}
+      {o.delivery_proof_photo_url ? <Card><H2>Proof of delivery</H2><Thumb url={o.delivery_proof_photo_url} /></Card> : null}
+      {payable ? (
+        <Button kind="green" title="Pay fare by bank transfer" onPress={() => setPay({
+          title: `Pay ${o.order_number}`, amount: o.agreed_fare_npr || o.total_fare_npr,
+          note: 'If you pay here, the driver will not ask you for cash.',
+          submit: async (ref) => (await post(`/api/finance/freight/${o.id}/submit-payment`, { payment_method: 'BANK_TRANSFER', payment_ref: ref })).message,
+        })} />
+      ) : null}
+      {(o.counter_offers || []).length ? (
+        <Section title="Carrier offers">
+          {o.counter_offers.map((off) => (
+            <Card key={off.id}>
+              <P style={{ fontWeight: '800' }}>{off.fleet_partner_name}</P>
+              <Muted>{off.vehicle_category} · {off.vehicle_plate} · {off.driver_name}</Muted>
+              {off.counter_note ? <Muted>“{off.counter_note}”</Muted> : null}
+              <Row label="Offer" value={money(off.offered_fare_npr)} strong />
+              {st === 'REQUESTED' && <Button small title="Accept this offer" onPress={() => acceptOffer(off)} />}
+            </Card>
+          ))}
+        </Section>
+      ) : null}
+      <BankPayModal pay={pay} onClose={() => setPay(null)} onDone={q.reload} />
+    </Screen>
+  );
+}
+
+/* ---------------- Hire machinery ---------------- */
+export function BookEquipment({ machine: m, onBooked }) {
+  const { pop } = useApp();
+  const [type, setType] = useState('DAILY');
+  const [units, setUnits] = useState('1');
+  const [site, setSite] = useState('');
+  const [notes, setNotes] = useState('');
+  const [busy, setBusy] = useState(false);
+  const rate = type === 'HOURLY' ? m.hourly_rate_npr : type === 'MONTHLY' ? m.monthly_rate_npr : m.daily_rate_npr;
+  const base = Number(rate || 0) * (parseInt(units, 10) || 0);
+
+  async function book() {
+    if (site.trim().length < 3) return Alert.alert('Site needed', 'Enter the work site address.');
+    setBusy(true);
+    try {
+      const d = await post('/api/equipment/book', { equipment_id: m.id, duration_type: type, duration_units: parseInt(units, 10) || 1, site_address: site.trim(), notes: notes.trim() || undefined });
+      Alert.alert('Booked', d.message || 'Rental requested.');
+      if (onBooked) onBooked();
+      pop();
+    } catch (e) {
+      Alert.alert('Could not book', e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Screen>
+      <Thumb url={m.photo_url} style={{ marginBottom: 10 }} />
+      <H2>{m.model_name}</H2>
+      <Muted>{m.equipment_type} · {m.capacity_ton} ton · {m.operator_included ? 'with operator' : 'no operator'}</Muted>
+      <Card style={{ marginTop: 10 }}>
+        <Choice label="Hire by" value={type} onChange={setType} options={[{ value: 'HOURLY', label: 'Hour' }, { value: 'DAILY', label: 'Day' }, { value: 'MONTHLY', label: 'Month' }]} />
+        <Field label="How many?" value={units} onChangeText={setUnits} keyboardType="number-pad" />
+        <Field label="Work site address *" value={site} onChangeText={setSite} autoCapitalize="sentences" />
+        <Field label="Notes (optional)" value={notes} onChangeText={setNotes} multiline />
+        <Row label="Rental" value={money(base)} />
+        <Row label="VAT 13%" value={money(base * 0.13)} />
+        <Row label="Total" value={money(base * 1.13)} strong />
+        <Button title="Book machine" onPress={book} loading={busy} />
+      </Card>
+    </Screen>
+  );
+}
+
+/* ---------------- Insurance ---------------- */
+export function Insurance() {
+  const q = useLoad(() => get('/api/insurance/my-policies'));
+  const bookings = useLoad(() => get('/api/warehouses/my-bookings'));
+  const [pay, setPay] = useState(null);
+  const [form, setForm] = useState(null);
+  const list = q.data || [];
+  const active = (bookings.data || []).filter((b) => b.warehouse_id);
+
+  async function request() {
+    try {
+      const d = await post('/api/insurance/request', {
+        warehouse_id: form.warehouse_id, booking_id: form.booking_id, commodity_type: form.commodity.trim(),
+        declared_valuation_npr: num(form.value), stock_manifest_summary: form.summary.trim() || undefined,
+      });
+      Alert.alert('Requested', d.message || 'KTM-WDC will send you a quote.');
+      setForm(null);
+      q.reload();
+    } catch (e) { Alert.alert('Could not request', e.message); }
+  }
+
+  return (
+    <Screen onRefresh={q.reload} refreshing={q.loading}>
+      {!form && active.length > 0 && (
+        <Button kind="amber" title="+ Insure my stored goods" onPress={() => setForm({ warehouse_id: active[0].warehouse_id, booking_id: active[0].id, commodity: '', value: '', summary: '' })} style={{ marginBottom: 12 }} />
+      )}
+      {form && (
+        <Card>
+          <H2>New insurance request</H2>
+          <Choice label="Warehouse" value={form.booking_id} onChange={(id) => {
+            const b = active.find((x) => x.id === id);
+            setForm({ ...form, booking_id: id, warehouse_id: b.warehouse_id });
+          }} options={active.map((b) => ({ value: b.id, label: b.warehouse_title || `Booking ${b.id}` }))} />
+          <Field label="Type of goods *" value={form.commodity} onChangeText={(v) => setForm({ ...form, commodity: v })} autoCapitalize="sentences" />
+          <Field label="Value of goods (Rs.) *" value={form.value} onChangeText={(v) => setForm({ ...form, value: v })} keyboardType="numeric" />
+          <Field label="Short list of goods (optional)" value={form.summary} onChangeText={(v) => setForm({ ...form, summary: v })} multiline />
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Button kind="light" title="Cancel" onPress={() => setForm(null)} style={{ flex: 1 }} />
+            <Button title="Request quote" onPress={request} style={{ flex: 1 }} />
+          </View>
+        </Card>
+      )}
+      <LoadState q={q} empty={!list.length} emptyText="No insurance policies yet." />
+      {list.map((p) => (
+        <Card key={p.id}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <P style={{ fontWeight: '800' }}>{p.policy_number || `Request #${p.id}`}</P>
+            <Badge text={p.status} />
+          </View>
+          <Muted>{p.warehouse_title} · {p.commodity_type}</Muted>
+          <Row label="Goods value" value={money(p.declared_valuation_npr)} />
+          <Row label="Premium (incl. VAT)" value={p.total_payable_npr ? money(p.total_payable_npr) : 'Waiting for quote'} strong />
+          <Row label="Cover" value={p.coverage_start_date ? `${p.coverage_start_date} → ${p.coverage_end_date}` : '-'} />
+          {Number(p.total_payable_npr) > 0 && !['PAID', 'PAYMENT_SUBMITTED'].includes(String(p.payment_status).toUpperCase()) && (
+            <Button small kind="green" title="Pay premium" onPress={() => setPay({
+              title: 'Pay insurance premium', amount: p.total_payable_npr,
+              submit: async (ref) => (await post(`/api/insurance/${p.id}/pay-premium`, { payment_method: 'BANK_TRANSFER', payment_ref: ref })).message,
+            })} />
+          )}
+        </Card>
+      ))}
+      <BankPayModal pay={pay} onClose={() => setPay(null)} onDone={q.reload} />
+    </Screen>
+  );
+}
+
+/* ---------------- Invoices ---------------- */
+export function Invoices() {
+  const q = useLoad(() => get('/api/warehouses/my-invoices'));
+  const list = q.data || [];
+  return (
+    <Screen onRefresh={q.reload} refreshing={q.loading}>
+      <Banner kind="info">Download invoice PDFs from the website (Invoices section).</Banner>
+      <LoadState q={q} empty={!list.length} emptyText="No invoices yet." />
+      {list.map((i) => (
+        <Card key={`${i.kind}-${i.id}`}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <P style={{ fontWeight: '800', flex: 1 }}>{i.invoice_number}</P>
+            <Badge text={i.payment_status} />
+          </View>
+          <Muted>{i.service_title || i.kind}{i.is_provisional ? ' · provisional' : ''}</Muted>
+          <Row label="Issued" value={String(i.issued_at || '').slice(0, 10)} />
+          <Row label="Total" value={money(i.gross_total_npr)} strong />
+        </Card>
+      ))}
+    </Screen>
+  );
+}

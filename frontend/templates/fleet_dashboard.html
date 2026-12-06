@@ -616,6 +616,16 @@
         </div>
       </div>
 
+      <!-- Optional driver face photo -->
+      <div>
+        <label class="block text-[10px] font-bold text-slate-600 mb-1">Driver Photo <span class="font-normal text-slate-400">(optional)</span></label>
+        <div class="flex gap-1">
+          <input type="text" id="drvProfilePhoto" placeholder="Upload a clear face photo (optional)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-mono bg-white" oninput="renderFleetFilePreview('drvProfilePhoto')">
+          <label class="px-2 py-1.5 rounded-lg bg-navy text-white text-[10px] font-bold cursor-pointer shrink-0">Up <input type="file" accept="image/jpeg,image/png,image/webp" class="hidden" onchange="uploadFleetKycFile(this, 'drvProfilePhoto')"></label>
+        </div>
+        <div id="drvProfilePhoto_preview" class="mt-1"></div>
+      </div>
+
       <!-- Mandatory License Front & Back -->
       <div class="space-y-2">
         <label class="block font-bold text-navy">Driving License Document Proofs (Mandatory) *</label>
@@ -2198,6 +2208,7 @@ Then enter the transaction reference here. KTM-WDC will verify it:', '');
         id_document_number: docNumber,
         id_doc_front_url: idFront,
         id_doc_back_url: idBack,
+        profile_photo_url: (document.getElementById('drvProfilePhoto')?.value || '').trim() || undefined,
         citizenship_photo_url: idFront,
         license_photo_url: licFront,
         license_photo_front_url: licFront,

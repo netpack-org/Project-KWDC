@@ -1926,6 +1926,12 @@
         <p class="text-[11px] text-slate-400 mt-1">Leave blank to auto-generate a secure random password.</p>
       </div>
 
+      <div>
+        <label class="block font-semibold text-slate-700">App PIN <span class="text-slate-400 font-normal">(Optional, 4-6 digits)</span></label>
+        <input type="text" id="provPin" inputmode="numeric" maxlength="6" placeholder="e.g. 5829" class="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-mono focus:border-indigo-600 focus:outline-none">
+        <p class="text-[11px] text-slate-400 mt-1">Lets them sign in to the <strong>KTM-WDC Ops</strong> mobile app with their mobile number + PIN. You can set it later too.</p>
+      </div>
+
       <div id="provisionResultCard" class="hidden rounded-xl border border-emerald-300 bg-emerald-50 p-4 space-y-2">
         <div class="flex items-center justify-between">
           <p class="font-bold text-emerald-900 text-xs">Credentials Created Successfully!</p>
@@ -3746,6 +3752,9 @@ Locks physical specs and dispatches contract.`)) return;
             </td>
             <td class="px-5 py-3 text-right">
               <div class="inline-flex items-center gap-1.5">
+                <button onclick="setInchargePin(${inc.id}, '${escapeHtml(inc.full_name).replace(/'/g, '')}')" title="Set Ops app PIN" class="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 transition">
+                  <i data-lucide="key-round" class="w-3.5 h-3.5"></i>
+                </button>
                 <button onclick="toggleInchargeStatus(${inc.id})" title="Toggle Active/Suspended" class="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 transition">
                   <i data-lucide="${inc.is_active ? 'pause' : 'play'}" class="w-3.5 h-3.5"></i>
                 </button>
@@ -3757,6 +3766,16 @@ Locks physical specs and dispatches contract.`)) return;
       } catch (err) {
         tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-8 text-center text-red-500">${err.message}</td></tr>`;
       }
+    }
+
+    async function setInchargePin(id, name) {
+      const pin = prompt(`New KTM-WDC Ops app PIN for ${name} (4-6 digits):`);
+      if (pin === null) return;
+      try {
+        const res = await fetch(`/api/admin/incharges/${id}/set-pin`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify({ pin: pin.trim() }) });
+        const data = await res.json();
+        showToast(res.ok ? data.message : (data.detail || 'Could not set PIN.'), !res.ok);
+      } catch (err) { showToast('Connection error: ' + err.message, true); }
     }
 
     async function toggleInchargeStatus(id) {
@@ -3814,6 +3833,7 @@ Locks physical specs and dispatches contract.`)) return;
       const rawWh = document.getElementById('provWarehouseSelect').value;
       const warehouseId = rawWh ? parseInt(rawWh, 10) : null;
       const password = document.getElementById('provPassword').value.trim();
+      const pin = (document.getElementById('provPin')?.value || '').trim();
 
       btn.disabled = true;
       btn.textContent = 'Provisioning Staff...';
@@ -3827,7 +3847,8 @@ Locks physical specs and dispatches contract.`)) return;
             email: email,
             phone_number: phone,
             warehouse_id: warehouseId,
-            password: password || null
+            password: password || null,
+            login_pin: pin || null
           })
         });
         const data = await res.json();
@@ -3836,12 +3857,13 @@ Locks physical specs and dispatches contract.`)) return;
 
         if (res.ok) {
           showToast(data.message || 'Staff provisioned successfully!');
-          provisionedCredentialsRaw = `KTM-WDC WAREHOUSE INCHARGE CREDENTIALS\nStaff: ${data.full_name}\nFacility: ${data.assigned_facility_name}\nPortal Login: ${data.login_portal_url}\nUsername: ${data.email}\nTemporary Password: ${data.temporary_password}\n(Strictly Confidential - Do not share)`;
+          provisionedCredentialsRaw = `KTM-WDC WAREHOUSE INCHARGE CREDENTIALS\nStaff: ${data.full_name}\nFacility: ${data.assigned_facility_name}\nPortal Login: ${data.login_portal_url}\nUsername: ${data.email}\nTemporary Password: ${data.temporary_password}\n${data.login_pin ? `Ops App: ${data.phone_number} + PIN ${data.login_pin}\n` : ''}(Strictly Confidential - Do not share)`;
 
           document.getElementById('provisionedDetailsText').innerHTML = `
             <p><strong>Username / Email:</strong> ${data.email}</p>
             <p><strong>Temporary Password:</strong> <span class="bg-amber-100 text-amber-900 px-1 py-0.5 rounded font-bold">${data.temporary_password}</span></p>
             <p><strong>Assigned Facility:</strong> ${data.assigned_facility_name}</p>
+            ${data.login_pin ? `<p><strong>Ops App:</strong> ${escapeHtml(data.phone_number)} + PIN <span class="bg-amber-100 text-amber-900 px-1 py-0.5 rounded font-bold">${escapeHtml(data.login_pin)}</span></p>` : ''}
             <p class="text-slate-500 mt-1">Copy and dispatch these credentials to the staff member via SMS or WhatsApp.</p>
           `;
           document.getElementById('provisionResultCard').classList.remove('hidden');
@@ -4848,6 +4870,13 @@ Locks physical specs and dispatches contract.`)) return;
           `;
         }
 
+        if (data.profile_photo_url) {
+          const ph = escapeHtml(data.profile_photo_url);
+          html = `<div class="flex items-center gap-3 p-3 mb-3 rounded-xl bg-slate-50 border border-slate-200">
+              <a href="${ph}" target="_blank" rel="noopener"><img src="${ph}" alt="Photo" class="w-16 h-16 rounded-full object-cover border-2 border-white shadow" onerror="this.style.display='none'"></a>
+              <div><p class="font-bold text-navy text-xs">Photo uploaded by user</p><p class="text-[11px] text-slate-500">Check it matches the ID document.</p></div>
+            </div>` + html;
+        }
         container.innerHTML = html;
         lucide.createIcons();
       } catch (err) {

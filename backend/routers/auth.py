@@ -22,7 +22,7 @@ from backend.schemas import (
 )
 from backend.auth_utils import (
     verify_password, get_password_hash, create_access_token,
-    get_current_user, require_user, require_roles
+    get_current_user, require_user, require_roles, clean_photo_url
 )
 from backend.services.email_service import send_otp_email, send_email_via_brevo
 from backend.services.sms_service import send_sms
@@ -244,6 +244,7 @@ def get_my_kyc_profile(
         "role": current_user.role.value,
         "kyc_status": current_user.kyc_status.value,
         "is_verified": current_user.is_verified,
+        "profile_photo_url": getattr(current_user, "profile_photo_url", None),
         "profile": {
             "citizenship_number": profile.citizenship_number if profile else None,
             "citizenship_front_url": profile.citizenship_front_url if profile else None,
@@ -348,6 +349,10 @@ def submit_kyc(
         if payload.fleet_operator_doc_url or payload.document_url:
             profile.fleet_operator_doc_url = (payload.fleet_operator_doc_url or payload.document_url).strip()
 
+    # Optional face photo for every role (None = leave as is, "" = remove)
+    if payload.profile_photo_url is not None:
+        current_user.profile_photo_url = clean_photo_url(payload.profile_photo_url)
+
     # Generic fallbacks
     if payload.pan_vat_number and not current_user.kyc_pan_vat:
         current_user.kyc_pan_vat = payload.pan_vat_number.strip()
@@ -442,7 +447,29 @@ def get_profile(current_user: User = Depends(require_user)):
         "phone_number": current_user.phone_number,
         "role": current_user.role.value,
         "is_verified": current_user.is_verified,
-        "kyc_status": current_user.kyc_status.value
+        "kyc_status": current_user.kyc_status.value,
+        "fleet_operator_type": current_user.fleet_operator_type,
+        "profile_photo_url": getattr(current_user, "profile_photo_url", None),
+        "has_login_pin": bool(getattr(current_user, "login_pin_hash", None)),
+    }
+
+
+class ProfilePhotoRequest(BaseModel):
+    photo_url: Optional[str] = None
+
+
+@router.post("/profile-photo")
+def set_profile_photo(
+    payload: ProfilePhotoRequest,
+    current_user: User = Depends(require_user),
+    db: Session = Depends(get_db)
+):
+    """Optional: set or remove (empty photo_url) the signed-in user's own photo."""
+    current_user.profile_photo_url = clean_photo_url(payload.photo_url)
+    db.commit()
+    return {
+        "message": "Profile photo saved." if current_user.profile_photo_url else "Profile photo removed.",
+        "profile_photo_url": current_user.profile_photo_url,
     }
 
 @router.post("/logout")

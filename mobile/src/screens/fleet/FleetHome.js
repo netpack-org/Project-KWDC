@@ -1,0 +1,331 @@
+import React, { useState } from 'react';
+import { Alert, View } from 'react-native';
+import { get, post } from '../../api/client';
+import { useApp } from '../../context';
+import {
+  Badge, Banner, Button, Card, Choice, Field, FormModal, H2, LoadState, Muted, P, Row, Screen, Tabs, confirm, money, useLoad,
+} from '../../ui/kit';
+import { PhotoField } from '../../ui/photo';
+
+const VEHICLES = [
+  { value: 'TWO_WHEELER', label: 'Bike' }, { value: 'THREE_WHEELER', label: 'Tempo' }, { value: 'MINI_TRUCK', label: 'Mini truck' },
+  { value: 'MEDIUM_PICKUP', label: 'Pickup' }, { value: 'SIX_WHEELER', label: '6-wheeler' }, { value: 'TEN_WHEELER', label: '10-wheeler' },
+  { value: 'CONTAINER_TRAILER', label: 'Container' },
+];
+
+export default function FleetHome() {
+  const { t } = useApp();
+  const fleet = useLoad(() => get('/api/fleet/my-fleet'));
+  return (
+    <Tabs tabs={[
+      { key: 'jobs', label: t('jobs'), render: () => <JobsTab fleet={fleet} /> },
+      { key: 'fleet', label: t('fleet'), render: () => <FleetTab fleet={fleet} /> },
+      { key: 'earnings', label: t('earnings'), render: () => <EarningsTab /> },
+      { key: 'more', label: t('more'), render: () => <FleetMore /> },
+    ]} />
+  );
+}
+
+function pickFirst(list, key = 'id') {
+  return list && list.length ? list[0][key] : undefined;
+}
+
+/* ---------------- Jobs: open requests + my active trips ---------------- */
+function JobsTab({ fleet }) {
+  const q = useLoad(() => get('/api/fleet/dispatch-orders'));
+  const [accepting, setAccepting] = useState(null); // {order, mode:'accept'|'counter'|'assign'}
+  const [sel, setSel] = useState({});
+  const vehicles = (fleet.data && fleet.data.vehicles) || [];
+  const drivers = (fleet.data && fleet.data.drivers) || [];
+  const list = q.data || [];
+  const open = list.filter((o) => String(o.status).toUpperCase() === 'REQUESTED');
+  const mine = list.filter((o) => String(o.status).toUpperCase() !== 'REQUESTED');
+
+  function start(order, mode) {
+    setSel({ vehicle_id: pickFirst(vehicles), driver_id: pickFirst(drivers), fare: String(order.client_offered_fare_npr || order.benchmark_fare_npr || ''), note: '' });
+    setAccepting({ order, mode });
+  }
+
+  async function submit() {
+    const { order, mode } = accepting;
+    try {
+      let r;
+      if (mode === 'accept') r = await post(`/api/fleet/dispatch-orders/${order.id}/accept`, undefined, { vehicle_id: sel.vehicle_id, driver_id: sel.driver_id });
+      else if (mode === 'assign') r = await post(`/api/fleet/dispatch-orders/${order.id}/assign`, undefined, { vehicle_id: sel.vehicle_id, driver_id: sel.driver_id });
+      else {
+        r = await post(`/api/fleet/dispatch-orders/${order.id}/counter-offer`, {
+          offered_fare_npr: parseFloat(sel.fare), counter_note: sel.note || undefined, vehicle_id: sel.vehicle_id, driver_id: sel.driver_id,
+        });
+      }
+      Alert.alert('Done', r.message || 'Saved.');
+      setAccepting(null);
+      q.reload();
+    } catch (e) { Alert.alert('Could not complete', e.message); }
+  }
+
+  async function cash(o) {
+    if (!(await confirm('Cash collected?', `Did your driver collect ${money(o.agreed_fare_npr || o.gross_fare_npr)} in cash for ${o.order_number}?`))) return;
+    try {
+      const r = await post(`/api/fleet/orders/${o.id}/cash-collected`);
+      Alert.alert('Saved', r.message);
+      q.reload();
+    } catch (e) { Alert.alert('Could not save', e.message); }
+  }
+
+  if (q.error && /KYC/i.test(q.error)) {
+    return <Screen><Banner kind="warn">{q.error}</Banner></Screen>;
+  }
+
+  return (
+    <Screen onRefresh={() => { q.reload(); fleet.reload(); }} refreshing={q.loading}>
+      <LoadState q={q} empty={!list.length} emptyText="No freight jobs right now. Pull down to refresh." />
+      {mine.length ? <H2>My trips</H2> : null}
+      {mine.map((o) => (
+        <Card key={o.id}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <P style={{ fontWeight: '800' }}>{o.order_number}</P>
+            <Badge text={o.status} />
+          </View>
+          <Muted numberOfLines={2}>{o.pickup_address} → {o.delivery_address}</Muted>
+          <Row label="Driver / vehicle" value={`${o.driver_name || '-'} · ${o.vehicle_plate || '-'}`} />
+          <Row label="Fare" value={money(o.agreed_fare_npr || o.gross_fare_npr)} strong />
+          <Row label="You keep" value={money(o.net_fleet_earnings_npr)} />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {String(o.status).toUpperCase() !== 'DELIVERED' && <Button small kind="light" title="Change driver" onPress={() => start(o, 'assign')} />}
+            {String(o.status).toUpperCase() !== 'CANCELLED' && <Button small kind="light" title="Cash collected" onPress={() => cash(o)} />}
+          </View>
+        </Card>
+      ))}
+      {open.length ? <H2 style={{ marginTop: 8 }}>Open requests</H2> : null}
+      {open.map((o) => (
+        <Card key={o.id}>
+          <P style={{ fontWeight: '800' }}>{o.order_number} · {String(o.required_vehicle_category || '').replace(/_/g, ' ')}</P>
+          <Muted numberOfLines={2}>{o.pickup_address} → {o.delivery_address}</Muted>
+          <Row label="Goods" value={`${o.cargo_description || '-'} ${o.cargo_weight_kg ? `(${o.cargo_weight_kg} kg)` : ''}`} />
+          <Row label="Distance" value={o.total_distance_km ? `${o.total_distance_km} km` : '-'} />
+          <Row label="Client offers" value={money(o.client_offered_fare_npr || o.benchmark_fare_npr)} strong />
+          {o.my_counter_offer ? <Banner kind="info">Your offer: {money(o.my_counter_offer.offered_fare_npr || o.offered_fare_npr)} — waiting for client</Banner> : (
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Button small kind="green" title="Accept" onPress={() => start(o, 'accept')} style={{ flex: 1 }} />
+              <Button small kind="light" title="Offer other fare" onPress={() => start(o, 'counter')} style={{ flex: 1 }} />
+            </View>
+          )}
+        </Card>
+      ))}
+
+      {accepting && (
+        <Card style={{ borderColor: '#f59e0b', borderWidth: 2 }}>
+          <H2>{accepting.mode === 'counter' ? 'Your fare offer' : accepting.mode === 'assign' ? 'Change driver / vehicle' : 'Accept job'} — {accepting.order.order_number}</H2>
+          {vehicles.length ? <Choice label="Vehicle" value={sel.vehicle_id} onChange={(v) => setSel({ ...sel, vehicle_id: v })} options={vehicles.map((v) => ({ value: v.id, label: v.license_plate }))} /> : <Banner kind="warn">Add a vehicle in the Fleet tab first.</Banner>}
+          {drivers.length ? <Choice label="Driver" value={sel.driver_id} onChange={(v) => setSel({ ...sel, driver_id: v })} options={drivers.map((d) => ({ value: d.id, label: d.full_name }))} /> : <Banner kind="warn">Add a driver in the Fleet tab first.</Banner>}
+          {accepting.mode === 'counter' && (
+            <>
+              <Field label="Your fare (Rs.)" value={sel.fare} onChangeText={(v) => setSel({ ...sel, fare: v })} keyboardType="numeric" />
+              <Field label="Note to client (optional)" value={sel.note} onChangeText={(v) => setSel({ ...sel, note: v })} />
+            </>
+          )}
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Button kind="light" title="Cancel" onPress={() => setAccepting(null)} style={{ flex: 1 }} />
+            <Button title="Confirm" onPress={submit} style={{ flex: 1 }} disabled={!vehicles.length || !drivers.length} />
+          </View>
+        </Card>
+      )}
+    </Screen>
+  );
+}
+
+/* ---------------- Fleet: vehicles + drivers ---------------- */
+function FleetTab({ fleet }) {
+  const { push } = useApp();
+  const [pinFor, setPinFor] = useState(null);
+  const d = fleet.data || {};
+  const vehicles = d.vehicles || [];
+  const drivers = d.drivers || [];
+  return (
+    <Screen onRefresh={fleet.reload} refreshing={fleet.loading}>
+      <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+        <Button kind="amber" title="+ Vehicle" onPress={() => push('NewVehicle', { title: 'Add vehicle', onCreated: fleet.reload })} style={{ flex: 1 }} />
+        <Button kind="amber" title="+ Driver" onPress={() => push('NewDriver', { title: 'Add driver', vehicles, onCreated: fleet.reload })} style={{ flex: 1 }} />
+      </View>
+      <LoadState q={fleet} empty={!vehicles.length && !drivers.length} emptyText="Add your vehicles and drivers." />
+      {vehicles.length ? <H2>Vehicles</H2> : null}
+      {vehicles.map((v) => (
+        <Card key={`v${v.id}`}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <P style={{ fontWeight: '800' }}>{v.license_plate}</P>
+            <Badge text={v.is_available === false ? 'IN_PROGRESS' : 'AVAILABLE'} />
+          </View>
+          <Muted>{v.model_name} · {String(v.category || '').replace(/_/g, ' ')} · {v.payload_capacity_kg} kg</Muted>
+        </Card>
+      ))}
+      {drivers.length ? <H2 style={{ marginTop: 6 }}>Drivers</H2> : null}
+      {drivers.map((dr) => (
+        <Card key={`d${dr.id}`}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <P style={{ fontWeight: '800' }}>{dr.full_name}</P>
+            <Badge text={dr.kyc_status} />
+          </View>
+          <Row label="Mobile" value={dr.phone_number} />
+          <Row label="Licence" value={dr.license_number} />
+          <Button small kind="light" title="Set new app PIN" onPress={() => setPinFor(dr)} />
+        </Card>
+      ))}
+      <FormModal
+        visible={!!pinFor}
+        title={`New PIN for ${pinFor ? pinFor.full_name : ''}`}
+        fields={[{ key: 'pin', label: 'New PIN (4-6 digits)', keyboardType: 'number-pad' }]}
+        submitLabel="Save"
+        onClose={() => setPinFor(null)}
+        onSubmit={async (v) => {
+          const r = await post(`/api/fleet/drivers/${pinFor.id}/reset-pin`, { new_pin: v.pin.trim() });
+          Alert.alert('Saved', r.message || 'PIN changed. Tell the driver.');
+          setPinFor(null);
+        }}
+      />
+    </Screen>
+  );
+}
+
+/* ---------------- Earnings & commission ---------------- */
+function EarningsTab() {
+  const q = useLoad(() => get('/api/fleet/earnings'));
+  const [settleFor, setSettleFor] = useState(null);
+  const d = q.data || {};
+  const trips = d.settlements || [];
+  return (
+    <Screen onRefresh={q.reload} refreshing={q.loading}>
+      <LoadState q={q} />
+      <Card>
+        <Row label="Completed trips" value={d.completed_trips_count} />
+        <Row label="Total fares" value={money(d.total_gross_npr)} />
+        <Row label="Your earnings" value={money(d.net_fleet_earnings_npr)} strong />
+        <Row label="Commission owed to KTM-WDC" value={money(d.commission_due_to_kwdc_npr || d.pending_settlement_npr)} />
+        <Row label="Paid out to you by KTM-WDC" value={money(d.disbursed_payout_npr)} />
+      </Card>
+      <Muted style={{ marginBottom: 8 }}>For cash (COD) trips you owe KTM-WDC its commission. Pay by bank and enter the reference on each trip.</Muted>
+      {trips.map((tr) => (
+        <Card key={tr.id}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <P style={{ fontWeight: '800' }}>{tr.order_number}</P>
+            <Badge text={tr.commission_settled ? 'PAID' : String(tr.status || '').split(' —')[0]} />
+          </View>
+          <Row label="Fare" value={money(tr.gross_fare)} />
+          <Row label="KTM-WDC fee" value={money(tr.platform_fee)} />
+          <Row label="Net" value={money(tr.net_payout)} strong />
+          {!tr.commission_settled && Number(tr.platform_fee) > 0 && String(tr.status).startsWith('DUE TO') && (
+            <Button small kind="amber" title="I paid the commission" onPress={() => setSettleFor(tr)} />
+          )}
+        </Card>
+      ))}
+      <FormModal
+        visible={!!settleFor}
+        title={`Commission for ${settleFor ? settleFor.order_number : ''}`}
+        note={settleFor ? `Pay ${money(settleFor.platform_fee)} to KTM-WDC's bank, then type the bank reference.` : ''}
+        fields={[{ key: 'ref', label: 'Bank transfer reference', autoCapitalize: 'characters' }]}
+        submitLabel="Submit"
+        onClose={() => setSettleFor(null)}
+        onSubmit={async (v) => {
+          if (String(v.ref || '').trim().length < 4) throw new Error('Enter the bank reference.');
+          const r = await post('/api/fleet/commission/settle', undefined, { order_id: settleFor.id, payment_ref: v.ref.trim(), payment_method: 'BANK_TRANSFER' });
+          Alert.alert('Submitted', r.message);
+          setSettleFor(null);
+          q.reload();
+        }}
+      />
+    </Screen>
+  );
+}
+
+function FleetMore() {
+  const { push, t } = useApp();
+  return (
+    <Screen>
+      <Button kind="light" title={t('kyc')} onPress={() => push('Kyc', { title: t('kyc') })} />
+      <Button kind="light" title={t('notifications')} onPress={() => push('Notifications', { title: t('notifications') })} style={{ marginTop: 10 }} />
+      <Button kind="light" title={t('profile')} onPress={() => push('Profile', { title: t('profile') })} style={{ marginTop: 10 }} />
+      <Muted style={{ textAlign: 'center', marginTop: 14 }}>Drivers use the separate KTM-WDC Ops app with their mobile number + PIN.</Muted>
+    </Screen>
+  );
+}
+
+/* ---------------- Add vehicle ---------------- */
+export function NewVehicle({ onCreated }) {
+  const { pop } = useApp();
+  const [f, setF] = useState({ category: 'MINI_TRUCK', model_name: '', license_plate: '', bluebook_number: '', payload_capacity_kg: '', bluebook_photo_url: '' });
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (v) => setF((c) => ({ ...c, [k]: v }));
+  async function submit() {
+    if (!f.model_name.trim() || !f.license_plate.trim() || !f.bluebook_number.trim() || !parseFloat(f.payload_capacity_kg)) {
+      return Alert.alert('Missing details', 'Fill in model, number plate, bluebook number and load capacity.');
+    }
+    setBusy(true);
+    try {
+      const r = await post('/api/fleet/vehicles', { ...f, payload_capacity_kg: parseFloat(f.payload_capacity_kg), bluebook_photo_url: f.bluebook_photo_url || undefined });
+      Alert.alert('Added', r.message || 'Vehicle added.');
+      if (onCreated) onCreated();
+      pop();
+    } catch (e) { Alert.alert('Could not add', e.message); } finally { setBusy(false); }
+  }
+  return (
+    <Screen>
+      <Card>
+        <Choice label="Vehicle type" value={f.category} onChange={set('category')} options={VEHICLES} />
+        <Field label="Model *" value={f.model_name} onChangeText={set('model_name')} placeholder="e.g. Tata Ace" />
+        <Field label="Number plate *" value={f.license_plate} onChangeText={set('license_plate')} autoCapitalize="characters" placeholder="e.g. Ba 2 Kha 1234" />
+        <Field label="Bluebook number *" value={f.bluebook_number} onChangeText={set('bluebook_number')} autoCapitalize="characters" />
+        <Field label="Load capacity (kg) *" value={f.payload_capacity_kg} onChangeText={set('payload_capacity_kg')} keyboardType="numeric" />
+        <PhotoField label="Bluebook photo" value={f.bluebook_photo_url} onChange={set('bluebook_photo_url')} category="KYC_DOCUMENT" />
+        <Button title="Add vehicle" onPress={submit} loading={busy} />
+      </Card>
+    </Screen>
+  );
+}
+
+/* ---------------- Add driver ---------------- */
+export function NewDriver({ vehicles = [], onCreated }) {
+  const { pop } = useApp();
+  const [f, setF] = useState({
+    full_name: '', phone_number: '', license_number: '', citizenship_no: '', login_pin: '', assigned_vehicle_id: undefined,
+    license_photo_front_url: '', id_doc_front_url: '', profile_photo_url: '',
+  });
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (v) => setF((c) => ({ ...c, [k]: v }));
+  async function submit() {
+    if (!f.full_name.trim() || !f.phone_number.trim() || !f.license_number.trim() || !f.citizenship_no.trim()) {
+      return Alert.alert('Missing details', 'Fill in name, mobile, licence number and citizenship number.');
+    }
+    if (!/^\d{4,6}$/.test(f.login_pin.trim())) return Alert.alert('PIN', 'Choose a 4-6 digit PIN for the driver.');
+    if (!f.license_photo_front_url || !f.id_doc_front_url) return Alert.alert('Photos needed', 'Add a photo of the licence and the citizenship.');
+    setBusy(true);
+    try {
+      const r = await post('/api/fleet/drivers', {
+        ...f,
+        login_pin: f.login_pin.trim(),
+        citizenship_photo_url: f.id_doc_front_url,
+        license_photo_url: f.license_photo_front_url,
+        profile_photo_url: f.profile_photo_url || undefined,
+      });
+      Alert.alert('Driver added', `${r.message || 'Saved.'}\n\nThe driver signs in to KTM-WDC Ops with ${f.phone_number.trim()} and PIN ${f.login_pin.trim()}.`);
+      if (onCreated) onCreated();
+      pop();
+    } catch (e) { Alert.alert('Could not add', e.message); } finally { setBusy(false); }
+  }
+  return (
+    <Screen>
+      <Card>
+        <Field label="Full name *" value={f.full_name} onChangeText={set('full_name')} autoCapitalize="words" />
+        <Field label="Mobile number *" value={f.phone_number} onChangeText={set('phone_number')} keyboardType="phone-pad" />
+        <Field label="Driving licence number *" value={f.license_number} onChangeText={set('license_number')} autoCapitalize="characters" />
+        <Field label="Citizenship number *" value={f.citizenship_no} onChangeText={set('citizenship_no')} />
+        <Field label="App PIN for the driver (4-6 digits) *" value={f.login_pin} onChangeText={set('login_pin')} keyboardType="number-pad" maxLength={6} />
+        {vehicles.length ? <Choice label="Vehicle (optional)" value={f.assigned_vehicle_id} onChange={set('assigned_vehicle_id')} options={vehicles.map((v) => ({ value: v.id, label: v.license_plate }))} /> : null}
+      </Card>
+      <Card>
+        <PhotoField label="Driver photo (optional)" value={f.profile_photo_url} onChange={set('profile_photo_url')} category="PROFILE_PHOTO" round />
+        <PhotoField label="Licence photo *" value={f.license_photo_front_url} onChange={set('license_photo_front_url')} category="KYC_DOCUMENT" />
+        <PhotoField label="Citizenship photo *" value={f.id_doc_front_url} onChange={set('id_doc_front_url')} category="KYC_DOCUMENT" />
+      </Card>
+      <Button title="Add driver" onPress={submit} loading={busy} />
+    </Screen>
+  );
+}
