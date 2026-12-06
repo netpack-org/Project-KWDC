@@ -5,10 +5,11 @@ import {
 } from 'react-native';
 import { absoluteUrl } from '../api/client';
 
-export const C = {
-  navy: '#0f172a',
-  navy2: '#1e293b',
-  amber: '#f59e0b',
+// Brand colours (same in light and dark): navy header, amber accent.
+const BRAND = { navy: '#0f172a', navy2: '#1e293b', amber: '#f59e0b' };
+
+const LIGHT = {
+  ...BRAND,
   amberDark: '#b45309',
   bg: '#f1f5f9',
   card: '#ffffff',
@@ -22,7 +23,65 @@ export const C = {
   blue: '#0369a1',
   blueBg: '#f0f9ff',
   amberBg: '#fffbeb',
+  primary: '#0f172a',
+  primaryFg: '#ffffff',
+  lightBtn: '#e2e8f0',
+  inputBg: '#ffffff',
+  inputBorder: '#cbd5e1',
+  placeholder: '#94a3b8',
+  overlay: 'rgba(15,23,42,0.6)',
 };
+
+const DARK = {
+  ...BRAND,
+  amberDark: '#fbbf24',
+  bg: '#0f172a',
+  card: '#1e293b',
+  border: '#334155',
+  text: '#f1f5f9',
+  muted: '#94a3b8',
+  green: '#34d399',
+  greenBg: '#064e3b',
+  red: '#f87171',
+  redBg: '#450a0a',
+  blue: '#38bdf8',
+  blueBg: '#0c4a6e',
+  amberBg: '#422006',
+  primary: '#f59e0b',
+  primaryFg: '#0f172a',
+  lightBtn: '#334155',
+  inputBg: '#0b1222',
+  inputBorder: '#475569',
+  placeholder: '#64748b',
+  overlay: 'rgba(0,0,0,0.7)',
+};
+
+/** Current colours. Screens read C.x while rendering, so it follows the phone's light/dark mode. */
+export const C = { ...LIGHT };
+let schemeVersion = 0;
+let darkNow = false;
+
+/** Switches the palette (called by App.js before each render). */
+export function applyScheme(dark) {
+  if (dark === darkNow) return;
+  darkNow = dark;
+  Object.assign(C, dark ? DARK : LIGHT);
+  schemeVersion += 1;
+}
+
+export function isDark() { return darkNow; }
+
+/** Styles that are rebuilt when the colour scheme changes: const s = themed(() => StyleSheet.create({...})) */
+export function themed(factory) {
+  let cache = null;
+  let ver = -1;
+  return new Proxy({}, {
+    get(_t, key) {
+      if (ver !== schemeVersion || !cache) { cache = factory(); ver = schemeVersion; }
+      return cache[key];
+    },
+  });
+}
 
 export function money(n) {
   const v = Number(n || 0);
@@ -125,13 +184,13 @@ export function Row({ label, value, strong }) {
 
 export function Button({ title, onPress, kind = 'primary', loading, disabled, style, small }) {
   const palette = {
-    primary: { bg: C.navy, fg: '#fff' },
+    primary: { bg: C.primary, fg: C.primaryFg },
     amber: { bg: C.amber, fg: C.navy },
-    green: { bg: C.green, fg: '#fff' },
-    danger: { bg: C.red, fg: '#fff' },
-    light: { bg: '#e2e8f0', fg: C.navy },
+    green: { bg: darkNow ? '#059669' : C.green, fg: '#fff' },
+    danger: { bg: darkNow ? '#dc2626' : C.red, fg: '#fff' },
+    light: { bg: C.lightBtn, fg: C.text },
     ghost: { bg: 'transparent', fg: C.blue },
-  }[kind] || { bg: C.navy, fg: '#fff' };
+  }[kind] || { bg: C.primary, fg: C.primaryFg };
   const off = disabled || loading;
   return (
     <Pressable
@@ -149,7 +208,7 @@ export function Field({ label, hint, style, ...props }) {
   return (
     <View style={[{ marginBottom: 12 }, style]}>
       {label ? <Text style={s.label}>{label}</Text> : null}
-      <TextInput placeholderTextColor="#94a3b8" style={[s.input, props.multiline && { minHeight: 80, textAlignVertical: 'top' }]} {...props} />
+      <TextInput placeholderTextColor={C.placeholder} style={[s.input, props.multiline && { minHeight: 80, textAlignVertical: 'top' }]} {...props} />
       {hint ? <Text style={s.hint}>{hint}</Text> : null}
     </View>
   );
@@ -167,6 +226,27 @@ export function Choice({ label, options, value, onChange }) {
             <Text style={[s.chipText, value === o.value && s.chipTextOn]}>{o.label}</Text>
           </Pressable>
         ))}
+      </View>
+    </View>
+  );
+}
+
+/** Pick several options from chips. value: array */
+export function MultiChoice({ label, options, value = [], onChange }) {
+  const opts = options.map((o) => (typeof o === 'string' ? { value: o, label: o } : o));
+  const toggle = (v) => onChange(value.includes(v) ? value.filter((x) => x !== v) : [...value, v]);
+  return (
+    <View style={{ marginBottom: 12 }}>
+      {label ? <Text style={s.label}>{label}</Text> : null}
+      <View style={s.chips}>
+        {opts.map((o) => {
+          const on = value.includes(o.value);
+          return (
+            <Pressable key={String(o.value)} onPress={() => toggle(o.value)} style={[s.chip, on && s.chipOn]}>
+              <Text style={[s.chipText, on && s.chipTextOn]}>{on ? '✓ ' : ''}{o.label}</Text>
+            </Pressable>
+          );
+        })}
       </View>
     </View>
   );
@@ -195,7 +275,7 @@ export function Banner({ kind = 'info', children }) {
 export function Loading({ text = 'Loading...' }) {
   return (
     <View style={{ padding: 30, alignItems: 'center' }}>
-      <ActivityIndicator color={C.navy} />
+      <ActivityIndicator color={C.primary} />
       <Muted style={{ marginTop: 8 }}>{text}</Muted>
     </View>
   );
@@ -234,7 +314,7 @@ export function Thumb({ url, style }) {
  * A small pop-up form. fields: [{key,label,placeholder,keyboardType,secure,multiline,default}]
  * onSubmit(values) may throw; the error is shown and the form stays open.
  */
-export function FormModal({ visible, title, note, fields = [], submitLabel = 'Submit', onSubmit, onClose }) {
+export function FormModal({ visible, title, note, fields = [], submitLabel = 'Submit', onSubmit, onClose, extra }) {
   const [vals, setVals] = useState({});
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -262,6 +342,7 @@ export function FormModal({ visible, title, note, fields = [], submitLabel = 'Su
           <ScrollView keyboardShouldPersistTaps="handled">
             <H2>{title}</H2>
             {note ? <Muted style={{ marginBottom: 12 }}>{note}</Muted> : null}
+            {extra || null}
             {fields.map((f) => (
               <Field
                 key={f.key}
@@ -299,7 +380,7 @@ export function Tabs({ tabs, dark }) {
           return (
             <Pressable key={t.key} onPress={() => setActive(t.key)} style={s.tab}>
               <View style={[s.tabDot, on && { backgroundColor: C.amber }]} />
-              <Text style={[s.tabText, dark && { color: '#94a3b8' }, on && { color: dark ? '#fff' : C.navy, fontWeight: '800' }]} numberOfLines={1}>
+              <Text style={[s.tabText, dark && { color: '#94a3b8' }, on && { color: dark ? '#fff' : C.text, fontWeight: '800' }]} numberOfLines={1}>
                 {t.label}
               </Text>
             </Pressable>
@@ -331,7 +412,7 @@ export function confirm(title, message) {
   });
 }
 
-const s = StyleSheet.create({
+const s = themed(() => StyleSheet.create({
   screenScroll: { flex: 1, backgroundColor: C.bg },
   screen: { padding: 16, paddingBottom: 40, backgroundColor: C.bg, flexGrow: 1 },
   card: { backgroundColor: C.card, borderRadius: 14, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: C.border },
@@ -348,18 +429,18 @@ const s = StyleSheet.create({
   btnText: { fontWeight: '800', fontSize: 15 },
   label: { fontSize: 13, fontWeight: '700', color: C.text, marginBottom: 5 },
   hint: { fontSize: 12, color: C.muted, marginTop: 4 },
-  input: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 11, fontSize: 15, color: C.text },
+  input: { backgroundColor: C.inputBg, borderWidth: 1, borderColor: C.inputBorder, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 11, fontSize: 15, color: C.text },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7, backgroundColor: '#fff' },
-  chipOn: { backgroundColor: C.navy, borderColor: C.navy },
+  chip: { borderWidth: 1, borderColor: C.inputBorder, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7, backgroundColor: C.inputBg },
+  chipOn: { backgroundColor: C.primary, borderColor: C.primary },
   chipText: { color: C.text, fontSize: 13, fontWeight: '600' },
-  chipTextOn: { color: '#fff' },
+  chipTextOn: { color: C.primaryFg },
   badge: { alignSelf: 'flex-start', fontSize: 11, fontWeight: '800', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, overflow: 'hidden' },
   banner: { borderRadius: 12, padding: 12, marginBottom: 12 },
-  modalWrap: { flex: 1, backgroundColor: 'rgba(15,23,42,0.6)', justifyContent: 'flex-end' },
-  modalCard: { backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 18, maxHeight: '88%' },
-  tabBar: { flexDirection: 'row', backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: C.border, paddingBottom: 6 },
+  modalWrap: { flex: 1, backgroundColor: C.overlay, justifyContent: 'flex-end' },
+  modalCard: { backgroundColor: C.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 18, maxHeight: '88%' },
+  tabBar: { flexDirection: 'row', backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.border, paddingBottom: 6 },
   tab: { flex: 1, alignItems: 'center', paddingTop: 8, paddingBottom: 4 },
   tabDot: { width: 18, height: 4, borderRadius: 2, backgroundColor: 'transparent', marginBottom: 5 },
   tabText: { fontSize: 11, color: C.muted, fontWeight: '600' },
-});
+}));

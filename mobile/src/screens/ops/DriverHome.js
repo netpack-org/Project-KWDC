@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Linking, View } from 'react-native';
+import { Alert, Image, Linking, Text, View } from 'react-native';
 import * as Location from 'expo-location';
 import { get, post } from '../../api/client';
 import { useApp } from '../../context';
@@ -7,16 +7,17 @@ import {
   Badge, Banner, Button, Card, Field, FormModal, H2, LoadState, Muted, P, Row, Screen, Tabs, confirm, money, useLoad,
 } from '../../ui/kit';
 import { PhotoField } from '../../ui/photo';
+import { SignatureField } from '../../ui/signature';
 
 export default function DriverHome() {
-  const { t } = useApp();
-  return (
-    <Tabs dark tabs={[
-      { key: 'trip', label: t('trip'), render: () => <TripTab /> },
-      { key: 'jobs', label: t('jobs'), render: () => <JobsTab /> },
-      { key: 'me', label: t('profile'), render: () => <MeTab /> },
-    ]} />
-  );
+  const { t, session } = useApp();
+  // Fleet-company drivers never see open jobs: their manager assigns trips.
+  const companyDriver = (session.user || {}).driver_mode === 'COMMERCIAL_3PL';
+  const tabs = [{ key: 'trip', label: t('trip'), render: () => <TripTab /> }];
+  if (!companyDriver) tabs.push({ key: 'jobs', label: t('jobs'), render: () => <JobsTab /> });
+  tabs.push({ key: 'earn', label: 'Earnings', render: () => <EarningsTab /> });
+  tabs.push({ key: 'me', label: t('profile'), render: () => <MeTab /> });
+  return <Tabs dark tabs={tabs} />;
 }
 
 /** Sends the phone's location while the trip is on the road and this screen is open. */
@@ -57,6 +58,7 @@ function TripTab() {
   const gps = useTripGps(trip && trip.id, onRoad);
   const [otp, setOtp] = useState('');
   const [photo, setPhoto] = useState('');
+  const [sign, setSign] = useState('');
   const [remarks, setRemarks] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -99,6 +101,17 @@ function TripTab() {
         }} style={{ marginBottom: 12 }} />
       )}
 
+      {(trip.gate_passes || []).filter((g) => g.qr_image).map((g) => (
+        <Card key={g.id} style={{ alignItems: 'center' }}>
+          <H2>Warehouse gate pass</H2>
+          <Muted style={{ textAlign: 'center' }}>{g.pass_type === 'INWARD' ? 'Delivering into' : 'Collecting from'} {g.warehouse_title}. Show this QR to the in-charge at the gate.</Muted>
+          <View style={{ backgroundColor: '#fff', padding: 10, borderRadius: 12, marginTop: 8 }}>
+            <Image source={{ uri: g.qr_image }} style={{ width: 220, height: 220 }} />
+          </View>
+          <Text style={{ fontWeight: '900', fontSize: 18, marginTop: 6, color: '#f59e0b' }}>{g.pass_token}</Text>
+        </Card>
+      ))}
+
       <Card>
         <H2>Pickup</H2>
         <P>{trip.pickup_address}</P>
@@ -134,14 +147,20 @@ function TripTab() {
           </Muted>
           <Card>
             <H2>Finish delivery</H2>
-            <Field label="Delivery code from the receiver" value={otp} onChangeText={setOtp} keyboardType="number-pad" maxLength={6} />
+            {trip.delivery_code_required ? (
+              <Field label="Delivery code (ask the receiver)" value={otp} onChangeText={setOtp} keyboardType="number-pad" maxLength={6} hint="The client gave this code to the receiver. You do not get it." />
+            ) : null}
             <PhotoField label="Proof of delivery photo" value={photo} onChange={setPhoto} category="DELIVERY_PROOF" />
-            <Field label="Remarks (optional)" value={remarks} onChangeText={setRemarks} />
+            <SignatureField value={sign} onChange={setSign} />
+            <Field label="Receiver name / remarks (optional)" value={remarks} onChangeText={setRemarks} />
             <Button kind="green" title="Delivered" loading={busy} onPress={() => {
-              if (!otp.trim()) return Alert.alert('Delivery code', 'Ask the receiver for the delivery code.');
+              if (trip.delivery_code_required && !otp.trim()) return Alert.alert('Delivery code', 'Ask the receiver for the delivery code.');
               act(async () => {
-                const r = await post(`/api/fleet/driver/trips/${trip.id}/complete`, { delivery_otp: otp.trim(), proof_photo_url: photo || undefined, consignee_remarks: remarks.trim() || undefined });
-                setOtp(''); setPhoto(''); setRemarks('');
+                const r = await post(`/api/fleet/driver/trips/${trip.id}/complete`, {
+                  delivery_otp: otp.trim() || undefined, proof_photo_url: photo || undefined, signature_url: sign || undefined,
+                  consignee_remarks: remarks.trim() || undefined,
+                });
+                setOtp(''); setPhoto(''); setSign(''); setRemarks('');
                 return r;
               });
             }} />
@@ -198,6 +217,57 @@ function JobsTab() {
           const r = await post(`/api/fleet/driver/jobs/${counter.id || counter.order_id}/counter-offer`, { offered_fare_npr: fare, counter_note: v.note || undefined });
           Alert.alert('Sent', r.message || 'Offer sent to the client.');
           setCounter(null);
+          q.reload();
+        }}
+      />
+    </Screen>
+  );
+}
+
+/* D1: trip history and earnings. Independent drivers also see the KTM-WDC fee they owe for cash trips. */
+function EarningsTab() {
+  const q = useLoad(() => get('/api/fleet/driver/earnings'));
+  const [settle, setSettle] = useState(false);
+  const d = q.data || {};
+  const trips = d.trips || [];
+  return (
+    <Screen onRefresh={q.reload} refreshing={q.loading}>
+      <LoadState q={q} />
+      <Card>
+        <Row label="Trips delivered" value={d.trips_count || 0} />
+        <Row label="Total fares" value={money(d.total_fares_npr)} />
+        {d.is_independent ? <Row label="You keep" value={money(d.you_keep_npr)} strong /> : null}
+        {d.is_independent ? <Row label="KTM-WDC fee due" value={money(d.commission_due_npr)} /> : null}
+      </Card>
+      {d.is_independent && Number(d.commission_due_npr) > 0 ? (
+        <Button kind="amber" title="I have paid the KTM-WDC fee" onPress={() => setSettle(true)} style={{ marginBottom: 12 }} />
+      ) : null}
+      {!d.is_independent && !q.loading ? <Muted style={{ marginBottom: 8 }}>Your fleet company pays you and settles fees with KTM-WDC.</Muted> : null}
+      {trips.map((tr) => (
+        <Card key={tr.id}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <P style={{ fontWeight: '800' }}>{tr.order_number}</P>
+            <Muted>{tr.date}</Muted>
+          </View>
+          <Muted numberOfLines={1}>{tr.route}</Muted>
+          <Row label="Fare" value={money(tr.fare_npr)} strong />
+          <Row label="Payment" value={tr.payment} />
+          {d.is_independent ? <Row label="KTM-WDC fee" value={`${money(tr.kwdc_fee_npr)} · ${tr.commission}`} /> : null}
+        </Card>
+      ))}
+      {!trips.length && !q.loading ? <Muted>No delivered trips yet.</Muted> : null}
+      <FormModal
+        visible={settle}
+        title="KTM-WDC fee paid"
+        note={`Amount due: ${money(d.commission_due_npr)}. Pay to the KTM-WDC bank account, then type the bank / eSewa / Khalti reference. KTM-WDC checks it.`}
+        fields={[{ key: 'ref', label: 'Payment reference', autoCapitalize: 'characters' }]}
+        submitLabel="Send"
+        onClose={() => setSettle(false)}
+        onSubmit={async (v) => {
+          if (String(v.ref || '').trim().length < 4) throw new Error('Enter the payment reference.');
+          const r = await post('/api/fleet/driver/commission/settle', { payment_ref: v.ref.trim(), payment_method: 'BANK_TRANSFER' });
+          Alert.alert('Sent', r.message || 'KTM-WDC will check it.');
+          setSettle(false);
           q.reload();
         }}
       />

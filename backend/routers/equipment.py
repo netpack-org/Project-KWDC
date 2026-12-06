@@ -306,7 +306,8 @@ def get_client_equipment_rentals(
             "status": j.status,
             "client_payment_status": j.client_payment_status or "UNPAID",
             "client_payment_ref": j.client_payment_ref,
-            "start_date": j.start_date.strftime("%Y-%m-%d") if j.start_date else "-"
+            "start_date": j.start_date.strftime("%Y-%m-%d") if j.start_date else "-",
+            "site_photos": job_site_photos(j),
         }
         for j in jobs
     ]
@@ -404,6 +405,53 @@ def get_equipment_operator_profile(
         "equipment_count": db.query(HeavyEquipment).filter(HeavyEquipment.owner_id == current_user.id).count(),
         "operators_count": db.query(EquipmentOperator).filter(EquipmentOperator.owner_id == current_user.id).count()
     }
+
+
+class EquipmentOwnerEdit(BaseModel):
+    model_name: Optional[str] = None
+    hourly_rate_npr: Optional[float] = None
+    daily_rate_npr: Optional[float] = None
+    monthly_rate_npr: Optional[float] = None
+    operator_included: Optional[bool] = None
+    location_city: Optional[str] = None
+    photo_url: Optional[str] = None
+    is_available: Optional[bool] = None
+
+
+@router.put("/{equipment_id}/owner-edit")
+def owner_edit_equipment(
+    equipment_id: int,
+    payload: EquipmentOwnerEdit,
+    current_user: User = Depends(require_user),
+    db: Session = Depends(get_db)
+):
+    """Owner changes a machine's rates, photo, city or marks it unavailable (e.g. under repair).
+    Jobs already booked keep the price they were booked at."""
+    from backend.auth_utils import clean_photo_url
+    eq = db.query(HeavyEquipment).filter(HeavyEquipment.id == equipment_id).first()
+    if not eq:
+        raise HTTPException(status_code=404, detail="Machine not found.")
+    if eq.owner_id != current_user.id and current_user.role != UserRole.SUPERADMIN:
+        raise HTTPException(status_code=403, detail="This is not your machine.")
+    for field in ("hourly_rate_npr", "daily_rate_npr", "monthly_rate_npr"):
+        val = getattr(payload, field)
+        if val is not None:
+            if val <= 0:
+                raise HTTPException(status_code=400, detail="Rates must be more than zero.")
+            setattr(eq, field, round(float(val), 2))
+    if payload.model_name is not None and payload.model_name.strip():
+        eq.model_name = payload.model_name.strip()[:255]
+    if payload.location_city is not None and payload.location_city.strip():
+        eq.location_city = payload.location_city.strip()[:100]
+    if payload.operator_included is not None:
+        eq.operator_included = bool(payload.operator_included)
+    if payload.is_available is not None:
+        eq.is_available = bool(payload.is_available)
+    if payload.photo_url is not None:
+        eq.photo_url = clean_photo_url(payload.photo_url) if payload.photo_url else None
+    db.commit()
+    return {"message": f"{eq.model_name} updated." + ("" if eq.is_available else " It is hidden from clients until you mark it available."),
+            "id": eq.id, "is_available": eq.is_available}
 
 
 @router.post("/operator-type")
@@ -633,6 +681,31 @@ def operator_set_profile_photo(
             "profile_photo_url": current_op.profile_photo_url}
 
 
+@router.post("/operator/jobs/{job_id}/claim")
+def operator_claim_open_job(
+    job_id: int,
+    current_op: EquipmentOperator = Depends(require_equipment_operator),
+    db: Session = Depends(get_db)
+):
+    """Independent operator takes an open (unassigned) job for a machine of the same type from their owner."""
+    owner = current_op.owner
+    op_mode = (getattr(owner, "equipment_operator_type", None) or "COMMERCIAL_FLEET") if owner else "COMMERCIAL_FLEET"
+    if op_mode != "INDEPENDENT_OPERATOR":
+        raise HTTPException(status_code=403, detail="Your owner assigns your jobs.")
+    job = db.query(EquipmentJob).filter(EquipmentJob.id == job_id).first()
+    if not job or job.status != "CONFIRMED" or job.operator_id is not None:
+        raise HTTPException(status_code=409, detail="This job is no longer open.")
+    eq = job.equipment
+    if not eq or eq.owner_id != current_op.owner_id:
+        raise HTTPException(status_code=403, detail="This job is not for your owner's machines.")
+    mine = current_op.assigned_equipment
+    if mine and eq.equipment_type != mine.equipment_type:
+        raise HTTPException(status_code=403, detail="This job needs a different machine type.")
+    job.operator_id = current_op.id
+    db.commit()
+    return {"message": f"Job EQJOB-2083-{job.id:04d} is now yours.", "job_id": job.id}
+
+
 @router.post("/operator/forgot-pin")
 def equipment_operator_forgot_pin(payload: ForgotPinRequest, db: Session = Depends(get_db)):
     """Dispatches a 6-digit PIN reset OTP to a registered Equipment Operator's phone (and owner email)."""
@@ -710,12 +783,52 @@ def get_equipment_operator_jobs(
                 "duration_type": j.duration_type,
                 "duration_units": j.duration_units,
                 "base_cost_npr": j.base_cost_npr,
-                "status": j.status
+                "status": j.status,
+                "site_photos": job_site_photos(j),
             }
             for j in assigned_jobs
         ],
         "open_jobs": open_jobs
     }
+
+
+def job_site_photos(job) -> list:
+    import json as _json
+    try:
+        return _json.loads(getattr(job, "site_photos_json", None) or "[]")
+    except Exception:
+        return []
+
+
+class SitePhotoRequest(BaseModel):
+    photo_url: str
+    note: Optional[str] = None
+
+
+@router.post("/operator/jobs/{job_id}/photo")
+def operator_add_site_photo(
+    job_id: int,
+    payload: SitePhotoRequest,
+    current_op: EquipmentOperator = Depends(require_equipment_operator),
+    db: Session = Depends(get_db)
+):
+    """Operator adds a photo from the work site (before / during / after the work). Owner and client see it."""
+    import json as _json
+    from backend.auth_utils import clean_photo_url
+    job = db.query(EquipmentJob).filter(EquipmentJob.id == job_id).first()
+    if not job or job.operator_id != current_op.id:
+        raise HTTPException(status_code=404, detail="This job is not assigned to you.")
+    url = clean_photo_url(payload.photo_url)
+    if not url:
+        raise HTTPException(status_code=400, detail="Add a photo first.")
+    photos = job_site_photos(job)
+    if len(photos) >= 20:
+        raise HTTPException(status_code=400, detail="This job already has 20 photos.")
+    photos.append({"url": url, "note": (payload.note or "").strip()[:200],
+                   "at": datetime.utcnow().strftime("%Y-%m-%d %H:%M")})
+    job.site_photos_json = _json.dumps(photos)
+    db.commit()
+    return {"message": "Site photo saved.", "site_photos": photos}
 
 
 @router.post("/operator/jobs/{job_id}/status")

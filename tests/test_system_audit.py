@@ -528,8 +528,11 @@ def run_audit():
         else:
             record_fail("Client My Bookings", f"Status {res.status_code}: {res.text}")
 
-        # 5.4 Client Request Gate Pass
+        # 5.4 Client Request Gate Pass (first inbound needs an insurance request first)
         if target_wh:
+            client.post("/api/insurance/request", headers=client_headers, json={
+                "warehouse_id": target_wh, "commodity_type": "Bottled Water",
+                "declared_valuation_npr": 900000, "stock_manifest_summary": "18 pallets mineral water"})
             gp_payload = {
                 "warehouse_id": target_wh,
                 "movement_type": "inbound",

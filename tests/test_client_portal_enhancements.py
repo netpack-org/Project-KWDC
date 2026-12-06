@@ -220,6 +220,18 @@ def run_tests():
     }).json()["stock_item_id"]
     assert client.delete(f"/api/warehouses/my-inventory/{s_temp_id}", headers=cli1_hdrs).status_code == 200
 
+    # First inbound needs an insurance request (submitted is enough); cover-status says so
+    cs = client.get("/api/insurance/cover-status", headers=cli1_hdrs, params={"warehouse_id": wh_id})
+    assert cs.status_code == 200 and cs.json()["needs_first_insurance_request"] is True, cs.text
+    blocked = client.post("/api/warehouses/gate-passes/multi-vehicle", headers=cli1_hdrs, json={
+        "warehouse_id": wh_id, "movement_type": "INWARD",
+        "vehicles": [{"vehicle_plate": "BA 2 KHA 1111", "driver_name": "Driver A", "pallet_count": 1}]})
+    assert blocked.status_code == 409, blocked.text
+    ins = client.post("/api/insurance/request", headers=cli1_hdrs, json={
+        "warehouse_id": wh_id, "commodity_type": "Electronics", "declared_valuation_npr": 1000000,
+        "covered_quantity": 1000, "stock_manifest_summary": "Cartons"})
+    assert ins.status_code == 200, ins.text
+
     # Multi-vehicle Inward Gate Pass linking s1_id -> locks s1_id
     mv = client.post("/api/warehouses/gate-passes/multi-vehicle", headers=cli1_hdrs, json={
         "warehouse_id": wh_id, "booking_id": b2_id, "movement_type": "INWARD",
@@ -229,6 +241,7 @@ def run_tests():
         ]
     })
     assert mv.status_code == 200, mv.text
+    assert mv.json()["insurance_warning"] is None, mv.text
     gp1_id = mv.json()["passes"][0]["gate_pass_id"]
 
     # Locked while PENDING -> PUT/DELETE blocked (409), 2nd active pass blocked (409)

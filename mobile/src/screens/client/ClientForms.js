@@ -6,6 +6,7 @@ import {
   Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, P, Row, Screen, Section, Thumb, confirm, money, useLoad,
 } from '../../ui/kit';
 import { BankPayModal } from '../../ui/pay';
+import { PointMap } from '../../ui/map';
 import { freightPayStatus } from './ClientHome';
 
 const VEHICLES = [
@@ -76,7 +77,7 @@ export function WarehouseDetail({ warehouse: w }) {
           <Field label="What will you store? (optional)" value={use} onChangeText={setUse} />
           {est > 0 && <Banner kind="info">Approx. rent {money(est)} per month + VAT and deposit. KTM-WDC confirms the final amount.</Banner>}
           <Pressable onPress={() => setAgree(!agree)} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
-            <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: C.navy, backgroundColor: agree ? C.navy : '#fff', marginRight: 10 }} />
+            <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: C.primary, backgroundColor: agree ? C.primary : C.inputBg, marginRight: 10 }} />
             <Text style={{ flex: 1, color: C.text }}>I accept the KTM-WDC storage terms and conditions.</Text>
           </Pressable>
           <Button title="Send booking request" onPress={book} loading={busy} />
@@ -185,8 +186,8 @@ export function FreightDetail({ orderId }) {
           <Row label="Phone" value={o.driver_phone} />
           <Row label="Carrier" value={o.fleet_partner_name} />
           {o.driver_phone ? <Button small kind="light" title="Call driver" onPress={() => Linking.openURL(`tel:${o.driver_phone}`)} /> : null}
-          {o.live_lat && o.live_lng && ['IN_TRANSIT', 'PICKED_UP', 'EN_ROUTE', 'ASSIGNED', 'ACCEPTED'].includes(st) ? (
-            <Button small kind="ghost" title="See truck on Google Maps" onPress={() => Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${o.live_lat},${o.live_lng}`)} />
+          {o.live_lat && o.live_lng && ['IN_TRANSIT', 'PICKED_UP', 'EN_ROUTE', 'ASSIGNED', 'ACCEPTED', 'PICKUP_IN_PROGRESS'].includes(st) ? (
+            <View style={{ marginTop: 8 }}><PointMap lat={o.live_lat} lng={o.live_lng} label="truck" /></View>
           ) : null}
           {o.last_telemetry_at ? <Muted>Last location: {o.last_telemetry_at}</Muted> : null}
         </Card>
@@ -198,7 +199,7 @@ export function FreightDetail({ orderId }) {
       {payable ? (
         <Button kind="green" title="Pay fare by bank transfer" onPress={() => setPay({
           title: `Pay ${o.order_number}`, amount: o.agreed_fare_npr || o.total_fare_npr,
-          note: 'If you pay here, the driver will not ask you for cash.',
+          note: 'If you pay here, the driver will not ask you for cash.', online: `/api/payments/freight/${o.id}/initiate`,
           submit: async (ref) => (await post(`/api/finance/freight/${o.id}/submit-payment`, { payment_method: 'BANK_TRANSFER', payment_ref: ref })).message,
         })} />
       ) : null}
@@ -266,30 +267,40 @@ export function BookEquipment({ machine: m, onBooked }) {
 }
 
 /* ---------------- Insurance ---------------- */
-export function Insurance() {
+export function Insurance({ prefillWarehouseId, onDone }) {
+  const { push } = useApp();
   const q = useLoad(() => get('/api/insurance/my-policies'));
   const bookings = useLoad(() => get('/api/warehouses/my-bookings'));
   const [pay, setPay] = useState(null);
   const [form, setForm] = useState(null);
   const list = q.data || [];
-  const active = (bookings.data || []).filter((b) => b.warehouse_id);
+  const active = (Array.isArray(bookings.data) ? bookings.data : []).filter((b) => b.warehouse_id);
+  const opened = React.useRef(false);
+  React.useEffect(() => {
+    if (opened.current || !prefillWarehouseId || !active.length) return;
+    const b = active.find((x) => x.warehouse_id === prefillWarehouseId) || active[0];
+    opened.current = true;
+    setForm({ warehouse_id: b.warehouse_id, booking_id: b.id, commodity: '', value: '', qty: '', summary: '' });
+  }, [prefillWarehouseId, active.length]); // eslint-disable-line
 
   async function request() {
     try {
       const d = await post('/api/insurance/request', {
         warehouse_id: form.warehouse_id, booking_id: form.booking_id, commodity_type: form.commodity.trim(),
-        declared_valuation_npr: num(form.value), stock_manifest_summary: form.summary.trim() || undefined,
+        declared_valuation_npr: num(form.value), covered_quantity: num(form.qty) ? Math.round(num(form.qty)) : undefined,
+        stock_manifest_summary: form.summary.trim() || form.commodity.trim(),
       });
       Alert.alert('Requested', d.message || 'KTM-WDC will send you a quote.');
       setForm(null);
       q.reload();
+      if (onDone) onDone();
     } catch (e) { Alert.alert('Could not request', e.message); }
   }
 
   return (
     <Screen onRefresh={q.reload} refreshing={q.loading}>
       {!form && active.length > 0 && (
-        <Button kind="amber" title="+ Insure my stored goods" onPress={() => setForm({ warehouse_id: active[0].warehouse_id, booking_id: active[0].id, commodity: '', value: '', summary: '' })} style={{ marginBottom: 12 }} />
+        <Button kind="amber" title="+ Insure my stored goods" onPress={() => setForm({ warehouse_id: active[0].warehouse_id, booking_id: active[0].id, commodity: '', value: '', qty: '', summary: '' })} style={{ marginBottom: 12 }} />
       )}
       {form && (
         <Card>
@@ -300,6 +311,8 @@ export function Insurance() {
           }} options={active.map((b) => ({ value: b.id, label: b.warehouse_title || `Booking ${b.id}` }))} />
           <Field label="Type of goods *" value={form.commodity} onChangeText={(v) => setForm({ ...form, commodity: v })} autoCapitalize="sentences" />
           <Field label="Value of goods (Rs.) *" value={form.value} onChangeText={(v) => setForm({ ...form, value: v })} keyboardType="numeric" />
+          <Field label="Number of units to insure" value={form.qty} onChangeText={(v) => setForm({ ...form, qty: v })} keyboardType="number-pad" hint="Goods above this number or value are not covered." />
+          <Muted style={{ marginBottom: 8 }}>Your first goods can come in as soon as this request is sent. You can pay the premium later.</Muted>
           <Field label="Short list of goods (optional)" value={form.summary} onChangeText={(v) => setForm({ ...form, summary: v })} multiline />
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Button kind="light" title="Cancel" onPress={() => setForm(null)} style={{ flex: 1 }} />
@@ -316,13 +329,18 @@ export function Insurance() {
           </View>
           <Muted>{p.warehouse_title} · {p.commodity_type}</Muted>
           <Row label="Goods value" value={money(p.declared_valuation_npr)} />
+          {p.covered_quantity ? <Row label="Units covered" value={p.covered_quantity} /> : null}
           <Row label="Premium (incl. VAT)" value={p.total_payable_npr ? money(p.total_payable_npr) : 'Waiting for quote'} strong />
           <Row label="Cover" value={p.coverage_start_date ? `${p.coverage_start_date} → ${p.coverage_end_date}` : '-'} />
           {Number(p.total_payable_npr) > 0 && !['PAID', 'PAYMENT_SUBMITTED'].includes(String(p.payment_status).toUpperCase()) && (
             <Button small kind="green" title="Pay premium" onPress={() => setPay({
               title: 'Pay insurance premium', amount: p.total_payable_npr,
+              online: `/api/payments/insurance/${p.id}/initiate`,
               submit: async (ref) => (await post(`/api/insurance/${p.id}/pay-premium`, { payment_method: 'BANK_TRANSFER', payment_ref: ref })).message,
             })} />
+          )}
+          {!['REJECTED', 'CANCELLED', 'EXPIRED', 'UNDER_REVIEW', 'REQUESTED'].includes(String(p.status).toUpperCase()) && (
+            <Button small kind="light" title="Make a claim" onPress={() => push('InsuranceClaim', { title: 'Insurance claim', policy: p })} />
           )}
         </Card>
       ))}

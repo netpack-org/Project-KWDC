@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Alert, View } from 'react-native';
-import { get, post } from '../../api/client';
+import { get, post, put } from '../../api/client';
 import { useApp } from '../../context';
 import {
   Badge, Banner, Button, Card, Choice, Field, FormModal, H2, LoadState, Muted, P, Row, Screen, Tabs, Thumb, confirm, money, useLoad,
@@ -120,6 +120,7 @@ function MachinesTab({ fleet }) {
           </View>
           <Muted>{m.equipment_type} · {m.capacity_ton} ton · {m.registration_no || ''}</Muted>
           <Row label="Day / month" value={`${money(m.daily_rate_npr)} / ${money(m.monthly_rate_npr)}`} />
+          <Button small kind="light" title="Edit rates / availability" onPress={() => push('EditMachine', { title: m.model_name, machine: m, onDone: fleet.reload })} />
         </Card>
       ))}
     </Screen>
@@ -185,7 +186,9 @@ function EqMore() {
   const { push, t } = useApp();
   return (
     <Screen>
-      <Button kind="light" title={t('kyc')} onPress={() => push('Kyc', { title: t('kyc') })} />
+      <Button kind="amber" title="My earnings" onPress={() => push('EquipmentEarnings', { title: 'My earnings' })} />
+      <Button kind="light" title="Business type (operators)" onPress={() => push('OperatorType', { title: 'Business type' })} style={{ marginTop: 10 }} />
+      <Button kind="light" title={t('kyc')} onPress={() => push('Kyc', { title: t('kyc') })} style={{ marginTop: 10 }} />
       <Button kind="light" title={t('notifications')} onPress={() => push('Notifications', { title: t('notifications') })} style={{ marginTop: 10 }} />
       <Button kind="light" title={t('profile')} onPress={() => push('Profile', { title: t('profile') })} style={{ marginTop: 10 }} />
     </Screen>

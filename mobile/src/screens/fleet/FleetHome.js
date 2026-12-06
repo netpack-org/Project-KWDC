@@ -51,6 +51,10 @@ function JobsTab({ fleet }) {
     try {
       let r;
       if (mode === 'accept') r = await post(`/api/fleet/dispatch-orders/${order.id}/accept`, undefined, { vehicle_id: sel.vehicle_id, driver_id: sel.driver_id });
+      else if (mode === 'breakdown') {
+        if (String(sel.note || '').trim().length < 5) throw new Error('Say what happened (at least 5 letters).');
+        r = await post(`/api/fleet/dispatch-orders/${order.id}/reassign`, { new_vehicle_id: sel.vehicle_id, new_driver_id: sel.driver_id, breakdown_reason: sel.note.trim() });
+      }
       else if (mode === 'assign') r = await post(`/api/fleet/dispatch-orders/${order.id}/assign`, undefined, { vehicle_id: sel.vehicle_id, driver_id: sel.driver_id });
       else {
         r = await post(`/api/fleet/dispatch-orders/${order.id}/counter-offer`, {
@@ -91,7 +95,8 @@ function JobsTab({ fleet }) {
           <Row label="Fare" value={money(o.agreed_fare_npr || o.gross_fare_npr)} strong />
           <Row label="You keep" value={money(o.net_fleet_earnings_npr)} />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {String(o.status).toUpperCase() !== 'DELIVERED' && <Button small kind="light" title="Change driver" onPress={() => start(o, 'assign')} />}
+            {String(o.status).toUpperCase() === 'ASSIGNED' && <Button small kind="light" title="Change driver" onPress={() => start(o, 'assign')} />}
+            {['PICKUP_IN_PROGRESS', 'IN_TRANSIT'].includes(String(o.status).toUpperCase()) && <Button small kind="danger" title="Breakdown — hand over" onPress={() => start(o, 'breakdown')} />}
             {String(o.status).toUpperCase() !== 'CANCELLED' && <Button small kind="light" title="Cash collected" onPress={() => cash(o)} />}
           </View>
         </Card>
@@ -115,9 +120,13 @@ function JobsTab({ fleet }) {
 
       {accepting && (
         <Card style={{ borderColor: '#f59e0b', borderWidth: 2 }}>
-          <H2>{accepting.mode === 'counter' ? 'Your fare offer' : accepting.mode === 'assign' ? 'Change driver / vehicle' : 'Accept job'} — {accepting.order.order_number}</H2>
+          <H2>{{ counter: 'Your fare offer', assign: 'Change driver / vehicle', breakdown: 'Breakdown: send another truck', accept: 'Accept job' }[accepting.mode]} — {accepting.order.order_number}</H2>
+          {accepting.mode === 'breakdown' ? <Muted style={{ marginBottom: 8 }}>The goods move to the new truck and driver. The client and KTM-WDC are told.</Muted> : null}
           {vehicles.length ? <Choice label="Vehicle" value={sel.vehicle_id} onChange={(v) => setSel({ ...sel, vehicle_id: v })} options={vehicles.map((v) => ({ value: v.id, label: v.license_plate }))} /> : <Banner kind="warn">Add a vehicle in the Fleet tab first.</Banner>}
           {drivers.length ? <Choice label="Driver" value={sel.driver_id} onChange={(v) => setSel({ ...sel, driver_id: v })} options={drivers.map((d) => ({ value: d.id, label: d.full_name }))} /> : <Banner kind="warn">Add a driver in the Fleet tab first.</Banner>}
+          {accepting.mode === 'breakdown' && (
+            <Field label="What happened? *" value={sel.note} onChangeText={(v) => setSel({ ...sel, note: v })} placeholder="e.g. Engine failure near Naubise" />
+          )}
           {accepting.mode === 'counter' && (
             <>
               <Field label="Your fare (Rs.)" value={sel.fare} onChangeText={(v) => setSel({ ...sel, fare: v })} keyboardType="numeric" />
@@ -240,7 +249,9 @@ function FleetMore() {
   const { push, t } = useApp();
   return (
     <Screen>
-      <Button kind="light" title={t('kyc')} onPress={() => push('Kyc', { title: t('kyc') })} />
+      <Button kind="amber" title="Fleet map" onPress={() => push('FleetMap', { title: 'Fleet map' })} />
+      <Button kind="light" title="Business type (independent / company)" onPress={() => push('FleetMode', { title: 'Business type' })} style={{ marginTop: 10 }} />
+      <Button kind="light" title={t('kyc')} onPress={() => push('Kyc', { title: t('kyc') })} style={{ marginTop: 10 }} />
       <Button kind="light" title={t('notifications')} onPress={() => push('Notifications', { title: t('notifications') })} style={{ marginTop: 10 }} />
       <Button kind="light" title={t('profile')} onPress={() => push('Profile', { title: t('profile') })} style={{ marginTop: 10 }} />
       <Muted style={{ textAlign: 'center', marginTop: 14 }}>Drivers use the separate KTM-WDC Ops app with their mobile number + PIN.</Muted>
@@ -282,10 +293,11 @@ export function NewVehicle({ onCreated }) {
 }
 
 /* ---------------- Add driver ---------------- */
-export function NewDriver({ vehicles = [], onCreated }) {
-  const { pop } = useApp();
+export function NewDriver({ vehicles = [], onCreated, selfDriver }) {
+  const { pop, session } = useApp();
+  const me = session.user || {};
   const [f, setF] = useState({
-    full_name: '', phone_number: '', license_number: '', citizenship_no: '', login_pin: '', assigned_vehicle_id: undefined,
+    full_name: selfDriver ? (me.full_name || '') : '', phone_number: selfDriver ? (me.phone_number || '') : '', license_number: '', citizenship_no: '', login_pin: '', assigned_vehicle_id: undefined,
     license_photo_front_url: '', id_doc_front_url: '', profile_photo_url: '',
   });
   const [busy, setBusy] = useState(false);
@@ -300,6 +312,7 @@ export function NewDriver({ vehicles = [], onCreated }) {
     try {
       const r = await post('/api/fleet/drivers', {
         ...f,
+        is_self_driver: !!selfDriver,
         login_pin: f.login_pin.trim(),
         citizenship_photo_url: f.id_doc_front_url,
         license_photo_url: f.license_photo_front_url,

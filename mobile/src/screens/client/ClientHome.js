@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Linking, View } from 'react-native';
+import { Linking, ScrollView, View } from 'react-native';
 import { get, post } from '../../api/client';
 import { useApp } from '../../context';
 import {
   Badge, Banner, Button, Card, Field, H2, LoadState, Muted, P, Row, Screen, Section, Tabs, Thumb, money, shortDate, useAction, useLoad,
 } from '../../ui/kit';
 import { BankPayModal } from '../../ui/pay';
+import { StockTab } from './ClientStock';
 
 export default function ClientHome() {
   const { t } = useApp();
@@ -13,6 +14,7 @@ export default function ClientHome() {
     <Tabs tabs={[
       { key: 'storage', label: t('storage'), render: () => <StorageTab /> },
       { key: 'space', label: t('mySpace'), render: () => <MySpaceTab /> },
+      { key: 'stock', label: t('stock'), render: () => <StockTab /> },
       { key: 'freight', label: t('freight'), render: () => <FreightTab /> },
       { key: 'machinery', label: t('machinery'), render: () => <MachineryTab /> },
       { key: 'more', label: t('more'), render: () => <MoreTab /> },
@@ -49,6 +51,7 @@ function StorageTab() {
 
 /* ---------------- My space: bookings + rent bills ---------------- */
 function MySpaceTab() {
+  const { push } = useApp();
   const bookings = useLoad(() => get('/api/warehouses/my-bookings'));
   const bills = useLoad(() => get('/api/finance/my-bills'));
   const [pay, setPay] = useState(null);
@@ -72,7 +75,7 @@ function MySpaceTab() {
             <Row label="Amount" value={money(b.amount_npr)} strong />
             {['ISSUED', 'OVERDUE', 'UNPAID', 'DUE'].includes(String(b.status).toUpperCase()) && (
               <Button small kind="green" title="Pay by bank transfer" onPress={() => setPay({
-                title: `Pay ${b.bill_number}`, amount: b.amount_npr, note: `Use ${b.bill_number} as the payment remark.`,
+                title: `Pay ${b.bill_number}`, amount: b.amount_npr, note: `Use ${b.bill_number} as the payment remark.`, online: `/api/payments/bill/${b.id}/initiate`,
                 submit: async (ref) => (await post(`/api/finance/bills/${b.id}/submit-payment`, { payment_method: 'BANK_TRANSFER', payment_ref: ref })).message,
               })} />
             )}
@@ -97,10 +100,16 @@ function MySpaceTab() {
               {b.assigned_incharge_name ? <Row label="In-charge" value={`${b.assigned_incharge_name} ${b.assigned_incharge_phone || ''}`} /> : null}
               {b.admin_confirmed && unpaid && Number(b.initial_payable_npr) > 0 && (
                 <Button small kind="green" title={`Pay first payment ${money(b.initial_payable_npr)}`} onPress={() => setPay({
-                  title: 'Pay first rent + deposit', amount: b.initial_payable_npr,
+                  title: 'Pay first rent + deposit', amount: b.initial_payable_npr, online: `/api/payments/booking/${b.id}/initiate`,
                   submit: async (ref) => (await post(`/api/warehouses/bookings/${b.id}/pay-advance`, undefined, { payment_method: 'BANK_TRANSFER', payment_ref: ref })).message,
                 })} />
               )}
+              {String(b.status).toUpperCase() === 'ACTIVE_LEASED' ? (
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
+                  <Button small kind="light" style={{ flex: 1 }} title="Extend / change space" onPress={() => push('ChangeBooking', { title: 'Change booking', booking: b, onDone: reload })} />
+                  <Button small kind="light" style={{ flex: 1 }} title="Contract" onPress={() => push('Contract', { title: 'Storage contract', bookingId: b.id })} />
+                </View>
+              ) : null}
             </Card>
           );
         })}
@@ -169,9 +178,14 @@ function MachineryTab() {
               <Row label="Duration" value={`${r.duration_units} × ${r.duration_type}`} />
               <Row label="Total (VAT incl.)" value={money(r.total_cost_npr)} strong />
               <Row label="Payment" value={st === 'PAID' ? 'Paid' : st === 'SUBMITTED' ? 'Being checked' : 'Not paid'} />
+              {(r.site_photos || []).length ? (
+                <ScrollView horizontal style={{ marginVertical: 6 }}>
+                  {r.site_photos.map((ph, i) => <Thumb key={`${ph.url}-${i}`} url={ph.url} style={{ width: 90, height: 90, marginRight: 6 }} />)}
+                </ScrollView>
+              ) : null}
               {st === 'UNPAID' && String(r.status).toUpperCase() !== 'CANCELLED' && (
                 <Button small kind="green" title="Pay rental" onPress={() => setPay({
-                  title: `Pay ${r.job_ref}`, amount: r.total_cost_npr,
+                  title: `Pay ${r.job_ref}`, amount: r.total_cost_npr, online: `/api/payments/equipment/${r.id}/initiate`,
                   submit: async (ref) => (await post(`/api/finance/equipment/${r.id}/submit-payment`, { payment_method: 'BANK_TRANSFER', payment_ref: ref })).message,
                 })} />
               )}
@@ -207,10 +221,12 @@ function MoreTab() {
       <Button kind="light" title={t('kyc')} onPress={() => push('Kyc', { title: t('kyc') })} />
       <Button kind="light" title={t('insurance')} onPress={() => push('Insurance', { title: t('insurance') })} style={{ marginTop: 10 }} />
       <Button kind="light" title={t('invoices')} onPress={() => push('Invoices', { title: t('invoices') })} style={{ marginTop: 10 }} />
+      <Button kind="light" title="Ask us to find space" onPress={() => push('FindSpace', { title: 'Find me space' })} style={{ marginTop: 10 }} />
+      <Button kind="light" title="Saved addresses" onPress={() => push('SavedAddresses', { title: 'Saved addresses' })} style={{ marginTop: 10 }} />
+      <Button kind="light" title="Request a facility (CCTV, forklift…)" onPress={() => push('FeatureRequests', { title: 'Facility requests' })} style={{ marginTop: 10 }} />
       <Button kind="light" title={t('notifications')} onPress={() => push('Notifications', { title: t('notifications') })} style={{ marginTop: 10 }} />
       <Button kind="light" title={t('profile')} onPress={() => push('Profile', { title: t('profile') })} style={{ marginTop: 10 }} />
       <Button kind="ghost" title="Open the full website" onPress={() => Linking.openURL('https://ktmwdc.vercel.app/login')} style={{ marginTop: 10 }} />
-      <Muted style={{ textAlign: 'center', marginTop: 10 }}>Stock / inventory and contracts are on the website for now.</Muted>
     </Screen>
   );
 }

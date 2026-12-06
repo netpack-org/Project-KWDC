@@ -58,6 +58,7 @@ def request_stock_insurance(
         policy_number=draft_policy_no,
         commodity_type=payload.commodity_type.strip(),
         declared_valuation_npr=payload.declared_valuation_npr,
+        covered_quantity=payload.covered_quantity,
         coverage_scope=payload.coverage_scope or "Fire, Lightning, Earthquake, Monsoon Flood, Burglary",
         stock_manifest_summary=payload.stock_manifest_summary.strip(),
         invoice_document_ref=payload.invoice_document_ref,
@@ -97,6 +98,20 @@ def request_stock_insurance(
         "status": policy.status
     }
 
+@router.get("/cover-status")
+def get_insurance_cover_status(
+    warehouse_id: int,
+    extra_quantity: int = 0,
+    extra_value_npr: float = 0.0,
+    current_user: User = Depends(require_roles([UserRole.COMMERCIAL_CLIENT])),
+    db: Session = Depends(get_db)
+):
+    """Is the client's stock in this warehouse insured? Used before an inbound to show the
+    'insurance needed' or 'extra stock not covered' message."""
+    from backend.services.insurance_cover import cover_status
+    return cover_status(db, current_user.id, warehouse_id, extra_quantity, extra_value_npr)
+
+
 @router.get("/my-policies")
 def get_my_insurance_policies(
     current_user: User = Depends(require_roles([UserRole.COMMERCIAL_CLIENT, UserRole.SUPERADMIN])),
@@ -112,9 +127,11 @@ def get_my_insurance_policies(
         results.append({
             "id": p.id,
             "policy_number": p.policy_number or f"PENDING-REV-{p.id}",
+            "warehouse_id": p.warehouse_id,
             "warehouse_title": p.warehouse.title if p.warehouse else f"Warehouse #{p.warehouse_id}",
             "commodity_type": p.commodity_type,
             "declared_valuation_npr": p.declared_valuation_npr,
+            "covered_quantity": getattr(p, "covered_quantity", None),
             "coverage_scope": p.coverage_scope,
             "stock_manifest_summary": p.stock_manifest_summary,
             "underwriter_name": p.underwriter_name,

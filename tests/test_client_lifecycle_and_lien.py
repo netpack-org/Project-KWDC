@@ -196,6 +196,18 @@ def test_client_lifecycle_and_lien_auction():
     assert gp_blocked.status_code == 403, f"Expected 403 Gate Frozen, got {gp_blocked.status_code}: {gp_blocked.text}"
     assert "GATE FROZEN" in gp_blocked.json()["detail"]
 
+    # First inbound needs a stock-insurance request (submitted is enough)
+    first_in = client.post("/api/incharge/gate-pass", headers=client_hdrs, json={
+        "warehouse_id": wh_id, "movement_type": "INWARD", "vehicle_plate": "Ba 2 Kha 9001",
+        "driver_name": "Surya Lama", "pallet_count": 5
+    })
+    assert first_in.status_code == 409 and "insurance" in first_in.json()["detail"].lower(), first_in.text
+    ins = client.post("/api/insurance/request", headers=client_hdrs, json={
+        "warehouse_id": wh_id, "commodity_type": "FMCG", "declared_valuation_npr": 500000,
+        "covered_quantity": 3, "stock_manifest_summary": "Cartons"
+    })
+    assert ins.status_code == 200, ins.text
+
     # INWARD is still allowed even when Outbound Gate is Frozen!
     gp_inward = client.post("/api/incharge/gate-pass", headers=client_hdrs, json={
         "warehouse_id": wh_id,
@@ -204,7 +216,9 @@ def test_client_lifecycle_and_lien_auction():
         "driver_name": "Surya Lama",
         "pallet_count": 5
     })
-    assert gp_inward.status_code == 200
+    assert gp_inward.status_code == 200, gp_inward.text
+    # 5 pallets coming in but only 3 units insured -> caution, not a block
+    assert "not cover" in (gp_inward.json().get("insurance_warning") or "").lower()
     assert len(client.get("/api/incharge/my-gate-passes", headers=client_hdrs).json()) >= 1
 
     # Push 48h Final Notice then Day 60 Forfeiture

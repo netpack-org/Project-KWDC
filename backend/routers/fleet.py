@@ -38,6 +38,7 @@ from backend.auth_utils import (
 from backend.services.vat_service import generate_ird_tax_invoice
 from backend.services.fare_service import calculate_freight_benchmark, get_platform_config
 from backend.services.maps_service import calculate_road_distance, geocode_address
+from backend.services import gate_pass_sync  # noqa: F401  (copies carrier onto linked gate passes)
 
 router = APIRouter(prefix="/api/fleet", tags=["Fleet Partner & Logistics"])
 
@@ -523,7 +524,6 @@ def get_dispatch_orders(
             "status": o.status.value if hasattr(o.status, 'value') else str(o.status),
             "driver_name": o.driver.full_name if o.driver else None,
             "vehicle_plate": o.vehicle.license_plate if o.vehicle else None,
-            "delivery_otp": getattr(o, "delivery_otp", None),
             "reassignment_reason": getattr(o, "reassignment_reason", None),
             "counter_offers_count": counter_count,
             "my_counter_offer": my_offer,
@@ -599,7 +599,6 @@ def accept_dispatch_order(
         "message": f"Dispatch Order #{order_id} successfully accepted by your fleet! Locked for delivery.",
         "status": "assigned",
         "order_id": order.id,
-        "delivery_otp": order.delivery_otp
     }
 
 
@@ -958,6 +957,217 @@ class PersonPhotoRequest(BaseModel):
     photo_url: Optional[str] = None
 
 
+def _is_self_driver(driver) -> bool:
+    """True for an independent driver/rider who owns their own vehicle (the fleet account is themselves)."""
+    p = getattr(driver, "fleet_partner", None)
+    return bool(p and getattr(p, "fleet_operator_type", None) == "INDEPENDENT_OWNER"
+                and (p.phone_number or "").strip() == (driver.phone_number or "").strip())
+
+
+class IndependentSignupRequest(BaseModel):
+    full_name: str
+    phone_number: str
+    email: str
+    pin: str
+    license_number: str
+    citizenship_no: str
+    license_photo_front_url: str
+    id_doc_front_url: str
+    profile_photo_url: Optional[str] = None
+    vehicle_category: str = "TWO_WHEELER"
+    vehicle_license_plate: str
+    vehicle_model_name: str
+    bluebook_number: str
+    bluebook_photo_url: str
+    payload_capacity_kg: Optional[float] = None
+
+
+class IndependentVerifyRequest(BaseModel):
+    phone_number: str
+    otp_code: str
+    pin: str
+
+
+class PhoneOnlyRequest(BaseModel):
+    phone_number: str
+
+
+@router.post("/independent/signup")
+def independent_driver_signup(payload: IndependentSignupRequest, db: Session = Depends(get_db)):
+    """KTM-WDC Ops app: an independent driver / rider with their own vehicle signs up in one step.
+    Creates their partner account + driver KYC + vehicle, then emails a 6-digit code."""
+    import secrets
+    from backend.auth_utils import get_password_hash, validate_login_pin, clean_photo_url
+    from backend.services import notification_emails
+    from backend.services.sms_service import send_sms
+
+    name = (payload.full_name or "").strip()
+    phone = (payload.phone_number or "").strip()
+    email = (payload.email or "").strip().lower()
+    if len(name) < 3 or len(phone) < 7 or "@" not in email:
+        raise HTTPException(status_code=400, detail="Enter your full name, mobile number and a valid email.")
+    pin = validate_login_pin(payload.pin)
+    for label, url in (("licence photo", payload.license_photo_front_url), ("citizenship photo", payload.id_doc_front_url),
+                       ("bluebook photo", payload.bluebook_photo_url)):
+        if not clean_photo_url(url):
+            raise HTTPException(status_code=400, detail=f"Please add your {label}.")
+    if db.query(User).filter(User.email == email).first():
+        raise HTTPException(status_code=400, detail="An account with this email already exists.")
+    if db.query(User).filter(User.phone_number == phone).first() or db.query(Driver).filter(Driver.phone_number == phone).first():
+        raise HTTPException(status_code=400, detail="This mobile number is already registered. Sign in instead.")
+
+    otp = f"{random.randint(100000, 999999)}"
+    user = User(
+        email=email, phone_number=phone, full_name=name, company_name=name, operating_location="Kathmandu Valley",
+        hashed_password=get_password_hash(secrets.token_urlsafe(24)), role=UserRole.FLEET_PARTNER,
+        fleet_operator_type="INDEPENDENT_OWNER", is_active=True, is_verified=False, otp_code=otp,
+        otp_expires_at=datetime.now(timezone.utc) + timedelta(minutes=15), kyc_status=KycStatus.PENDING_SUBMISSION,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    try:
+        register_driver(DriverCreate(
+            full_name=name, phone_number=phone, license_number=payload.license_number,
+            citizenship_no=payload.citizenship_no, id_document_type="CITIZENSHIP",
+            license_photo_url=payload.license_photo_front_url, license_photo_front_url=payload.license_photo_front_url,
+            id_doc_front_url=payload.id_doc_front_url, citizenship_photo_url=payload.id_doc_front_url,
+            profile_photo_url=payload.profile_photo_url or None, is_self_driver=True, login_pin=pin,
+            vehicle_category=payload.vehicle_category, vehicle_model_name=payload.vehicle_model_name,
+            vehicle_license_plate=payload.vehicle_license_plate, bluebook_number=payload.bluebook_number,
+            bluebook_photo_url=payload.bluebook_photo_url, payload_capacity_kg=payload.payload_capacity_kg,
+        ), current_user=user, db=db)
+    except Exception:
+        db.rollback()
+        for v in db.query(Vehicle).filter(Vehicle.fleet_partner_id == user.id).all():
+            db.delete(v)
+        for d in db.query(Driver).filter(Driver.fleet_partner_id == user.id).all():
+            db.delete(d)
+        prof = db.query(UserKycProfile).filter(UserKycProfile.user_id == user.id).first()
+        if prof:
+            db.delete(prof)
+        db.delete(user)
+        db.commit()
+        raise
+    notification_emails.signup_welcome(user, otp)
+    send_sms(db=db, phone_number=phone, message=f"KTM-WDC Verification OTP: {otp}. Valid for 15 minutes.", purpose="OTP")
+    return {"message": f"Almost done! We sent a 6-digit code to {email}. Enter it to finish sign-up.", "email": email}
+
+
+@router.post("/independent/resend-code")
+def independent_resend_code(payload: PhoneOnlyRequest, db: Session = Depends(get_db)):
+    from backend.services.email_service import send_otp_email
+    user = find_record_by_phone(db, User, (payload.phone_number or "").strip())
+    if not user or user.is_verified or user.fleet_operator_type != "INDEPENDENT_OWNER":
+        raise HTTPException(status_code=404, detail="No unfinished sign-up for this number.")
+    user.otp_code = f"{random.randint(100000, 999999)}"
+    user.otp_expires_at = datetime.now(timezone.utc) + timedelta(minutes=15)
+    db.commit()
+    send_otp_email(to_email=user.email, to_name=user.full_name, otp_code=user.otp_code)
+    return {"message": f"A new code was sent to {user.email}."}
+
+
+@router.post("/independent/verify")
+def independent_verify(payload: IndependentVerifyRequest, db: Session = Depends(get_db)):
+    """Finishes an Ops-app sign-up with the emailed code, then signs the driver in."""
+    user = find_record_by_phone(db, User, (payload.phone_number or "").strip())
+    if not user or user.fleet_operator_type != "INDEPENDENT_OWNER":
+        raise HTTPException(status_code=404, detail="No sign-up found for this number.")
+    if not user.is_verified:
+        code = (payload.otp_code or "").strip()
+        demo = settings.ALLOW_DEMO_SHORTCUTS and code == "123456"
+        exp = user.otp_expires_at
+        if exp is not None and exp.tzinfo is None:
+            exp = exp.replace(tzinfo=timezone.utc)
+        if not demo and (code != (user.otp_code or "") or (exp and exp < datetime.now(timezone.utc))):
+            raise HTTPException(status_code=400, detail="Wrong or expired code. Tap 'Send code again'.")
+        user.is_verified = True
+        user.otp_code = None
+        db.commit()
+    return driver_login(DriverLoginRequest(phone_number=payload.phone_number, pin=payload.pin), db)
+
+
+class SelfDeleteRequest(BaseModel):
+    pin: str
+    confirm: str
+
+
+@router.post("/independent/delete-account")
+def independent_delete_account(
+    payload: SelfDeleteRequest,
+    current_driver: Driver = Depends(require_driver),
+    db: Session = Depends(get_db)
+):
+    """Independent driver closes their own account from the Ops app (required by Google Play)."""
+    from backend.routers.auth import blockers_for_account_deletion, close_account
+    if not _is_self_driver(current_driver):
+        raise HTTPException(status_code=403, detail="Your fleet company manages your account. Ask them to remove you.")
+    if (payload.confirm or "").strip().upper() != "DELETE":
+        raise HTTPException(status_code=400, detail="Type DELETE to confirm.")
+    if (payload.pin or "").strip() != (current_driver.login_pin or ""):
+        raise HTTPException(status_code=401, detail="PIN is wrong.")
+    partner = current_driver.fleet_partner
+    reasons = blockers_for_account_deletion(db, partner)
+    if reasons:
+        raise HTTPException(status_code=409, detail="Your account cannot be closed yet: " + "; ".join(reasons) + ".")
+    close_account(db, partner)
+    db.commit()
+    return {"message": "Your account has been closed and your personal details removed."}
+
+
+@router.get("/driver/earnings")
+def driver_earnings(current_driver: Driver = Depends(require_driver), db: Session = Depends(get_db)):
+    """Trip history for the driver. Independent drivers also see what they keep and the commission they owe."""
+    from backend.services import finance_service
+    independent = _is_self_driver(current_driver)
+    orders = db.query(DispatchOrder).filter(DispatchOrder.driver_id == current_driver.id).order_by(DispatchOrder.id.desc()).limit(200).all()
+    pending = set(finance_service.pending_commission_item_ids(db, "FLEET", current_driver.fleet_partner_id)) if independent else set()
+    trips, total, net_total, owed = [], 0.0, 0.0, 0.0
+    for o in orders:
+        st = o.status.value if hasattr(o.status, "value") else str(o.status)
+        if st not in ("DELIVERED",):
+            continue
+        fare = round(float(o.base_freight_tariff or o.client_offered_fare_npr or o.total_fare_npr or 0), 2)
+        fee = round(float(o.kwdc_margin_amount or 0), 2)
+        pay = getattr(o, "client_payment_status", None) or "UNPAID"
+        settled = bool(getattr(o, "commission_settled", False))
+        total += fare
+        net_total += fare - fee
+        if independent and pay != "PAID" and not settled and o.id not in pending:
+            owed += fee
+        trips.append({
+            "id": o.id, "order_number": f"FRT-2083-{o.id:04d}",
+            "date": o.delivered_at.strftime("%Y-%m-%d") if getattr(o, "delivered_at", None) else "",
+            "route": f"{o.pickup_address} → " + (o.stops[-1].destination_address if getattr(o, "stops", None) else ""),
+            "fare_npr": fare, "kwdc_fee_npr": fee if independent else None, "you_keep_npr": round(fare - fee, 2) if independent else None,
+            "payment": {"PAID": "Prepaid to KTM-WDC", "CASH_COLLECTED": "Cash", "SUBMITTED": "Client paid (checking)"}.get(pay, "Cash / unpaid"),
+            "commission": ("Settled" if settled else ("Being checked" if o.id in pending else ("Paid by KTM-WDC" if pay == "PAID" else "Due"))) if independent else None,
+        })
+    return {
+        "is_independent": independent, "trips_count": len(trips), "total_fares_npr": round(total, 2),
+        "you_keep_npr": round(net_total, 2) if independent else None,
+        "commission_due_npr": round(owed, 2) if independent else None, "trips": trips,
+    }
+
+
+class DriverCommissionRequest(BaseModel):
+    payment_ref: str
+    payment_method: str = "BANK_TRANSFER"
+
+
+@router.post("/driver/commission/settle")
+def driver_settle_commission(
+    payload: DriverCommissionRequest,
+    current_driver: Driver = Depends(require_driver),
+    db: Session = Depends(get_db)
+):
+    """Independent driver reports paying KTM-WDC's commission for their cash trips (admin verifies)."""
+    if not _is_self_driver(current_driver):
+        raise HTTPException(status_code=403, detail="Your fleet company pays the commission.")
+    return settle_kwdc_commission_dues(order_id=None, payment_ref=payload.payment_ref,
+                                       payment_method=payload.payment_method, current_user=current_driver.fleet_partner, db=db)
+
+
 @router.post("/driver/profile-photo")
 def driver_set_profile_photo(
     payload: PersonPhotoRequest,
@@ -993,6 +1203,10 @@ def driver_login(
     # No universal demo PIN: it would let anyone sign in as any driver.
     if driver_pin != pin_clean:
         raise HTTPException(status_code=401, detail="Incorrect 4-digit access PIN. Contact your Fleet Manager.")
+    if not driver.is_active:
+        raise HTTPException(status_code=403, detail="This driver account is switched off. Contact your fleet manager.")
+    if _is_self_driver(driver) and not driver.fleet_partner.is_verified:
+        raise HTTPException(status_code=403, detail="Please finish sign-up: enter the 6-digit code we emailed you.")
 
     token = create_access_token(
         data={
@@ -1021,7 +1235,10 @@ def driver_login(
             "license_plate": veh.license_plate,
             "model_name": veh.model_name
         } if veh else None,
-        "fleet_company_name": driver.fleet_partner.company_name or driver.fleet_partner.full_name if driver.fleet_partner else "KTM-WDC Logistics"
+        "fleet_company_name": driver.fleet_partner.company_name or driver.fleet_partner.full_name if driver.fleet_partner else "KTM-WDC Logistics",
+        "driver_mode": _get_driver_mode(driver),
+        "is_independent": _is_self_driver(driver),
+        "kyc_status": driver.kyc_status.value if hasattr(driver.kyc_status, "value") else str(driver.kyc_status),
     }
 
     return {
@@ -1056,6 +1273,25 @@ def _get_driver_mode(driver: Driver) -> str:
     partner = getattr(driver, "fleet_partner", None)
     op = getattr(partner, "fleet_operator_type", None) if partner else None
     return "INDEPENDENT_OWNER" if op == "INDEPENDENT_OWNER" else "COMMERCIAL_3PL"
+
+
+def _trip_gate_passes(order) -> list:
+    """Warehouse gate passes linked to this freight trip (inbound by KTM truck, or outbound dispatch)."""
+    from sqlalchemy.orm import object_session
+    from backend.models import GatePass
+    from backend.services.qr_inventory_service import make_qr_data_uri
+    db = object_session(order)
+    if db is None:
+        return []
+    try:
+        rows = db.query(GatePass).filter(GatePass.dispatch_order_id == order.id).all()
+        return [{
+            "id": g.id, "pass_token": f"GP-2083-{g.id:04d}", "pass_type": g.pass_type, "status": g.status,
+            "warehouse_title": g.warehouse.title if g.warehouse else "",
+            "qr_image": make_qr_data_uri(f"GP-2083-{g.id:04d}", box_size=6) if (g.status or "") == "PENDING" else None,
+        } for g in rows]
+    except Exception:
+        return []
 
 
 def _serialize_driver_trip(order: DispatchOrder, driver: Driver) -> dict:
@@ -1113,7 +1349,8 @@ def _serialize_driver_trip(order: DispatchOrder, driver: Driver) -> dict:
         "agreed_fare_npr": agreed_fare,
         "kwdc_commission_npr": commission,
         "net_retained_npr": net_retained,
-        "delivery_otp": order.delivery_otp,
+        "delivery_code_required": bool(order.delivery_otp),
+        "gate_passes": _trip_gate_passes(order),
         "gate_pass_qr": f"GP-FRT-ORD{order.id}-DRV{driver.id}-VEH{veh.id if veh else 0}",
         "vehicle": {
             "plate": veh.license_plate if veh else "Unassigned",
@@ -1393,7 +1630,6 @@ def start_driver_trip(
     return {
         "message": "Trip started! Telemetry stream active.",
         "status": order.status.value,
-        "delivery_otp": order.delivery_otp
     }
 
 
@@ -1478,17 +1714,23 @@ def complete_driver_trip(
 
     # OTP check
     expected_otp = getattr(order, 'delivery_otp', None)
-    if expected_otp and payload.delivery_otp:
-        otp_demo_ok = settings.ALLOW_DEMO_SHORTCUTS and payload.delivery_otp.strip() == "1234"
-        if payload.delivery_otp.strip() != expected_otp.strip() and not otp_demo_ok:
-            raise HTTPException(status_code=400, detail="Invalid delivery OTP. Please verify with consignee.")
+    if expected_otp:
+        given = (payload.delivery_otp or "").strip()
+        if not given:
+            raise HTTPException(status_code=400, detail="Ask the receiver for the delivery code and enter it.")
+        otp_demo_ok = settings.ALLOW_DEMO_SHORTCUTS and given == "1234"
+        if given != expected_otp.strip() and not otp_demo_ok:
+            raise HTTPException(status_code=400, detail="Wrong delivery code. Please check it with the receiver.")
 
     now = datetime.now(timezone.utc)
     order.status = FreightStatus.DELIVERED
     order.delivered_at = now
     if payload.proof_photo_url:
         order.delivery_proof_photo_url = payload.proof_photo_url
-    if payload.consignee_remarks:
+    if payload.signature_url:
+        from backend.auth_utils import clean_photo_url
+        order.consignee_signature_url = clean_photo_url(payload.signature_url)
+    elif payload.consignee_remarks:
         order.consignee_signature_url = f"SIGNED: {payload.consignee_remarks}"
 
     if order.vehicle:

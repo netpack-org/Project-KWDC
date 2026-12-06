@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from datetime import datetime, timezone, timedelta
 from backend.database import get_db
+from backend.services.qr_inventory_service import make_qr_data_uri
 from backend.models import (
     Warehouse, WarehouseInchargeAssignment, WarehouseActivityLog,
     IncidentReport, IncidentSeverity, GatePass, GatePassStockLink,
@@ -129,8 +130,22 @@ def get_assigned_warehouses(
             "has_cold_storage": bool(w.has_cold_storage),
             "photos": [p.photo_url for p in (w.photos or []) if p.photo_url],
             "video_urls": [v.strip() for v in (getattr(w, "video_urls", None) or "").split(",") if v.strip()],
+            # Clients renting space here (for gate passes created at the gate)
+            "tenants": _warehouse_tenants(db, w.id),
         })
     return results
+
+
+def _warehouse_tenants(db: Session, warehouse_id: int) -> list:
+    seen, out = set(), []
+    for b in db.query(WarehouseRequest).filter(WarehouseRequest.warehouse_id == warehouse_id).all():
+        st = str(getattr(b.status, "value", b.status))
+        if st not in ("ACTIVE_LEASED", "APPROVED_CONTRACT_DISPATCHED") or b.client_id in seen or not b.client:
+            continue
+        seen.add(b.client_id)
+        out.append({"client_id": b.client_id, "booking_id": b.id,
+                    "name": b.client.company_name or b.client.full_name, "phone": b.client.phone_number})
+    return out
 
 
 @router.post("/warehouses/{warehouse_id}/media-details")
@@ -371,6 +386,10 @@ def process_gate_pass(
 
     units = payload.pallet_count or payload.scanned_units_count or 1
     manifest = payload.cargo_manifest or payload.remarks or "Commercial Cargo"
+    insurance_warning = None
+    if p_type == "INWARD" and (current_user.role == UserRole.COMMERCIAL_CLIENT or payload.client_id):
+        from backend.services.insurance_cover import check_inbound
+        insurance_warning = check_inbound(db, c_id, payload.warehouse_id, 0 if validated_links else units, 0)
     is_client_request = current_user.role == UserRole.COMMERCIAL_CLIENT
     initial_status = "PENDING" if is_client_request else "COMPLETED"
     now_naive = datetime.utcnow()
@@ -481,7 +500,8 @@ def process_gate_pass(
         "gate_pass_id": gate_pass.id,
         "pass_token": f"GP-2083-{gate_pass.id:04d}",
         "scanned_units": gate_pass.scanned_units_count,
-        "status": "PENDING" if is_client_request else "CLEARED"
+        "status": "PENDING" if is_client_request else "CLEARED",
+        "insurance_warning": insurance_warning,
     }
 
 
@@ -874,7 +894,10 @@ def get_my_gate_passes(
             "remarks": g.remarks,
             "linked_stock_entries": linked,
             "expires_at": g.expires_at.strftime("%Y-%m-%d %H:%M") if getattr(g, "expires_at", None) else None,
-            "created_at": g.created_at.strftime("%Y-%m-%d %H:%M") if g.created_at else ""
+            "created_at": g.created_at.strftime("%Y-%m-%d %H:%M") if g.created_at else "",
+            "dispatch_order_id": getattr(g, "dispatch_order_id", None),
+            # QR the driver shows at the gate (only while the pass is still open)
+            "qr_image": make_qr_data_uri(f"GP-2083-{g.id:04d}", box_size=6) if (g.status or "PENDING").upper() == "PENDING" else None,
         })
     return results
 

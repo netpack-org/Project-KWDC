@@ -66,9 +66,9 @@ export function PhotoField({ label, value, onChange, category = 'GENERAL', round
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Pressable onPress={pick} style={{
           width: size || 110, height: size || 80, borderRadius: round ? 42 : 10, borderWidth: 1, borderStyle: 'dashed',
-          borderColor: '#94a3b8', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: '#fff',
+          borderColor: C.inputBorder, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: C.inputBg,
         }}>
-          {busy ? <ActivityIndicator color={C.navy} />
+          {busy ? <ActivityIndicator color={C.primary} />
             : src ? <Image source={{ uri: src }} style={{ width: '100%', height: '100%' }} />
               : <Text style={{ color: C.muted, fontSize: 12, fontWeight: '700' }}>+ Photo</Text>}
         </Pressable>

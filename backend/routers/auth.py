@@ -147,18 +147,9 @@ def verify_otp(payload: VerifyOtpRequest, response: Response, db: Session = Depe
         })
 
     if user.is_verified:
-        token = build_user_token(user)
-        response.set_cookie(key="access_token", value=f"Bearer {token}", httponly=True, max_age=86400, samesite="lax")
-        return TokenResponse(
-            access_token=token,
-            user_role=user.role.value,
-            full_name=user.full_name,
-            email=user.email,
-            user_id=user.id,
-            is_verified=True,
-            kyc_status=user.kyc_status.value,
-            fleet_operator_type=user.fleet_operator_type
-        )
+        # Security: never issue a session here for an already-verified account (that would let anyone
+        # who knows the email sign in without a password). Verified users sign in with their password.
+        raise HTTPException(status_code=400, detail="This account is already verified. Please sign in with your password.")
 
     # Check OTP match (test bypass only enabled when ALLOW_DEMO_SHORTCUTS=True)
     demo_bypass = settings.ALLOW_DEMO_SHORTCUTS and payload.otp_code == "123456"
@@ -452,6 +443,91 @@ def get_profile(current_user: User = Depends(require_user)):
         "profile_photo_url": getattr(current_user, "profile_photo_url", None),
         "has_login_pin": bool(getattr(current_user, "login_pin_hash", None)),
     }
+
+
+class DeleteAccountRequest(BaseModel):
+    password: str
+    confirm: str
+
+
+def blockers_for_account_deletion(db: Session, user: User) -> list:
+    """Things that must be finished before an account can be closed (money or goods still involved)."""
+    from backend.models import WarehouseRequest, LeaseBill, DispatchOrder, StockItem, Warehouse, EquipmentJob
+    reasons = []
+    if user.role == UserRole.COMMERCIAL_CLIENT:
+        active = [b for b in db.query(WarehouseRequest).filter(WarehouseRequest.client_id == user.id).all()
+                  if str(getattr(b.status, "value", b.status)) in ("ACTIVE_LEASED", "APPROVED_CONTRACT_DISPATCHED")]
+        if active:
+            reasons.append(f"{len(active)} active storage lease(s) — close them with KTM-WDC first")
+        if db.query(LeaseBill).filter(LeaseBill.client_id == user.id, LeaseBill.status.in_(["DUE", "SUBMITTED"])).count():
+            reasons.append("unpaid rent bills")
+        stock = db.query(StockItem).filter(StockItem.client_id == user.id).all()
+        if any((s.total_quantity or 0) + (getattr(s, "reserved_quantity", 0) or 0) > 0 for s in stock):
+            reasons.append("goods still stored in a warehouse")
+        open_orders = db.query(DispatchOrder).filter(DispatchOrder.client_id == user.id).all()
+        if any(str(getattr(o.status, "value", o.status)) in ("ASSIGNED", "PICKUP_IN_PROGRESS", "IN_TRANSIT") for o in open_orders):
+            reasons.append("freight on the road")
+    if user.role == UserRole.PROPERTY_OWNER:
+        wh_ids = [w.id for w in db.query(Warehouse).filter(Warehouse.owner_id == user.id).all()]
+        if wh_ids:
+            leased = [b for b in db.query(WarehouseRequest).filter(WarehouseRequest.warehouse_id.in_(wh_ids)).all()
+                      if str(getattr(b.status, "value", b.status)) == "ACTIVE_LEASED"]
+            if leased:
+                reasons.append(f"{len(leased)} tenant lease(s) on your property")
+    if user.role == UserRole.FLEET_PARTNER:
+        trips = db.query(DispatchOrder).filter(DispatchOrder.fleet_partner_id == user.id).all()
+        if any(str(getattr(o.status, "value", o.status)) in ("ASSIGNED", "PICKUP_IN_PROGRESS", "IN_TRANSIT") for o in trips):
+            reasons.append("trips in progress")
+    if user.role == UserRole.EQUIPMENT_OWNER:
+        from backend.models import HeavyEquipment
+        eq_ids = [e.id for e in db.query(HeavyEquipment).filter(HeavyEquipment.owner_id == user.id).all()]
+        if eq_ids and db.query(EquipmentJob).filter(EquipmentJob.equipment_id.in_(eq_ids),
+                                                    EquipmentJob.status.in_(["CONFIRMED", "IN_PROGRESS"])).count():
+            reasons.append("machinery jobs in progress")
+    return reasons
+
+
+def close_account(db: Session, user: User) -> None:
+    """Closes the account: sign-in disabled and personal details removed. Invoices / payment records are kept
+    because tax law requires them, but they no longer point to a usable login."""
+    import secrets
+    from backend.models import Driver
+    tag = f"deleted-{user.id}-{secrets.token_hex(3)}"
+    if user.role == UserRole.FLEET_PARTNER:
+        for d in db.query(Driver).filter(Driver.fleet_partner_id == user.id).all():
+            d.is_active = False
+            d.login_pin = secrets.token_hex(8)
+            d.phone_number = f"{tag}-d{d.id}"
+            d.profile_photo_url = None
+    user.is_active = False
+    user.email = f"{tag}@deleted.ktmwdc.invalid"
+    user.phone_number = tag
+    user.full_name = "Deleted user"
+    user.hashed_password = get_password_hash(secrets.token_urlsafe(24))
+    user.login_pin_hash = None
+    user.profile_photo_url = None
+    user.otp_code = None
+
+
+@router.post("/delete-account")
+def delete_my_account(
+    payload: DeleteAccountRequest,
+    current_user: User = Depends(require_user),
+    db: Session = Depends(get_db)
+):
+    """Lets a user close their own account (required by Google Play)."""
+    if current_user.role in (UserRole.SUPERADMIN,):
+        raise HTTPException(status_code=403, detail="The admin account cannot be deleted from the app.")
+    if (payload.confirm or "").strip().upper() != "DELETE":
+        raise HTTPException(status_code=400, detail="Type DELETE to confirm.")
+    if not verify_password(payload.password or "", current_user.hashed_password):
+        raise HTTPException(status_code=401, detail="Password is wrong.")
+    reasons = blockers_for_account_deletion(db, current_user)
+    if reasons:
+        raise HTTPException(status_code=409, detail="Your account cannot be closed yet: " + "; ".join(reasons) + ".")
+    close_account(db, current_user)
+    db.commit()
+    return {"message": "Your account has been closed and your personal details removed."}
 
 
 class ProfilePhotoRequest(BaseModel):

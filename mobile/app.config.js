@@ -54,7 +54,7 @@ module.exports = {
     scheme: v.scheme,
     version: '1.0.0',
     orientation: 'portrait',
-    userInterfaceStyle: 'light',
+    userInterfaceStyle: 'automatic',
     icon: `./assets/${VARIANT}/icon.png`,
     splash: {
       image: `./assets/${VARIANT}/splash.png`,

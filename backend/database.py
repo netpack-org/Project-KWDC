@@ -168,6 +168,7 @@ def ensure_db_schema_extensions():
         add_col_if_missing("users", "equipment_operator_type", "VARCHAR(50)")
         add_col_if_missing("equipment_jobs", "operator_id", "INTEGER")
         add_col_if_missing("equipment_jobs", "commission_settled", "BOOLEAN DEFAULT 0" if is_sqlite else "BOOLEAN DEFAULT FALSE")
+        add_col_if_missing("equipment_jobs", "site_photos_json", "TEXT")
         add_col_if_missing("stock_insurance_policies", "payment_status", "VARCHAR(50) DEFAULT 'UNPAID'")
         add_col_if_missing("stock_insurance_policies", "payment_ref", "VARCHAR(120)")
         add_col_if_missing("warehouses", "video_urls", "TEXT")
@@ -197,6 +198,9 @@ def ensure_db_schema_extensions():
         add_col_if_missing("gate_passes", "batch_group_id", "VARCHAR(64)")
         add_col_if_missing("gate_passes", "expires_at", "TIMESTAMP")
         add_col_if_missing("gate_passes", "verified_at", "TIMESTAMP")
+        add_col_if_missing("gate_passes", "dispatch_order_id", "INTEGER")
+        add_col_if_missing("stock_items", "unit_value_npr", "FLOAT")
+        add_col_if_missing("stock_insurance_policies", "covered_quantity", "INTEGER")
 
         # Property Owner & Admin Portal Feature Migrations
         add_col_if_missing("user_kyc_profiles", "owner_pan_number", "VARCHAR(50)")

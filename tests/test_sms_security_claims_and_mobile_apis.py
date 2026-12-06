@@ -280,7 +280,7 @@ def test_insurance_payment_claims_security_cron_and_templates():
                 content = fh.read()
             assert "tile.openstreetmap.org" not in content, f"Leftover OSM tile URL in {tpl}"
 
-        with open("mobile/src/screens/InchargeHomeScreen.js", "r", encoding="utf-8") as mf:
+        with open("mobile/src/screens/ops/InchargeHome.js", "r", encoding="utf-8") as mf:
             m_src = mf.read()
         assert "/api/incharge/my-warehouses" not in m_src
         assert "/api/incharge/assigned-warehouses" in m_src

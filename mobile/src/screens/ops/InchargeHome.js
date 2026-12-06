@@ -15,7 +15,7 @@ export default function InchargeHome() {
   const sites = useLoad(() => get('/api/incharge/assigned-warehouses'));
   return (
     <Tabs dark tabs={[
-      { key: 'gate', label: t('gate'), render: () => <GateTab /> },
+      { key: 'gate', label: t('gate'), render: () => <GateTab sites={sites} /> },
       { key: 'stock', label: t('stock'), render: () => <StockTab /> },
       { key: 'log', label: t('log'), render: () => <LogTab sites={sites} /> },
       { key: 'sites', label: 'Sites', render: () => <SitesTab sites={sites} /> },
@@ -24,12 +24,15 @@ export default function InchargeHome() {
 }
 
 /* ---------------- Gate passes ---------------- */
-function GateTab() {
+function GateTab({ sites }) {
   const q = useLoad(() => get('/api/incharge/gate-passes'));
   const [scan, setScan] = useState(false);
   const [found, setFound] = useState(null);
+  const [view, setView] = useState('waiting');
+  const [walkIn, setWalkIn] = useState(false);
   const list = q.data || [];
   const open = list.filter((g) => !CLOSED.includes(String(g.status).toUpperCase()));
+  const done = list.filter((g) => CLOSED.includes(String(g.status).toUpperCase()));
 
   async function decide(g, status) {
     const label = status === 'COMPLETED' ? 'approve (vehicle may pass)' : 'reject';
@@ -89,13 +92,59 @@ function GateTab() {
 
   return (
     <Screen onRefresh={q.reload} refreshing={q.loading}>
-      <Button kind="amber" title="Scan QR code" onPress={() => setScan(true)} style={{ marginBottom: 12 }} />
+      <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+        <Button kind="amber" title="Scan QR code" onPress={() => setScan(true)} style={{ flex: 1 }} />
+        <Button kind="light" title="+ Walk-in vehicle" onPress={() => setWalkIn(true)} style={{ flex: 1 }} />
+      </View>
+      {walkIn ? <WalkInPass sites={sites} onClose={() => setWalkIn(false)} onDone={() => { setWalkIn(false); q.reload(); }} /> : null}
       {found ? renderPass(found, true) : null}
-      <H2>Waiting at the gate ({open.length})</H2>
-      <LoadState q={q} empty={!open.length} emptyText="No gate passes waiting." />
-      {open.map((g) => renderPass(g))}
+      <Choice value={view} onChange={setView} options={[{ value: 'waiting', label: `Waiting (${open.length})` }, { value: 'history', label: `History (${done.length})` }]} />
+      <LoadState q={q} empty={view === 'waiting' ? !open.length : !done.length} emptyText={view === 'waiting' ? 'No gate passes waiting.' : 'No finished gate passes yet.'} />
+      {(view === 'waiting' ? open : done.slice(0, 60)).map((g) => renderPass(g))}
       <QrScanner visible={scan} onScanned={onScanned} onClose={() => setScan(false)} />
     </Screen>
+  );
+}
+
+/* I1: gate pass made by the in-charge for a vehicle that arrives without one. Stamped straight away. */
+function WalkInPass({ sites, onClose, onDone }) {
+  const whs = sites.data || [];
+  const [whId, setWhId] = useState(whs[0] ? (whs[0].warehouse_id || whs[0].id) : null);
+  const wh = whs.find((w) => (w.warehouse_id || w.id) === whId) || {};
+  const tenants = wh.tenants || [];
+  const [f, setF] = useState({ client_id: tenants[0] ? tenants[0].client_id : null, dir: 'INWARD', plate: '', driver: '', count: '1', goods: '' });
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (v) => setF((c) => ({ ...c, [k]: v }));
+  async function save() {
+    if (!whId || !f.client_id) return Alert.alert('Choose', 'Pick the warehouse and the client.');
+    if (!f.plate.trim() || !f.driver.trim()) return Alert.alert('Missing', 'Enter the vehicle number and driver name.');
+    setBusy(true);
+    try {
+      const r = await post('/api/incharge/gate-pass', {
+        warehouse_id: whId, client_id: f.client_id, movement_type: f.dir, vehicle_plate: f.plate.trim().toUpperCase(),
+        driver_name: f.driver.trim(), pallet_count: parseInt(f.count, 10) || 1, cargo_manifest: f.goods.trim() || undefined,
+      });
+      Alert.alert('Gate pass stamped', [r.message, r.insurance_warning].filter(Boolean).join('\n\n'));
+      onDone();
+    } catch (e) { Alert.alert('Could not create', e.message); } finally { setBusy(false); }
+  }
+  return (
+    <Card style={{ borderColor: '#f59e0b', borderWidth: 2 }}>
+      <H2>Walk-in vehicle</H2>
+      {whs.length > 1 ? <Choice label="Warehouse" value={whId} onChange={(v) => { setWhId(v); set('client_id')(null); }} options={whs.map((w) => ({ value: w.warehouse_id || w.id, label: w.title }))} /> : null}
+      {tenants.length ? (
+        <Choice label="Whose goods?" value={f.client_id} onChange={set('client_id')} options={tenants.map((tn) => ({ value: tn.client_id, label: tn.name }))} />
+      ) : <Banner kind="warn">No client is renting space here yet.</Banner>}
+      <Choice label="Direction" value={f.dir} onChange={set('dir')} options={[{ value: 'INWARD', label: 'Goods coming in' }, { value: 'OUTWARD', label: 'Goods going out' }]} />
+      <Field label="Vehicle number" value={f.plate} onChangeText={set('plate')} autoCapitalize="characters" />
+      <Field label="Driver name" value={f.driver} onChangeText={set('driver')} autoCapitalize="words" />
+      <Field label="Pallets / packages" value={f.count} onChangeText={set('count')} keyboardType="number-pad" />
+      <Field label="Goods (short)" value={f.goods} onChangeText={set('goods')} autoCapitalize="sentences" />
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Button kind="light" title="Cancel" onPress={onClose} style={{ flex: 1 }} />
+        <Button title="Stamp pass" onPress={save} loading={busy} style={{ flex: 1 }} disabled={!tenants.length} />
+      </View>
+    </Card>
   );
 }
 
@@ -149,13 +198,14 @@ function LogTab({ sites }) {
   const list = sites.data || [];
   const [wh, setWh] = useState(null);
   const [mode, setMode] = useState('log');
-  const [f, setF] = useState({ summary: '', notes: '', severity: 'MINOR', category: 'Water leakage', photo: '' });
+  const [f, setF] = useState({ summary: '', notes: '', severity: 'MINOR', category: 'Water leakage', photo: '', police: false });
   const [busy, setBusy] = useState(false);
   const whId = wh || (list[0] && (list[0].warehouse_id || list[0].id));
   const set = (k) => (v) => setF((c) => ({ ...c, [k]: v }));
 
   async function submit() {
     if (!whId) return Alert.alert('No warehouse', 'You are not assigned to a warehouse yet.');
+    if (mode === 'audit') return;
     if (!f.summary.trim() || !f.notes.trim()) return Alert.alert('Missing', 'Write a short title and the details.');
     setBusy(true);
     try {
@@ -166,10 +216,11 @@ function LogTab({ sites }) {
         r = await post('/api/incharge/incident-report', {
           warehouse_id: whId, severity: f.severity, title: f.summary.trim(), incident_category: f.category,
           description: f.notes.trim() + (f.photo ? `\nPhoto: ${f.photo}` : ''), observation_notes: f.notes.trim(),
+          police_alert_dispatched: !!f.police,
         });
       }
       Alert.alert('Sent', r.message || 'Report sent to KTM-WDC.');
-      setF({ summary: '', notes: '', severity: 'MINOR', category: 'Water leakage', photo: '' });
+      setF({ summary: '', notes: '', severity: 'MINOR', category: 'Water leakage', photo: '', police: false });
       logs.reload();
     } catch (e) { Alert.alert('Could not send', e.message); } finally { setBusy(false); }
   }
@@ -178,21 +229,25 @@ function LogTab({ sites }) {
   return (
     <Screen onRefresh={logs.reload} refreshing={logs.loading}>
       <Card>
-        <Choice value={mode} onChange={setMode} options={[{ value: 'log', label: 'Daily report' }, { value: 'incident', label: 'Report a problem' }]} />
+        <Choice value={mode} onChange={setMode} options={[{ value: 'log', label: 'Daily report' }, { value: 'incident', label: 'Report a problem' }, { value: 'audit', label: 'Site audit' }]} />
         {list.length > 1 && <Choice label="Warehouse" value={whId} onChange={setWh} options={list.map((w) => ({ value: w.warehouse_id || w.id, label: w.title }))} />}
+        {mode === 'audit' ? <AuditForm site={list.find((w) => (w.warehouse_id || w.id) === whId)} onDone={() => logs.reload()} /> : null}
         {mode === 'incident' && (
           <>
             <Choice label="How serious?" value={f.severity} onChange={set('severity')} options={[
               { value: 'MINOR', label: 'Minor' }, { value: 'MODERATE', label: 'Moderate' }, { value: 'MAJOR', label: 'Major' }, { value: 'CRITICAL', label: 'Critical' },
             ]} />
             <Choice label="Type" value={f.category} onChange={set('category')} options={['Water leakage', 'Rats / pests', 'Fire risk', 'Theft / break-in', 'Damage', 'Power', 'Other']} />
+            <Choice label="Police / fire brigade informed?" value={f.police} onChange={set('police')} options={[{ value: false, label: 'No' }, { value: true, label: 'Yes, already called' }]} />
           </>
         )}
+        {mode !== 'audit' && (<>
         <Field label="Title" value={f.summary} onChangeText={set('summary')} autoCapitalize="sentences" placeholder={mode === 'log' ? 'e.g. Morning round OK' : 'e.g. Roof leaking in bay B'} />
         <Field label="Details" value={f.notes} onChangeText={set('notes')} multiline autoCapitalize="sentences" />
         <PhotoField label="Photo (optional)" value={f.photo} onChange={set('photo')} category="INCIDENT_PHOTO" />
         <Button kind={mode === 'incident' ? 'danger' : 'primary'} title={mode === 'incident' ? 'Send problem report' : 'Send daily report'} onPress={submit} loading={busy} />
         {mode === 'incident' && f.severity === 'CRITICAL' && <Banner kind="error">For fire or break-in, call 100 (police) / 101 (fire) first.</Banner>}
+        </>)}
       </Card>
       <H2>My recent reports</H2>
       <LoadState q={logs} empty={!myLogs.length} emptyText="No reports yet." />
@@ -203,6 +258,48 @@ function LogTab({ sites }) {
         </Card>
       ))}
     </Screen>
+  );
+}
+
+/* I2: physical audit of the site (sizes, power, safety) */
+function AuditForm({ site, onDone }) {
+  const s = site || {};
+  const str = (v) => (v ? String(v) : '');
+  const [f, setF] = useState({
+    status: s.physical_audit_status || 'PENDING_INSPECTION', ceiling: str(s.clear_ceiling_height_ft), road: str(s.road_access_ft),
+    power: !!s.has_three_phase_power, ramp: !!s.has_forklift_ramp, cctv: !!s.has_cctv, cold: !!s.has_cold_storage, notes: s.physical_audit_notes || '',
+  });
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (v) => setF((c) => ({ ...c, [k]: v }));
+  const yn = [{ value: true, label: 'Yes' }, { value: false, label: 'No' }];
+  if (!site) return <Muted>No warehouse.</Muted>;
+  async function save() {
+    setBusy(true);
+    try {
+      const n = (v) => { const x = parseFloat(v); return Number.isFinite(x) ? x : undefined; };
+      const r = await post(`/api/incharge/warehouses/${s.warehouse_id || s.id}/media-details`, {
+        physical_audit_status: f.status, audit_notes: f.notes.trim() || undefined, clear_ceiling_height_ft: n(f.ceiling),
+        road_access_ft: n(f.road), has_three_phase_power: f.power, has_forklift_ramp: f.ramp, has_cctv: f.cctv, has_cold_storage: f.cold,
+      });
+      Alert.alert('Saved', r.message || 'Audit saved.');
+      onDone();
+    } catch (e) { Alert.alert('Could not save', e.message); } finally { setBusy(false); }
+  }
+  return (
+    <View>
+      <Choice label="Result" value={f.status} onChange={set('status')} options={[
+        { value: 'VERIFIED_PASSED', label: 'Passed' }, { value: 'REPAIRS_REQUIRED', label: 'Needs repairs' },
+        { value: 'AUDIT_SCHEDULED', label: 'Scheduled' }, { value: 'PENDING_INSPECTION', label: 'Not checked' },
+      ]} />
+      <Field label="Ceiling height (ft)" value={f.ceiling} onChangeText={set('ceiling')} keyboardType="numeric" />
+      <Field label="Road width at gate (ft)" value={f.road} onChangeText={set('road')} keyboardType="numeric" />
+      <Choice label="3-phase power" value={f.power} onChange={set('power')} options={yn} />
+      <Choice label="Forklift ramp" value={f.ramp} onChange={set('ramp')} options={yn} />
+      <Choice label="CCTV working" value={f.cctv} onChange={set('cctv')} options={yn} />
+      <Choice label="Cold storage" value={f.cold} onChange={set('cold')} options={yn} />
+      <Field label="Audit notes" value={f.notes} onChangeText={set('notes')} multiline />
+      <Button title="Save audit" onPress={save} loading={busy} />
+    </View>
   );
 }
 

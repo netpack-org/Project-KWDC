@@ -1,10 +1,9 @@
 import React, { useState } from 'react';
-import { Alert, Image, Pressable, Text, View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { get, post, saveSession } from '../../api/client';
 import { useApp } from '../../context';
-import { APP_SUBTITLE, APP_TITLE } from '../../config';
-import { Button, C, Choice, Field, H1, Muted, Screen } from '../../ui/kit';
-import { LangSwitch, ServerSettings } from './shared';
+import { Button, C, Choice, Field, Muted, Screen } from '../../ui/kit';
+import { BrandHeader, LangSwitch, Link, ServerSettings } from './shared';
 
 const ROLES = ['commercial_client', 'property_owner', 'equipment_owner', 'fleet_partner'];
 
@@ -90,12 +89,8 @@ export default function ClientLogin() {
   });
 
   return (
-    <Screen style={{ paddingTop: 30 }}>
-      <View style={{ alignItems: 'center', marginBottom: 20 }}>
-        <Image source={require('../../../assets/logo-mark.png')} style={{ width: 72, height: 72, marginBottom: 10 }} />
-        <H1 style={{ marginBottom: 0 }}>{APP_TITLE}</H1>
-        <Muted>{APP_SUBTITLE}</Muted>
-      </View>
+    <Screen style={{ paddingTop: 36, backgroundColor: C.card }}>
+      <BrandHeader tagline="Warehouses, trucks and machinery — one account." />
       <LangSwitch />
 
       {mode === 'signin' && (
@@ -157,10 +152,3 @@ export default function ClientLogin() {
   );
 }
 
-function Link({ text, onPress }) {
-  return (
-    <Pressable onPress={onPress} style={{ paddingVertical: 12, alignItems: 'center' }}>
-      <Text style={{ color: C.blue, fontWeight: '700' }}>{text}</Text>
-    </Pressable>
-  );
-}

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
-import { get, post } from '../../api/client';
+import { get, post, put } from '../../api/client';
 import { useApp } from '../../context';
 import {
   Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, P, Row, Screen, Tabs, Thumb, money, useLoad,
@@ -41,7 +41,10 @@ function ListingsTab() {
           <Row label="Earning now" value={money(w.realized_monthly_yield_npr)} strong />
           {w.assigned_incharge_name ? <Row label="In-charge" value={w.assigned_incharge_name} /> : null}
           {w.admin_notes ? <Muted>KTM-WDC: {w.admin_notes}</Muted> : null}
-          <Button small kind="light" title="Add photos" onPress={() => addPhotos(w.id, q.reload)} />
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Button small kind="light" style={{ flex: 1 }} title="Add photos" onPress={() => addPhotos(w.id, q.reload)} />
+            <Button small style={{ flex: 1 }} title="Manage" onPress={() => push('ManageListing', { title: w.title, listing: w, onDone: q.reload })} />
+          </View>
         </Card>
       ))}
     </Screen>
@@ -109,9 +112,10 @@ function OwnerMore() {
   return (
     <Screen>
       <Button kind="light" title={t('kyc')} onPress={() => push('Kyc', { title: t('kyc') })} />
+      <Button kind="light" title="Facility health (in-charge reports)" onPress={() => push('FacilityHealth', { title: 'Facility health' })} style={{ marginTop: 10 }} />
       <Button kind="light" title={t('notifications')} onPress={() => push('Notifications', { title: t('notifications') })} style={{ marginTop: 10 }} />
       <Button kind="light" title={t('profile')} onPress={() => push('Profile', { title: t('profile') })} style={{ marginTop: 10 }} />
-      <Muted style={{ textAlign: 'center', marginTop: 14 }}>Contracts, rate changes and maintenance holds are on the website.</Muted>
+      <Muted style={{ textAlign: 'center', marginTop: 14 }}>Tap “Manage” on a listing to change rent, pause it, or read your contract.</Muted>
     </Screen>
   );
 }
@@ -128,14 +132,22 @@ const AMENITIES = [
   ['has_fire_safety', 'Fire safety'], ['has_forklift_access', 'Forklift access'], ['has_cold_storage', 'Cold storage'],
 ];
 
-export function NewListing({ onCreated }) {
+export function NewListing({ onCreated, listing }) {
   const { pop } = useApp();
+  const L = listing || {};
+  const str = (v) => (v === undefined || v === null ? '' : String(v));
   const [f, setF] = useState({
-    title: '', space_type: 'COVERED_GODOWN', total_sqft: '', monthly_rate_per_sqft: '', district: 'Kathmandu',
-    municipality: '', ward_no: '', neighborhood_landmark: '', ceiling_height_ft: '', road_access_ft: '',
+    title: str(L.title), space_type: L.space_type || 'COVERED_GODOWN', total_sqft: str(L.total_sqft),
+    monthly_rate_per_sqft: str(L.monthly_rate_per_sqft), district: L.district || 'Kathmandu',
+    municipality: str(L.municipality), ward_no: str(L.ward_no), neighborhood_landmark: str(L.neighborhood_landmark),
+    ceiling_height_ft: str(L.clear_ceiling_height_ft), road_access_ft: str(L.road_access_width_ft || L.road_access_ft),
   });
-  const [flags, setFlags] = useState({});
-  const [photos, setPhotos] = useState([]);
+  const [flags, setFlags] = useState(() => {
+    const init = {};
+    AMENITIES.forEach(([k]) => { if (L[k]) init[k] = true; });
+    return init;
+  });
+  const [photos, setPhotos] = useState(listing ? [] : []);
   const [busy, setBusy] = useState(false);
   const set = (k) => (v) => setF((cur) => ({ ...cur, [k]: v }));
   const n = (v) => { const x = parseFloat(String(v || '').replace(/,/g, '')); return Number.isFinite(x) ? x : undefined; };
@@ -146,8 +158,10 @@ export function NewListing({ onCreated }) {
     }
     setBusy(true);
     try {
-      const d = await post('/api/warehouses/list-space', {
+      const send = listing ? (body) => put(`/api/warehouses/${listing.id}/owner-edit`, body) : (body) => post('/api/warehouses/list-space', body);
+      const d = await send({
         ...f,
+        latitude: L.latitude || undefined, longitude: L.longitude || undefined,
         total_sqft: n(f.total_sqft), input_unit: 'SQFT', input_value: n(f.total_sqft),
         monthly_rate_per_sqft: n(f.monthly_rate_per_sqft), base_rate_per_sqft: n(f.monthly_rate_per_sqft),
         ceiling_height_ft: n(f.ceiling_height_ft), road_access_ft: n(f.road_access_ft), road_access_width_ft: n(f.road_access_ft),
@@ -186,10 +200,10 @@ export function NewListing({ onCreated }) {
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {AMENITIES.map(([k, label]) => (
             <Pressable key={k} onPress={() => setFlags((c) => ({ ...c, [k]: !c[k] }))} style={{
-              borderWidth: 1, borderColor: flags[k] ? C.navy : '#cbd5e1', backgroundColor: flags[k] ? C.navy : '#fff',
+              borderWidth: 1, borderColor: flags[k] ? C.primary : C.inputBorder, backgroundColor: flags[k] ? C.primary : C.inputBg,
               borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7,
             }}>
-              <Text style={{ color: flags[k] ? '#fff' : C.text, fontWeight: '600', fontSize: 13 }}>{flags[k] ? '✓ ' : ''}{label}</Text>
+              <Text style={{ color: flags[k] ? C.primaryFg : C.text, fontWeight: '600', fontSize: 13 }}>{flags[k] ? '✓ ' : ''}{label}</Text>
             </Pressable>
           ))}
         </View>
@@ -202,7 +216,7 @@ export function NewListing({ onCreated }) {
         ))}
         {photos.length < 8 && <PhotoField label={photos.length ? 'Another photo' : 'Cover photo'} value="" onChange={(v) => v && setPhotos((cur) => [...cur, v])} category="WAREHOUSE_PHOTO" />}
       </Card>
-      <Button title="Submit for approval" onPress={submit} loading={busy} />
+      <Button title={listing ? 'Save changes' : 'Submit for approval'} onPress={submit} loading={busy} />
     </Screen>
   );
 }

@@ -216,6 +216,7 @@ class StockItemCreate(BaseModel):
     rack_code: Optional[str] = None
     bay_rack_location: Optional[str] = "Zone A / Bay-1"
     packing_list_doc_url: Optional[str] = None
+    unit_value_npr: Optional[float] = Field(default=None, ge=0)
 
 class StockItemUpdate(BaseModel):
     sku_code: Optional[str] = None
@@ -311,6 +312,25 @@ class MultiVehicleGatePassCreate(BaseModel):
     movement_type: Optional[str] = "INWARD"
     vehicles: List[GatePassVehicleItem] = Field(..., min_length=1)
     expires_hours: Optional[int] = 24
+    declared_value_npr: Optional[float] = None   # value of goods not yet logged as stock (insurance check)
+
+
+class InboundKtmTruckRequest(BaseModel):
+    """Client books a KTM-WDC truck to bring goods INTO a warehouse."""
+    warehouse_id: int
+    booking_id: Optional[int] = None
+    pickup_address: str
+    pickup_contact_name: Optional[str] = None
+    pickup_contact_phone: Optional[str] = None
+    cargo_description: str
+    pallet_count: int = Field(default=1, ge=1)
+    unit_type: InventoryUnitType = InventoryUnitType.CARTOON
+    linked_stock_entries: Optional[List[GatePassStockLinkInput]] = None
+    declared_value_npr: Optional[float] = None
+    required_vehicle_category: Optional[str] = "mini_truck"
+    estimated_distance_km: Optional[float] = 10.0
+    client_offered_fare_npr: Optional[float] = None
+    cargo_weight_kg: Optional[float] = None
 
 class GatePassProcessRequest(BaseModel):
     status: str # COMPLETED, REJECTED, CANCELLED
@@ -415,12 +435,14 @@ class DeliveryCompleteRequest(BaseModel):
     delivery_otp: Optional[str] = None
     proof_photo_url: Optional[str] = None
     consignee_remarks: Optional[str] = None
+    signature_url: Optional[str] = None   # picture of the receiver's signature (from the driver app)
 
 class InsuranceRequestCreate(BaseModel):
     warehouse_id: int
     booking_id: Optional[int] = None
     commodity_type: str
     declared_valuation_npr: float = Field(..., gt=0)
+    covered_quantity: Optional[int] = Field(default=None, ge=1)
     coverage_scope: Optional[str] = "Fire, Lightning, Earthquake, Monsoon Flood, Burglary"
     stock_manifest_summary: Optional[str] = None
     manifest_summary: Optional[str] = None

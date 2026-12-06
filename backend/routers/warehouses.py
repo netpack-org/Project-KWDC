@@ -30,7 +30,8 @@ from backend.schemas import (
     WarehouseCreate, MaintenanceHoldRequest, BookingRequestCreate,
     BookingModifyRequest, StockItemCreate, StockItemUpdate, StockDispatchRequest,
     SavedAddressCreate, OwnerChangeRequestCreate, WarehouseMediaDetailsUpdate,
-    MultiVehicleGatePassCreate, ScheduledSpaceRequestCreate, ClientFeatureRequestCreate
+    MultiVehicleGatePassCreate, ScheduledSpaceRequestCreate, ClientFeatureRequestCreate,
+    InboundKtmTruckRequest
 )
 from backend.auth_utils import require_user, get_current_user, require_roles, resolve_warehouse_incharge, resolve_warehouses_incharges_map
 from backend.services.unit_converter import to_sqft, from_sqft_to_all, get_warehouse_usable_capacity
@@ -1647,11 +1648,14 @@ def log_client_inventory_stock(
             bay_code=bay_c,
             rack_code=rack_c,
             bay_rack_location=loc_str,
-            packing_list_doc_url=payload.packing_list_doc_url.strip() if payload.packing_list_doc_url else None
+            packing_list_doc_url=payload.packing_list_doc_url.strip() if payload.packing_list_doc_url else None,
+            unit_value_npr=payload.unit_value_npr,
         )
         db.add(item)
         db.commit()
         db.refresh(item)
+    if existing and payload.unit_value_npr is not None:
+        item.unit_value_npr = payload.unit_value_npr
 
     units = _sync_inventory_units_for_batch(db, item, current_user.id, gross_weight_kg=payload.gross_weight_kg or 25.0)
     db.add(StockMovementLog(
@@ -1676,8 +1680,17 @@ def log_client_inventory_stock(
         "units_generated": len(units),
         "available_quantity": item.total_quantity,
         "allocation_scope": item.allocation_scope,
-        "is_locked": False
+        "is_locked": False,
+        "insurance_warning": _insurance_caution(db, current_user.id, item.warehouse_id),
     }
+
+
+def _insurance_caution(db, client_id, warehouse_id):
+    from backend.services.insurance_cover import cover_status
+    try:
+        return cover_status(db, client_id, warehouse_id)["warning"]
+    except Exception:
+        return None
 
 
 @router.put("/my-inventory/{item_id}")
@@ -2154,7 +2167,8 @@ def dispatch_or_clear_client_stock(
         unit_type=targets[0][0].unit_type,
         scanned_units_count=total_moved,
         status="PENDING",
-        expires_at=datetime.utcnow() + timedelta(hours=24),
+        dispatch_order_id=dispatch_order_id,
+        expires_at=datetime.utcnow() + timedelta(hours=72 if dispatch_order_id else 24),
         remarks=f"{'FULL CLEARANCE' if payload.dispatch_all else 'PARTIAL OUTWARD'}: {manifest_summary}" + (f" | {payload.remarks}" if payload.remarks else "")
     )
     db.add(gate_pass)
@@ -2608,6 +2622,12 @@ def create_multi_vehicle_gate_pass(
                     )
             seen_stock_ids.add(lk.stock_item_id)
 
+    insurance_warning = None
+    if p_type == "INWARD":
+        from backend.services.insurance_cover import check_inbound
+        unlogged = sum(int(v.pallet_count or 1) for v in payload.vehicles if not v.linked_stock_entries)
+        insurance_warning = check_inbound(db, current_user.id, payload.warehouse_id, unlogged, payload.declared_value_npr or 0)
+
     batch_group_id = f"GPB-{datetime.utcnow().strftime('%Y%m%d%H%M%S')}-{random.randint(100, 999)}"
     expires_at = datetime.utcnow() + timedelta(hours=max(1, int(payload.expires_hours or 24)))
     created_passes = []
@@ -2683,7 +2703,135 @@ def create_multi_vehicle_gate_pass(
     return {
         "message": f"Issued {len(created_passes)} {p_type} gate pass(es): {tokens_str}",
         "batch_group_id": batch_group_id,
-        "passes": created_passes
+        "passes": created_passes,
+        "insurance_warning": insurance_warning,
+    }
+
+
+V_CATEGORY_MAP = {
+    "two_wheeler": VehicleCategory.TWO_WHEELER,
+    "three_wheeler": VehicleCategory.THREE_WHEELER,
+    "mini_truck": VehicleCategory.MINI_TRUCK,
+    "medium_pickup": VehicleCategory.MEDIUM_PICKUP,
+    "six_wheeler": VehicleCategory.SIX_WHEELER,
+    "ten_wheeler": VehicleCategory.TEN_WHEELER,
+    "container_trailer": VehicleCategory.CONTAINER_TRAILER,
+}
+
+
+@router.post("/inbound/ktm-truck")
+def book_ktm_truck_for_inbound(
+    payload: InboundKtmTruckRequest,
+    current_user: User = Depends(require_roles([UserRole.COMMERCIAL_CLIENT])),
+    db: Session = Depends(get_db)
+):
+    """Client books a KTM-WDC truck to bring goods into the warehouse.
+    Creates a freight order (pickup -> warehouse) and a linked INWARD gate pass. When a carrier accepts,
+    the gate pass gets the truck plate and driver name automatically; the driver shows its QR at the gate."""
+    from backend.services.insurance_cover import check_inbound
+    from backend.services.maps_service import geocode_address
+    sweep_expired_sla_and_gate_passes(db)
+    wh = db.query(Warehouse).filter(Warehouse.id == payload.warehouse_id).first()
+    if not wh:
+        raise HTTPException(status_code=404, detail="Warehouse not found.")
+    pickup = (payload.pickup_address or "").strip()
+    if len(pickup) < 3:
+        raise HTTPException(status_code=400, detail="Enter the pickup address (where the truck should collect your goods).")
+
+    links = []
+    for lk in (payload.linked_stock_entries or []):
+        item = db.query(StockItem).filter(StockItem.id == lk.stock_item_id, StockItem.client_id == current_user.id).first()
+        if not item or item.warehouse_id != wh.id:
+            raise HTTPException(status_code=404, detail=f"Stock entry #{lk.stock_item_id} not found in this warehouse.")
+        lock_info = _get_stock_lock_info(db, item)
+        if lock_info["has_active_lock"]:
+            raise HTTPException(status_code=409, detail=f"Stock entry {item.sku_code} already has an active Gate Pass ({lock_info['pass_token']}).")
+        links.append((item, int(lk.quantity or item.total_quantity or 0)))
+
+    insurance_warning = check_inbound(db, current_user.id, wh.id, 0 if links else payload.pallet_count,
+                                      payload.declared_value_npr or 0)
+
+    dist_km = max(float(payload.estimated_distance_km or 10.0), 1.0)
+    weight = float(payload.cargo_weight_kg or max(100.0, payload.pallet_count * 25.0))
+    cat_key = (payload.required_vehicle_category or "mini_truck").lower()
+    bench = calculate_freight_benchmark(db, cat_key, dist_km, weight)
+    offered = float(payload.client_offered_fare_npr or bench["benchmark_fare_npr"])
+    cfg = get_platform_config(db)
+    margin_amt = round(offered * ((cfg.platform_margin_percent or 10.0) / 100.0), 2)
+    geo = None
+    try:
+        geo = geocode_address(pickup)
+    except Exception:
+        geo = None
+    order = DispatchOrder(
+        client_id=current_user.id,
+        cargo_description=f"Inbound to {wh.title}: {payload.cargo_description.strip()}"[:250],
+        required_vehicle_category=V_CATEGORY_MAP.get(cat_key, VehicleCategory.MINI_TRUCK),
+        pickup_address=pickup,
+        pickup_lat=float((geo or {}).get("lat") or 27.7172),
+        pickup_lng=float((geo or {}).get("lng") or 85.3240),
+        total_distance_km=dist_km,
+        benchmark_fare_npr=bench["benchmark_fare_npr"],
+        client_offered_fare_npr=offered,
+        cargo_weight_kg=weight,
+        base_freight_tariff=offered,
+        kwdc_margin_amount=margin_amt,
+        vat_13_percent=0.0,
+        total_fare_npr=offered,
+        status=FreightStatus.REQUESTED
+    )
+    db.add(order)
+    db.commit()
+    db.refresh(order)
+    db.add(DeliveryStop(
+        dispatch_order_id=order.id,
+        stop_sequence=1,
+        consignee_name=f"{wh.title} (warehouse gate)",
+        consignee_phone=payload.pickup_contact_phone or current_user.phone_number,
+        destination_address=f"{wh.title}, {wh.municipality or 'Kathmandu'}",
+        dest_lat=float(wh.latitude or 27.7172),
+        dest_lng=float(wh.longitude or 85.3240),
+        is_completed=False
+    ))
+    gp = GatePass(
+        warehouse_id=wh.id,
+        client_id=current_user.id,
+        stock_item_id=links[0][0].id if len(links) == 1 else None,
+        booking_id=payload.booking_id,
+        dispatch_order_id=order.id,
+        pass_type="INWARD",
+        vehicle_plate="KTM-FREIGHT",
+        driver_name="Pending Driver",
+        unit_type=payload.unit_type,
+        scanned_units_count=max(1, int(payload.pallet_count or 1)),
+        status="PENDING",
+        expires_at=datetime.utcnow() + timedelta(hours=72),
+        remarks=f"INBOUND BY KTM TRUCK (FRT-2083-{order.id:04d}): {payload.cargo_description.strip()}"[:500]
+    )
+    db.add(gp)
+    db.commit()
+    db.refresh(gp)
+    for item, qty in links:
+        db.add(GatePassStockLink(gate_pass_id=gp.id, stock_item_id=item.id, direction="INWARD",
+                                 linked_quantity=qty, lock_active=True))
+    create_client_notification(
+        db,
+        user_id=current_user.id,
+        event_type="GATE_PASS_UPDATE",
+        title=f"KTM truck booked: FRT-2083-{order.id:04d}",
+        message=f"Inbound gate pass GP-2083-{gp.id:04d} for {wh.title} is ready. It will show the truck and driver once a carrier accepts.",
+        related_type="GATE_PASS",
+        related_id=gp.id,
+    )
+    db.commit()
+    return {
+        "message": f"KTM truck booked (FRT-2083-{order.id:04d}). Gate pass GP-2083-{gp.id:04d} is ready for the driver.",
+        "dispatch_order_id": order.id,
+        "dispatch_order_number": f"FRT-2083-{order.id:04d}",
+        "gate_pass_id": gp.id,
+        "pass_token": f"GP-2083-{gp.id:04d}",
+        "estimated_fare_npr": offered,
+        "insurance_warning": insurance_warning,
     }
 
 

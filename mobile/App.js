@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, BackHandler, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Image, Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { AppContext } from './src/context';
 import { translate } from './src/i18n';
 import { IS_OPS, APP_TITLE } from './src/config';
-import { clearSession, getLang, loadSession, saveSession, setLangStored, setUnauthorizedHandler, getApiBaseUrl } from './src/api/client';
-import { Avatar, Button, C, H2, Muted } from './src/ui/kit';
+import { clearSession, get, getLang, loadSession, saveSession, setLangStored, setUnauthorizedHandler, getApiBaseUrl } from './src/api/client';
+import { Avatar, Button, C, H2, Muted, applyScheme, themed } from './src/ui/kit';
 import { SCREENS, homeFor, roleLabel } from './src/screens/registry';
 
 export default function App() {
@@ -22,6 +22,10 @@ function Root() {
   const [session, setSession] = useState(null);
   const [lang, setLang] = useState('en');
   const [stack, setStack] = useState([]); // [{name, props}]
+  const phoneScheme = useColorScheme();
+  // Sign-in screens always use the brand look (Client app white, Ops app navy).
+  // After sign-in the app follows the phone's light / dark setting.
+  applyScheme(session ? phoneScheme === 'dark' : IS_OPS);
 
   useEffect(() => {
     (async () => {
@@ -44,6 +48,19 @@ function Root() {
   }, [signOut]);
 
   const push = useCallback((name, props = {}) => setStack((st) => [...st, { name, props }]), []);
+
+  // G3: unread notification count for the bell in the header (email accounts and in-charges).
+  const [unread, setUnread] = useState(0);
+  useEffect(() => {
+    if (!session || session.kind !== 'user') { setUnread(0); return undefined; }
+    let alive = true;
+    const load = () => get('/api/warehouses/notifications', { unread_only: true })
+      .then((d) => { if (alive) setUnread(Number(d.unread_count) || 0); })
+      .catch(() => {});
+    load();
+    const timer = setInterval(load, 60000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [session, stack.length]);
   const pop = useCallback(() => setStack((st) => st.slice(0, -1)), []);
 
   useEffect(() => {
@@ -109,6 +126,12 @@ function Root() {
             <Text style={styles.headerName} numberOfLines={1}>{user.full_name || APP_TITLE}</Text>
             <Text style={styles.headerRole} numberOfLines={1}>{roleLabel(session, lang)}</Text>
           </View>
+          {session.kind === 'user' ? (
+            <Pressable onPress={() => push('Notifications', { title: translate(lang, 'notifications') })} hitSlop={8} style={styles.bell}>
+              <Text style={{ fontSize: 20 }}>🔔</Text>
+              {unread > 0 ? <View style={styles.bellBadge}><Text style={styles.bellText}>{unread > 99 ? '99+' : unread}</Text></View> : null}
+            </Pressable>
+          ) : null}
           <Pressable onPress={() => push('Profile', { title: translate(lang, 'profile') })} hitSlop={8}>
             <Avatar url={user.profile_photo_url} name={user.full_name} size={38} />
           </Pressable>
@@ -144,7 +167,7 @@ function Unsupported() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.navy, paddingHorizontal: 14, paddingVertical: 10 },
   headerName: { color: '#fff', fontSize: 16, fontWeight: '800' },
@@ -153,4 +176,7 @@ const styles = StyleSheet.create({
   backBtn: { paddingRight: 12 },
   backText: { color: C.amber, fontSize: 16, fontWeight: '800' },
   subTitle: { color: '#fff', fontSize: 16, fontWeight: '800', flex: 1 },
-});
+  bell: { marginRight: 14, padding: 2 },
+  bellBadge: { position: 'absolute', top: -4, right: -8, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: '#ef4444', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  bellText: { color: '#fff', fontSize: 10, fontWeight: '900' },
+}));

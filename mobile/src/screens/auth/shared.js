@@ -1,8 +1,34 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Alert, Image, Pressable, Text, View } from 'react-native';
 import { get, getApiBaseUrl, setApiBaseUrl } from '../../api/client';
 import { useApp } from '../../context';
 import { Button, C, Choice, Field, Muted } from '../../ui/kit';
+import { APP_SUBTITLE, APP_TITLE, IS_OPS } from '../../config';
+
+/** Logo block at the top of the sign-in screens (white for the Client app, navy for the Ops app). */
+export function BrandHeader({ tagline }) {
+  return (
+    <View style={{ alignItems: 'center', marginBottom: 22 }}>
+      <View style={{
+        width: 96, height: 96, borderRadius: 28, alignItems: 'center', justifyContent: 'center', marginBottom: 12,
+        backgroundColor: IS_OPS ? C.navy2 : '#fff7ed', borderWidth: 2, borderColor: C.amber,
+      }}>
+        <Image source={require('../../../assets/logo-mark.png')} style={{ width: 64, height: 64 }} />
+      </View>
+      <Text style={{ fontSize: 26, fontWeight: '900', color: C.text, letterSpacing: 0.5 }}>{APP_TITLE}</Text>
+      <Text style={{ fontSize: 12, fontWeight: '800', color: C.amber, letterSpacing: 2, marginTop: 2 }}>{APP_SUBTITLE.toUpperCase()}</Text>
+      {tagline ? <Muted style={{ textAlign: 'center', marginTop: 8 }}>{tagline}</Muted> : null}
+    </View>
+  );
+}
+
+export function Link({ text, onPress }) {
+  return (
+    <Pressable onPress={onPress} style={{ paddingVertical: 12, alignItems: 'center' }}>
+      <Text style={{ color: IS_OPS ? C.amber : C.blue, fontWeight: '700' }}>{text}</Text>
+    </Pressable>
+  );
+}
 
 export function LangSwitch() {
   const { lang, setLang, t } = useApp();

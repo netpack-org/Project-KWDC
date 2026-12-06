@@ -594,6 +594,7 @@ class StockItem(Base):
     total_quantity = Column(Integer, default=0)        # Current available units on hand
     reserved_quantity = Column(Integer, default=0)     # Units reserved on pending outward passes/dispatches
     dispatched_quantity = Column(Integer, default=0)   # Cumulative dispatched units cleared outward
+    unit_value_npr = Column(Float, nullable=True)      # Client's declared value of one unit (for insurance cover checks)
     verification_status = Column(String(40), default="PENDING_DOCK_VERIFICATION")
     allocation_scope = Column(String(30), default="BAY_RACK") # WHOLE_SPACE or BAY_RACK
     bay_code = Column(String(50), nullable=True)
@@ -656,6 +657,7 @@ class GatePass(Base):
     incharge_id = Column(Integer, ForeignKey("users.id"), nullable=True) # Inspected/Authorized by Incharge
     stock_item_id = Column(Integer, ForeignKey("stock_items.id"), nullable=True)
     booking_id = Column(Integer, ForeignKey("warehouse_requests.id"), nullable=True)
+    dispatch_order_id = Column(Integer, ForeignKey("dispatch_orders.id"), nullable=True)  # KTM-WDC truck carrying these goods
     pass_type = Column(String(20), nullable=False) # INWARD, OUTWARD
     vehicle_plate = Column(String(50), nullable=False)
     driver_name = Column(String(255), nullable=False)
@@ -724,6 +726,7 @@ class StockInsurancePolicy(Base):
     policy_number = Column(String(100), unique=True, index=True, nullable=True)
     commodity_type = Column(String(150), nullable=False)
     declared_valuation_npr = Column(Float, nullable=False)
+    covered_quantity = Column(Integer, nullable=True)  # Units insured (optional; value cover always applies)
     coverage_scope = Column(String(255), default="Fire, Lightning, Earthquake, Monsoon Flood, Burglary")
     stock_manifest_summary = Column(Text, nullable=False)
     invoice_document_ref = Column(String(255), nullable=True)
@@ -816,6 +819,7 @@ class EquipmentJob(Base):
     client_payment_ref = Column(String(120), nullable=True)
     client_paid_at = Column(DateTime, nullable=True)
     status = Column(String(50), default="CONFIRMED")
+    site_photos_json = Column(Text, nullable=True)   # operator's site photos: [{"url","note","at"}]
     start_date = Column(DateTime, default=datetime.utcnow)
 
     equipment = relationship("HeavyEquipment", back_populates="jobs")

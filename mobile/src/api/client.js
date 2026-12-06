@@ -132,6 +132,7 @@ export async function api(path, { method = 'GET', body, query, auth = true, time
 export const get = (path, query) => api(path, { query });
 export const post = (path, body, query) => api(path, { method: 'POST', body: body === undefined ? {} : body, query });
 export const put = (path, body, query) => api(path, { method: 'PUT', body: body === undefined ? {} : body, query });
+export const del = (path, query) => api(path, { method: 'DELETE', query });
 
 /** Uploads a base64 image (from expo-image-picker) and returns its link. */
 export async function uploadImageBase64(base64, { filename = 'photo.jpg', mimeType = 'image/jpeg', category = 'GENERAL' } = {}) {

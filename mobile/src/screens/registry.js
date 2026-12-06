@@ -6,10 +6,15 @@ import Profile from './common/Profile';
 import Kyc from './common/Kyc';
 import Notifications from './common/Notifications';
 import ClientHome from './client/ClientHome';
+import { AddStock, Dispatch, Inbound, StockLabels } from './client/ClientStock';
+import { ChangeBooking, Contract, FeatureRequests, FindSpace, InsuranceClaim, SavedAddresses } from './client/ClientMore';
 import { BookEquipment, FreightDetail, Insurance, Invoices, NewFreight, WarehouseDetail } from './client/ClientForms';
 import OwnerHome, { NewListing } from './owner/OwnerHome';
+import { FacilityHealth, ManageListing, OwnerContract } from './owner/OwnerExtras';
 import EquipmentHome, { NewMachine } from './equipment/EquipmentHome';
+import { EditMachine, EquipmentEarnings, OperatorType } from './equipment/EquipmentExtras';
 import FleetHome, { NewDriver, NewVehicle } from './fleet/FleetHome';
+import { FleetMap, FleetMode } from './fleet/FleetExtras';
 import DriverHome from './ops/DriverHome';
 import InchargeHome from './ops/InchargeHome';
 import OperatorHome from './ops/OperatorHome';
@@ -27,10 +32,28 @@ export const SCREENS = {
   BookEquipment,
   Insurance,
   Invoices,
+  AddStock,
+  StockLabels,
+  Inbound,
+  Dispatch,
+  Contract,
+  FindSpace,
+  SavedAddresses,
+  FeatureRequests,
+  ChangeBooking,
+  InsuranceClaim,
   NewListing,
+  ManageListing,
+  OwnerContract,
+  FacilityHealth,
   NewMachine,
+  EditMachine,
+  EquipmentEarnings,
+  OperatorType,
   NewVehicle,
   NewDriver,
+  FleetMap,
+  FleetMode,
 };
 
 /** Which home screen a signed-in person sees, per app. null = not supported in this app. */
