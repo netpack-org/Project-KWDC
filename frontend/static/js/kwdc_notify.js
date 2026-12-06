@@ -22,7 +22,7 @@
       [/EQUIPMENT|MACHINE/, 'machineries'], [/FREIGHT|DISPATCH|FLEET|VEHICLE/, 'fleet-radar'], [/BOOKING|LEASE|SLA/, 'bookings'],
     ],
     client: [
-      [/GATE_PASS|ARRIVAL|STOCK|INSURANCE|CLAIM/, 'operations'], [/SCHEDULE/, 'schedule-request'],
+      [/GATE_PASS|INBOUND_ASSIST/, 'gatepass'], [/ARRIVAL|STOCK|INSURANCE|CLAIM/, 'operations'], [/SCHEDULE/, 'schedule-request'],
       [/PAYMENT|INVOICE|LEASE_BILL|REFUND/, 'invoices'], [/FREIGHT|DISPATCH/, 'pickup-dispatch'], [/EQUIPMENT/, 'equipment'],
       [/BOOKING|LEASE|REQUEST|CONTRACT|SLA|STORAGE/, 'bookings'],
     ],
@@ -32,7 +32,7 @@
     ],
     fleet: [[/COMMISSION|PAYOUT|PAYMENT|EARN/, 'earnings'], [/VEHICLE|KYC/, 'vehicles'], [/DRIVER/, 'drivers'], [/FREIGHT|DISPATCH|JOB|ORDER/, 'jobs']],
     incharge: [
-      [/GATE_PASS|ARRIVAL/, 'gatepass'], [/STOCK/, 'stock'], [/SOS|INCIDENT|HAZARD/, 'hazards'],
+      [/GATE_PASS|ARRIVAL|INBOUND_ASSIST/, 'gatepass'], [/STOCK/, 'stock'], [/SOS|INCIDENT|HAZARD/, 'hazards'],
       [/REPAIR|SHIFT|HANDOVER|CHECKLIST|TEMPERATURE/, 'logs'], [/WAREHOUSE/, 'facilities'],
     ],
     security: [[/PATROL/, 'patrols'], [/ROSTER|GUARD/, 'roster'], [/.*/, 'incidents']],

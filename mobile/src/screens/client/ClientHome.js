@@ -39,8 +39,12 @@ function StorageTab() {
       {list.map((w) => (
         <Card key={w.id} onPress={() => push('WarehouseDetail', { title: w.title, warehouse: w })}>
           <Thumb url={w.cover_photo_url || (w.photos && w.photos[0] && (w.photos[0].url || w.photos[0]))} style={{ marginBottom: 10 }} />
-          <H2>{w.title}</H2>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <H2 style={{ flex: 1 }}>{w.title}</H2>
+            {w.my_lease ? <Badge text="YOUR_LEASE" /> : null}
+          </View>
           <Muted>{[w.neighborhood_landmark, w.municipality, w.district].filter(Boolean).join(', ')}</Muted>
+          {w.my_lease ? <Row label="Your lease ends" value={w.my_lease.lease_end_date ? shortDate(w.my_lease.lease_end_date) : 'Date pending'} strong /> : null}
           <Row label="Available" value={`${Number(w.available_sqft || 0).toLocaleString('en-IN')} sq.ft`} />
           <Row label="Rate" value={`${money(w.monthly_rate_per_sqft)} / sq.ft / month`} strong />
         </Card>
@@ -54,10 +58,12 @@ function MySpaceTab() {
   const { push } = useApp();
   const bookings = useLoad(() => get('/api/warehouses/my-bookings'));
   const bills = useLoad(() => get('/api/finance/my-bills'));
+  const featReqs = useLoad(() => get('/api/warehouses/feature-requests'));
+  const frList = Array.isArray(featReqs.data) ? featReqs.data : [];
   const [pay, setPay] = useState(null);
   const bList = Array.isArray(bookings.data) ? bookings.data : (bookings.data && bookings.data.bookings) || [];
   const billList = (bills.data && bills.data.bills) || [];
-  const reload = () => { bookings.reload(); bills.reload(); };
+  const reload = () => { bookings.reload(); bills.reload(); featReqs.reload(); };
 
   return (
     <Screen onRefresh={reload} refreshing={bookings.loading || bills.loading}>
@@ -110,6 +116,18 @@ function MySpaceTab() {
                   <Button small kind="light" style={{ flex: 1 }} title="Contract" onPress={() => push('Contract', { title: 'Storage contract', bookingId: b.id })} />
                 </View>
               ) : null}
+              {String(b.status).toUpperCase() === 'ACTIVE_LEASED' ? (
+                <Button small kind="ghost" title="+ Request a facility" onPress={() => push('FeatureRequests', { title: 'Extra facilities', bookingId: b.id })} />
+              ) : null}
+              {frList.filter((r) => r.booking_id === b.id).map((r) => (
+                <View key={`fr${r.id}`} style={{ marginTop: 6, paddingTop: 6, borderTopWidth: 1, borderTopColor: '#e2e8f040' }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+                    <P style={{ flex: 1, fontWeight: '700' }}>Requested: {(r.requested_features || []).join(', ')}</P>
+                    <Badge text={r.status === 'PENDING_REVIEW' ? 'UNDER_REVIEW' : r.status} />
+                  </View>
+                  <Muted>{String(r.created_at || '').slice(0, 10)}{Number(r.estimated_addon_charge_npr) > 0 ? ` · Extra ${money(r.estimated_addon_charge_npr)}` : ''}</Muted>
+                </View>
+              ))}
             </Card>
           );
         })}

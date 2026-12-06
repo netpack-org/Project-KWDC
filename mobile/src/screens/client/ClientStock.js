@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Alert, Image, Modal, Pressable, Text, View } from 'react-native';
 import { absoluteUrl, del, get, post } from '../../api/client';
 import { useApp } from '../../context';
+import { PhotoField } from '../../ui/photo';
 import {
   Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, MultiChoice, P, Row, Screen, Section, money, useLoad,
 } from '../../ui/kit';
@@ -273,7 +274,8 @@ export function Inbound({ onDone }) {
   const b = bookings.find((x) => x.booking_id === bid) || bookings[0];
   const cover = useLoad(() => (b ? get('/api/insurance/cover-status', { warehouse_id: b.warehouse_id }) : Promise.resolve(null)), [b && b.warehouse_id]);
   const [mode, setMode] = useState('own');
-  const [f, setF] = useState({ vehicle_plate: '', driver_name: '', pallet_count: '1', links: [], value: '', pickup_address: '', pickup_contact_phone: '', cargo_description: '', truck: 'mini_truck', distance: '', fare: '' });
+  const [f, setF] = useState({ vehicle_plate: '', driver_name: '', pallet_count: '1', links: [], value: '', pickup_address: '', pickup_contact_phone: '', cargo_description: '', truck: 'mini_truck', distance: '', fare: '',
+    expected_date: '', supplier_name: '', supplier_phone: '', supplier_address: '', driver_phone: '', notes: '', doc1: '', doc2: '', doc3: '' });
   const [busy, setBusy] = useState(false);
   const set = (k) => (v) => setF((cur) => ({ ...cur, [k]: v }));
   const stock = ((inv.data && inv.data.items) || []).filter((i) => b && i.warehouse_id === b.warehouse_id && !i.has_active_lock && i.verification_status !== 'VERIFIED_IN_STORAGE');
@@ -285,7 +287,18 @@ export function Inbound({ onDone }) {
     try {
       let d;
       const links = f.links.map((id) => ({ stock_item_id: id }));
-      if (mode === 'own') {
+      if (mode === 'assist') {
+        if (!f.cargo_description.trim()) throw new Error('Write what is coming (e.g. 300 cartons noodles).');
+        const docs = [['Paper 1', f.doc1], ['Paper 2', f.doc2], ['Paper 3', f.doc3]].filter(([, u]) => u).map(([name, url]) => ({ name, url }));
+        d = await post('/api/inbound-assist', {
+          warehouse_id: b.warehouse_id, goods_description: f.cargo_description.trim(), quantity: int(f.pallet_count) || 1,
+          declared_value_npr: num(f.value), expected_date: f.expected_date.trim() || undefined,
+          supplier_name: f.supplier_name.trim() || undefined, supplier_phone: f.supplier_phone.trim() || undefined,
+          supplier_address: f.supplier_address.trim() || undefined, vehicle_plate: f.vehicle_plate.trim() || undefined,
+          driver_name: f.driver_name.trim() || undefined, driver_phone: f.driver_phone.trim() || undefined,
+          documents: docs, notes: f.notes.trim() || undefined,
+        });
+      } else if (mode === 'own') {
         if (!f.vehicle_plate.trim() || !f.driver_name.trim()) throw new Error('Enter the vehicle number and driver name.');
         d = await post('/api/warehouses/gate-passes/multi-vehicle', {
           warehouse_id: b.warehouse_id, booking_id: b.booking_id, movement_type: 'INWARD', declared_value_npr: num(f.value),
@@ -332,8 +345,24 @@ export function Inbound({ onDone }) {
 
       {cs && !cs.needs_first_insurance_request ? (
         <Card>
-          <Choice label="How will the goods come?" value={mode} onChange={setMode} options={[{ value: 'own', label: 'My own vehicle' }, { value: 'ktm', label: 'Book a KTM truck' }]} />
-          {mode === 'own' ? (
+          <Choice label="How will the goods come?" value={mode} onChange={setMode} options={[{ value: 'own', label: 'My own vehicle' }, { value: 'ktm', label: 'Book a KTM truck' }, { value: 'assist', label: 'Ask the in-charge' }]} />
+          {mode === 'assist' ? (
+            <View>
+              <Muted style={{ marginBottom: 8 }}>No time? The warehouse in-charge arranges it with your supplier and issues the gate pass. Add photos of the invoice, challan or packing list.</Muted>
+              <Field label="What is coming? *" value={f.cargo_description} onChangeText={set('cargo_description')} autoCapitalize="sentences" />
+              <Field label="Expected date (YYYY-MM-DD)" value={f.expected_date} onChangeText={set('expected_date')} placeholder="2026-12-10" />
+              <Field label="Supplier name" value={f.supplier_name} onChangeText={set('supplier_name')} autoCapitalize="words" />
+              <Field label="Supplier phone" value={f.supplier_phone} onChangeText={set('supplier_phone')} keyboardType="phone-pad" />
+              <Field label="Supplier address" value={f.supplier_address} onChangeText={set('supplier_address')} autoCapitalize="sentences" />
+              <Field label="Truck number (if known)" value={f.vehicle_plate} onChangeText={set('vehicle_plate')} autoCapitalize="characters" />
+              <Field label="Driver name / phone (if known)" value={f.driver_name} onChangeText={set('driver_name')} autoCapitalize="words" />
+              {f.driver_name ? <Field label="Driver phone" value={f.driver_phone} onChangeText={set('driver_phone')} keyboardType="phone-pad" /> : null}
+              <PhotoField label="Invoice / bill" value={f.doc1} onChange={set('doc1')} category="INBOUND_DOCUMENT" />
+              <PhotoField label="Challan / packing list" value={f.doc2} onChange={set('doc2')} category="INBOUND_DOCUMENT" />
+              <PhotoField label="Other paper" value={f.doc3} onChange={set('doc3')} category="INBOUND_DOCUMENT" />
+              <Field label="Instructions for the in-charge" value={f.notes} onChangeText={set('notes')} multiline />
+            </View>
+          ) : mode === 'own' ? (
             <View>
               <Field label="Vehicle number *" value={f.vehicle_plate} onChangeText={set('vehicle_plate')} autoCapitalize="characters" placeholder="BA 2 KHA 1234" />
               <Field label="Driver name *" value={f.driver_name} onChangeText={set('driver_name')} autoCapitalize="words" />
@@ -351,12 +380,12 @@ export function Inbound({ onDone }) {
             </View>
           )}
           <Field label="Number of pallets / packages" value={f.pallet_count} onChangeText={set('pallet_count')} keyboardType="number-pad" />
-          {stock.length ? (
+          {stock.length && mode !== 'assist' ? (
             <MultiChoice label="Stock entries on this vehicle (optional)" value={f.links} onChange={set('links')}
               options={stock.map((i) => ({ value: i.id, label: `${i.item_name} (${i.available_quantity})` }))} />
           ) : null}
-          {!f.links.length ? <Field label="Value of these goods (Rs.)" value={f.value} onChangeText={set('value')} keyboardType="numeric" hint="Helps check your insurance cover." /> : null}
-          <Button kind="amber" title={mode === 'own' ? 'Create gate pass' : 'Book KTM truck'} onPress={submit} loading={busy} />
+          {!f.links.length || mode === 'assist' ? <Field label="Value of these goods (Rs.)" value={f.value} onChangeText={set('value')} keyboardType="numeric" hint="Helps check your insurance cover." /> : null}
+          <Button kind="amber" title={mode === 'own' ? 'Create gate pass' : mode === 'assist' ? 'Send to the in-charge' : 'Book KTM truck'} onPress={submit} loading={busy} />
         </Card>
       ) : null}
     </Screen>

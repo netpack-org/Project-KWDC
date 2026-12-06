@@ -9,7 +9,7 @@ const ROUTES = {
   commercial_client: [
     [/PAYMENT|INVOICE|LEASE_BILL|REFUND/, { screen: 'Invoices', title: 'Invoices' }],
     [/INSURANCE|CLAIM/, { screen: 'Insurance', title: 'Insurance' }],
-    [/GATE_PASS|ARRIVAL|STOCK/, { tab: 'stock' }], [/FREIGHT|DISPATCH/, { tab: 'freight' }], [/EQUIPMENT/, { tab: 'machinery' }],
+    [/GATE_PASS|ARRIVAL|STOCK|INBOUND_ASSIST/, { tab: 'stock' }], [/FREIGHT|DISPATCH/, { tab: 'freight' }], [/EQUIPMENT/, { tab: 'machinery' }],
     [/BOOKING|LEASE|REQUEST|CONTRACT|SLA|STORAGE/, { tab: 'storage' }],
   ],
   property_owner: [
@@ -19,7 +19,7 @@ const ROUTES = {
   fleet_partner: [[/COMMISSION|PAYOUT|PAYMENT/, { tab: 'earnings' }], [/VEHICLE|DRIVER|KYC/, { tab: 'fleet' }], [/FREIGHT|DISPATCH|ORDER/, { tab: 'jobs' }]],
   equipment_owner: [[/EQUIPMENT|JOB|RENTAL/, { tab: 'jobs' }], [/OPERATOR/, { tab: 'operators' }]],
   warehouse_incharge: [
-    [/GATE_PASS|ARRIVAL/, { tab: 'gate' }], [/STOCK/, { tab: 'stock' }], [/SHIFT|HANDOVER/, { tab: 'shift' }],
+    [/GATE_PASS|ARRIVAL|INBOUND_ASSIST/, { tab: 'gate' }], [/STOCK/, { tab: 'stock' }], [/SHIFT|HANDOVER/, { tab: 'shift' }],
     [/REPAIR|CHECKLIST|TEMPERATURE|INCIDENT/, { tab: 'log' }],
   ],
 };

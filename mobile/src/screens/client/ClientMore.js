@@ -143,12 +143,26 @@ export function SavedAddresses() {
 }
 
 /* ---------------- C10: ask for extra facilities at a leased warehouse ---------------- */
-export function FeatureRequests() {
+export function FeatureRequests({ bookingId }) {
   const q = useLoad(() => get('/api/warehouses/feature-requests'));
   const bookings = useLoad(() => get('/api/warehouses/my-bookings'));
   const leased = (Array.isArray(bookings.data) ? bookings.data : []).filter((b) => String(b.status).toUpperCase() === 'ACTIVE_LEASED');
   const [f, setF] = useState(null);
   const list = Array.isArray(q.data) ? q.data : [];
+  const [opened, setOpened] = useState(false);
+  if (bookingId && !opened && !f && leased.some((b) => b.id === bookingId)) {
+    setOpened(true);
+    setF({ booking_id: bookingId, features: [], notes: '' });
+  }
+  // Leave out what the chosen warehouse already has and what is already asked for.
+  const chosen = f ? leased.find((x) => x.id === f.booking_id) : null;
+  const skip = new Set();
+  if (chosen) {
+    (chosen.features || []).forEach((x) => skip.add(String(x).toLowerCase()));
+    list.filter((r) => r.booking_id === chosen.id && !['REJECTED', 'CANCELLED'].includes(r.status))
+      .forEach((r) => (r.requested_features || []).forEach((x) => skip.add(String(x).toLowerCase())));
+  }
+  const options = FACILITIES.filter((x) => !skip.has(x.toLowerCase()));
 
   async function submit() {
     if (!f.features.length) return Alert.alert('Choose', 'Pick at least one facility.');
@@ -168,8 +182,11 @@ export function FeatureRequests() {
       {!leased.length && !bookings.loading ? <Banner kind="info">You can request facilities once a lease is active.</Banner> : null}
       {f ? (
         <Card>
-          <Choice label="Warehouse" value={f.booking_id} onChange={(v) => setF({ ...f, booking_id: v })} options={leased.map((b) => ({ value: b.id, label: b.warehouse_title || `Booking ${b.id}` }))} />
-          <MultiChoice label="Facilities" value={f.features} onChange={(v) => setF({ ...f, features: v })} options={FACILITIES} />
+          <Choice label="Warehouse" value={f.booking_id} onChange={(v) => setF({ ...f, booking_id: v, features: [] })} options={leased.map((b) => ({ value: b.id, label: b.warehouse_title || `Booking ${b.id}` }))} />
+          {chosen && (chosen.features || []).length ? <Muted style={{ marginBottom: 6 }}>Already there: {chosen.features.join(', ')}</Muted> : null}
+          {options.length
+            ? <MultiChoice label="Facilities" value={f.features} onChange={(v) => setF({ ...f, features: v })} options={options} />
+            : <Banner kind="info">This warehouse already has every listed facility, or you asked for it already. Write anything else in Notes.</Banner>}
           <Field label="Notes" value={f.notes} onChangeText={(v) => setF({ ...f, notes: v })} multiline />
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Button kind="light" title="Cancel" onPress={() => setF(null)} style={{ flex: 1 }} />

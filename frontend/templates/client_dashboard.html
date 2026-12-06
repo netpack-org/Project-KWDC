@@ -113,7 +113,7 @@
         </button>
 
         <button type="button" onclick="switchTab('invoices')" id="nav-invoices" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium transition text-slate-600">
-          <i data-lucide="receipt" class="w-4 h-4"></i> <span data-i18n="nav_invoices">IRD Tax Invoices</span>
+          <i data-lucide="receipt" class="w-4 h-4"></i> <span data-i18n="nav_invoices">Invoices</span>
         </button>
 
         <button type="button" onclick="switchTab('notifications')" id="nav-notifications" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
@@ -694,6 +694,11 @@
 
           <!-- Sub-Panel C: Digital Gate Passes (with Multi-Vehicle Builder & Optional Stock Linking) -->
           <div id="op-panel-gatepass" class="hidden space-y-4">
+            <div id="inboundAssistCard" class="hidden bg-white rounded-2xl border border-emerald-200 p-6 shadow-sm">
+              <h3 class="text-base font-bold text-navy flex items-center gap-2"><i data-lucide="user-check" class="w-5 h-5 text-emerald-600"></i> Inbounds Handled by Your In-charge</h3>
+              <p class="text-xs text-slate-500 mt-0.5 mb-2">Requests you sent to the warehouse in-charge. When the gate pass is issued it also appears in the table below.</p>
+              <div id="inboundAssistList" class="divide-y divide-slate-100 text-xs"></div>
+            </div>
             <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
               <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
@@ -703,6 +708,9 @@
                 <div class="flex flex-wrap items-center gap-2">
                   <button type="button" onclick="openMultiVehicleGatePassModal('INWARD')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-navy text-white text-xs font-bold hover:bg-slate-800 shadow">
                     <i data-lucide="truck" class="w-4 h-4 text-amber-400"></i> <span>Multi-Vehicle Gate Pass</span>
+                  </button>
+                  <button type="button" onclick="openMultiVehicleGatePassModal('INWARD'); document.querySelector('input[name=mvInboundMode][value=assist]').checked = true; setInboundVehicleMode();" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 text-xs font-bold hover:bg-emerald-100">
+                    <i data-lucide="user-check" class="w-4 h-4"></i> <span>Ask In-charge to Handle Inbound</span>
                   </button>
                   <button type="button" onclick="openNewGatePassModal()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-white text-navy text-xs font-bold hover:bg-slate-50">
                     <i data-lucide="plus" class="w-4 h-4 text-indigo-600"></i> <span data-i18n="btn_request_gatepass">Quick Single Gate Pass</span>
@@ -820,7 +828,7 @@
           </div>
         </section>
 
-        <!-- View 5: IRD Tax Invoices (Live DB-backed) -->
+        <!-- View 5: Invoices (rent bills, extra facility charges, tax invoices) -->
         <section id="view-invoices" class="hidden space-y-4">
           <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
             <div class="flex items-center justify-between mb-3">
@@ -835,9 +843,18 @@
             </div>
           </div>
           <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+            <div class="mb-3">
+              <h3 class="text-base font-bold text-navy">Extra Facility Charges</h3>
+              <p class="text-xs text-slate-500 mt-0.5">Add-on facilities you requested for a leased warehouse (e.g. Security Guard, Racking). These are billed separately from rent. Pay by bank transfer to the account above; KTM-WDC Accounts confirms the payment.</p>
+            </div>
+            <div id="featureChargesList" class="divide-y divide-slate-100 text-xs">
+              <div class="py-6 text-center text-slate-400">Loading…</div>
+            </div>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
             <div class="flex items-center justify-between mb-4">
               <div>
-                <h3 class="text-base font-bold text-navy" data-i18n="invoices_title">Nepal IRD Schedule 13 Electronic Tax Invoices</h3>
+                <h3 class="text-base font-bold text-navy" data-i18n="invoices_title">Tax Invoices</h3>
                 <p class="text-xs text-slate-500 mt-0.5" data-i18n="invoices_sub">VAT-inclusive electronic tax invoices linked to your contracted storage and freight orders.</p>
               </div>
               <button type="button" onclick="loadClientInvoices()" class="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-600 hover:text-navy flex items-center gap-1.5">
@@ -1347,7 +1364,7 @@
         </div>
       </div>
 
-      <div class="grid grid-cols-2 gap-3">
+      <div>
         <div>
           <label class="block font-bold text-navy mb-1">Cargo Classification *</label>
           <select id="whDispCargoType" required onchange="handleWhDispCargoChange()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-medium">
@@ -1361,19 +1378,17 @@
             <input type="text" id="whDispCargoOther" placeholder="Specify Cargo..." class="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 bg-amber-50/40 text-xs">
           </div>
         </div>
-        <div>
-          <label class="block font-bold text-navy mb-1">Vehicle Class *</label>
-          <select id="whDispVehCat" required onchange="handleWhDispVehChange()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-medium">
-            <option value="mini_truck">Mini Truck (1.5 MT)</option>
-            <option value="medium_pickup">Medium Pickup (3.5 MT)</option>
-            <option value="six_wheeler">6-Wheeler (10 MT)</option>
-            <option value="two_wheeler">2-Wheeler Express</option>
-            <option value="OTHER">Other Vehicle (अन्य सवारी)...</option>
-          </select>
-          <div id="whDispVehOtherCol" class="hidden mt-2">
-            <input type="text" id="whDispVehOther" placeholder="Specify Vehicle..." class="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 bg-amber-50/40 text-xs">
-          </div>
+      </div>
+
+      <div class="space-y-2">
+        <div class="flex items-center justify-between">
+          <label class="font-bold text-navy">Vehicles Needed *</label>
+          <button type="button" onclick="addWhDispVehicleRow()" class="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-[11px] flex items-center gap-1">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add Another Vehicle Type
+          </button>
         </div>
+        <div id="whDispVehRows" class="space-y-2"></div>
+        <p id="whDispVehSummary" class="text-[11px] text-slate-500">Each vehicle becomes its own freight order, so different drivers can accept them.</p>
       </div>
 
       <div>
@@ -1667,7 +1682,7 @@
         </div>
         <div>
           <label class="block font-bold text-navy mb-1">Movement Type *</label>
-          <select id="mvGpMovementType" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-medium">
+          <select id="mvGpMovementType" onchange="setInboundVehicleMode()" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-medium">
             <option value="INWARD">INWARD (Goods Receiving)</option>
             <option value="OUTWARD">OUTWARD (Goods Dispatch)</option>
           </select>
@@ -1682,7 +1697,126 @@
         <div id="mvGpStockLinksContainer" class="max-h-28 overflow-y-auto space-y-1"></div>
       </div>
 
-      <div class="space-y-3">
+      <div id="mvInboundModeBox" class="space-y-2">
+        <label class="block font-bold text-navy">Who brings the goods to the warehouse? *</label>
+        <div class="grid sm:grid-cols-2 gap-2">
+          <label class="flex items-start gap-2 p-3 rounded-xl border border-slate-300 bg-white cursor-pointer has-[:checked]:border-navy has-[:checked]:bg-slate-50">
+            <input type="radio" name="mvInboundMode" value="own" checked onchange="setInboundVehicleMode()" class="mt-0.5">
+            <span><strong class="text-navy">My own vehicle</strong><span class="block text-[11px] text-slate-500">You enter the truck number and driver name.</span></span>
+          </label>
+          <label class="flex items-start gap-2 p-3 rounded-xl border border-slate-300 bg-white cursor-pointer has-[:checked]:border-navy has-[:checked]:bg-slate-50">
+            <input type="radio" name="mvInboundMode" value="ktm" onchange="setInboundVehicleMode()" class="mt-0.5">
+            <span><strong class="text-navy">Book a KTM-WDC truck</strong><span class="block text-[11px] text-slate-500">Our fleet driver collects your goods. The truck and driver fill in automatically once a driver accepts.</span></span>
+          </label>
+          <label class="sm:col-span-2 flex items-start gap-2 p-3 rounded-xl border border-slate-300 bg-white cursor-pointer has-[:checked]:border-navy has-[:checked]:bg-slate-50">
+            <input type="radio" name="mvInboundMode" value="assist" onchange="setInboundVehicleMode()" class="mt-0.5">
+            <span><strong class="text-navy">No time? Ask my warehouse in-charge to arrange it</strong><span class="block text-[11px] text-slate-500">Send the goods details and papers (invoice, challan, packing list). The in-charge coordinates with your supplier and issues the gate pass for you.</span></span>
+          </label>
+        </div>
+      </div>
+
+      <div id="mvAssistBox" class="hidden p-3 rounded-xl border border-emerald-200 bg-emerald-50/40 space-y-3">
+        <div class="grid sm:grid-cols-2 gap-3">
+          <div class="sm:col-span-2">
+            <label class="block font-bold text-navy mb-1">What is coming? *</label>
+            <input id="asGoods" type="text" placeholder="e.g. 300 cartons Wai Wai noodles" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+          </div>
+          <div>
+            <label class="block font-bold text-navy mb-1">Quantity *</label>
+            <div class="flex gap-2">
+              <input id="asQty" type="number" min="1" value="1" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+              <select id="asUnit" class="px-2 py-2 rounded-xl border border-slate-300 bg-white"><option value="CARTOON">Cartons</option><option value="PALLET">Pallets</option><option value="CONTAINER">Containers</option></select>
+            </div>
+          </div>
+          <div>
+            <label class="block font-bold text-navy mb-1">Expected arrival date</label>
+            <input id="asDate" type="date" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+          </div>
+          <div>
+            <label class="block font-bold text-navy mb-1">Supplier / sender name</label>
+            <input id="asSupName" type="text" placeholder="e.g. CG Foods" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+          </div>
+          <div>
+            <label class="block font-bold text-navy mb-1">Supplier phone</label>
+            <input id="asSupPhone" type="tel" placeholder="98XXXXXXXX" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block font-bold text-navy mb-1">Supplier address</label>
+            <input id="asSupAddr" type="text" placeholder="Where the goods come from" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+          </div>
+          <div>
+            <label class="block font-bold text-navy mb-1">Truck number (if known)</label>
+            <input id="asPlate" type="text" placeholder="BA 2 KHA 4921" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white uppercase">
+          </div>
+          <div>
+            <label class="block font-bold text-navy mb-1">Driver name / phone (if known)</label>
+            <div class="flex gap-2">
+              <input id="asDriver" type="text" placeholder="Name" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+              <input id="asDriverPhone" type="tel" placeholder="Phone" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+            </div>
+          </div>
+          <div>
+            <label class="block font-bold text-navy mb-1">Goods value (Rs., optional)</label>
+            <input id="asValue" type="number" min="0" placeholder="For insurance check" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+          </div>
+          <div>
+            <label class="block font-bold text-navy mb-1">Papers (invoice, challan, packing list)</label>
+            <input id="asDocs" type="file" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx" class="w-full text-[11px]">
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block font-bold text-navy mb-1">Instructions for the in-charge</label>
+            <textarea id="asNotes" rows="2" placeholder="e.g. Check carton count against the challan; store in cold bay." class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"></textarea>
+          </div>
+        </div>
+        <p class="text-[11px] text-slate-600">The in-charge of this warehouse gets your request right away. You'll get a notification when the gate pass is ready.</p>
+      </div>
+
+      <div id="mvKtmTruckBox" class="hidden p-3 rounded-xl border border-indigo-200 bg-indigo-50/50 space-y-3">
+        <div class="grid sm:grid-cols-2 gap-3">
+          <div class="sm:col-span-2">
+            <label class="block font-bold text-navy mb-1">Pickup address (where the truck collects your goods) *</label>
+            <input id="mvKtmPickup" type="text" placeholder="e.g. Kalimati, Kathmandu — near Kalimati Tarkari Bazar" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+          </div>
+          <div>
+            <label class="block font-bold text-navy mb-1">Contact phone at pickup</label>
+            <input id="mvKtmPhone" type="tel" placeholder="98XXXXXXXX" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+          </div>
+          <div>
+            <label class="block font-bold text-navy mb-1">Truck size *</label>
+            <select id="mvKtmTruck" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+              <option value="three_wheeler">Three-wheeler (small loads)</option>
+              <option value="mini_truck" selected>Mini truck</option>
+              <option value="medium_pickup">Medium pickup</option>
+              <option value="six_wheeler">6-wheeler truck</option>
+              <option value="ten_wheeler">10-wheeler truck</option>
+              <option value="container_trailer">Container trailer</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold text-navy mb-1">Units / pallets *</label>
+            <input id="mvKtmUnits" type="number" min="1" value="1" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+          </div>
+          <div>
+            <label class="block font-bold text-navy mb-1">Approx. distance to warehouse (km)</label>
+            <input id="mvKtmDistance" type="number" min="1" step="0.1" placeholder="10" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block font-bold text-navy mb-1">What are the goods? *</label>
+            <input id="mvKtmCargo" type="text" placeholder="e.g. 200 cartons Wai Wai noodles" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+          </div>
+          <div>
+            <label class="block font-bold text-navy mb-1">Your fare offer (Rs., optional)</label>
+            <input id="mvKtmFare" type="number" min="0" placeholder="Leave empty for standard rate" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+          </div>
+          <div>
+            <label class="block font-bold text-navy mb-1">Goods value (Rs., optional)</label>
+            <input id="mvKtmValue" type="number" min="0" placeholder="For insurance check" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+          </div>
+        </div>
+        <p class="text-[11px] text-slate-600">The freight fare is paid separately (see Freight orders). The gate pass QR goes to the driver, who shows it at the gate.</p>
+      </div>
+
+      <div id="mvOwnVehiclesBox" class="space-y-3">
         <div class="flex items-center justify-between">
           <h4 class="font-bold text-navy">Delivery Vehicles List</h4>
           <button type="button" onclick="addMultiVehicleRow()" class="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-[11px] flex items-center gap-1">
@@ -1718,6 +1852,7 @@
       <div class="p-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-900">
         <strong>Note on Billing:</strong> Additional features approved for your assigned warehouse (e.g., Security Guard, Office Space, Extra Racking, Forklift) are billed separately by KTM-WDC Admin / Accounts.
       </div>
+      <div id="featReqExistingInfo" class="hidden p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-700"></div>
       <div id="featureReqPickerBox"></div>
       <div>
         <label class="block font-bold text-navy mb-1">Additional Details / Quantity / Shift Notes</label>
@@ -2060,7 +2195,7 @@
         nav_bookings: "My Active Leases",
         nav_calculator: "Area & Tariff Estimator",
         nav_gatepass: "Digital Gate Passes",
-        nav_invoices: "IRD Tax Invoices",
+        nav_invoices: "Invoices",
         nav_insurance: "Cargo & Stock Insurance",
         insurance_title: "Cargo & Stock Insurance Policies",
         insurance_sub: "Institutional underwriting with licensed insurers (Shikhar, Siddhartha Premier, Himalayan Everest). Covers Fire, Monsoon Flood, Earthquake, and Burglary.",
@@ -2100,7 +2235,7 @@
         th_type: "Movement",
         th_status: "Status",
         loading_gatepasses: "Loading clearance tokens...",
-        invoices_title: "Nepal IRD Schedule 13 Electronic Tax Invoices",
+        invoices_title: "Tax Invoices",
         invoices_sub: "Download and verify monthly tax invoices with QR verification for IRD input tax deductions.",
         btn_sample_invoice: "View Sample VAT Invoice",
         mob_catalog: "Catalog",
@@ -2376,9 +2511,10 @@
     let myBookingsCache = [];
     let myFeatureRequestsCache = [];
 
-    function renderFacilityChipSelector(containerId, searchId, selectedSet, onChangeFn) {
+    function renderFacilityChipSelector(containerId, searchId, selectedSet, onChangeFn, excludeList) {
       const container = document.getElementById(containerId);
       if (!container) return;
+      container._excludeList = excludeList || [];
       const existingInput = document.getElementById(searchId);
       const q = (existingInput ? existingInput.value : '').trim().toLowerCase();
 
@@ -2390,12 +2526,17 @@
           </div>
           <div id="${containerId}_grid" class="flex flex-wrap gap-2"></div>
         `;
-        document.getElementById(searchId).addEventListener('input', () => renderFacilityChipSelector(containerId, searchId, selectedSet, onChangeFn));
+        document.getElementById(searchId).addEventListener('input', () => renderFacilityChipSelector(containerId, searchId, selectedSet, onChangeFn, container._excludeList));
       }
 
       const grid = document.getElementById(`${containerId}_grid`);
       if (!grid) return;
-      const filtered = FACILITY_PRESETS.filter(f => !q || f.label.toLowerCase().includes(q));
+      const excluded = new Set((excludeList || []).map(x => String(x).trim().toLowerCase()));
+      const filtered = FACILITY_PRESETS.filter(f => !excluded.has(f.label.toLowerCase()) && (!q || f.label.toLowerCase().includes(q)));
+      if (filtered.length === 0) {
+        grid.innerHTML = `<p class="text-xs text-slate-500 py-2">${excluded.size && !q ? 'This warehouse already has (or you have already requested) every listed facility. Describe anything else in the notes below.' : 'No facility matches your search.'}</p>`;
+        return;
+      }
       grid.innerHTML = filtered.map(f => {
         const active = selectedSet.has(f.label);
         return `
@@ -2411,7 +2552,7 @@
           const val = btn.getAttribute('data-feat');
           if (selectedSet.has(val)) selectedSet.delete(val);
           else selectedSet.add(val);
-          renderFacilityChipSelector(containerId, searchId, selectedSet, onChangeFn);
+          renderFacilityChipSelector(containerId, searchId, selectedSet, onChangeFn, excludeList);
           if (typeof onChangeFn === 'function') onChangeFn();
         });
       });
@@ -2495,7 +2636,7 @@
         setOperationsSubTab(targetOpSub || currentOpSubTab || 'stock');
       }
       if (resolvedTab === 'equipment') loadClientEquipment();
-      if (resolvedTab === 'invoices') { loadClientInvoices(); loadClientBills(); }
+      if (resolvedTab === 'invoices') { loadClientInvoices(); loadClientBills(); loadFeatureCharges(); }
       if (resolvedTab === 'notifications') loadClientNotifications(false);
       if (resolvedTab === 'pickup-dispatch' || resolvedTab === 'pickup-drop') {
         loadClientOrders();
@@ -2652,7 +2793,7 @@
         document.getElementById('badgeCatalogCount').textContent = allWarehousesCache.length;
         const sumEl = document.getElementById('catalogCountSummary');
         if (sumEl) sumEl.textContent = `${allWarehousesCache.length} warehouse(s) available`;
-        populateWarehouseSelect(allWarehousesCache);
+        populateWarehouseSelect();
         renderCatalogCards(allWarehousesCache);
       } catch (err) {
         console.error(err);
@@ -2660,15 +2801,35 @@
       }
     }
 
-    function populateWarehouseSelect(warehouses) {
-      const opts = warehouses.map(w => `<option value="${w.id}">${escapeHtml(w.title)} (${escapeHtml(w.municipality || 'Kathmandu')})</option>`).join('');
+    // Warehouses the client has an active lease at (one entry per warehouse). Used by every
+    // gate pass / freight / stock / insurance drop-down: those only make sense for contracted space.
+    function myContractedWarehouses() {
+      const seen = new Map();
+      (myBookingsCache || []).filter(b => b.status === 'ACTIVE_LEASED' || b.booking_stage === 'ACTIVE_LEASED').forEach(b => {
+        if (!seen.has(b.warehouse_id)) seen.set(b.warehouse_id, { id: b.warehouse_id, title: b.warehouse_title, municipality: b.municipality || b.warehouse_municipality || '' });
+      });
+      return Array.from(seen.values());
+    }
+
+    function contractedWarehouseOptions(placeholder) {
+      const list = myContractedWarehouses();
+      if (!list.length) return '<option value="">No contracted warehouse yet — lease a space first</option>';
+      const opts = list.map(w => `<option value="${w.id}">${escapeHtml(w.title)}${w.municipality ? ` (${escapeHtml(w.municipality)})` : ''}</option>`).join('');
+      return (placeholder ? `<option value="">${placeholder}</option>` : '') + opts;
+    }
+
+    function populateWarehouseSelect() {
       const select = document.getElementById('gpWarehouseId');
-      if (select) select.innerHTML = opts || '<option value="">No warehouse available</option>';
+      if (select) select.innerHTML = contractedWarehouseOptions();
       const whDispSelect = document.getElementById('whDispWarehouseSelect');
-      if (whDispSelect) {
-        whDispSelect.innerHTML = '<option value="">Choose Contracted Warehouse...</option>' + opts;
-      }
+      if (whDispSelect) whDispSelect.innerHTML = contractedWarehouseOptions('Choose Contracted Warehouse...');
       populateStepInsuranceSelect();
+    }
+
+    function fmtLeaseDate(d) {
+      const dt = new Date(String(d).slice(0, 10) + 'T00:00:00');
+      if (isNaN(dt)) return String(d);
+      return dt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
     }
 
     function applyFilters() {
@@ -2703,7 +2864,15 @@
         const safeLoc = escapeHtml(w.municipality || 'Kathmandu').replace(/'/g, "\\'");
 
         let actionBtnHtml = '';
-        if (w.sla_hold_by_me) {
+        const myLease = w.my_lease || null;
+        if (myLease) {
+          const until = myLease.lease_end_date ? fmtLeaseDate(myLease.lease_end_date) : 'date pending';
+          actionBtnHtml = `<div class="flex flex-col items-end gap-1.5">
+            <span class="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-xs inline-flex items-center gap-1.5"><i data-lucide="badge-check" class="w-3.5 h-3.5"></i> Leased by you &bull; ${Number(myLease.sqft || 0).toLocaleString('en-IN')} sq ft</span>
+            <span class="text-[11px] text-slate-500">Lease ends <strong class="text-navy">${escapeHtml(until)}</strong>${myLease.lease_count > 1 ? ` &bull; ${myLease.lease_count} leases` : ''}</span>
+            <button type="button" onclick="switchTab('bookings')" class="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-navy font-bold text-xs inline-flex items-center gap-1.5 transition"><i data-lucide="file-text" class="w-3.5 h-3.5 text-indigo-600"></i> Manage Lease</button>
+          </div>`;
+        } else if (w.sla_hold_by_me) {
           actionBtnHtml = `<button type="button" disabled class="px-3.5 py-2 rounded-xl bg-amber-100 text-amber-800 border border-amber-300 font-bold text-xs cursor-not-allowed">Booked (In Active Leases)</button>`;
         } else if (w.sla_hold_active) {
           actionBtnHtml = `<button type="button" disabled class="px-3.5 py-2 rounded-xl bg-slate-200 text-slate-600 border border-slate-300 font-bold text-xs cursor-not-allowed">Booking in Progress</button>`;
@@ -2724,7 +2893,7 @@
                   <div class="min-w-0">
                     <div class="flex flex-wrap items-center gap-1.5">
                       <span class="text-[10px] font-mono font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 uppercase">${escapeHtml(w.space_type.replace(/_/g, ' '))}</span>
-                      ${w.sla_hold_active ? `<span class="text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded">⏳ ${escapeHtml(w.sla_hold_status_label || 'SLA Hold')}</span>` : `<span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">Available</span>`}
+                      ${myLease ? `<span class="text-[10px] font-bold text-white bg-emerald-600 px-2 py-0.5 rounded">Your Lease</span>` : (w.sla_hold_active ? `<span class="text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded">⏳ ${escapeHtml(w.sla_hold_status_label || 'SLA Hold')}</span>` : `<span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">Available</span>`)}
                       ${w.distance_km !== null && w.distance_km !== undefined ? `<span class="text-[10px] font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded">📍 ${w.distance_km} km</span>` : ''}
                     </div>
                     <h4 class="font-bold text-navy text-sm sm:text-base mt-1 truncate">${escapeHtml(w.title)}</h4>
@@ -3081,11 +3250,9 @@
 
     function openWarehouseDispatchModal() {
       const select = document.getElementById('whDispWarehouseSelect');
-      if (select && allWarehousesCache.length > 0) {
-        select.innerHTML = '<option value="">Choose Contracted Warehouse...</option>' + allWarehousesCache.map(w => `
-          <option value="${w.id}">${escapeHtml(w.title)} (${escapeHtml(w.municipality || 'Kathmandu')})</option>
-        `).join('');
-      }
+      if (select) select.innerHTML = contractedWarehouseOptions('Choose Contracted Warehouse...');
+      const vehBox = document.getElementById('whDispVehRows');
+      if (vehBox) { vehBox.innerHTML = ''; addWhDispVehicleRow(); }
       document.getElementById('warehouseDispatchModal').showModal();
       lucide.createIcons();
     }
@@ -3104,10 +3271,58 @@
       if (col) col.classList.toggle('hidden', val !== 'OTHER');
     }
 
-    function handleWhDispVehChange() {
-      const val = document.getElementById('whDispVehCat').value;
-      const col = document.getElementById('whDispVehOtherCol');
-      if (col) col.classList.toggle('hidden', val !== 'OTHER');
+    const WH_DISP_VEHICLES = [
+      ['mini_truck', 'Mini Truck (1.5 MT)'], ['medium_pickup', 'Medium Pickup (3.5 MT)'], ['six_wheeler', '6-Wheeler (10 MT)'],
+      ['ten_wheeler', '10-Wheeler (16 MT)'], ['container_trailer', 'Container Trailer'], ['three_wheeler', '3-Wheeler'],
+      ['two_wheeler', '2-Wheeler Express'], ['OTHER', 'Other Vehicle (अन्य सवारी)...']
+    ];
+
+    function addWhDispVehicleRow(cat = 'mini_truck', qty = 1) {
+      const box = document.getElementById('whDispVehRows');
+      if (!box) return;
+      const row = document.createElement('div');
+      row.className = 'whDispVehRow p-2.5 rounded-xl border border-slate-200 bg-slate-50 grid grid-cols-12 gap-2 items-center';
+      row.innerHTML = `
+        <select class="whDispVehCatSel col-span-7 px-3 py-2 rounded-lg border border-slate-300 bg-white font-medium">
+          ${WH_DISP_VEHICLES.map(([v, l]) => `<option value="${v}" ${v === cat ? 'selected' : ''}>${l}</option>`).join('')}
+        </select>
+        <div class="col-span-4 flex items-center gap-1.5">
+          <span class="text-[11px] text-slate-500 shrink-0">Qty</span>
+          <input type="number" min="1" max="20" value="${qty}" class="whDispVehQty w-full px-2 py-2 rounded-lg border border-slate-300 bg-white font-mono">
+        </div>
+        <button type="button" title="Remove" class="col-span-1 text-red-500 hover:text-red-700 grid place-items-center"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+        <input type="text" placeholder="Specify vehicle..." class="whDispVehOtherInp hidden col-span-12 px-2.5 py-1.5 rounded-lg border border-amber-300 bg-amber-50/40">
+      `;
+      const sel = row.querySelector('.whDispVehCatSel');
+      sel.addEventListener('change', () => { row.querySelector('.whDispVehOtherInp').classList.toggle('hidden', sel.value !== 'OTHER'); updateWhDispVehSummary(); });
+      row.querySelector('.whDispVehQty').addEventListener('input', updateWhDispVehSummary);
+      row.querySelector('button').addEventListener('click', () => {
+        if (box.querySelectorAll('.whDispVehRow').length <= 1) { showToast('At least one vehicle is needed.', true); return; }
+        row.remove(); updateWhDispVehSummary();
+      });
+      box.appendChild(row);
+      updateWhDispVehSummary();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function getWhDispVehicles() {
+      const out = [];
+      document.querySelectorAll('#whDispVehRows .whDispVehRow').forEach(row => {
+        const cat = row.querySelector('.whDispVehCatSel').value;
+        const qty = Math.min(20, Math.max(1, parseInt(row.querySelector('.whDispVehQty').value, 10) || 1));
+        const other = row.querySelector('.whDispVehOtherInp').value.trim();
+        for (let i = 0; i < qty; i++) out.push({ cat, other });
+      });
+      return out;
+    }
+
+    function updateWhDispVehSummary() {
+      const n = getWhDispVehicles().length;
+      const el = document.getElementById('whDispVehSummary');
+      if (el) el.textContent = `${n} vehicle${n === 1 ? '' : 's'} in total. Each vehicle becomes its own freight order, so different drivers can accept them.`;
+      const btn = document.getElementById('btnSubmitWhDisp');
+      if (btn && !btn.disabled) btn.innerHTML = `<i data-lucide="check" class="w-4 h-4 text-emerald-400"></i> Dispatch ${n > 1 ? n + ' Transport Orders' : 'Transport Order'}`;
+      if (window.lucide) lucide.createIcons();
     }
 
     async function handleWarehouseFreightSubmit(e) {
@@ -3117,7 +3332,10 @@
       btn.innerHTML = `<div class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div> Dispatching...`;
 
       const whId = parseInt(document.getElementById('whDispWarehouseSelect').value);
-      const wh = allWarehousesCache.find(w => w.id === whId) || {};
+      const bkWh = myBookingsCache.find(x => x.warehouse_id === whId);
+      const wh = Object.assign({}, bkWh ? { title: bkWh.warehouse_title, municipality: bkWh.municipality, latitude: bkWh.latitude, longitude: bkWh.longitude,
+        assigned_incharge_name: bkWh.assigned_incharge_name, assigned_incharge_phone: bkWh.assigned_incharge_phone } : {},
+        allWarehousesCache.find(w => w.id === whId) || {});
       const dir = document.getElementById('whDispDirection').value;
       const otherAddr = document.getElementById('whDispOtherAddr').value.trim();
       const otherContact = document.getElementById('whDispOtherContact').value.trim();
@@ -3125,8 +3343,10 @@
 
       const rawCargo = document.getElementById('whDispCargoType').value;
       const cargoOther = document.getElementById('whDispCargoOther')?.value?.trim();
-      const rawVeh = document.getElementById('whDispVehCat').value;
-      const vehOther = document.getElementById('whDispVehOther')?.value?.trim();
+      const vehicles = getWhDispVehicles();
+      if (!whId) { showToast('Choose your contracted warehouse first.', true); btn.disabled = false; updateWhDispVehSummary(); return; }
+      if (!vehicles.length) { showToast('Add at least one vehicle.', true); btn.disabled = false; updateWhDispVehSummary(); return; }
+      if (vehicles.some(v => v.cat === 'OTHER' && !v.other)) { showToast('Describe the "Other" vehicle type.', true); btn.disabled = false; updateWhDispVehSummary(); return; }
 
       const isOutward = (dir === 'OUTWARD');
       const incName = wh.assigned_incharge_name ? `${wh.assigned_incharge_name} (Warehouse Incharge)` : 'Warehouse Bay Incharge';
@@ -3139,13 +3359,11 @@
       const destContact = isOutward ? otherContact : incName;
       const destPhone = isOutward ? otherPhone : incPhone;
 
-      const payload = {
+      const basePayload = {
         movement_type: "WAREHOUSE_DISPATCH",
         warehouse_id: whId,
         cargo_description: rawCargo,
         cargo_description_other: (rawCargo === 'OTHER') ? cargoOther : undefined,
-        required_vehicle_category: rawVeh,
-        vehicle_category_other: (rawVeh === 'OTHER') ? vehOther : undefined,
         pickup_address: pickupAddr,
         pickup_contact_name: pickupContact,
         pickup_contact_phone: pickupPhone,
@@ -3155,27 +3373,39 @@
         estimated_distance_km: parseFloat(document.getElementById('whDispDistKm').value) || 8.0
       };
 
+      const made = [];
+      const failed = [];
       try {
-        const res = await fetch('/api/fleet/client-orders', {
-          method: 'POST',
-          headers: getAuthHeaders(),
-          body: JSON.stringify(payload)
-        });
-        const data = await res.json();
-        if (res.ok) {
-          showToast(`Warehouse dispatch order #${data.order_number} confirmed!`);
+        for (let i = 0; i < vehicles.length; i++) {
+          const v = vehicles[i];
+          btn.innerHTML = `<div class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div> Booking vehicle ${i + 1} of ${vehicles.length}...`;
+          const res = await fetch('/api/fleet/client-orders', {
+            method: 'POST',
+            headers: getAuthHeaders(),
+            body: JSON.stringify(Object.assign({}, basePayload, {
+              required_vehicle_category: v.cat,
+              vehicle_category_other: v.cat === 'OTHER' ? v.other : undefined
+            }))
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok) made.push(data.order_number || data.id);
+          else { failed.push(formatToastMessage(data.detail) || 'failed'); break; }
+        }
+        if (made.length) {
+          showToast(made.length === 1 ? `Warehouse dispatch order #${made[0]} confirmed!` : `${made.length} dispatch orders confirmed: ${made.map(n => '#' + n).join(', ')}`);
+          loadClientOrders();
+        }
+        if (failed.length) {
+          showToast(`${made.length ? `Only ${made.length} of ${vehicles.length} vehicles booked. ` : ''}${failed[0]}`, true);
+        } else {
           document.getElementById('warehouseDispatchModal').close();
           e.target.reset();
-          loadClientOrders();
-        } else {
-          showToast(formatToastMessage(data.detail) || "Dispatch order creation failed.", true);
         }
       } catch (err) {
         showToast("Network error submitting warehouse dispatch: " + err.message, true);
       } finally {
         btn.disabled = false;
-        btn.innerHTML = `<i data-lucide="check" class="w-4 h-4 text-emerald-400"></i> Dispatch Transport Order`;
-        lucide.createIcons();
+        updateWhDispVehSummary();
       }
     }
 
@@ -3401,6 +3631,7 @@
           return;
         }
         myBookingsCache = await res.json();
+        populateWarehouseSelect();
         if (featRes && featRes.ok) myFeatureRequestsCache = await featRes.json();
         const activeCount = myBookingsCache.filter(b => b.booking_stage === 'ACTIVE_LEASED' || b.status === 'ACTIVE_LEASED').length;
         document.getElementById('badgeActiveLeaseCount').textContent = activeCount;
@@ -3520,15 +3751,6 @@
                 </div>
               </div>
 
-              ${leaseFeatReqs.length ? `
-                <div class="pt-2 border-t border-slate-200 space-y-1">
-                  <p class="text-[10px] font-bold uppercase text-slate-400">Submitted Additional Feature Requests</p>
-                  <div class="flex flex-wrap gap-2">
-                    ${leaseFeatReqs.map(fr => `<span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px]"><strong>${escapeHtml((fr.requested_features || []).join(', '))}</strong> — <span class="font-mono font-bold text-navy">${escapeHtml(fr.status)}</span>${fr.estimated_addon_charge_npr > 0 ? ` (Add-on: Rs. ${Number(fr.estimated_addon_charge_npr).toLocaleString('en-IN')})` : ''}</span>`).join('')}
-                  </div>
-                </div>
-              ` : ''}
-
               <div class="pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
                 <span class="text-[11px] text-slate-500">Additional requested features are reviewed by Admin and billed separately.</span>
                 ${isAssigned ? `
@@ -3536,6 +3758,27 @@
                     <i data-lucide="plus-circle" class="w-3.5 h-3.5 text-amber-400"></i> Request Additional Feature
                   </button>
                 ` : '<span class="text-[11px] font-bold text-amber-700">Additional features unlock once payment is verified &amp; warehouse is assigned.</span>'}
+              </div>
+            </div>
+          ` : ''}
+
+          ${leaseFeatReqs.length ? `
+            <div class="p-3 rounded-xl bg-indigo-50/60 border border-indigo-100 space-y-2">
+              <p class="text-[10px] font-bold uppercase text-indigo-700 flex items-center gap-1.5"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Requested Features (${leaseFeatReqs.length})</p>
+              <div class="space-y-1.5">
+                ${leaseFeatReqs.map(fr => {
+                  const st = String(fr.status || '');
+                  const cls = st === 'APPROVED' || st === 'BILLED_SEPARATELY' ? 'bg-emerald-100 text-emerald-800'
+                    : st === 'REJECTED' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800';
+                  const label = st === 'PENDING_REVIEW' ? 'Under review' : st.replace(/_/g, ' ');
+                  return `<div class="flex flex-wrap items-center justify-between gap-2 text-[11px] bg-white rounded-lg border border-slate-200 px-2.5 py-1.5">
+                    <span><strong class="text-navy">${escapeHtml((fr.requested_features || []).join(', '))}</strong>
+                      <span class="text-slate-400 ml-1">${escapeHtml((fr.created_at || '').slice(0, 10))}</span>
+                      ${fr.estimated_addon_charge_npr > 0 ? `<span class="text-slate-600 ml-1">&bull; Add-on Rs. ${Number(fr.estimated_addon_charge_npr).toLocaleString('en-IN')}</span>` : ''}
+                      ${fr.admin_notes ? `<span class="block text-slate-500 mt-0.5">Admin: ${escapeHtml(fr.admin_notes)}</span>` : ''}</span>
+                    <span class="px-2 py-0.5 rounded font-bold ${cls}">${escapeHtml(label)}</span>
+                  </div>`;
+                }).join('')}
               </div>
             </div>
           ` : ''}
@@ -3606,6 +3849,7 @@
     }
 
     async function loadClientGatePasses() {
+      loadInboundAssistRequests();
       try {
         const res = await fetch('/api/incharge/my-gate-passes', { headers: getAuthHeaders() });
         const tbody = document.getElementById('clientGatePassTableBody');
@@ -3864,12 +4108,7 @@
 
     function openStockEntryModal(editItemId) {
       const sel = document.getElementById('stkWarehouseId');
-      const leaseOpts = myBookingsCache.length > 0
-        ? myBookingsCache.filter(b => b.status === 'ACTIVE_LEASED').map(b => `<option value="${b.warehouse_id}">${escapeHtml(b.warehouse_title)}</option>`).join('')
-        : '';
-      if (sel) {
-        sel.innerHTML = leaseOpts || allWarehousesCache.map(w => `<option value="${w.id}">${escapeHtml(w.title)}</option>`).join('');
-      }
+      if (sel) sel.innerHTML = contractedWarehouseOptions();
       const existing = editItemId ? inventoryItemsCache.find(i => i.id === editItemId) : null;
       document.getElementById('stkEditItemId').value = existing ? existing.id : '';
       document.getElementById('stockEntryModalTitle').textContent = existing ? `Edit Stock Batch (${existing.sku_code})` : 'Log Stored Inventory Batch';
@@ -4640,9 +4879,7 @@
 
     function openNewGatePassModal() {
       const sel = document.getElementById('gpWarehouseId');
-      if (sel && allWarehousesCache.length > 0) {
-        sel.innerHTML = allWarehousesCache.map(w => `<option value="${w.id}">${escapeHtml(w.title)}</option>`).join('');
-      }
+      if (sel) sel.innerHTML = contractedWarehouseOptions();
       renderSingleGpStockLinks();
       document.getElementById('newGatePassModal').showModal();
       lucide.createIcons();
@@ -4748,11 +4985,22 @@
     function openMultiVehicleGatePassModal(defaultType = 'INWARD') {
       const sel = document.getElementById('mvGpWarehouseId');
       if (sel) {
-        const leaseOpts = myBookingsCache.filter(b => b.status === 'ACTIVE_LEASED').map(b => `<option value="${b.warehouse_id}">${escapeHtml(b.warehouse_title)}</option>`).join('');
-        sel.innerHTML = leaseOpts || allWarehousesCache.map(w => `<option value="${w.id}">${escapeHtml(w.title)}</option>`).join('');
+        sel.innerHTML = contractedWarehouseOptions();
         if (lastLoggedStockBatch && lastLoggedStockBatch.warehouse_id) sel.value = lastLoggedStockBatch.warehouse_id;
       }
       if (document.getElementById('mvGpMovementType')) document.getElementById('mvGpMovementType').value = defaultType;
+      const ownRadio = document.querySelector('input[name="mvInboundMode"][value="own"]');
+      if (ownRadio) ownRadio.checked = true;
+      ['mvKtmPickup', 'mvKtmPhone', 'mvKtmDistance', 'mvKtmFare', 'mvKtmValue', 'asDate', 'asSupName', 'asSupPhone', 'asSupAddr', 'asPlate', 'asDriver', 'asDriverPhone', 'asValue', 'asDocs', 'asNotes'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+      const asGoods = document.getElementById('asGoods');
+      if (asGoods) asGoods.value = lastLoggedStockBatch ? `${lastLoggedStockBatch.quantity}x ${lastLoggedStockBatch.unit_type} ${lastLoggedStockBatch.item_name}` : '';
+      const asQty = document.getElementById('asQty');
+      if (asQty) asQty.value = lastLoggedStockBatch ? (lastLoggedStockBatch.quantity || 1) : 1;
+      const ktmCargo = document.getElementById('mvKtmCargo');
+      if (ktmCargo) ktmCargo.value = lastLoggedStockBatch ? `${lastLoggedStockBatch.quantity}x ${lastLoggedStockBatch.unit_type} ${lastLoggedStockBatch.item_name}` : '';
+      const ktmUnits = document.getElementById('mvKtmUnits');
+      if (ktmUnits) ktmUnits.value = lastLoggedStockBatch ? (lastLoggedStockBatch.quantity || 1) : 1;
+      setInboundVehicleMode();
       renderMultiVehicleStockLinkOptions();
       const vContainer = document.getElementById('mvVehiclesListContainer');
       if (vContainer) {
@@ -4764,6 +5012,171 @@
       lucide.createIcons();
     }
 
+    function getInboundVehicleMode() {
+      const mType = document.getElementById('mvGpMovementType')?.value;
+      const r = document.querySelector('input[name="mvInboundMode"]:checked');
+      return mType === 'INWARD' && r && (r.value === 'ktm' || r.value === 'assist') ? r.value : 'own';
+    }
+
+    function setInboundVehicleMode() {
+      const isInward = document.getElementById('mvGpMovementType')?.value === 'INWARD';
+      document.getElementById('mvInboundModeBox')?.classList.toggle('hidden', !isInward);
+      const mode = getInboundVehicleMode();
+      const ktm = mode === 'ktm';
+      const assist = mode === 'assist';
+      document.getElementById('mvKtmTruckBox')?.classList.toggle('hidden', !ktm);
+      document.getElementById('mvAssistBox')?.classList.toggle('hidden', !assist);
+      document.getElementById('mvOwnVehiclesBox')?.classList.toggle('hidden', ktm || assist);
+      // Hidden own-vehicle rows must not block the form with their required fields.
+      document.querySelectorAll('#mvOwnVehiclesBox [required], #mvOwnVehiclesBox [data-was-required]').forEach(el => {
+        if (ktm || assist) { if (el.required) { el.dataset.wasRequired = '1'; el.required = false; } }
+        else if (el.dataset.wasRequired) { el.required = true; }
+      });
+      const btn = document.getElementById('btnSubmitMultiVehicleGp');
+      const label = ktm ? 'Book KTM-WDC Truck &amp; Gate Pass' : assist ? 'Send to Warehouse In-charge'
+        : (isInward ? 'Generate Inbound Gate Pass(es)' : 'Generate Outward Gate Pass(es)');
+      if (btn) btn.innerHTML = `<i data-lucide="${ktm ? 'truck' : assist ? 'send' : 'qr-code'}" class="w-4 h-4 text-amber-400"></i> ${label}`;
+      if (window.lucide) lucide.createIcons();
+    }
+
+    async function submitInboundAssist(whId) {
+      const goods = document.getElementById('asGoods').value.trim();
+      if (goods.length < 2) { showToast('Describe what is coming (e.g. 300 cartons noodles).', true); return; }
+      const btn = document.getElementById('btnSubmitMultiVehicleGp');
+      btn.disabled = true;
+      try {
+        const docs = [];
+        const files = Array.from(document.getElementById('asDocs').files || []);
+        const token = localStorage.getItem('kwdc_token') || sessionStorage.getItem('kwdc_token');
+        for (const f of files) {
+          btn.innerHTML = `Uploading ${escapeHtml(f.name)}...`;
+          const fd = new FormData();
+          fd.append('file', f);
+          fd.append('category', 'INBOUND_DOCUMENT');
+          const up = await fetch('/api/uploads/file', { method: 'POST', headers: token ? { 'Authorization': `Bearer ${token}` } : {}, body: fd });
+          const ud = await up.json().catch(() => ({}));
+          if (!up.ok) throw new Error(`${f.name}: ${formatToastMessage(ud.detail) || 'upload failed'}`);
+          docs.push({ name: f.name, url: ud.url });
+        }
+        const val = id => document.getElementById(id).value.trim() || undefined;
+        const value = parseFloat(document.getElementById('asValue').value);
+        const res = await fetch('/api/inbound-assist', {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({
+            warehouse_id: whId,
+            goods_description: goods,
+            quantity: parseInt(document.getElementById('asQty').value, 10) || 1,
+            unit_type: document.getElementById('asUnit').value,
+            declared_value_npr: isNaN(value) || value <= 0 ? undefined : value,
+            expected_date: val('asDate'),
+            supplier_name: val('asSupName'), supplier_phone: val('asSupPhone'), supplier_address: val('asSupAddr'),
+            vehicle_plate: val('asPlate'), driver_name: val('asDriver'), driver_phone: val('asDriverPhone'),
+            documents: docs, notes: val('asNotes')
+          })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          showToast(data.message);
+          if (data.insurance_warning) showToast(formatToastMessage(data.insurance_warning), true);
+          document.getElementById('multiVehicleGatePassModal').close();
+          setOperationsSubTab('gatepass');
+          loadInboundAssistRequests();
+          loadClientNotificationsCount();
+        } else {
+          showToast(formatToastMessage(data.detail), true);
+        }
+      } catch (err) {
+        showToast('Could not send to the in-charge: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+        setInboundVehicleMode();
+      }
+    }
+
+    async function loadInboundAssistRequests() {
+      const box = document.getElementById('inboundAssistList');
+      if (!box) return;
+      try {
+        const res = await fetch('/api/inbound-assist/mine', { headers: getAuthHeaders() });
+        const rows = res.ok ? await res.json() : [];
+        document.getElementById('inboundAssistCard')?.classList.toggle('hidden', !rows.length);
+        const cls = { REQUESTED: 'bg-amber-100 text-amber-800', ACCEPTED: 'bg-sky-100 text-sky-800', PASS_ISSUED: 'bg-emerald-100 text-emerald-800',
+                      REJECTED: 'bg-red-100 text-red-700', CANCELLED: 'bg-slate-200 text-slate-600' };
+        const label = { REQUESTED: 'Waiting for in-charge', ACCEPTED: 'In-charge arranging', PASS_ISSUED: 'Gate pass issued', REJECTED: 'Returned', CANCELLED: 'Cancelled' };
+        box.innerHTML = rows.map(r => `
+          <div class="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-mono font-bold text-navy">${escapeHtml(r.ref)}</span>
+                <span class="px-2 py-0.5 rounded text-[10px] font-bold ${cls[r.status] || 'bg-slate-100 text-slate-700'}">${escapeHtml(label[r.status] || r.status)}</span>
+                ${r.pass_token ? `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-navy text-white">${escapeHtml(r.pass_token)}</span>` : ''}
+              </div>
+              <p class="text-slate-700 mt-1"><strong>${escapeHtml(r.goods_description)}</strong> &bull; ${Number(r.quantity).toLocaleString('en-IN')} ${escapeHtml(r.unit_label || 'units')} &bull; ${escapeHtml(r.warehouse_title)}</p>
+              <p class="text-slate-400 text-[11px] mt-0.5">Sent ${escapeHtml(r.created_at)}${r.expected_date ? ` &bull; Expected ${escapeHtml(r.expected_date)}` : ''}${r.documents.length ? ` &bull; ${r.documents.length} paper(s)` : ''}${r.vehicle_plate ? ` &bull; Vehicle ${escapeHtml(r.vehicle_plate)}` : ''}</p>
+              ${r.incharge_note ? `<p class="text-[11px] mt-0.5 ${r.status === 'REJECTED' ? 'text-red-700' : 'text-slate-600'}">In-charge: ${escapeHtml(r.incharge_note)}</p>` : ''}
+            </div>
+            ${['REQUESTED', 'ACCEPTED'].includes(r.status) ? `<button type="button" onclick="cancelInboundAssist(${r.id})" class="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50 font-bold text-[11px] shrink-0">Cancel</button>` : ''}
+          </div>`).join('');
+      } catch (e) {
+        box.innerHTML = '<div class="py-4 text-center text-red-600">Could not load in-charge requests.</div>';
+      }
+    }
+
+    async function cancelInboundAssist(id) {
+      if (!confirm('Cancel this request to the in-charge?')) return;
+      const res = await fetch(`/api/inbound-assist/${id}/cancel`, { method: 'POST', headers: getAuthHeaders() });
+      const d = await res.json().catch(() => ({}));
+      showToast(res.ok ? d.message : formatToastMessage(d.detail), !res.ok);
+      loadInboundAssistRequests();
+    }
+
+    async function submitKtmTruckInbound(whId, checkedLinks) {
+      const pickup = document.getElementById('mvKtmPickup').value.trim();
+      const cargo = document.getElementById('mvKtmCargo').value.trim();
+      if (pickup.length < 3) { showToast('Enter the pickup address where the truck should collect your goods.', true); return; }
+      if (!cargo) { showToast('Describe the goods (e.g. 200 cartons noodles).', true); return; }
+      const numOrUndef = id => { const v = parseFloat(document.getElementById(id).value); return isNaN(v) || v <= 0 ? undefined : v; };
+      const lease = myBookingsCache.find(b => b.warehouse_id === whId && b.status === 'ACTIVE_LEASED');
+      const btn = document.getElementById('btnSubmitMultiVehicleGp');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/warehouses/inbound/ktm-truck', {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({
+            warehouse_id: whId,
+            booking_id: lease ? lease.id : undefined,
+            pickup_address: pickup,
+            pickup_contact_phone: document.getElementById('mvKtmPhone').value.trim() || undefined,
+            cargo_description: cargo,
+            pallet_count: parseInt(document.getElementById('mvKtmUnits').value, 10) || 1,
+            linked_stock_entries: checkedLinks.length ? checkedLinks : undefined,
+            declared_value_npr: numOrUndef('mvKtmValue'),
+            required_vehicle_category: document.getElementById('mvKtmTruck').value,
+            estimated_distance_km: numOrUndef('mvKtmDistance'),
+            client_offered_fare_npr: numOrUndef('mvKtmFare')
+          })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          showToast(data.message + (data.estimated_fare_npr ? ` Fare: Rs. ${Number(data.estimated_fare_npr).toLocaleString('en-IN')}.` : ''));
+          if (data.insurance_warning) showToast(formatToastMessage(data.insurance_warning.message || data.insurance_warning), true);
+          document.getElementById('multiVehicleGatePassModal').close();
+          setOperationsSubTab('gatepass');
+          loadClientGatePasses();
+          loadClientInventory();
+          loadClientNotificationsCount();
+        } else {
+          showToast(formatToastMessage(data.detail), true);
+        }
+      } catch (err) {
+        showToast('Error booking KTM-WDC truck: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
     async function handleMultiVehicleGatePassSubmit(e) {
       e.preventDefault();
       const whId = parseInt(document.getElementById('mvGpWarehouseId').value);
@@ -4773,6 +5186,8 @@
         const qtyEl = document.getElementById(`mvGpStockQty_${sid}`);
         return { stock_item_id: sid, quantity: parseInt(qtyEl?.value || '1', 10) };
       });
+      if (getInboundVehicleMode() === 'ktm') return submitKtmTruckInbound(whId, checkedLinks);
+      if (getInboundVehicleMode() === 'assist') return submitInboundAssist(whId);
       const rows = Array.from(document.querySelectorAll('.mvVehicleRow'));
       if (!rows.length) {
         showToast('Add at least one vehicle.', true);
@@ -4822,8 +5237,7 @@
     function populateStepInsuranceSelect() {
       const sel = document.getElementById('stepInsWarehouseId');
       if (!sel) return;
-      const leaseOpts = myBookingsCache.filter(b => b.status === 'ACTIVE_LEASED').map(b => `<option value="${b.warehouse_id}">${escapeHtml(b.warehouse_title)}</option>`).join('');
-      sel.innerHTML = leaseOpts || allWarehousesCache.map(w => `<option value="${w.id}">${escapeHtml(w.title)}</option>`).join('');
+      sel.innerHTML = contractedWarehouseOptions();
       if (lastLoggedStockBatch && lastLoggedStockBatch.warehouse_id) sel.value = lastLoggedStockBatch.warehouse_id;
       refreshAlreadyInsuredButton();
     }
@@ -4952,9 +5366,7 @@
 
     function openInsuranceModal() {
       const select = document.getElementById('insWarehouseId');
-      if (select && allWarehousesCache.length > 0) {
-        select.innerHTML = '<option value="">Select Facility...</option>' + allWarehousesCache.map(w => `<option value="${w.id}">${escapeHtml(w.title)} (${escapeHtml(w.municipality || 'Kathmandu')})</option>`).join('');
-      }
+      if (select) select.innerHTML = contractedWarehouseOptions('Select Facility...');
       document.getElementById('insuranceModal').showModal();
       lucide.createIcons();
     }
@@ -5309,7 +5721,21 @@
       document.getElementById('featReqModalSubtitle').textContent = `${warehouseTitle} (Lease #${bookingId})`;
       document.getElementById('featReqNotes').value = '';
       selectedAdditionalFeatures.clear();
-      renderFacilityChipSelector('featureReqPickerBox', 'featureReqSearchInput', selectedAdditionalFeatures);
+      const bk = myBookingsCache.find(b => b.id === bookingId) || {};
+      const has = Array.isArray(bk.features) ? bk.features : [];
+      const asked = [];
+      myFeatureRequestsCache
+        .filter(fr => fr.booking_id === bookingId && !['REJECTED', 'CANCELLED'].includes(fr.status))
+        .forEach(fr => (fr.requested_features || []).forEach(f => asked.push(f)));
+      const infoEl = document.getElementById('featReqExistingInfo');
+      if (infoEl) {
+        infoEl.innerHTML = (has.length ? `<p><strong class="text-emerald-700">Already at this warehouse:</strong> ${has.map(escapeHtml).join(', ')}</p>` : '')
+          + (asked.length ? `<p class="mt-1"><strong class="text-indigo-700">Already requested:</strong> ${asked.map(escapeHtml).join(', ')}</p>` : '');
+        infoEl.classList.toggle('hidden', !(has.length || asked.length));
+      }
+      const searchBox = document.getElementById('featureReqSearchInput');
+      if (searchBox) searchBox.value = '';
+      renderFacilityChipSelector('featureReqPickerBox', 'featureReqSearchInput', selectedAdditionalFeatures, null, has.concat(asked));
       document.getElementById('featureRequestModal').showModal();
       lucide.createIcons();
     }
@@ -5353,6 +5779,41 @@
     // -------------------------------------------------------------
     // Live DB-backed IRD Tax Invoices
     // -------------------------------------------------------------
+    async function loadFeatureCharges() {
+      const box = document.getElementById('featureChargesList');
+      if (!box) return;
+      try {
+        const res = await fetch('/api/warehouses/feature-requests', { headers: getAuthHeaders() });
+        if (!res.ok) { box.innerHTML = '<div class="py-6 text-center text-slate-400">Could not load extra charges.</div>'; return; }
+        const rows = (await res.json()).filter(r => Number(r.estimated_addon_charge_npr) > 0 && r.status !== 'REJECTED');
+        if (!rows.length) {
+          box.innerHTML = '<div class="py-6 text-center text-slate-400">No extra facility charges.</div>';
+          return;
+        }
+        const total = rows.reduce((a, r) => a + Number(r.estimated_addon_charge_npr || 0), 0);
+        box.innerHTML = rows.map(r => `
+          <div class="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-mono font-bold text-navy">FR-${r.id}</span>
+                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-800">Extra facility</span>
+                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">${escapeHtml(String(r.status).replace(/_/g, ' '))}</span>
+              </div>
+              <p class="text-slate-700 mt-1"><strong>${escapeHtml((r.requested_features || []).join(', '))}</strong> &bull; ${escapeHtml(r.warehouse_title || '')} (Lease #${r.booking_id})</p>
+              <p class="text-slate-400 text-[11px] mt-0.5">Requested ${escapeHtml(String(r.created_at || '').slice(0, 10))}${r.processed_at ? ` &bull; Billed ${escapeHtml(String(r.processed_at).slice(0, 10))}` : ''}${r.admin_notes ? ` &bull; ${escapeHtml(r.admin_notes)}` : ''}</p>
+              <p class="text-slate-500 text-[11px] mt-0.5">Payment remark to use: <span class="font-mono font-bold text-navy">FR-${r.id}</span></p>
+            </div>
+            <div class="text-right font-mono">
+              <span class="text-slate-400 text-[11px]">Amount</span>
+              <p class="text-sm font-black text-navy">Rs. ${Number(r.estimated_addon_charge_npr).toLocaleString('en-IN')}</p>
+            </div>
+          </div>
+        `).join('') + `<div class="pt-3 text-right text-xs text-slate-600">Total extra charges: <strong class="text-navy font-mono">Rs. ${total.toLocaleString('en-IN')}</strong></div>`;
+      } catch (e) {
+        box.innerHTML = '<div class="py-6 text-center text-red-600">Error loading extra charges.</div>';
+      }
+    }
+
     async function loadClientInvoices() {
       const box = document.getElementById('invoicesList');
       if (!box) return;

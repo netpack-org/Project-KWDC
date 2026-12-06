@@ -1584,3 +1584,36 @@ class InchargeOfflineAction(Base):
     done_at_phone = Column(String(40), nullable=True)
     result_json = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class InboundAssistRequest(Base):
+    """Client asks the warehouse in-charge to arrange an inbound (gate pass) for them, with documents.
+    The in-charge accepts it, fills in the truck/driver when known, and issues the INWARD gate pass."""
+    __tablename__ = "inbound_assist_requests"
+
+    id = Column(Integer, primary_key=True, index=True)
+    client_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False, index=True)
+    booking_id = Column(Integer, ForeignKey("warehouse_requests.id"), nullable=True)
+    goods_description = Column(Text, nullable=False)
+    quantity = Column(Integer, default=1)
+    unit_type = Column(String(20), default="CARTOON")
+    declared_value_npr = Column(Float, nullable=True)
+    expected_date = Column(String(20), nullable=True)          # YYYY-MM-DD the goods should arrive
+    supplier_name = Column(String(255), nullable=True)
+    supplier_phone = Column(String(50), nullable=True)
+    supplier_address = Column(String(500), nullable=True)
+    vehicle_plate = Column(String(50), nullable=True)         # if the client already knows the truck
+    driver_name = Column(String(255), nullable=True)
+    driver_phone = Column(String(50), nullable=True)
+    documents_json = Column(Text, nullable=True)              # [{"name":..., "url":...}] invoice, challan, packing list
+    notes = Column(Text, nullable=True)
+    status = Column(String(20), default="REQUESTED")          # REQUESTED, ACCEPTED, PASS_ISSUED, REJECTED, CANCELLED
+    incharge_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    incharge_note = Column(Text, nullable=True)
+    gate_pass_id = Column(Integer, ForeignKey("gate_passes.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow)
+
+    warehouse = relationship("Warehouse")
+    client = relationship("User", foreign_keys=[client_id])

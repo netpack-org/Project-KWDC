@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native';
-import { get, post } from '../../api/client';
+import { absoluteUrl, get, post } from '../../api/client';
 import { cachedGet, doOrQueue, flushQueue, useQueueCount } from '../../api/offline';
 import { useApp } from '../../context';
 import {
@@ -125,14 +125,17 @@ function useAutoSend(onSent) {
 function GateTab({ sites, site, picker }) {
   const q = useLoad(() => cachedGet(() => get('/api/incharge/gate-passes'), 'gate_passes'));
   const arrivals = useLoad(() => get('/api/incharge/arrivals-today'));
+  const assist = useLoad(() => get('/api/inbound-assist/site'));
   const [scan, setScan] = useState(false);
   const [found, setFound] = useState(null);
   const [view, setView] = useState('arriving');
   const [walkIn, setWalkIn] = useState(false);
   const [problem, setProblem] = useState(null);
   const [pickFor, setPickFor] = useState(null);
-  const reload = () => { q.reload(); arrivals.reload(); };
+  const reload = () => { q.reload(); arrivals.reload(); assist.reload(); };
   const waiting = useAutoSend(reload);
+  const assistList = (assist.data || []).filter((r) => ['REQUESTED', 'ACCEPTED', 'PASS_ISSUED'].includes(r.status)).slice(0, 30);
+  const assistOpen = assistList.filter((r) => r.status !== 'PASS_ISSUED').length;
   const list = q.data || [];
   const offlineAt = q.data && q.data._offlineAt;
   const open = list.filter((g) => !CLOSED.includes(String(g.status).toUpperCase()));
@@ -267,8 +270,11 @@ function GateTab({ sites, site, picker }) {
         { value: 'arriving', label: `Expected (${arr.length})` },
         { value: 'waiting', label: `Waiting (${open.length})` },
         { value: 'history', label: `History (${done.length})` },
+        { value: 'requests', label: `Client requests (${assistOpen})` },
       ]} />
-      {view === 'arriving' ? (
+      {view === 'requests' ? (
+        <AssistRequests q={assist} list={assistList} onChanged={reload} />
+      ) : view === 'arriving' ? (
         <>
           <Muted style={{ marginBottom: 8 }}>Trucks expected at your gate. KTM trucks show how far away they are.</Muted>
           <LoadState q={arrivals} empty={!arr.length} emptyText="No trucks expected right now." />
@@ -283,6 +289,91 @@ function GateTab({ sites, site, picker }) {
       <View style={{ height: 70 }} />
       <QrScanner visible={scan} onScanned={onScanned} onClose={() => setScan(false)} />
     </Screen>
+  );
+}
+
+/* Client asked the in-charge to arrange their inbound (with invoice / challan / packing list) */
+function AssistRequests({ q, list, onChanged }) {
+  const [issue, setIssue] = useState(null);
+  const [reject, setReject] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const call = (n) => Linking.openURL(`tel:${n}`);
+
+  async function act(path, body, done) {
+    setBusy(true);
+    try {
+      const d = await post(path, body || {});
+      Alert.alert('Done', d.message);
+      done();
+      onChanged();
+    } catch (e) { Alert.alert('Could not save', e.message); } finally { setBusy(false); }
+  }
+
+  return (
+    <>
+      <Muted style={{ marginBottom: 8 }}>Clients who asked you to arrange their goods coming in. Check the papers, call the supplier, then issue the gate pass.</Muted>
+      <LoadState q={q} empty={!list.length} emptyText="No client requests right now." />
+      {list.map((r) => (
+        <Card key={r.id}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <P style={{ fontWeight: '900', flex: 1 }}>{r.ref} · {r.client_name}</P>
+            <Badge text={r.status} />
+          </View>
+          <Muted>{r.warehouse_title}{r.expected_date ? ` · expected ${r.expected_date}` : ''}</Muted>
+          <Row label="Goods" value={r.goods_description} strong />
+          <Row label="Quantity" value={`${r.quantity} ${r.unit_label || 'units'}`} />
+          {r.supplier_name || r.supplier_address ? <Row label="Supplier" value={[r.supplier_name, r.supplier_address].filter(Boolean).join(', ')} /> : null}
+          {r.vehicle_plate || r.driver_name ? <Row label="Truck / driver" value={`${r.vehicle_plate || '-'} · ${r.driver_name || '-'}`} /> : null}
+          {r.notes ? <Muted>Client note: {r.notes}</Muted> : null}
+          {r.pass_token ? <Row label="Gate pass" value={r.pass_token} strong /> : null}
+          {r.documents && r.documents.length ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginVertical: 6 }}>
+              {r.documents.map((d, i) => (
+                <Button key={i} small kind="light" title={`📄 ${d.name || 'Paper'}`} onPress={() => Linking.openURL(absoluteUrl(d.url))} />
+              ))}
+            </View>
+          ) : <Banner kind="warn">No papers attached.</Banner>}
+          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+            {r.client_phone ? <Button small kind="light" title="📞 Client" onPress={() => call(r.client_phone)} style={{ flex: 1 }} /> : null}
+            {r.supplier_phone ? <Button small kind="light" title="📞 Supplier" onPress={() => call(r.supplier_phone)} style={{ flex: 1 }} /> : null}
+          </View>
+          {r.status !== 'PASS_ISSUED' ? (
+            issue && issue.id === r.id ? (
+              <View>
+                <Field label="Truck number (if known)" value={issue.plate} onChangeText={(v) => setIssue({ ...issue, plate: v })} autoCapitalize="characters" />
+                <Field label="Driver name" value={issue.driver} onChangeText={(v) => setIssue({ ...issue, driver: v })} autoCapitalize="words" />
+                <Field label="Driver phone" value={issue.phone} onChangeText={(v) => setIssue({ ...issue, phone: v })} keyboardType="phone-pad" />
+                <Field label="Units coming in" value={issue.qty} onChangeText={(v) => setIssue({ ...issue, qty: v })} keyboardType="number-pad" />
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <Button small kind="light" title="Cancel" onPress={() => setIssue(null)} style={{ flex: 1 }} />
+                  <Button small kind="green" title="Issue gate pass" loading={busy} style={{ flex: 1 }} onPress={() => act(`/api/inbound-assist/${r.id}/issue-pass`, {
+                    vehicle_plate: issue.plate.trim() || undefined, driver_name: issue.driver.trim() || undefined,
+                    driver_phone: issue.phone.trim() || undefined, quantity: parseInt(issue.qty, 10) || undefined,
+                  }, () => setIssue(null))} />
+                </View>
+              </View>
+            ) : reject && reject.id === r.id ? (
+              <View>
+                <Field label="Why? (the client sees this)" value={reject.note} onChangeText={(v) => setReject({ ...reject, note: v })} multiline />
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <Button small kind="light" title="Cancel" onPress={() => setReject(null)} style={{ flex: 1 }} />
+                  <Button small kind="danger" title="Return to client" loading={busy} style={{ flex: 1 }} onPress={() => {
+                    if (!reject.note.trim()) return Alert.alert('Reason needed', 'Tell the client what is missing.');
+                    act(`/api/inbound-assist/${r.id}/reject`, { note: reject.note.trim() }, () => setReject(null));
+                  }} />
+                </View>
+              </View>
+            ) : (
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                {r.status === 'REQUESTED' ? <Button small kind="light" title="Accept" onPress={() => act(`/api/inbound-assist/${r.id}/accept`, {}, () => {})} style={{ flex: 1 }} /> : null}
+                <Button small kind="green" title="Issue pass" style={{ flex: 1 }} onPress={() => setIssue({ id: r.id, plate: r.vehicle_plate || '', driver: r.driver_name || '', phone: r.driver_phone || '', qty: String(r.quantity || 1) })} />
+                <Button small kind="danger" title="Return" style={{ flex: 1 }} onPress={() => setReject({ id: r.id, note: '' })} />
+              </View>
+            )
+          ) : null}
+        </Card>
+      ))}
+    </>
   );
 }
 

@@ -26,7 +26,7 @@ function num(v) {
 
 /* ---------------- Book warehouse space ---------------- */
 export function WarehouseDetail({ warehouse: w }) {
-  const { pop } = useApp();
+  const { pop, openTab } = useApp();
   const [sqft, setSqft] = useState('');
   const [months, setMonths] = useState('3');
   const [use, setUse] = useState('');
@@ -70,6 +70,17 @@ export function WarehouseDetail({ warehouse: w }) {
           <Button small kind="ghost" title="Open in Google Maps" onPress={() => Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${w.latitude},${w.longitude}`)} />
         ) : null}
       </Card>
+      {w.my_lease ? (
+        <Section title="Your lease here">
+          <Card>
+            <Badge text="LEASED_BY_YOU" />
+            <Row label="Space" value={`${Number(w.my_lease.sqft || 0).toLocaleString('en-IN')} sq.ft`} />
+            <Row label="Lease" value={`${w.my_lease.lease_start_date || '-'} → ${w.my_lease.lease_end_date || '-'}`} strong />
+            <Muted>To add more space or renew, use My space → Extend / change space.</Muted>
+            <Button title="Open my lease" onPress={() => { pop(); openTab('space'); }} />
+          </Card>
+        </Section>
+      ) : (
       <Section title="Request this space">
         <Card>
           <Field label="Space needed (sq.ft)" value={sqft} onChangeText={setSqft} keyboardType="numeric" />
@@ -83,6 +94,7 @@ export function WarehouseDetail({ warehouse: w }) {
           <Button title="Send booking request" onPress={book} loading={busy} />
         </Card>
       </Section>
+      )}
     </Screen>
   );
 }
@@ -352,9 +364,29 @@ export function Insurance({ prefillWarehouseId, onDone }) {
 /* ---------------- Invoices ---------------- */
 export function Invoices() {
   const q = useLoad(() => get('/api/warehouses/my-invoices'));
+  const fr = useLoad(() => get('/api/warehouses/feature-requests'));
   const list = q.data || [];
+  const extras = (Array.isArray(fr.data) ? fr.data : []).filter((r) => Number(r.estimated_addon_charge_npr) > 0 && r.status !== 'REJECTED');
   return (
-    <Screen onRefresh={q.reload} refreshing={q.loading}>
+    <Screen onRefresh={() => { q.reload(); fr.reload(); }} refreshing={q.loading || fr.loading}>
+      {extras.length ? (
+        <Section title="Extra facility charges">
+          <Muted style={{ marginBottom: 6 }}>Billed separately from rent. Pay by bank transfer with the remark shown; KTM-WDC Accounts confirms it.</Muted>
+          {extras.map((r) => (
+            <Card key={`fr-${r.id}`}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                <P style={{ fontWeight: '800', flex: 1 }}>FR-{r.id} · {(r.requested_features || []).join(', ')}</P>
+                <Badge text={r.status} />
+              </View>
+              <Muted>{r.warehouse_title} (Lease #{r.booking_id})</Muted>
+              {r.admin_notes ? <Muted>KTM-WDC: {r.admin_notes}</Muted> : null}
+              <Row label="Payment remark" value={`FR-${r.id}`} />
+              <Row label="Amount" value={money(r.estimated_addon_charge_npr)} strong />
+            </Card>
+          ))}
+        </Section>
+      ) : null}
+      <Section title="Tax invoices" />
       <Banner kind="info">Download invoice PDFs from the website (Invoices section).</Banner>
       <LoadState q={q} empty={!list.length} emptyText="No invoices yet." />
       {list.map((i) => (

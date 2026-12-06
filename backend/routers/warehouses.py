@@ -745,6 +745,34 @@ def get_public_catalog(
     for h in active_holds:
         hold_by_wh[h.warehouse_id] = h
 
+    # The signed-in client's own confirmed leases, so the catalog can show
+    # "Leased by you until <date>" instead of a second Contract Space button.
+    my_lease_by_wh = {}
+    if current_user:
+        my_leases = (
+            db.query(WarehouseRequest)
+            .filter(
+                WarehouseRequest.client_id == current_user.id,
+                WarehouseRequest.status.in_([BookingStatus.ACTIVE_LEASED, BookingStatus.APPROVED_CONTRACT_DISPATCHED]),
+            )
+            .order_by(WarehouseRequest.lease_end_date.desc())
+            .all()
+        )
+        for ml in my_leases:
+            prev = my_lease_by_wh.get(ml.warehouse_id)
+            if prev is None:
+                my_lease_by_wh[ml.warehouse_id] = {
+                    "booking_id": ml.id,
+                    "status": ml.status.value,
+                    "sqft": float(ml.allocated_billed_sqft or ml.requested_sqft or 0),
+                    "lease_start_date": ml.lease_start_date.strftime("%Y-%m-%d") if ml.lease_start_date else None,
+                    "lease_end_date": ml.lease_end_date.strftime("%Y-%m-%d") if ml.lease_end_date else None,
+                    "lease_count": 1,
+                }
+            else:
+                prev["sqft"] += float(ml.allocated_billed_sqft or ml.requested_sqft or 0)
+                prev["lease_count"] += 1
+
     req_features = [f.strip().lower() for f in (features or "").split(",") if f.strip()]
     results = []
 
@@ -819,6 +847,7 @@ def get_public_catalog(
             "sla_hold_by_me": sla_hold_by_me,
             "sla_hold_expires_at": active_hold.sla_expires_at.isoformat() if (active_hold and active_hold.sla_expires_at) else None,
             "sla_hold_status_label": sla_hold_label,
+            "my_lease": my_lease_by_wh.get(w.id),
             "privacy_shield_note": "Direct owner contact is protected. KTM-WDC acts as your verified corporate counterparty."
         })
 
@@ -3060,6 +3089,27 @@ def submit_client_feature_request(
     cleaned = [f.strip() for f in payload.requested_features if f and f.strip()]
     if not cleaned:
         raise HTTPException(status_code=400, detail="Select at least one feature or facility to request.")
+
+    # Skip features the warehouse already has, or that this lease already asked for
+    # and that are still open (pending or approved).
+    have = {f.lower() for f in get_warehouse_features_list(booking.warehouse)} if booking.warehouse else set()
+    open_reqs = db.query(ClientFeatureRequest).filter(
+        ClientFeatureRequest.booking_id == booking.id,
+        ClientFeatureRequest.status.notin_(["REJECTED", "CANCELLED"]),
+    ).all()
+    already_asked = set()
+    for r in open_reqs:
+        try:
+            already_asked.update(str(x).strip().lower() for x in json.loads(r.requested_features_json or "[]"))
+        except Exception:
+            pass
+    skipped = [f for f in cleaned if f.lower() in have or f.lower() in already_asked]
+    cleaned = [f for f in cleaned if f.lower() not in have and f.lower() not in already_asked]
+    if not cleaned:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Nothing new to request: {', '.join(skipped)} already available or already requested for this lease.",
+        )
 
     req = ClientFeatureRequest(
         client_id=current_user.id,

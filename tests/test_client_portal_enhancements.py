@@ -178,7 +178,7 @@ def run_tests():
 
     # 3. Additional Feature Request on Assigned Lease -> Admin Bill Separately + SuperAdmin Priority Notification
     fr_res = client.post("/api/warehouses/feature-requests", headers=cli1_hdrs, json={
-        "warehouse_id": wh_id, "booking_id": b2_id, "requested_features": ["Security Guard", "Office Space"], "notes": "24/7 guard + 1 desk"
+        "warehouse_id": wh_id, "booking_id": b2_id, "requested_features": ["Racking System", "Canteen"], "notes": "2 racks + staff canteen"
     })
     assert fr_res.status_code == 200, fr_res.text
     fr_id = fr_res.json()["request_id"]

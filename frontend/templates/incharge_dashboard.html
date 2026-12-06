@@ -215,6 +215,11 @@
 
         <!-- View 2: Gate Passes -->
         <section id="view-gatepass" class="hidden space-y-4">
+          <div id="assistCard" class="hidden bg-white rounded-2xl border border-emerald-200 shadow-sm p-5">
+            <h3 class="font-bold text-navy text-base flex items-center gap-2"><i data-lucide="user-check" class="w-5 h-5 text-emerald-600"></i> Inbound Requests from Clients <span id="assistOpenBadge" class="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px]">0</span></h3>
+            <p class="text-xs text-slate-500 mt-0.5 mb-2">Clients who asked you to arrange their inbound. Check the papers, then issue the gate pass for them.</p>
+            <div id="assistList" class="divide-y divide-slate-100 text-xs"></div>
+          </div>
           <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
             <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
@@ -714,7 +719,7 @@
         document.getElementById('leftDrawer').classList.add('-translate-x-full');
       }
 
-      if (tabId === 'gatepass') loadGatePasses();
+      if (tabId === 'gatepass') { loadGatePasses(); loadInboundAssist(); }
       else if (tabId === 'stock') loadInchargeStockQueue();
       else if (tabId === 'logs') loadInchargeLogs();
       lucide.createIcons();
@@ -1055,6 +1060,82 @@
       } else {
         showToast(d.detail || 'Update failed', true);
       }
+    }
+
+    function escapeHtml(v) {
+      return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function _assistEsc(v) {
+      return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    async function loadInboundAssist() {
+      const box = document.getElementById('assistList');
+      if (!box) return;
+      try {
+        const res = await fetch('/api/inbound-assist/site', { headers: getAuthHeaders() });
+        const rows = res.ok ? await res.json() : [];
+        const recent = rows.filter(r => ['REQUESTED', 'ACCEPTED'].includes(r.status) || r.status === 'PASS_ISSUED').slice(0, 30);
+        const open = rows.filter(r => ['REQUESTED', 'ACCEPTED'].includes(r.status)).length;
+        document.getElementById('assistCard').classList.toggle('hidden', !recent.length);
+        document.getElementById('assistOpenBadge').textContent = open;
+        const e = _assistEsc;
+        box.innerHTML = recent.map(r => `
+          <div class="py-3 space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-mono font-bold text-navy">${e(r.ref)}</span>
+                <span class="px-2 py-0.5 rounded text-[10px] font-bold ${r.status === 'REQUESTED' ? 'bg-amber-100 text-amber-800' : r.status === 'ACCEPTED' ? 'bg-sky-100 text-sky-800' : 'bg-emerald-100 text-emerald-800'}">${e(r.status.replace(/_/g, ' '))}</span>
+                ${r.pass_token ? `<span class="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-navy text-white">${e(r.pass_token)}</span>` : ''}
+              </div>
+              <span class="text-slate-400 text-[11px]">${e(r.created_at)}</span>
+            </div>
+            <p><strong class="text-navy">${e(r.client_name)}</strong> ${r.client_phone ? `<a class="text-sky-700 font-mono" href="tel:${e(r.client_phone)}">${e(r.client_phone)}</a>` : ''} &bull; ${e(r.warehouse_title)}</p>
+            <p class="text-slate-700"><strong>${e(r.goods_description)}</strong> &bull; ${Number(r.quantity).toLocaleString('en-IN')} ${e(r.unit_label || 'units')}${r.expected_date ? ` &bull; expected ${e(r.expected_date)}` : ''}${r.declared_value_npr ? ` &bull; value Rs. ${Number(r.declared_value_npr).toLocaleString('en-IN')}` : ''}</p>
+            ${r.supplier_name || r.supplier_phone ? `<p class="text-slate-600">Supplier: ${e(r.supplier_name || '')} ${r.supplier_phone ? `<a class="text-sky-700 font-mono" href="tel:${e(r.supplier_phone)}">${e(r.supplier_phone)}</a>` : ''} ${r.supplier_address ? '&bull; ' + e(r.supplier_address) : ''}</p>` : ''}
+            ${r.vehicle_plate || r.driver_name ? `<p class="text-slate-600">Truck: ${e(r.vehicle_plate || '-')} &bull; Driver: ${e(r.driver_name || '-')} ${e(r.driver_phone || '')}</p>` : ''}
+            ${r.notes ? `<p class="text-slate-600">Client note: ${e(r.notes)}</p>` : ''}
+            ${r.documents.length ? `<p class="flex flex-wrap gap-1.5">${r.documents.map(d => `<a href="${e(d.url)}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-navy font-semibold">📄 ${e(d.name)}</a>`).join('')}</p>` : '<p class="text-amber-700">No papers attached.</p>'}
+            ${['REQUESTED', 'ACCEPTED'].includes(r.status) ? `<div class="flex flex-wrap gap-2 pt-1">
+              ${r.status === 'REQUESTED' ? `<button type="button" onclick="assistAction(${r.id}, 'accept')" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-bold text-[11px]">Accept</button>` : ''}
+              <button type="button" onclick="assistIssuePass(${r.id}, '${e(r.vehicle_plate || '')}', '${e(r.driver_name || '')}', ${Number(r.quantity) || 1})" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px]">Issue Gate Pass</button>
+              <button type="button" onclick="assistAction(${r.id}, 'reject')" class="px-3 py-1.5 rounded-lg border border-red-200 text-red-700 hover:bg-red-50 font-bold text-[11px]">Return to Client</button>
+            </div>` : ''}
+          </div>`).join('');
+        if (window.lucide) lucide.createIcons();
+      } catch (err) {
+        box.innerHTML = '<div class="py-4 text-center text-red-600">Could not load client requests.</div>';
+      }
+    }
+
+    async function assistAction(id, action) {
+      let note = '';
+      if (action === 'reject') {
+        note = prompt('Tell the client why (e.g. invoice missing, wrong quantity):') || '';
+        if (!note.trim()) return;
+      }
+      const res = await fetch(`/api/inbound-assist/${id}/${action}`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify({ note }) });
+      const d = await res.json().catch(() => ({}));
+      showToast(res.ok ? d.message : (d.detail || 'Failed'), !res.ok);
+      loadInboundAssist();
+    }
+
+    async function assistIssuePass(id, plate, driver, qty) {
+      const p = prompt('Truck number (leave empty if not known yet):', plate || '');
+      if (p === null) return;
+      const dn = prompt('Driver name (optional):', driver || '');
+      if (dn === null) return;
+      const q = prompt('Units coming in:', String(qty || 1));
+      if (q === null) return;
+      const res = await fetch(`/api/inbound-assist/${id}/issue-pass`, {
+        method: 'POST', headers: getAuthHeaders(),
+        body: JSON.stringify({ vehicle_plate: p.trim() || undefined, driver_name: dn.trim() || undefined, quantity: parseInt(q, 10) || undefined })
+      });
+      const d = await res.json().catch(() => ({}));
+      showToast(res.ok ? d.message : (d.detail || 'Failed'), !res.ok);
+      loadInboundAssist();
+      loadGatePasses();
     }
 
     async function loadGatePasses() {
