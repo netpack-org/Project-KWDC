@@ -11,6 +11,7 @@ const PHOTO_PATH = {
   user: '/api/auth/profile-photo',
   driver: '/api/fleet/driver/profile-photo',
   operator: '/api/equipment/operator/profile-photo',
+  guard: '/api/guard/profile-photo',
 };
 
 export default function Profile() {
@@ -122,7 +123,7 @@ function DeleteAccount() {
   const [word, setWord] = useState('');
   const [busy, setBusy] = useState(false);
   if (!isUser && !isSelfDriver) {
-    return <Muted style={{ textAlign: 'center', marginTop: 14 }}>To remove your account, ask your {session.kind === 'driver' ? 'fleet manager' : session.kind === 'operator' ? 'machine owner' : 'KTM-WDC admin'}.</Muted>;
+    return <Muted style={{ textAlign: 'center', marginTop: 14 }}>To remove your account, ask your {session.kind === 'driver' ? 'fleet manager' : session.kind === 'operator' ? 'machine owner' : session.kind === 'guard' ? 'supervisor' : 'KTM-WDC admin'}.</Muted>;
   }
   async function go() {
     setBusy(true);

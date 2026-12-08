@@ -176,6 +176,7 @@ def list_agency_guards(
             "assigned_warehouse_title": wh_map.get(g.assigned_warehouse_id, "Unassigned") if g.assigned_warehouse_id else "Unassigned",
             "shift_type": g.shift_type,
             "is_active": bool(g.is_active),
+            "has_app_pin": bool(getattr(g, "login_pin_hash", None)),
         }
         for g in guards
     ]
@@ -196,7 +197,16 @@ def create_security_guard(
         if not wh:
             raise HTTPException(status_code=404, detail="Assigned warehouse facility not found.")
 
+    pin_hash = None
+    if payload.pin:
+        from backend.auth_utils import get_password_hash, validate_login_pin
+        from backend.routers.guard import _phone_taken
+        pin_hash = get_password_hash(validate_login_pin(payload.pin))
+        if _phone_taken(db, payload.phone_number):
+            raise HTTPException(status_code=400, detail="A guard with this mobile number already has an app PIN.")
     guard = GuardPersonnel(
+        login_pin_hash=pin_hash,
+        added_by_user_id=current_user.id,
         agency_id=agency.id,
         guard_name=payload.guard_name.strip(),
         phone_number=payload.phone_number.strip(),
@@ -208,7 +218,8 @@ def create_security_guard(
     db.commit()
     db.refresh(guard)
     return {
-        "message": f"Guard {guard.guard_name} added to active security roster.",
+        "message": f"Guard {guard.guard_name} added to active security roster."
+                   + (" They can sign in to the KTM-WDC Ops app with this mobile number and PIN." if pin_hash else ""),
         "guard_id": guard.id,
         "shift_type": guard.shift_type,
     }

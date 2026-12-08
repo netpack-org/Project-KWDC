@@ -184,6 +184,11 @@
                   <option value="NIGHT">NIGHT (18:00–06:00)</option>
                 </select>
               </div>
+              <div>
+                <label class="block font-bold text-navy mb-1">Ops app PIN (4-6 digits)</label>
+                <input type="password" id="guardPin" inputmode="numeric" maxlength="6" placeholder="Optional" class="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono">
+                <p class="text-[11px] text-slate-500 mt-1">With a PIN the guard signs in to the KTM-WDC Ops app (mobile number + PIN) to scan gate passes and send SOS.</p>
+              </div>
               <button type="submit" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold">
                 + Add Guard
               </button>
@@ -487,7 +492,8 @@
           guard_name: document.getElementById('guardName').value,
           phone_number: document.getElementById('guardPhone').value,
           assigned_warehouse_id: whId ? parseInt(whId) : null,
-          shift_type: document.getElementById('guardShiftType').value
+          shift_type: document.getElementById('guardShiftType').value,
+          pin: document.getElementById('guardPin').value.trim() || null
         })
       });
       const d = await res.json();

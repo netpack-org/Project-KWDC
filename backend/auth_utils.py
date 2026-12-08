@@ -66,6 +66,11 @@ def get_current_user(
     except PyJWTError:
         return None
 
+    # Driver, equipment operator and guard tokens never belong to a portal user (and must not create one below).
+    if (payload.get("driver_id") or payload.get("equipment_operator_id") or payload.get("guard_id")
+            or str(sub).startswith(("driver_", "eq_op_", "guard_"))):
+        return None
+
     # Resolve user
     user = None
     email = payload.get("email")

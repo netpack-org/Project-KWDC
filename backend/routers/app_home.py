@@ -24,7 +24,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from backend.auth_utils import get_current_user, require_roles
+from backend.auth_utils import require_roles, require_user
 from backend.database import get_db
 from backend.models import (
     BookingStatus, DispatchOrder, Driver, GatePass, InboundAssistRequest, InventoryUnit, LeaseBill, StockItem, User,
@@ -410,7 +410,11 @@ def _plate_key(s: str) -> str:
 @router.get("/scan-lookup")
 def scan_lookup(code: str, current_user: User = Depends(require_roles(INCHARGE)), db: Session = Depends(get_db)):
     """Tells the in-charge what a scanned or typed code is, before anything is changed."""
-    sites = incharge_site_ids(db, current_user)
+    return lookup_code(db, incharge_site_ids(db, current_user), code)
+
+
+def lookup_code(db: Session, sites: list, code: str) -> dict:
+    """What a scanned code is at these warehouses: GATE_PASS, STOCK_UNIT or TRUCK (404 when unknown)."""
     raw = (code or "").strip()
     if not raw:
         raise HTTPException(status_code=400, detail="Nothing scanned.")
@@ -478,7 +482,7 @@ class PushTokenIn(BaseModel):
 
 
 @router.post("/push-token")
-def save_push_token(payload: PushTokenIn, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def save_push_token(payload: PushTokenIn, current_user: User = Depends(require_user), db: Session = Depends(get_db)):
     from backend.services.push_service import save_token
     try:
         save_token(db, payload.token, user_id=current_user.id, app=payload.app, platform=payload.platform)

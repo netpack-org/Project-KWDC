@@ -19,6 +19,7 @@ import { FleetMap, FleetMode } from './fleet/FleetExtras';
 import DriverHome from './ops/DriverHome';
 import InchargeHome from './ops/InchargeHome';
 import OperatorHome from './ops/OperatorHome';
+import GuardHome from './ops/GuardHome';
 
 // Screens opened on top of the home screen with push(name, props).
 export const SCREENS = {
@@ -65,6 +66,7 @@ export function homeFor(session) {
   if (IS_OPS) {
     if (session.kind === 'driver') return DriverHome;
     if (session.kind === 'operator') return OperatorHome;
+    if (session.kind === 'guard') return GuardHome;
     if (role === 'warehouse_incharge') return InchargeHome;
     return null;
   }
@@ -81,6 +83,7 @@ export function roleLabel(session, lang) {
   const role = session.user && session.user.user_role;
   if (session.kind === 'driver') return translate(lang, 'driver').toUpperCase();
   if (session.kind === 'operator') return translate(lang, 'operator').toUpperCase();
+  if (session.kind === 'guard') return translate(lang, 'guard').toUpperCase();
   if (role === 'warehouse_incharge') return translate(lang, 'incharge').toUpperCase();
   const short = { commercial_client: 'CLIENT', property_owner: 'PROPERTY OWNER', equipment_owner: 'EQUIPMENT OWNER', fleet_partner: 'FLEET PARTNER' };
   return short[role] || String(role || '').toUpperCase();

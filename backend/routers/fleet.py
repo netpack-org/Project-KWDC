@@ -1449,7 +1449,9 @@ def get_driver_available_jobs(
             "kyc_status": owner_user.kyc_status.value if owner_user else "PENDING_SUBMISSION",
             "vehicle_category": veh_cat,
             "jobs": [],
-            "message": "Available jobs locked: Complete Driving License, ID & Vehicle Bluebook KYC and wait for SuperAdmin verification."
+            "other_open": _other_open_jobs(db, None),
+            "message": ("KTM-WDC is checking your licence, citizenship and bluebook. You will see jobs here as soon as "
+                        "they are approved. If it takes more than 1 day, call KTM-WDC support.")
         }
 
     dismissed_ids = {
@@ -1459,17 +1461,17 @@ def get_driver_available_jobs(
         ).all()
     }
 
-    q = db.query(DispatchOrder).filter(DispatchOrder.status == FreightStatus.REQUESTED)
-    if veh and veh.category:
-        q = q.filter(DispatchOrder.required_vehicle_category == veh.category)
-    open_orders = q.order_by(DispatchOrder.id.desc()).all()
+    open_orders = (db.query(DispatchOrder).filter(DispatchOrder.status == FreightStatus.REQUESTED)
+                   .order_by(DispatchOrder.id.desc()).limit(300).all())
 
     jobs = []
+    shown = set()
     for o in open_orders:
         if o.id in dismissed_ids:
             continue
-        if veh and veh.payload_capacity_kg and float(o.cargo_weight_kg or 0) > float(veh.payload_capacity_kg) * 1.15:
+        if not _vehicle_fits(veh, o):
             continue
+        shown.add(o.id)
         stop = o.stops[0] if o.stops else None
         agreed_fare = round(float(o.base_freight_tariff or o.client_offered_fare_npr or o.total_fare_npr or 0.0), 2)
         commission = round(float(o.kwdc_margin_amount or 0.0), 2)
@@ -1493,6 +1495,7 @@ def get_driver_available_jobs(
             "benchmark_fare_npr": round(float(o.benchmark_fare_npr or agreed_fare), 2),
             "kwdc_commission_npr": commission,
             "net_retained_npr": round(max(0.0, agreed_fare - commission), 2),
+            "exact_vehicle": bool(veh is None or o.required_vehicle_category == veh.category),
             "my_counter_offer": {
                 "offer_id": my_offer.id,
                 "offered_fare_npr": my_offer.offered_fare_npr,
@@ -1500,12 +1503,48 @@ def get_driver_available_jobs(
             } if my_offer else None
         })
 
+    jobs.sort(key=lambda j: (not j["exact_vehicle"], -j["id"]))
     return {
         "driver_mode": driver_mode,
         "can_bid": True,
         "vehicle_category": veh_cat,
+        "skipped_count": len(dismissed_ids & {o.id for o in open_orders}),
+        "other_open": _other_open_jobs(db, shown | dismissed_ids),
         "jobs": jobs
     }
+
+
+VEHICLE_SIZE = ["TWO_WHEELER", "THREE_WHEELER", "MINI_TRUCK", "MEDIUM_PICKUP", "SIX_WHEELER", "TEN_WHEELER", "CONTAINER_TRAILER"]
+VEHICLE_LABEL = {"TWO_WHEELER": "Bike", "THREE_WHEELER": "Tempo", "MINI_TRUCK": "Mini truck", "MEDIUM_PICKUP": "Pickup",
+                 "SIX_WHEELER": "6-wheeler", "TEN_WHEELER": "10-wheeler", "CONTAINER_TRAILER": "Container"}
+
+
+def _size(cat) -> int:
+    v = cat.value if hasattr(cat, "value") else str(cat or "")
+    return VEHICLE_SIZE.index(v) if v in VEHICLE_SIZE else -1
+
+
+def _vehicle_fits(veh, order) -> bool:
+    """A vehicle can take jobs booked for its own type or one size smaller, if the load is not too heavy."""
+    if not veh or not veh.category:
+        return True
+    need, have = _size(order.required_vehicle_category), _size(veh.category)
+    if need < 0 or have < 0:
+        return order.required_vehicle_category == veh.category
+    if not (have - 1 <= need <= have):
+        return False
+    wt = float(order.cargo_weight_kg or 0)
+    return not (veh.payload_capacity_kg and wt > float(veh.payload_capacity_kg) * 1.15)
+
+
+def _other_open_jobs(db: Session, exclude_ids) -> list:
+    """Open jobs this driver cannot see, counted by vehicle type, so an empty list is explained."""
+    from collections import Counter
+    rows = db.query(DispatchOrder.id, DispatchOrder.required_vehicle_category).filter(
+        DispatchOrder.status == FreightStatus.REQUESTED).limit(1000).all()
+    c = Counter((r[1].value if hasattr(r[1], "value") else str(r[1])) for r in rows if not exclude_ids or r[0] not in exclude_ids)
+    return [{"vehicle_category": k, "label": VEHICLE_LABEL.get(k, k.replace("_", " ").title()), "count": n}
+            for k, n in sorted(c.items(), key=lambda kv: _size(kv[0]))]
 
 
 def _require_independent_driver(driver: Driver):
@@ -1534,6 +1573,8 @@ def independent_driver_accept_job(
         raise HTTPException(status_code=404, detail="Dispatch order not found.")
     if order.status != FreightStatus.REQUESTED:
         raise HTTPException(status_code=400, detail=f"Job already {order.status.value}.")
+    if not _vehicle_fits(current_driver.assigned_vehicle, order):
+        raise HTTPException(status_code=400, detail="Your vehicle does not fit this job (wrong vehicle type or too heavy).")
 
     order.fleet_partner_id = current_driver.fleet_partner_id
     order.driver_id = current_driver.id
@@ -1610,6 +1651,14 @@ def independent_driver_decline_job(
         db.add(DriverDismissedOrder(driver_id=current_driver.id, order_id=order_id))
         db.commit()
     return {"message": "Dispatch order declined and hidden from your feed.", "order_id": order_id}
+
+
+@router.post("/driver/jobs/unskip-all")
+def independent_driver_unskip_all(current_driver: Driver = Depends(require_driver), db: Session = Depends(get_db)):
+    """Bring back every job this driver skipped (only open ones will show)."""
+    n = db.query(DriverDismissedOrder).filter(DriverDismissedOrder.driver_id == current_driver.id).delete()
+    db.commit()
+    return {"message": f"{n} skipped job(s) brought back." if n else "No skipped jobs."}
 
 
 @router.post("/driver/trips/{order_id}/start")

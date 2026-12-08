@@ -518,6 +518,7 @@ class SecurityGuardCreate(BaseModel):
     phone_number: str = Field(..., min_length=7)
     assigned_warehouse_id: Optional[int] = None
     shift_type: str = "DAY"
+    pin: Optional[str] = None   # optional Ops-app PIN (4-6 digits)
 
 
 class SecurityPatrolLogCreate(BaseModel):

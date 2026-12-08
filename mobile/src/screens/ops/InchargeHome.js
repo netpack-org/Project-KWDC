@@ -1,12 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, Text, View } from 'react-native';
 import { absoluteUrl, get, post } from '../../api/client';
 import { cachedGet, doOrQueue, flushQueue, useQueueCount } from '../../api/offline';
 import { useApp } from '../../context';
 import {
   Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, P, Row, Screen, Tabs, confirm, useLoad,
 } from '../../ui/kit';
-import { getHere } from '../../ui/location';
 import { PhotoField } from '../../ui/photo';
 import QrScanner from '../../ui/QrScanner';
 import { SlideToConfirm, buzz } from '../../ui/fx';
@@ -14,6 +13,7 @@ import InchargeReports from './InchargeReports';
 import InchargeShift, { ShiftStrip } from './InchargeShift';
 import InchargeStock from './InchargeStock';
 import { siteId } from './inchargeUtil';
+import SosHold from './SosHold';
 
 const CLOSED = ['COMPLETED', 'REJECTED', 'CANCELLED', 'EXPIRED'];
 
@@ -41,63 +41,16 @@ export default function InchargeHome() {
   );
 }
 
-/* ---------------- 9. SOS ---------------- */
-const SOS_KINDS = [
-  { value: 'FIRE', label: '🔥 Fire' }, { value: 'THEFT', label: '🚨 Theft / break-in' },
-  { value: 'MEDICAL', label: '🚑 Injury / medical' }, { value: 'ATTACK', label: '⚠ Threat / fight' }, { value: 'OTHER', label: 'Other' },
-];
-const EMERGENCY = [{ label: 'Police', number: '100' }, { label: 'Fire brigade', number: '101' }, { label: 'Ambulance', number: '102' }];
-
+/* ---------------- 9. SOS (hold 3 seconds) ---------------- */
 function SosButton({ site }) {
-  const [open, setOpen] = useState(false);
-  const [kind, setKind] = useState('FIRE');
-  const [note, setNote] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState(null);
-  const close = () => { setOpen(false); setSent(null); setNote(''); };
-  async function send() {
-    if (!site) return Alert.alert('No warehouse', 'You are not assigned to a warehouse.');
-    setBusy(true);
-    try {
-      const here = await getHere({ ask: false });
-      const r = await post('/api/incharge/sos', { warehouse_id: siteId(site), kind, note: note.trim() || undefined, lat: here && here.lat, lng: here && here.lng });
-      setSent(r.message);
-    } catch (e) {
-      setSent(e.network ? 'No internet - the alert could NOT be sent. Call now:' : e.message);
-    } finally { setBusy(false); }
-  }
   return (
-    <>
-      <Pressable onPress={() => setOpen(true)} style={{
-        position: 'absolute', right: 16, bottom: 78, width: 58, height: 58, borderRadius: 29, backgroundColor: '#dc2626',
-        alignItems: 'center', justifyContent: 'center', elevation: 6, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 6,
-      }}>
-        <Text style={{ color: '#fff', fontWeight: '900', fontSize: 15 }}>SOS</Text>
-      </Pressable>
-      <Modal visible={open} transparent animationType="slide" onRequestClose={close}>
-        <View style={{ flex: 1, backgroundColor: C.overlay, justifyContent: 'flex-end' }}>
-          <ScrollView style={{ maxHeight: '90%', backgroundColor: C.card, borderTopLeftRadius: 20, borderTopRightRadius: 20 }} contentContainerStyle={{ padding: 20 }}>
-            <H2 style={{ color: '#dc2626' }}>Emergency (SOS)</H2>
-            {!sent ? (
-              <>
-                <Muted style={{ marginBottom: 10 }}>KTM-WDC admin and the warehouse owner get an alert with your location straight away.</Muted>
-                <Choice label="What is happening?" value={kind} onChange={setKind} options={SOS_KINDS} />
-                <Field label="Short note (optional)" value={note} onChangeText={setNote} autoCapitalize="sentences" />
-                <Button kind="danger" title="SEND SOS NOW" onPress={send} loading={busy} />
-              </>
-            ) : <Banner kind={/not|could/i.test(sent) ? 'error' : 'ok'}>{sent}</Banner>}
-            <Muted style={{ marginTop: 14, marginBottom: 8 }}>Call for help:</Muted>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              {EMERGENCY.map((n) => (
-                <Button key={n.number} small kind="light" title={`${n.label} ${n.number}`} onPress={() => Linking.openURL(`tel:${n.number}`)} style={{ flex: 1 }} />
-              ))}
-            </View>
-            {site && site.owner_phone ? <Button small kind="ghost" title={`Call owner (${site.owner_phone})`} onPress={() => Linking.openURL(`tel:${site.owner_phone}`)} /> : null}
-            <Button kind="light" title="Close" onPress={close} style={{ marginTop: 10 }} />
-          </ScrollView>
-        </View>
-      </Modal>
-    </>
+    <SosHold
+      disabled={!site}
+      sendPath="/api/incharge/sos"
+      body={() => ({ warehouse_id: siteId(site) })}
+      detailsPath={(id) => `/api/incharge/sos/${id}/details`}
+      calls={[{ label: 'Owner', number: site && site.owner_phone }]}
+    />
   );
 }
 

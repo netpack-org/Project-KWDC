@@ -233,6 +233,11 @@ function TripTab() {
   );
 }
 
+const VEHICLE_NAME = {
+  TWO_WHEELER: 'bike', THREE_WHEELER: 'tempo', MINI_TRUCK: 'mini truck', MEDIUM_PICKUP: 'pickup',
+  SIX_WHEELER: '6-wheeler', TEN_WHEELER: '10-wheeler', CONTAINER_TRAILER: 'container truck',
+};
+
 function JobsTab() {
   const q = useLoad(() => get('/api/fleet/driver/available-jobs'));
   const [counter, setCounter] = useState(null);
@@ -241,13 +246,31 @@ function JobsTab() {
   async function act(fn) {
     try { const r = await fn(); Alert.alert('Done', r.message || 'Saved.'); q.reload(); } catch (e) { Alert.alert('Could not complete', e.message); }
   }
+  useEffect(() => { const id = setInterval(() => q.reload(), 30000); return () => clearInterval(id); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const vehicle = VEHICLE_NAME[d.vehicle_category] || '';
+  const others = (d.other_open || []).filter((o) => o.count > 0);
   return (
     <Screen onRefresh={q.reload} refreshing={q.loading}>
-      {d.kyc_required ? <Banner kind="warn">{d.message || 'Your KYC must be verified before you can see jobs.'}</Banner> : null}
-      <LoadState q={q} empty={!jobs.length && !d.kyc_required} emptyText="No open jobs near you right now. Pull down to refresh." />
+      {d.kyc_required ? <Banner kind="warn">{d.message || 'KTM-WDC is checking your papers. You will see jobs here once they are approved.'}</Banner> : null}
+      {!d.kyc_required && vehicle ? <Muted style={{ marginBottom: 8 }}>Jobs for your {vehicle} (and one size smaller). New jobs appear here by themselves.</Muted> : null}
+      <LoadState q={q} empty={!jobs.length && !d.kyc_required} emptyText="No open jobs for your vehicle right now. Pull down to refresh." />
+      {!jobs.length && others.length ? (
+        <Card>
+          <P style={{ fontWeight: '800' }}>Open jobs for other vehicles</P>
+          <Muted style={{ marginBottom: 6 }}>You only see jobs your vehicle can carry.</Muted>
+          {others.map((o) => <Row key={o.vehicle_category} label={o.label} value={`${o.count} job${o.count > 1 ? 's' : ''}`} />)}
+        </Card>
+      ) : null}
+      {d.skipped_count ? (
+        <Button small kind="ghost" title={`Show ${d.skipped_count} skipped job${d.skipped_count > 1 ? 's' : ''} again`}
+          onPress={() => act(() => post('/api/fleet/driver/jobs/unskip-all'))} />
+      ) : null}
       {jobs.map((j) => (
         <Card key={j.id || j.order_id}>
-          <P style={{ fontWeight: '800' }}>{j.order_number}</P>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <P style={{ fontWeight: '800' }}>{j.order_number}</P>
+            {j.exact_vehicle === false ? <Badge text={`${VEHICLE_NAME[j.required_vehicle_category] || 'Small'} job`} /> : null}
+          </View>
           <Muted numberOfLines={2}>{j.pickup_address} → {j.delivery_address}</Muted>
           <Row label="Goods" value={`${j.cargo_description || '-'} ${j.cargo_weight_kg ? `(${j.cargo_weight_kg} kg)` : ''}`} />
           <Row label="Distance" value={j.total_distance_km ? `${j.total_distance_km} km` : '-'} />

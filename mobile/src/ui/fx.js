@@ -211,3 +211,62 @@ const fx = themed(() => StyleSheet.create({
   statValue: { fontSize: 20, fontWeight: '900', color: C.text },
   statLabel: { fontSize: 11, color: C.muted, marginTop: 2 },
 }));
+
+/**
+ * Press and HOLD for `seconds` to fire (used for SOS). A short tap does nothing except show `hint`.
+ * The ring fills while the finger is down and the phone buzzes every second; letting go early cancels.
+ */
+export function HoldButton({ seconds = 3, onDone, label = 'SOS', size = 64, color = '#dc2626', onShortTap, style, disabled }) {
+  const [pct, setPct] = useState(0);
+  const timer = useRef(null);
+  const started = useRef(0);
+  const fired = useRef(false);
+  const lastSec = useRef(0);
+  const doneRef = useRef(onDone);
+  doneRef.current = onDone;
+
+  function stop(reset = true) {
+    if (timer.current) { clearInterval(timer.current); timer.current = null; }
+    if (reset) setPct(0);
+  }
+  function begin() {
+    if (disabled) return;
+    fired.current = false;
+    lastSec.current = 0;
+    started.current = Date.now();
+    buzz(20);
+    stop(false);
+    timer.current = setInterval(() => {
+      const ms = Date.now() - started.current;
+      const p = Math.min(100, (100 * ms) / (seconds * 1000));
+      setPct(p);
+      const sec = Math.floor(ms / 1000);
+      if (sec > lastSec.current && p < 100) { lastSec.current = sec; buzz(40); }
+      if (p >= 100 && !fired.current) {
+        fired.current = true;
+        stop(false);
+        buzz(400);
+        setTimeout(() => setPct(0), 600);
+        if (doneRef.current) doneRef.current();
+      }
+    }, 50);
+  }
+  function end() {
+    if (fired.current) return;
+    const held = Date.now() - started.current;
+    stop(true);
+    if (held < 600 && onShortTap) onShortTap();
+  }
+  const left = Math.max(0, Math.ceil(seconds - (pct / 100) * seconds));
+  return (
+    <Pressable
+      onPressIn={begin} onPressOut={end} disabled={disabled}
+      accessibilityRole="button" accessibilityLabel={`${label}. Press and hold for ${seconds} seconds.`}
+      style={[{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center',
+        backgroundColor: color, elevation: 6, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 6 }, style]}
+    >
+      <Ring size={size} stroke={5} pct={pct} color="#fff" track="rgba(255,255,255,0.25)" style={StyleSheet.absoluteFill} />
+      <Text style={{ color: '#fff', fontWeight: '900', fontSize: size > 90 ? 26 : 15 }}>{pct > 0 ? left : label}</Text>
+    </Pressable>
+  );
+}

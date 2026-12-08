@@ -339,6 +339,54 @@ const NE = {
 
   // New field-mode words
   'Already checked': 'पहिले नै जाँचिएको',
+
+  // Security guard, guards list, rider jobs
+  'Coming in': 'भित्र आउँदै',
+  'Going out': 'बाहिर जाँदै',
+  'Done today': 'आज गरिएको',
+  'Nothing yet today.': 'आज अहिलेसम्म केही छैन।',
+  'Nothing waiting to go out.': 'बाहिर जान केही पर्खिरहेको छैन।',
+  'Check': 'जाँच्नुहोस्',
+  'Or type truck number / pass number': 'वा ट्रक नम्बर / पास नम्बर लेख्नुहोस्',
+  'let in': 'भित्र छोडियो',
+  'let out': 'बाहिर छोडियो',
+  'refused': 'रोकियो',
+  'stickers': 'स्टिकर',
+  'Pass': 'पास',
+  'Stock sticker': 'स्टक स्टिकर',
+  'Going-out pass': 'बाहिर जाने पास',
+  'This box has a going-out pass.': 'यो बक्सको बाहिर जाने पास छ।',
+  'Refuse': 'रोक्नुहोस्',
+  'Why are you refusing?': 'किन रोक्दै हुनुहुन्छ?',
+  'e.g. truck number does not match': 'जस्तै: ट्रक नम्बर मिलेन',
+  'The client and the in-charge will see your reason.': 'ग्राहक र इन्चार्जले तपाईंको कारण देख्नुहुन्छ।',
+  'Nothing in the last 7 days.': 'पछिल्लो ७ दिनमा केही छैन।',
+  'Press and HOLD the red SOS button (bottom right, on every screen) for 3 seconds. A short tap does nothing. The in-charge, warehouse owner and KTM-WDC admin then get an alert with your location.': 'रातो SOS बटन (तल दायाँ, हरेक स्क्रिनमा) ३ सेकेन्ड थिचिराख्नुहोस्। छोटो थिचाइले केही गर्दैन। त्यसपछि इन्चार्ज, गोदाम धनी र KTM-WDC एडमिनलाई तपाईंको स्थानसहित सूचना जान्छ।',
+  'Tell them what is happening (optional):': 'के भइरहेको छ भन्नुहोस् (ऐच्छिक):',
+  'Short note (optional)': 'छोटो टिप्पणी (ऐच्छिक)',
+  'Send details': 'विवरण पठाउनुहोस्',
+  'Details sent.': 'विवरण पठाइयो।',
+  'Sending SOS...': 'SOS पठाउँदै...',
+  'You are not posted at a warehouse yet. Ask your supervisor.': 'तपाईंलाई अहिलेसम्म कुनै गोदाममा खटाइएको छैन। सुपरभाइजरलाई सोध्नुहोस्।',
+  'Forgot your PIN? Ask your supervisor or the warehouse in-charge to set a new one.': 'पिन बिर्सनुभयो? सुपरभाइजर वा गोदाम इन्चार्जलाई नयाँ पिन राख्न भन्नुहोस्।',
+  'Guards': 'गार्डहरू',
+  '+ Add a guard': '+ गार्ड थप्नुहोस्',
+  'Add a guard': 'गार्ड थप्नुहोस्',
+  'Add guard': 'गार्ड थप्नुहोस्',
+  'No guards at this warehouse yet.': 'यो गोदाममा अहिलेसम्म कुनै गार्ड छैन।',
+  'Set PIN': 'पिन राख्नुहोस्',
+  'Switch off': 'बन्द गर्नुहोस्',
+  'Switch on': 'खोल्नुहोस्',
+  'Last seen': 'पछिल्लो पटक',
+  'From': 'बाट',
+  'App PIN (4-6 digits)': 'एप पिन (४-६ अंक)',
+  'Shift (DAY or NIGHT)': 'सिफ्ट (DAY वा NIGHT)',
+  'No app PIN yet - set one so they can sign in.': 'अहिलेसम्म एप पिन छैन - साइन इन गर्न पिन राख्नुहोस्।',
+  'Guards sign in to this Ops app with their mobile number and the PIN you set. They can scan gate passes, let goods in or out, and send SOS.': 'गार्डहरू आफ्नो मोबाइल नम्बर र तपाईंले राखेको पिनले यो Ops एपमा साइन इन गर्छन्। उनीहरू गेट पास स्क्यान गर्न, सामान भित्र/बाहिर छोड्न र SOS पठाउन सक्छन्।',
+  'Open jobs for other vehicles': 'अरू गाडीका खुला काम',
+  'You only see jobs your vehicle can carry.': 'तपाईंको गाडीले बोक्न सक्ने काम मात्र देखिन्छ।',
+  'No open jobs for your vehicle right now. Pull down to refresh.': 'अहिले तपाईंको गाडीका लागि कुनै काम छैन। रिफ्रेस गर्न तल तान्नुहोस्।',
+  'KTM-WDC is checking your papers. You will see jobs here once they are approved.': 'KTM-WDC ले तपाईंका कागजात जाँच्दैछ। स्वीकृत भएपछि यहाँ काम देखिन्छ।',
 };
 
 /** Status codes shown on badges (in upper case). */
@@ -349,7 +397,7 @@ export const NE_STATUS = {
   PAID: 'तिरियो', UNPAID: 'नतिरिएको', VERIFIED: 'प्रमाणित', ACTIVE: 'सक्रिय', APPROVED: 'स्वीकृत', OK: 'ठीक',
   URGENT: 'जरुरी', EMPTY: 'खाली', FULL: 'भरिएको', PARTLY_FULL: 'केही भरिएको', ALMOST_FULL: 'झन्डै भरिएको', IN_USE: 'प्रयोगमा',
   INSIDE: 'भित्र', ON_SITE: 'साइटमा', AWAY: 'टाढा', SHORT: 'कम', DAMAGED: 'बिग्रिएको', EXCESS: 'बढी',
-  'COMING IN': 'भित्र आउँदै', 'GOING OUT': 'बाहिर जाँदै', 'STOCK STICKER': 'स्टक स्टिकर', TRUCK: 'ट्रक',
+  OFF: 'बन्द', 'BIKE JOB': 'बाइकको काम', 'TEMPO JOB': 'टेम्पोको काम', 'COMING IN': 'भित्र आउँदै', 'GOING OUT': 'बाहिर जाँदै', 'STOCK STICKER': 'स्टक स्टिकर', TRUCK: 'ट्रक',
 };
 
 export default NE;

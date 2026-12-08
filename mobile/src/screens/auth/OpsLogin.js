@@ -10,6 +10,7 @@ const KINDS = {
   driver: { login: '/api/fleet/driver/login', forgot: '/api/fleet/driver/forgot-pin', reset: '/api/fleet/driver/reset-pin-otp' },
   operator: { login: '/api/equipment/operator/login', forgot: '/api/equipment/operator/forgot-pin', reset: '/api/equipment/operator/reset-pin-otp' },
   incharge: { login: '/api/incharge/pin-login' },
+  guard: { login: '/api/guard/login' },
 };
 
 const VEHICLES = [
@@ -50,6 +51,7 @@ export default function OpsLogin() {
       throw e;
     }
     if (kind === 'driver') { await signIn(driverSession(d)); return; }
+    if (kind === 'guard') { await signIn({ token: d.access_token, kind: 'guard', user: { ...d.guard, user_role: 'security_guard' } }); return; }
     let user;
     if (kind === 'operator') {
       user = { ...(d.operator || {}), user_role: 'equipment_operator' };
@@ -114,7 +116,7 @@ export default function OpsLogin() {
           label={t('iAmA')}
           value={kind}
           onChange={(k) => { setKind(k); setMode('signin'); }}
-          options={[{ value: 'driver', label: t('driver') }, { value: 'incharge', label: t('incharge') }, { value: 'operator', label: t('operator') }]}
+          options={[{ value: 'driver', label: t('driver') }, { value: 'incharge', label: t('incharge') }, { value: 'guard', label: t('guard') }, { value: 'operator', label: t('operator') }]}
         />
       )}
 
@@ -123,7 +125,9 @@ export default function OpsLogin() {
           <Field label={t('phone')} value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="98XXXXXXXX" />
           <Field label={t('pin')} value={pin} onChangeText={setPin} keyboardType="number-pad" secureTextEntry maxLength={6} />
           <Button title={t('signIn')} kind="amber" onPress={doSignIn} loading={busy} />
-          {kind === 'incharge'
+          {kind === 'guard'
+            ? <Muted style={{ textAlign: 'center', marginTop: 14 }}>Forgot your PIN? Ask your supervisor or the warehouse in-charge to set a new one.</Muted>
+            : kind === 'incharge'
             ? <Muted style={{ textAlign: 'center', marginTop: 14 }}>Forgot your PIN? Ask the KTM-WDC admin to set a new one.</Muted>
             : <Link text={t('forgotPin')} onPress={() => setMode('forgot')} />}
           {kind === 'driver' && (

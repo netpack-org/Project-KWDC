@@ -41,6 +41,8 @@ app.include_router(incharge.router)
 app.include_router(incharge_tools.router)
 app.include_router(inbound_assist.router)
 app.include_router(app_home.router)
+from backend.routers import guard as guard_router  # noqa: E402
+app.include_router(guard_router.router)
 import backend.services.push_service  # noqa: E402,F401  (phone push + freight trip progress)
 app.include_router(fleet.router)
 app.include_router(insurance.router)

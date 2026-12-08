@@ -43,7 +43,7 @@ async function allowed() {
 
 /** Ask for permission and tell the server this phone's push address. Silent if anything is missing. */
 export async function registerPush(session) {
-  if (!session || session.kind === 'operator') return;
+  if (!session || session.kind === 'operator' || session.kind === 'guard') return;
   await initNotifications();
   if (!(await allowed())) return;
   try {

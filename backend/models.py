@@ -872,12 +872,18 @@ class GuardPersonnel(Base):
     __tablename__ = "guard_personnel"
 
     id = Column(Integer, primary_key=True, index=True)
-    agency_id = Column(Integer, ForeignKey("security_agencies.id"), nullable=False)
+    # Empty for in-house guards added by the warehouse in-charge or KTM-WDC admin
+    agency_id = Column(Integer, ForeignKey("security_agencies.id"), nullable=True)
     guard_name = Column(String(255), nullable=False)
     phone_number = Column(String(50), nullable=False)
     assigned_warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=True)
     shift_type = Column(String(50), default="DAY")
     is_active = Column(Boolean, default=True)
+    # KTM-WDC Ops app sign-in (mobile number + PIN, stored hashed)
+    login_pin_hash = Column(String(255), nullable=True)
+    profile_photo_url = Column(String(500), nullable=True)
+    added_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    last_login_at = Column(DateTime, nullable=True)
 
     agency = relationship("SecurityAgency", back_populates="guards")
     incidents = relationship("IncidentReport", back_populates="guard")
@@ -1634,3 +1640,17 @@ class PushToken(Base):
     app = Column(String(20), nullable=True)          # client / ops
     platform = Column(String(20), nullable=True)     # android / ios
     updated_at = Column(DateTime, default=datetime.utcnow)
+
+class GuardGateLog(Base):
+    """What a security guard did at the gate in the Ops app (let in, let out, refused, sticker checked, SOS)."""
+    __tablename__ = "guard_gate_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    guard_id = Column(Integer, ForeignKey("guard_personnel.id"), nullable=False, index=True)
+    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False, index=True)
+    action = Column(String(30), nullable=False)      # LET_IN, LET_OUT, REFUSED, STICKER_OK, STICKER_WRONG_SITE, NO_PASS, SOS
+    gate_pass_id = Column(Integer, ForeignKey("gate_passes.id"), nullable=True)
+    code = Column(String(255), nullable=True)
+    vehicle_plate = Column(String(50), nullable=True)
+    note = Column(String(500), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)

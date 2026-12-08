@@ -3,7 +3,7 @@ import { Alert, Linking, View } from 'react-native';
 import { get, post } from '../../api/client';
 import { useApp } from '../../context';
 import {
-  Avatar, Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, P, Row, Screen, useLoad,
+  Avatar, Badge, Banner, Button, C, Card, Choice, Field, FormModal, H2, LoadState, Muted, P, Row, Screen, useLoad,
 } from '../../ui/kit';
 import { getHere } from '../../ui/location';
 import { PhotoField, takeAndUpload } from '../../ui/photo';
@@ -40,11 +40,12 @@ export default function InchargeShift({ site, picker }) {
   return (
     <Screen>
       {picker}
-      <Choice value={view} onChange={setView} options={[{ value: 'shift', label: 'My shift' }, { value: 'visitors', label: 'Visitors' }, { value: 'notes', label: 'Handover notes' }]} />
+      <Choice value={view} onChange={setView} options={[{ value: 'shift', label: 'My shift' }, { value: 'visitors', label: 'Visitors' }, { value: 'notes', label: 'Handover notes' }, { value: 'guards', label: 'Guards' }]} />
       {!site ? <Muted>You are not assigned to a warehouse yet.</Muted>
         : view === 'shift' ? <MyShift site={site} />
           : view === 'visitors' ? <Visitors key={siteId(site)} site={site} />
-            : <Handovers key={siteId(site)} site={site} />}
+            : view === 'guards' ? <Guards key={siteId(site)} site={site} />
+              : <Handovers key={siteId(site)} site={site} />}
       <View style={{ height: 70 }} />
     </Screen>
   );
@@ -255,5 +256,74 @@ function Visitors({ site }) {
         </Card>
       ))}
     </>
+  );
+}
+
+/* ---------------- Security guards at this warehouse ---------------- */
+function Guards({ site }) {
+  const q = useLoad(() => get('/api/guard/manage'));
+  const [adding, setAdding] = useState(false);
+  const [pinFor, setPinFor] = useState(null);
+  const wid = siteId(site);
+  const list = ((q.data && q.data.guards) || []).filter((g) => g.warehouse_id === wid);
+  async function toggle(g) {
+    try { const r = await post(`/api/guard/manage/${g.id}/active`, { is_active: !g.is_active }); Alert.alert('Saved', r.message); q.reload(); }
+    catch (e) { Alert.alert('Could not save', e.message); }
+  }
+  return (
+    <View>
+      <Muted style={{ marginBottom: 8 }}>Guards sign in to this Ops app with their mobile number and the PIN you set. They can scan gate passes, let goods in or out, and send SOS.</Muted>
+      <Button kind="amber" title="+ Add a guard" onPress={() => setAdding(true)} style={{ marginBottom: 10 }} />
+      <LoadState q={q} empty={!list.length} emptyText="No guards at this warehouse yet." />
+      {list.map((g) => (
+        <Card key={g.id}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <P style={{ fontWeight: '800' }}>{g.full_name}</P>
+            <Badge text={g.is_active ? 'ACTIVE' : 'OFF'} />
+          </View>
+          <Row label="Mobile" value={g.phone_number} />
+          <Row label="Shift" value={g.shift_type} />
+          <Row label="From" value={g.agency_name} />
+          <Row label="Last seen" value={g.last_seen || '-'} />
+          {!g.has_pin ? <Banner kind="warn">No app PIN yet - set one so they can sign in.</Banner> : null}
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Button small kind="light" title="📞 Call" onPress={() => Linking.openURL(`tel:${g.phone_number}`)} style={{ flex: 1 }} />
+            <Button small kind="light" title="Set PIN" onPress={() => setPinFor(g)} style={{ flex: 1 }} />
+            <Button small kind={g.is_active ? 'ghost' : 'green'} title={g.is_active ? 'Switch off' : 'Switch on'} onPress={() => toggle(g)} style={{ flex: 1 }} />
+          </View>
+        </Card>
+      ))}
+      <FormModal
+        visible={adding} title="Add a guard"
+        note={`They will work at ${site.title}.`}
+        fields={[
+          { key: 'name', label: 'Full name', autoCapitalize: 'words' },
+          { key: 'phone', label: 'Mobile number', keyboardType: 'phone-pad' },
+          { key: 'pin', label: 'App PIN (4-6 digits)', keyboardType: 'number-pad', secure: true },
+          { key: 'shift', label: 'Shift (DAY or NIGHT)', default: 'DAY', autoCapitalize: 'characters' },
+        ]}
+        submitLabel="Add guard"
+        onClose={() => setAdding(false)}
+        onSubmit={async (v) => {
+          const r = await post('/api/guard/manage', { full_name: (v.name || '').trim(), phone_number: (v.phone || '').trim(), pin: (v.pin || '').trim(),
+            warehouse_id: wid, shift_type: (v.shift || 'DAY').trim().toUpperCase() === 'NIGHT' ? 'NIGHT' : 'DAY' });
+          setAdding(false);
+          Alert.alert('Guard added', r.message);
+          q.reload();
+        }}
+      />
+      <FormModal
+        visible={!!pinFor} title={`New PIN for ${pinFor ? pinFor.full_name : ''}`}
+        fields={[{ key: 'pin', label: 'App PIN (4-6 digits)', keyboardType: 'number-pad', secure: true }]}
+        submitLabel="Save PIN"
+        onClose={() => setPinFor(null)}
+        onSubmit={async (v) => {
+          const r = await post(`/api/guard/manage/${pinFor.id}/pin`, { pin: (v.pin || '').trim() });
+          setPinFor(null);
+          Alert.alert('Saved', r.message);
+          q.reload();
+        }}
+      />
+    </View>
   );
 }

@@ -229,6 +229,10 @@ def ensure_db_schema_extensions():
         for _t in ("users", "drivers", "equipment_operators"):
             add_col_if_missing(_t, "profile_photo_url", "VARCHAR(500)")
         add_col_if_missing("users", "login_pin_hash", "VARCHAR(255)")
+        add_col_if_missing("guard_personnel", "login_pin_hash", "VARCHAR(255)")
+        add_col_if_missing("guard_personnel", "profile_photo_url", "VARCHAR(500)")
+        add_col_if_missing("guard_personnel", "added_by_user_id", "INTEGER")
+        add_col_if_missing("guard_personnel", "last_login_at", "TIMESTAMP")
         for _t in ("dispatch_orders", "equipment_jobs"):
             add_col_if_missing(_t, "client_payment_status", "VARCHAR(20) DEFAULT 'UNPAID'")
             add_col_if_missing(_t, "client_payment_method", "VARCHAR(30)")
@@ -244,6 +248,11 @@ def ensure_db_schema_extensions():
             try:
                 with engine.begin() as conn:
                     conn.execute(text("ALTER TABLE media_assets ALTER COLUMN data_base64 DROP NOT NULL"))
+            except Exception:
+                pass
+            try:   # in-house guards have no security agency
+                with engine.begin() as conn:
+                    conn.execute(text("ALTER TABLE guard_personnel ALTER COLUMN agency_id DROP NOT NULL"))
             except Exception:
                 pass
     except Exception as e:

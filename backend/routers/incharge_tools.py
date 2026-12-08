@@ -614,6 +614,21 @@ def sos(payload: SosRequest, current_user: User = Depends(require_roles(INCHARGE
             "emergency_numbers": EMERGENCY_NUMBERS}
 
 
+class SosDetails(BaseModel):
+    kind: str = "OTHER"
+    note: Optional[str] = None
+
+
+@router.post("/sos/{incident_id}/details")
+def sos_details(incident_id: int, payload: SosDetails, current_user: User = Depends(require_roles(INCHARGE)), db: Session = Depends(get_db)):
+    """After the SOS went out (held for 3 seconds): what kind of emergency it is, and a short note."""
+    from backend.routers.guard import add_sos_details
+    rep = db.query(IncidentReport).filter(IncidentReport.id == incident_id, IncidentReport.incharge_id == current_user.id).first()
+    if not rep:
+        raise HTTPException(status_code=404, detail="SOS not found.")
+    return add_sos_details(db, rep, payload.kind, (payload.note or "")[:500], f"in-charge {current_user.full_name}")
+
+
 # =====================================================================
 # 10. Visitor log
 # =====================================================================
