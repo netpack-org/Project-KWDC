@@ -169,6 +169,8 @@ def get_admin_overview_summary(
         "bookings_count": db.query(func.count(WarehouseRequest.id)).scalar() or 0,
         "active_leases": int(active_leases_count),
         "total_contracted_sqft": float(total_contracted_sqft),
+        "gross_monthly_volume_npr": float(db.query(func.coalesce(func.sum(WarehouseRequest.total_monthly_bill), 0.0))
+                                          .filter(WarehouseRequest.status.in_(active_statuses)).scalar() or 0.0),
         "owners_count": db.query(func.count(User.id)).filter(User.role == UserRole.PROPERTY_OWNER).scalar() or 0,
         "clients_count": db.query(func.count(User.id)).filter(User.role == UserRole.COMMERCIAL_CLIENT).scalar() or 0,
         "expiring_leases_count": int(expiring_count),

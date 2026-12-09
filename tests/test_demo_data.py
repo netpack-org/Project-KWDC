@@ -78,6 +78,8 @@ def test_add_sign_in_and_remove_test_data():
     assert client.post("/api/admin/test-data/more", headers=adm).status_code == 409
     assert client.get("/api/admin/test-data", headers=adm).json()["test_warehouses"] == 100
     assert client.get("/api/demo-media/warehouse/balaju-godown-1.png").status_code == 200
+    ov = client.get("/api/admin/overview-summary", headers=adm).json()
+    assert ov["active_leases"] >= 6 and ov["gross_monthly_volume_npr"] > 0
 
     # The system never emails or texts them
     from backend.services.email_service import send_email_via_brevo
