@@ -47,6 +47,10 @@ from backend.routers import stock_labels as stock_labels_router  # noqa: E402
 app.include_router(stock_labels_router.router)
 from backend.routers import demo_data as demo_data_router  # noqa: E402
 app.include_router(demo_data_router.router)
+from backend.routers import ops_login as ops_login_router  # noqa: E402
+app.include_router(ops_login_router.router)
+from backend.routers import freight_rates as freight_rates_router  # noqa: E402
+app.include_router(freight_rates_router.router)
 import backend.services.push_service  # noqa: E402,F401  (phone push + freight trip progress)
 app.include_router(fleet.router)
 app.include_router(insurance.router)

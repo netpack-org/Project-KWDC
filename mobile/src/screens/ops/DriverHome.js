@@ -276,13 +276,14 @@ function JobsTab() {
           <Row label="Distance" value={j.total_distance_km ? `${j.total_distance_km} km` : '-'} />
           <Row label="Fare" value={money(j.client_offered_fare_npr || j.agreed_fare_npr || j.benchmark_fare_npr)} strong />
           <Row label="You keep" value={money(j.net_retained_npr)} />
+          {j.offered_to_me ? <Banner kind="warn">The client picked your vehicle at your price. Accept within {Math.ceil((j.offer_seconds_left || 0) / 60)} min.</Banner> : null}
           {j.my_counter_offer ? <Banner kind="info">Your offer is waiting for the client.</Banner> : (
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <Button small kind="green" title="Accept" style={{ flex: 1 }} onPress={async () => {
                 if (await confirm('Accept job?', j.order_number)) act(() => post(`/api/fleet/driver/jobs/${j.id || j.order_id}/accept`));
               }} />
-              {j.can_bid !== false && <Button small kind="light" title="Offer fare" style={{ flex: 1 }} onPress={() => setCounter(j)} />}
-              <Button small kind="light" title="Skip" style={{ flex: 1 }} onPress={() => act(() => post(`/api/fleet/driver/jobs/${j.id || j.order_id}/decline`))} />
+              {j.can_bid !== false && j.can_counter_offer !== false && <Button small kind="light" title="Offer fare" style={{ flex: 1 }} onPress={() => setCounter(j)} />}
+              <Button small kind="light" title={j.offered_to_me ? 'Decline' : 'Skip'} style={{ flex: 1 }} onPress={() => act(() => post(`/api/fleet/driver/jobs/${j.id || j.order_id}/decline`))} />
             </View>
           )}
         </Card>
@@ -372,6 +373,7 @@ function MeTab() {
         <Row label="Vehicle" value={u.assigned_vehicle_plate || 'Not assigned'} />
         <Row label="Company" value={u.fleet_company_name} />
       </Card>
+      {u.driver_mode !== 'COMMERCIAL_3PL' ? <Button kind="amber" title="My prices" onPress={() => push('RateCards', { title: 'My prices' })} style={{ marginBottom: 10 }} /> : null}
       <Button kind="light" title={t('profile')} onPress={() => push('Profile', { title: t('profile') })} />
     </Screen>
   );

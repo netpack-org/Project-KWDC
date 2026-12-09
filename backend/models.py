@@ -408,6 +408,8 @@ class Vehicle(Base):
     
     payload_capacity_kg = Column(Float, nullable=False) # e.g. 30kg for bike, 10000kg for hauler
     volume_capacity_cft = Column(Float, default=0.0)
+    fuel_type = Column(String(20), default="DIESEL")   # PETROL, DIESEL, EV, CNG
+    ev_range_km = Column(Float, nullable=True)         # EV only: km on one full charge (longer jobs are not offered)
     is_verified = Column(Boolean, default=False)
     is_available = Column(Boolean, default=True)
 
@@ -518,6 +520,13 @@ class DispatchOrder(Base):
     client_rating = Column(Integer, nullable=True)
     client_rating_note = Column(String(300), nullable=True)
     rated_at = Column(DateTime, nullable=True)
+    # Owner-set fares (2026-12): the client picks a priced vehicle; its owner / driver accepts or declines (10 min)
+    pricing_mode = Column(String(20), nullable=True)        # RATE_CARD, or NULL for old open-offer orders
+    offered_vehicle_id = Column(Integer, nullable=True)     # the vehicle the booking is waiting on now
+    offer_expires_at = Column(DateTime, nullable=True)
+    offer_state = Column(String(20), nullable=True)         # WAITING, ACCEPTED, NONE_ACCEPTED
+    offer_queue_json = Column(Text, nullable=True)          # next vehicles to ask (same price or cheaper)
+    rate_options_json = Column(Text, nullable=True)         # loading help / night, as chosen by the client
     created_at = Column(DateTime, default=datetime.utcnow)
 
     client = relationship("User", foreign_keys=[client_id], back_populates="dispatch_orders_as_client")
@@ -1665,3 +1674,38 @@ class GuardGateLog(Base):
     vehicle_plate = Column(String(50), nullable=True)
     note = Column(String(500), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+class FreightRateCard(Base):
+    """An owner's own freight prices for one vehicle size (shared by their vehicles of that size),
+    or for one vehicle (vehicle_id set = override). KTM-WDC sets no fares; it only watches them."""
+    __tablename__ = "freight_rate_cards"
+
+    id = Column(Integer, primary_key=True, index=True)
+    owner_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    vehicle_category = Column(String(40), nullable=False)
+    vehicle_id = Column(Integer, ForeignKey("vehicles.id"), nullable=True)
+    min_fare_npr = Column(Float, nullable=False)        # minimum fare, covers the first min_km
+    min_km = Column(Float, default=5.0)
+    per_km_npr = Column(Float, nullable=False)          # after the first min_km
+    waiting_per_hour_npr = Column(Float, default=0.0)
+    full_day_npr = Column(Float, nullable=True)         # optional full-day hire
+    loading_help_npr = Column(Float, nullable=True)     # optional loading / unloading help
+    night_extra_pct = Column(Float, nullable=True)      # optional night extra (%)
+    locked_until = Column(DateTime, nullable=True)      # 24 h after a save (once the vehicle is approved)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow)
+
+
+class FreightRateChange(Base):
+    """History of every rate card save (for the owner and the admin Rate watch)."""
+    __tablename__ = "freight_rate_changes"
+
+    id = Column(Integer, primary_key=True, index=True)
+    card_id = Column(Integer, ForeignKey("freight_rate_cards.id"), nullable=False, index=True)
+    owner_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    vehicle_category = Column(String(40), nullable=False)
+    vehicle_id = Column(Integer, nullable=True)
+    old_json = Column(Text, nullable=True)
+    new_json = Column(Text, nullable=False)
+    changed_at = Column(DateTime, default=datetime.utcnow)

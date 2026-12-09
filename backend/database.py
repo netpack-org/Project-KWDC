@@ -254,6 +254,12 @@ def ensure_db_schema_extensions():
                                   "AND checked_in_at IS NULL AND stock_item_id IN (SELECT id FROM stock_items WHERE "
                                   "COALESCE(total_quantity, 0) = 0 AND COALESCE(reserved_quantity, 0) = 0 AND COALESCE(expected_quantity, 0) > 0)"))
         add_col_if_missing("gate_passes", "arrived_at", "TIMESTAMP")
+        # Owner-set fares
+        add_col_if_missing("vehicles", "fuel_type", "VARCHAR(20) DEFAULT 'DIESEL'")
+        add_col_if_missing("vehicles", "ev_range_km", "FLOAT")
+        for _col, _def in (("pricing_mode", "VARCHAR(20)"), ("offered_vehicle_id", "INTEGER"), ("offer_expires_at", "TIMESTAMP"),
+                           ("offer_state", "VARCHAR(20)"), ("offer_queue_json", "TEXT"), ("rate_options_json", "TEXT")):
+            add_col_if_missing("dispatch_orders", _col, _def)
         for _t in ("dispatch_orders", "equipment_jobs"):
             add_col_if_missing(_t, "client_payment_status", "VARCHAR(20) DEFAULT 'UNPAID'")
             add_col_if_missing(_t, "client_payment_method", "VARCHAR(30)")

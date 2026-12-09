@@ -3,7 +3,7 @@ import { Alert, Linking, Pressable, Text, View } from 'react-native';
 import { get, post } from '../../api/client';
 import { useApp } from '../../context';
 import {
-  Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, P, Row, Screen, Section, Thumb, confirm, money, useLoad,
+  Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, MultiChoice, P, Row, Screen, Section, Thumb, confirm, money, useLoad,
 } from '../../ui/kit';
 import { BankPayModal } from '../../ui/pay';
 import { PointMap } from '../../ui/map';
@@ -101,11 +101,12 @@ export function WarehouseDetail({ warehouse: w }) {
 
 /* ---------------- New freight order ---------------- */
 export function NewFreight({ onCreated }) {
-  const { pop, session } = useApp();
+  const { push, pop, session } = useApp();
+  const [extra, setExtra] = useState({ loading_help: false, night: false, full_day: false });
   const [f, setF] = useState({
     cargo_description: '', cargo_weight_kg: '', required_vehicle_category: 'MINI_TRUCK',
     pickup_address: '', pickup_contact_name: session.user.full_name || '', pickup_contact_phone: '',
-    destination_address: '', consignee_name: '', consignee_phone: '', estimated_distance_km: '', client_offered_fare_npr: '',
+    destination_address: '', consignee_name: '', consignee_phone: '', estimated_distance_km: '',
   });
   const [busy, setBusy] = useState(false);
   const set = (k) => (v) => setF((cur) => ({ ...cur, [k]: v }));
@@ -113,22 +114,9 @@ export function NewFreight({ onCreated }) {
   async function submit() {
     const need = ['cargo_description', 'pickup_address', 'pickup_contact_name', 'pickup_contact_phone', 'destination_address', 'consignee_name', 'consignee_phone'];
     if (need.some((k) => !String(f[k]).trim())) return Alert.alert('Missing details', 'Please fill in goods, pickup and delivery details.');
-    setBusy(true);
-    try {
-      const d = await post('/api/fleet/client-orders', {
-        ...f,
-        cargo_weight_kg: num(f.cargo_weight_kg),
-        estimated_distance_km: num(f.estimated_distance_km),
-        client_offered_fare_npr: num(f.client_offered_fare_npr),
-      });
-      Alert.alert('Order placed', d.message || 'Carriers will now see your order.');
-      if (onCreated) onCreated();
-      pop();
-    } catch (e) {
-      Alert.alert('Could not place order', e.message);
-    } finally {
-      setBusy(false);
-    }
+    const order = { ...f, cargo_weight_kg: num(f.cargo_weight_kg), estimated_distance_km: num(f.estimated_distance_km) };
+    pop();
+    push('PickVehicle', { title: 'Pick a vehicle', booking: { order, ...extra }, onDone: onCreated });
   }
 
   return (
@@ -152,8 +140,11 @@ export function NewFreight({ onCreated }) {
       </Card>
       <Card>
         <Field label="Distance (km, approx.)" value={f.estimated_distance_km} onChangeText={set('estimated_distance_km')} keyboardType="numeric" />
-        <Field label="Your offered fare (Rs.)" value={f.client_offered_fare_npr} onChangeText={set('client_offered_fare_npr')} keyboardType="numeric" hint="Optional. Carriers may accept it or send a counter offer. Freight has no VAT." />
-        <Button title="Place order" onPress={submit} loading={busy} />
+        <MultiChoice label="Extras (optional)" value={Object.keys(extra).filter((k) => extra[k])}
+          onChange={(vals) => setExtra({ loading_help: vals.includes('loading_help'), night: vals.includes('night'), full_day: vals.includes('full_day') })}
+          options={[{ value: 'loading_help', label: 'Loading help' }, { value: 'night', label: 'Night trip' }, { value: 'full_day', label: 'Full-day hire' }]} />
+        <Muted style={{ marginBottom: 8 }}>Next you see the vehicles that fit, each with its owner's own price. Freight has no VAT.</Muted>
+        <Button title="See vehicles and prices" onPress={submit} loading={busy} />
       </Card>
     </Screen>
   );
@@ -163,6 +154,7 @@ export function NewFreight({ onCreated }) {
 export function FreightDetail({ orderId }) {
   const q = useLoad(() => get('/api/fleet/client-orders'));
   const [pay, setPay] = useState(null);
+  const { push } = useApp();
   const o = (q.data || []).find((x) => x.id === orderId);
   if (!o) return <Screen onRefresh={q.reload} refreshing={q.loading}><LoadState q={q} empty emptyText="Order not found." /></Screen>;
   const st = String(o.status || '').toUpperCase();
@@ -204,6 +196,15 @@ export function FreightDetail({ orderId }) {
           {o.last_telemetry_at ? <Muted>Last location: {o.last_telemetry_at}</Muted> : null}
         </Card>
       ) : null}
+      {st === 'REQUESTED' && o.offer_state === 'WAITING' ? (
+        <Banner kind="info">Waiting for {o.offered_vehicle || 'the vehicle owner'} to accept ({Math.ceil((o.offer_seconds_left || 0) / 60)} min left). If they do not, we ask the next vehicle at the same price or cheaper.</Banner>
+      ) : null}
+      {st === 'REQUESTED' && o.offer_state === 'NONE_ACCEPTED' ? (
+        <Card>
+          <Banner kind="warn">The vehicles you chose could not take this trip.</Banner>
+          <Button kind="amber" title="Pick another vehicle" onPress={() => push('PickVehicle', { title: 'Pick a vehicle', orderId: o.id, onDone: q.reload })} />
+        </Card>
+      ) : null}
       {o.delivery_otp && st !== 'DELIVERED' ? (
         <Banner kind="info">Delivery code: {o.delivery_otp} — give this to the receiver. The driver needs it to finish delivery.</Banner>
       ) : null}
@@ -215,7 +216,7 @@ export function FreightDetail({ orderId }) {
           submit: async (ref) => (await post(`/api/finance/freight/${o.id}/submit-payment`, { payment_method: 'BANK_TRANSFER', payment_ref: ref })).message,
         })} />
       ) : null}
-      {(o.counter_offers || []).length ? (
+      {o.pricing_mode !== 'RATE_CARD' && (o.counter_offers || []).length ? (
         <Section title="Carrier offers">
           {o.counter_offers.map((off) => (
             <Card key={off.id}>

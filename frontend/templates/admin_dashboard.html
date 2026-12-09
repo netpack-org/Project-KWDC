@@ -181,6 +181,10 @@
               <span class="flex items-center gap-2.5"><i data-lucide="sliders" class="w-4 h-4"></i> <span data-i18n="nav_tariff">Freight Tariff &amp; Margin</span></span>
               <span id="badgeTariffMargin" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">10%</span>
             </button>
+
+            <button type="button" onclick="switchTab('rate-watch')" id="nav-rate-watch" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+              <span class="flex items-center gap-2.5"><i data-lucide="activity" class="w-4 h-4"></i> <span>Rate watch (owner fares)</span></span>
+            </button>
           </div>
         </div>
 
@@ -1310,6 +1314,49 @@
           </div>
         </section>
 
+        <!-- Rate watch: owners set their own freight prices; KTM-WDC only watches -->
+        <section id="view-rate-watch" class="hidden space-y-5">
+          <div class="bg-white rounded-2xl border border-slate-200 p-5">
+            <div class="flex items-center justify-between gap-3 flex-wrap">
+              <div>
+                <h3 class="font-bold text-navy text-lg">Rate watch</h3>
+                <p class="text-xs text-slate-500">Fleet owners and independent drivers set their own prices. KTM-WDC does not set or block them; this page only shows the market.</p>
+              </div>
+              <button type="button" onclick="loadRateWatch()" class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-bold">Refresh</button>
+            </div>
+            <p id="rwNoPrice" class="text-xs font-semibold text-amber-700 mt-3"></p>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 overflow-x-auto">
+            <h4 class="font-bold text-navy text-sm mb-2">Prices by vehicle size and fuel</h4>
+            <table class="w-full text-xs">
+              <thead class="text-slate-500 text-left"><tr>
+                <th class="py-2 pr-3">Size</th><th class="pr-3">Fuel</th><th class="pr-3">Owners</th>
+                <th class="pr-3">Per km: lowest / usual / highest</th><th class="pr-3">Minimum fare: lowest / usual / highest</th><th>Paid per km (90 days)</th>
+              </tr></thead>
+              <tbody id="rwTable"><tr><td colspan="6" class="py-4 text-slate-400">Loading…</td></tr></tbody>
+            </table>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div class="bg-white rounded-2xl border border-slate-200 p-5">
+              <h4 class="font-bold text-navy text-sm mb-2">Unusual prices (for a closer look only)</h4>
+              <div id="rwOutliers" class="space-y-2 text-xs"></div>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 p-5">
+              <h4 class="font-bold text-navy text-sm mb-2">Electric vs fuel (usual per km)</h4>
+              <div id="rwEv" class="space-y-2 text-xs"></div>
+              <h4 class="font-bold text-navy text-sm mt-4 mb-2">Monthly trend (usual per km)</h4>
+              <div id="rwTrend" class="space-y-1 text-xs"></div>
+            </div>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 overflow-x-auto">
+            <h4 class="font-bold text-navy text-sm mb-2">Recent price changes</h4>
+            <table class="w-full text-xs">
+              <thead class="text-slate-500 text-left"><tr><th class="py-2 pr-3">When</th><th class="pr-3">Owner</th><th class="pr-3">Size</th><th>Change</th></tr></thead>
+              <tbody id="rwChanges"></tbody>
+            </table>
+          </div>
+        </section>
+
         <!-- View 10: Freight Tariff Engine & Platform Margin Control Center (Option A) -->
         <section id="view-tariff-margin" class="hidden space-y-6">
           <!-- Formula HUD Banner -->
@@ -2427,6 +2474,7 @@
       'maintenance-holds': 'Warehouse Maintenance Hold & Space Freeze Manager',
       invoices: 'Nepal IRD Schedule 13 Electronic Tax Ledger',
       'tariff-margin': 'Freight Tariff Engine & Platform Margin Control Center',
+      'rate-watch': 'Rate watch: owner-set freight prices',
       'lien-auctions': '60-Day Lien Governance & Stock Liquidation Auctions',
       insurance: 'Cargo & Stock Insurance Underwriting Policies',
       users: 'Platform User Directory & Role-Based Access Control'
@@ -2468,6 +2516,33 @@
       } catch (e) {
         list.textContent = 'Could not load the checklist: ' + e.message;
       }
+    }
+
+    async function loadRateWatch() {
+      const rs = (n) => (n === null || n === undefined) ? '–' : 'Rs ' + Number(n).toLocaleString('en-IN');
+      const tb = document.getElementById('rwTable');
+      try {
+        const r = await fetch('/api/admin/rate-watch', { headers: getAuthHeaders() });
+        const d = await r.json();
+        if (!r.ok) { tb.innerHTML = `<tr><td colspan="6" class="py-4 text-red-600">${escapeHtml(d.detail || 'Could not load.')}</td></tr>`; return; }
+        document.getElementById('rwNoPrice').textContent = d.vehicles_without_price ? `${d.vehicles_without_price} approved vehicles have no price yet, so clients cannot book them.` : '';
+        tb.innerHTML = d.table.length ? d.table.map(t => `<tr class="border-t border-slate-100">
+            <td class="py-2 pr-3 font-semibold">${escapeHtml(t.label)}</td><td class="pr-3">${escapeHtml(t.fuel_type)}</td><td class="pr-3">${t.cards}</td>
+            <td class="pr-3 font-mono">${rs(t.per_km.lowest)} / <b>${rs(t.per_km.usual)}</b> / ${rs(t.per_km.highest)}</td>
+            <td class="pr-3 font-mono">${rs(t.min_fare.lowest)} / <b>${rs(t.min_fare.usual)}</b> / ${rs(t.min_fare.highest)}</td>
+            <td class="font-mono">${rs(t.paid_per_km_usual)}</td></tr>`).join('')
+          : '<tr><td colspan="6" class="py-4 text-slate-400">No owner has set prices yet.</td></tr>';
+        document.getElementById('rwOutliers').innerHTML = d.outliers.length ? d.outliers.map(o => `<div class="p-2 rounded-lg bg-amber-50 border border-amber-200">
+            <b>${escapeHtml(o.owner_name)}</b> · ${escapeHtml(o.label)} (${escapeHtml(o.fuel_type)}): ${rs(o.per_km_npr)}/km, ${escapeHtml(o.how)} (usual ${rs(o.usual_per_km)})</div>`).join('')
+          : '<p class="text-slate-400">Nothing unusual.</p>';
+        document.getElementById('rwEv').innerHTML = d.ev_vs_fuel.length ? d.ev_vs_fuel.map(e => `<div class="flex justify-between"><span>${escapeHtml(e.label)}</span><span class="font-mono">EV ${rs(e.ev_usual)} · fuel ${rs(e.fuel_usual)}</span></div>`).join('')
+          : '<p class="text-slate-400">Not enough electric and fuel vehicles of the same size yet.</p>';
+        document.getElementById('rwTrend').innerHTML = d.trend.length ? d.trend.map(m => `<div class="flex justify-between"><span>${escapeHtml(m.month)}</span><span class="font-mono">${rs(m.usual_per_km)} (${m.changes} changes)</span></div>`).join('') : '<p class="text-slate-400">No changes yet.</p>';
+        const fmt = (x) => x ? `${rs(x.min_fare_npr)} + ${rs(x.per_km_npr)}/km` : 'first price';
+        document.getElementById('rwChanges').innerHTML = d.recent_changes.map(c => `<tr class="border-t border-slate-100">
+            <td class="py-2 pr-3 font-mono">${escapeHtml(c.changed_at)}</td><td class="pr-3">${escapeHtml(c.owner_name)}</td><td class="pr-3">${escapeHtml(c.label)}${c.vehicle_id ? ' (one vehicle)' : ''}</td>
+            <td>${fmt(c.old)} → <b>${fmt(c.new)}</b></td></tr>`).join('');
+      } catch (e) { tb.innerHTML = `<tr><td colspan="6" class="py-4 text-red-600">Network error: ${escapeHtml(e.message)}</td></tr>`; }
     }
 
     async function loadTestDataStatus() {
@@ -2521,7 +2596,7 @@
 
     function switchTab(tabId) {
       currentAdminTab = tabId || 'overview';
-      const tabs = ['overview', 'pending', 'warehouses', 'bookings', 'client-requests', 'feature-requests', 'expiring-leases', 'owners', 'clients', 'notifications', 'incharges', 'logs', 'fleet-radar', 'vehicles', 'machineries', 'payouts', 'invoices', 'tariff-margin', 'maintenance-holds', 'lien-auctions', 'insurance', 'users', 'go-live', 'finance'];
+      const tabs = ['overview', 'pending', 'warehouses', 'bookings', 'client-requests', 'feature-requests', 'expiring-leases', 'owners', 'clients', 'notifications', 'incharges', 'logs', 'fleet-radar', 'vehicles', 'machineries', 'payouts', 'invoices', 'tariff-margin', 'rate-watch', 'maintenance-holds', 'lien-auctions', 'insurance', 'users', 'go-live', 'finance'];
       tabs.forEach(t => {
         const view = document.getElementById(`view-${t}`);
         const nav = document.getElementById(`nav-${t}`);
@@ -2572,6 +2647,8 @@
         loadMaintenanceHolds();
       } else if (tabId === 'invoices') {
         loadInvoices();
+      } else if (tabId === 'rate-watch') {
+        loadRateWatch();
       } else if (tabId === 'tariff-margin') {
         loadFareTariffConfig();
         loadAdminRateGuidance();

@@ -478,6 +478,9 @@ def get_dispatch_orders(
             detail="KYC Verification Required: Individual Drivers must submit Driving License, Citizenship/NID, Vehicle details & Bluebook and receive SuperAdmin approval before viewing available jobs."
         )
 
+    from backend.routers import freight_rates as fr
+    fr.advance_expired_offers(db)
+    my_vids = [v.id for v in db.query(Vehicle).filter(Vehicle.fleet_partner_id == current_user.id).all()]
     orders = db.query(DispatchOrder).filter(
         (DispatchOrder.fleet_partner_id == current_user.id) |
         (DispatchOrder.status == FreightStatus.REQUESTED)
@@ -485,6 +488,9 @@ def get_dispatch_orders(
 
     results = []
     for o in orders:
+        if (o.pricing_mode == "RATE_CARD" and o.status == FreightStatus.REQUESTED
+                and not fr.is_offered_to(o, my_vids)):
+            continue  # a priced booking is only shown to the owner of the vehicle the client picked
         stop = o.stops[0] if o.stops else None
         counter_count = len(o.counter_offers) if o.counter_offers else 0
         my_offer = None
@@ -529,7 +535,10 @@ def get_dispatch_orders(
             "my_counter_offer": my_offer,
             "created_at": o.created_at.strftime("%I:%M %p, %b %d") if o.created_at else "Active",
             "tare_weight_kg": 3200,
-            "net_cargo_kg": getattr(o, 'cargo_weight_kg', 4500.0) or 4500.0
+            "net_cargo_kg": getattr(o, 'cargo_weight_kg', 4500.0) or 4500.0,
+            **fr.offer_fields(o),
+            "offered_to_me": fr.is_offered_to(o, my_vids),
+            "offered_vehicle_plate": next((v.license_plate for v in [db.query(Vehicle).filter(Vehicle.id == o.offered_vehicle_id).first()] if v), None) if o.offered_vehicle_id else None,
         })
     return results
 
@@ -571,6 +580,17 @@ def accept_dispatch_order(
             detail=f"This dispatch job is already in '{order.status.value}' status and cannot be claimed again."
         )
 
+    from backend.routers import freight_rates as fr
+    rate_card = order.pricing_mode == "RATE_CARD"
+    if rate_card:
+        my_vids = [v.id for v in db.query(Vehicle).filter(Vehicle.fleet_partner_id == current_user.id).all()]
+        if not fr.is_offered_to(order, my_vids):
+            raise HTTPException(status_code=403, detail="This booking is for another vehicle, or its 10 minutes are over.")
+        vehicle_id = order.offered_vehicle_id
+        if not driver_id:
+            d0 = db.query(Driver).filter(Driver.assigned_vehicle_id == vehicle_id, Driver.is_active == True).first()  # noqa: E712
+            driver_id = d0.id if d0 else None
+
     # Auto-resolve vehicle & driver for Independent Owner if not passed
     veh_id = vehicle_id
     drv_id = driver_id
@@ -589,6 +609,8 @@ def accept_dispatch_order(
         order.vehicle_id = veh_id
     if drv_id:
         order.driver_id = drv_id
+    if rate_card:
+        fr.mark_accepted(order)
 
     # Generate Delivery OTP if missing
     if not getattr(order, 'delivery_otp', None):
@@ -616,6 +638,8 @@ def submit_counter_offer(
     order = db.query(DispatchOrder).filter(DispatchOrder.id == order_id).first()
     if not order:
         raise HTTPException(status_code=404, detail="Dispatch order not found.")
+    if order.pricing_mode == "RATE_CARD":
+        raise HTTPException(status_code=400, detail=NO_BARGAIN)
     if order.status != FreightStatus.REQUESTED:
         raise HTTPException(
             status_code=400,
@@ -1461,15 +1485,21 @@ def get_driver_available_jobs(
         ).all()
     }
 
+    from backend.routers import freight_rates as fr
+    fr.advance_expired_offers(db)
     open_orders = (db.query(DispatchOrder).filter(DispatchOrder.status == FreightStatus.REQUESTED)
                    .order_by(DispatchOrder.id.desc()).limit(300).all())
+    my_vids = [veh.id] if veh else []
 
     jobs = []
     shown = set()
     for o in open_orders:
-        if o.id in dismissed_ids:
+        offered = fr.is_offered_to(o, my_vids)
+        if o.pricing_mode == "RATE_CARD" and not offered:
+            continue  # priced bookings go only to the vehicle the client picked
+        if o.id in dismissed_ids and not offered:
             continue
-        if not _vehicle_fits(veh, o):
+        if not offered and not _vehicle_fits(veh, o):
             continue
         shown.add(o.id)
         stop = o.stops[0] if o.stops else None
@@ -1500,10 +1530,12 @@ def get_driver_available_jobs(
                 "offer_id": my_offer.id,
                 "offered_fare_npr": my_offer.offered_fare_npr,
                 "status": my_offer.status
-            } if my_offer else None
+            } if my_offer else None,
+            **fr.offer_fields(o),
+            "offered_to_me": offered,
         })
 
-    jobs.sort(key=lambda j: (not j["exact_vehicle"], -j["id"]))
+    jobs.sort(key=lambda j: (not j["offered_to_me"], not j["exact_vehicle"], -j["id"]))
     return {
         "driver_mode": driver_mode,
         "can_bid": True,
@@ -1513,6 +1545,8 @@ def get_driver_available_jobs(
         "jobs": jobs
     }
 
+
+NO_BARGAIN = "This booking uses your own price card. There is no bargaining: accept it or decline it."
 
 VEHICLE_SIZE = ["TWO_WHEELER", "THREE_WHEELER", "MINI_TRUCK", "MEDIUM_PICKUP", "SIX_WHEELER", "TEN_WHEELER", "CONTAINER_TRAILER"]
 VEHICLE_LABEL = {"TWO_WHEELER": "Bike", "THREE_WHEELER": "Tempo", "MINI_TRUCK": "Mini truck", "MEDIUM_PICKUP": "Pickup",
@@ -1573,13 +1607,20 @@ def independent_driver_accept_job(
         raise HTTPException(status_code=404, detail="Dispatch order not found.")
     if order.status != FreightStatus.REQUESTED:
         raise HTTPException(status_code=400, detail=f"Job already {order.status.value}.")
-    if not _vehicle_fits(current_driver.assigned_vehicle, order):
+    from backend.routers import freight_rates as fr
+    rate_card = order.pricing_mode == "RATE_CARD"
+    if rate_card:
+        if not fr.is_offered_to(order, [current_driver.assigned_vehicle_id]):
+            raise HTTPException(status_code=403, detail="This booking is for another vehicle, or its 10 minutes are over.")
+    elif not _vehicle_fits(current_driver.assigned_vehicle, order):
         raise HTTPException(status_code=400, detail="Your vehicle does not fit this job (wrong vehicle type or too heavy).")
 
     order.fleet_partner_id = current_driver.fleet_partner_id
     order.driver_id = current_driver.id
     order.vehicle_id = current_driver.assigned_vehicle_id
     order.status = FreightStatus.ASSIGNED
+    if rate_card:
+        fr.mark_accepted(order)
     if not getattr(order, "delivery_otp", None):
         order.delivery_otp = f"{random.randint(1000, 9999)}"
     db.commit()
@@ -1601,6 +1642,8 @@ def independent_driver_counter_offer(
     order = db.query(DispatchOrder).filter(DispatchOrder.id == order_id).first()
     if not order:
         raise HTTPException(status_code=404, detail="Dispatch order not found.")
+    if order.pricing_mode == "RATE_CARD":
+        raise HTTPException(status_code=400, detail=NO_BARGAIN)
     if order.status != FreightStatus.REQUESTED:
         raise HTTPException(status_code=400, detail=f"Order is {order.status.value} and no longer open.")
 
@@ -1643,6 +1686,11 @@ def independent_driver_decline_job(
     db: Session = Depends(get_db)
 ):
     _require_independent_driver(current_driver)
+    from backend.routers import freight_rates as fr
+    o = db.query(DispatchOrder).filter(DispatchOrder.id == order_id).first()
+    if o and fr.is_offered_to(o, [current_driver.assigned_vehicle_id]):
+        fr.move_to_next(db, o, "declined")
+        return {"message": "Declined. The booking goes to the next vehicle.", "order_id": order_id}
     exists = db.query(DriverDismissedOrder).filter(
         DriverDismissedOrder.driver_id == current_driver.id,
         DriverDismissedOrder.order_id == order_id
@@ -2048,6 +2096,8 @@ def get_client_dispatch_orders(
     db: Session = Depends(get_db)
 ):
     """Retrieves all freight orders requested by current commercial client with incoming counter-offers."""
+    from backend.routers import freight_rates as fr
+    fr.advance_expired_offers(db)
     orders = db.query(DispatchOrder).filter(
         DispatchOrder.client_id == current_user.id
     ).order_by(DispatchOrder.id.desc()).all()
@@ -2125,7 +2175,18 @@ def get_client_dispatch_orders(
             "created_at": o.created_at.strftime("%Y-%m-%d %H:%M") if o.created_at else "Today",
             "client_payment_status": o.client_payment_status or "UNPAID",
             "client_payment_ref": o.client_payment_ref,
+            **fr.offer_fields(o),
+            "offered_vehicle": _offered_desc(db, o.offered_vehicle_id) if o.offer_state == "WAITING" else None,
         })
 
     return results
+
+
+def _offered_desc(db: Session, vid) -> Optional[str]:
+    v = db.query(Vehicle).filter(Vehicle.id == vid).first() if vid else None
+    if not v:
+        return None
+    p = v.fleet_partner
+    who = (p.full_name if getattr(p, "fleet_operator_type", None) == "INDEPENDENT_OWNER" else (p.company_name or p.full_name)) if p else ""
+    return f"{v.model_name} ({who})"
 

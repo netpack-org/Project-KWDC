@@ -38,7 +38,14 @@ function JobsTab({ fleet }) {
   const vehicles = (fleet.data && fleet.data.vehicles) || [];
   const drivers = (fleet.data && fleet.data.drivers) || [];
   const list = q.data || [];
-  const open = list.filter((o) => String(o.status).toUpperCase() === 'REQUESTED');
+  const open = list.filter((o) => String(o.status).toUpperCase() === 'REQUESTED' && !o.offered_to_me);
+  const forMe = list.filter((o) => String(o.status).toUpperCase() === 'REQUESTED' && o.offered_to_me);
+
+  async function decline(o) {
+    if (!(await confirm('Decline booking?', `${o.order_number} goes to the next vehicle.`))) return;
+    try { const r = await post(`/api/freight/offers/${o.id}/decline`); Alert.alert('Declined', r.message); q.reload(); }
+    catch (e) { Alert.alert('Could not decline', e.message); }
+  }
   const mine = list.filter((o) => String(o.status).toUpperCase() !== 'REQUESTED');
 
   function start(order, mode) {
@@ -83,6 +90,25 @@ function JobsTab({ fleet }) {
   return (
     <Screen onRefresh={() => { q.reload(); fleet.reload(); }} refreshing={q.loading}>
       <LoadState q={q} empty={!list.length} emptyText="No freight jobs right now. Pull down to refresh." />
+      {forMe.length ? <H2>Booked for your vehicles</H2> : null}
+      {forMe.map((o) => (
+        <Card key={o.id} style={{ borderColor: '#f59e0b', borderWidth: 2 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <P style={{ fontWeight: '800' }}>{o.order_number}</P>
+            <Badge text={`${Math.ceil((o.offer_seconds_left || 0) / 60)} MIN LEFT`} />
+          </View>
+          <Muted numberOfLines={2}>{o.pickup_address} → {o.delivery_address}</Muted>
+          <Row label="Vehicle picked" value={o.offered_vehicle_plate || '-'} />
+          <Row label="Goods" value={`${o.cargo_description || '-'} ${o.cargo_weight_kg ? `(${o.cargo_weight_kg} kg)` : ''}`} />
+          <Row label="Distance" value={o.total_distance_km ? `${o.total_distance_km} km` : '-'} />
+          <Row label="Your price" value={money(o.agreed_fare_npr)} strong />
+          <Row label="You keep" value={money(o.net_fleet_earnings_npr)} />
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Button small kind="green" title="Accept" onPress={() => start(o, 'accept')} style={{ flex: 1 }} />
+            <Button small kind="light" title="Decline" onPress={() => decline(o)} style={{ flex: 1 }} />
+          </View>
+        </Card>
+      ))}
       {mine.length ? <H2>My trips</H2> : null}
       {mine.map((o) => (
         <Card key={o.id}>
@@ -112,7 +138,7 @@ function JobsTab({ fleet }) {
           {o.my_counter_offer ? <Banner kind="info">Your offer: {money(o.my_counter_offer.offered_fare_npr || o.offered_fare_npr)} — waiting for client</Banner> : (
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <Button small kind="green" title="Accept" onPress={() => start(o, 'accept')} style={{ flex: 1 }} />
-              <Button small kind="light" title="Offer other fare" onPress={() => start(o, 'counter')} style={{ flex: 1 }} />
+              {o.can_counter_offer !== false && <Button small kind="light" title="Offer other fare" onPress={() => start(o, 'counter')} style={{ flex: 1 }} />}
             </View>
           )}
         </Card>
@@ -122,7 +148,8 @@ function JobsTab({ fleet }) {
         <Card style={{ borderColor: '#f59e0b', borderWidth: 2 }}>
           <H2>{{ counter: 'Your fare offer', assign: 'Change driver / vehicle', breakdown: 'Breakdown: send another truck', accept: 'Accept job' }[accepting.mode]} — {accepting.order.order_number}</H2>
           {accepting.mode === 'breakdown' ? <Muted style={{ marginBottom: 8 }}>The goods move to the new truck and driver. The client and KTM-WDC are told.</Muted> : null}
-          {vehicles.length ? <Choice label="Vehicle" value={sel.vehicle_id} onChange={(v) => setSel({ ...sel, vehicle_id: v })} options={vehicles.map((v) => ({ value: v.id, label: v.license_plate }))} /> : <Banner kind="warn">Add a vehicle in the Fleet tab first.</Banner>}
+          {accepting.order.offered_to_me && accepting.mode === 'accept' ? <Muted style={{ marginBottom: 6 }}>The client picked {accepting.order.offered_vehicle_plate}. Choose who drives it.</Muted> : null}
+          {(accepting.order.offered_to_me && accepting.mode === 'accept') ? null : vehicles.length ? <Choice label="Vehicle" value={sel.vehicle_id} onChange={(v) => setSel({ ...sel, vehicle_id: v })} options={vehicles.map((v) => ({ value: v.id, label: v.license_plate }))} /> : <Banner kind="warn">Add a vehicle in the Fleet tab first.</Banner>}
           {drivers.length ? <Choice label="Driver" value={sel.driver_id} onChange={(v) => setSel({ ...sel, driver_id: v })} options={drivers.map((d) => ({ value: d.id, label: d.full_name }))} /> : <Banner kind="warn">Add a driver in the Fleet tab first.</Banner>}
           {accepting.mode === 'breakdown' && (
             <Field label="What happened? *" value={sel.note} onChangeText={(v) => setSel({ ...sel, note: v })} placeholder="e.g. Engine failure near Naubise" />
@@ -249,7 +276,8 @@ function FleetMore() {
   const { push, t } = useApp();
   return (
     <Screen>
-      <Button kind="amber" title="Fleet map" onPress={() => push('FleetMap', { title: 'Fleet map' })} />
+      <Button kind="amber" title="My prices" onPress={() => push('RateCards', { title: 'My prices' })} />
+      <Button kind="light" title="Fleet map" onPress={() => push('FleetMap', { title: 'Fleet map' })} style={{ marginTop: 10 }} />
       <Button kind="light" title="Business type (independent / company)" onPress={() => push('FleetMode', { title: 'Business type' })} style={{ marginTop: 10 }} />
       <Button kind="light" title={t('kyc')} onPress={() => push('Kyc', { title: t('kyc') })} style={{ marginTop: 10 }} />
       <Button kind="light" title={t('notifications')} onPress={() => push('Notifications', { title: t('notifications') })} style={{ marginTop: 10 }} />

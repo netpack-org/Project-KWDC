@@ -640,7 +640,53 @@ def build_more_test_data(db: Session) -> dict:
                                         remarks="Test data: checked in"))
     counts.update({"client bookings": bookings, "stock entries": items, "boxes": boxes})
     db.commit()
+    counts["price cards"] = add_test_rate_cards(db)["cards"]
     return {"message": f"Added {len(whs)} warehouses, {len(vs)} vehicles and stock for {bookings} clients.", "counts": counts}
+
+
+# typical Kathmandu prices per size: (minimum fare, km it covers, per km, waiting per hour, full day)
+TYPICAL_RATES = {"TWO_WHEELER": (150, 3, 25, 100, 1500), "THREE_WHEELER": (400, 5, 40, 200, 3000),
+                 "MINI_TRUCK": (1200, 5, 60, 300, 6000), "MEDIUM_PICKUP": (1800, 5, 75, 400, 8000),
+                 "SIX_WHEELER": (4000, 10, 110, 600, 14000), "TEN_WHEELER": (8000, 10, 160, 900, 24000),
+                 "CONTAINER_TRAILER": (15000, 20, 220, 1200, 40000)}
+
+
+def add_test_rate_cards(db: Session) -> dict:
+    """Owner-set fares for the test fleet owners and independent drivers (each a bit different), plus fuel types."""
+    from backend.models import FreightRateCard, FreightRateChange
+    import json as _json
+    rnd = random.Random(7)
+    owners = db.query(User).filter(User.role == UserRole.FLEET_PARTNER, User.email.like(f"{TAG}%{DOMAIN}")).all()
+    made = fuels = 0
+    for o in owners:
+        vs = db.query(Vehicle).filter(Vehicle.fleet_partner_id == o.id).all()
+        for v in vs:
+            m = (v.model_name or "").lower()
+            if "ev" in m.split() or "(ev)" in m or "electric" in m or v.category == VehicleCategory.TWO_WHEELER and rnd.random() < 0.4:
+                v.fuel_type, v.ev_range_km = "EV", float(rnd.choice([80, 100, 120, 150]))
+            elif v.category in (VehicleCategory.TWO_WHEELER, VehicleCategory.THREE_WHEELER):
+                v.fuel_type, v.ev_range_km = "PETROL", None
+            else:
+                v.fuel_type, v.ev_range_km = "DIESEL", None
+            fuels += 1
+        for cat in sorted({v.category.value for v in vs}):
+            if db.query(FreightRateCard).filter(FreightRateCard.owner_id == o.id, FreightRateCard.vehicle_category == cat,
+                                                FreightRateCard.vehicle_id.is_(None)).first():
+                continue
+            mf, km, pk, wh, fd = TYPICAL_RATES.get(cat, (1500, 5, 70, 300, 7000))
+            f = rnd.uniform(0.85, 1.2)
+            c = FreightRateCard(owner_id=o.id, vehicle_category=cat, min_fare_npr=round(mf * f / 10) * 10, min_km=km,
+                                per_km_npr=round(pk * f), waiting_per_hour_npr=round(wh * f / 10) * 10,
+                                full_day_npr=round(fd * f / 100) * 100, loading_help_npr=round(mf * 0.25 / 10) * 10 if mf >= 1000 else None,
+                                night_extra_pct=rnd.choice([None, 10, 15, 20]))
+            db.add(c)
+            db.flush()
+            db.add(FreightRateChange(card_id=c.id, owner_id=o.id, vehicle_category=cat, new_json=_json.dumps(
+                {k: getattr(c, k) for k in ("min_fare_npr", "min_km", "per_km_npr", "waiting_per_hour_npr", "full_day_npr",
+                                            "loading_help_npr", "night_extra_pct")})))
+            made += 1
+    db.commit()
+    return {"message": f"Added {made} price cards and set fuel for {fuels} vehicles.", "cards": made}
 
 
 def _remove_test_places(db: Session):
@@ -681,6 +727,12 @@ def _remove_test_places(db: Session):
 def remove_test_data(db: Session) -> dict:
     """Delete every test account and what hangs off it. Records that later got real activity are switched off instead."""
     _remove_test_places(db)
+    from backend.models import FreightRateCard, FreightRateChange
+    tids = [u.id for u in db.query(User).filter(User.email.like(f"{TAG}%{DOMAIN}")).all() if is_test_email(u.email)]
+    if tids:
+        db.query(FreightRateChange).filter(FreightRateChange.owner_id.in_(tids)).delete(synchronize_session=False)
+        db.query(FreightRateCard).filter(FreightRateCard.owner_id.in_(tids)).delete(synchronize_session=False)
+        db.commit()
     users = [u for u in db.query(User).filter(User.email.like(f"{TAG}%{DOMAIN}")).all() if is_test_email(u.email)]
     removed = kept = 0
     for u in users:
@@ -714,6 +766,12 @@ def test_data_status(current_user: User = Depends(require_roles([UserRole.SUPERA
     ids = [u.id for u in db.query(User).filter(User.email.like(f"{TAG}%{DOMAIN}")).all()]
     nw = db.query(Warehouse).filter(Warehouse.owner_id.in_(ids)).count() if ids else 0
     return {"allowed": bool(settings.ALLOW_DEMO_SHORTCUTS), "test_accounts": len(ids), "test_warehouses": nw}
+
+
+@router.post("/api/admin/test-data/rate-cards")
+def add_rate_cards(current_user: User = Depends(require_roles([UserRole.SUPERADMIN])), db: Session = Depends(get_db)):
+    _require_allowed()
+    return add_test_rate_cards(db)
 
 
 @router.post("/api/admin/test-data/more")

@@ -6,12 +6,8 @@ import { Banner, Button, C, Choice, Field, H2, Muted, Screen } from '../../ui/ki
 import { PhotoField } from '../../ui/photo';
 import { BrandHeader, LangSwitch, Link, ServerSettings } from './shared';
 
-const KINDS = {
-  driver: { login: '/api/fleet/driver/login', forgot: '/api/fleet/driver/forgot-pin', reset: '/api/fleet/driver/reset-pin-otp' },
-  operator: { login: '/api/equipment/operator/login', forgot: '/api/equipment/operator/forgot-pin', reset: '/api/equipment/operator/reset-pin-otp' },
-  incharge: { login: '/api/incharge/pin-login' },
-  guard: { login: '/api/guard/login' },
-};
+// One sign-in for everyone: the server works out from the mobile number + PIN whether this is a
+// driver, machine operator, warehouse in-charge or security guard.
 
 const VEHICLES = [
   { value: 'TWO_WHEELER', label: 'Bike / scooter' },
@@ -29,7 +25,8 @@ function driverSession(d) {
 
 export default function OpsLogin() {
   const { t, signIn } = useApp();
-  const [kind, setKind] = useState('driver');
+  const [kind, setKind] = useState(null);      // set by the server (or picked, if one number has two accounts)
+  const [choices, setChoices] = useState(null); // [{kind, label}] when the number + PIN fit more than one account
   const [mode, setMode] = useState('signin'); // signin | forgot | reset | signup | signupCode
   const [phone, setPhone] = useState('');
   const [pin, setPin] = useState('');
@@ -41,15 +38,18 @@ export default function OpsLogin() {
     try { await fn(); } catch (e) { Alert.alert('Problem', e.message); } finally { setBusy(false); }
   }
 
-  const doSignIn = () => wrap(async () => {
+  const doSignIn = (picked) => wrap(async () => {
     if (!phone.trim() || !pin.trim()) throw new Error('Enter your mobile number and PIN.');
     let d;
     try {
-      d = await post(KINDS[kind].login, { phone_number: phone.trim(), pin: pin.trim() });
+      d = await post('/api/ops/login', { phone_number: phone.trim(), pin: pin.trim(), kind: picked || undefined });
     } catch (e) {
-      if (kind === 'driver' && /6-digit code/i.test(e.message)) { setMode('signupCode'); }
+      if (/6-digit code/i.test(e.message)) { setMode('signupCode'); }
       throw e;
     }
+    if (d.choices) { setChoices(d.choices); return; }
+    setChoices(null);
+    const kind = d.kind;
     if (kind === 'driver') { await signIn(driverSession(d)); return; }
     if (kind === 'guard') { await signIn({ token: d.access_token, kind: 'guard', user: { ...d.guard, user_role: 'security_guard' } }); return; }
     let user;
@@ -63,13 +63,14 @@ export default function OpsLogin() {
 
   const doForgot = () => wrap(async () => {
     if (!phone.trim()) throw new Error('Enter your mobile number first.');
-    const d = await post(KINDS[kind].forgot, { phone_number: phone.trim() });
+    const d = await post('/api/ops/forgot-pin', { phone_number: phone.trim() });
+    setKind(d.kind);
     Alert.alert('Code sent', d.message || 'A reset code was sent by SMS / to your manager.');
     setMode('reset');
   });
 
   const doReset = () => wrap(async () => {
-    const d = await post(KINDS[kind].reset, { phone_number: phone.trim(), otp_code: code.trim(), new_pin: pin.trim(), confirm_pin: pin.trim() });
+    const d = await post('/api/ops/reset-pin', { phone_number: phone.trim(), otp_code: code.trim(), new_pin: pin.trim(), confirm_pin: pin.trim(), kind: kind || undefined });
     Alert.alert('Done', d.message || 'PIN changed. Please sign in.');
     setPin('');
     setCode('');
@@ -94,7 +95,7 @@ export default function OpsLogin() {
 
   return (
     <Screen style={{ paddingTop: 36 }}>
-      <BrandHeader tagline="Drivers, riders, warehouse in-charges and machine operators." />
+      <BrandHeader tagline="Drivers, riders, in-charges, guards and machine operators: sign in with your mobile number and PIN." />
       <LangSwitch />
 
       {mode === 'signupCode' ? (
@@ -111,26 +112,25 @@ export default function OpsLogin() {
           })} />
           <Link text={`‹ ${t('back')}`} onPress={() => setMode('signin')} />
         </View>
-      ) : (
-        <Choice
-          label={t('iAmA')}
-          value={kind}
-          onChange={(k) => { setKind(k); setMode('signin'); }}
-          options={[{ value: 'driver', label: t('driver') }, { value: 'incharge', label: t('incharge') }, { value: 'guard', label: t('guard') }, { value: 'operator', label: t('operator') }]}
-        />
-      )}
+      ) : null}
 
       {mode === 'signin' && (
         <View>
-          <Field label={t('phone')} value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="98XXXXXXXX" />
-          <Field label={t('pin')} value={pin} onChangeText={setPin} keyboardType="number-pad" secureTextEntry maxLength={6} />
-          <Button title={t('signIn')} kind="amber" onPress={doSignIn} loading={busy} />
-          {kind === 'guard'
-            ? <Muted style={{ textAlign: 'center', marginTop: 14 }}>Forgot your PIN? Ask your supervisor or the warehouse in-charge to set a new one.</Muted>
-            : kind === 'incharge'
-            ? <Muted style={{ textAlign: 'center', marginTop: 14 }}>Forgot your PIN? Ask the KTM-WDC admin to set a new one.</Muted>
-            : <Link text={t('forgotPin')} onPress={() => setMode('forgot')} />}
-          {kind === 'driver' && (
+          <Field label={t('phone')} value={phone} onChangeText={(v) => { setPhone(v); setChoices(null); }} keyboardType="phone-pad" placeholder="98XXXXXXXX" />
+          <Field label={t('pin')} value={pin} onChangeText={(v) => { setPin(v); setChoices(null); }} keyboardType="number-pad" secureTextEntry maxLength={6} />
+          {choices ? (
+            <View style={{ marginBottom: 8 }}>
+              <Muted style={{ marginBottom: 8 }}>This number has more than one account. Which one do you want to use now?</Muted>
+              {choices.map((c) => (
+                <Button key={c.kind} title={c.label} kind="light" onPress={() => doSignIn(c.kind)} loading={busy} />
+              ))}
+            </View>
+          ) : (
+            <Button title={t('signIn')} kind="amber" onPress={() => doSignIn()} loading={busy} />
+          )}
+          <Link text={t('forgotPin')} onPress={() => setMode('forgot')} />
+          <Muted style={{ textAlign: 'center', marginTop: 4, marginBottom: 4 }}>Guards and in-charges: your supervisor or the KTM-WDC admin sets a new PIN.</Muted>
+          {(
             <View style={{ marginTop: 6, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: C.border, backgroundColor: C.card }}>
               <Muted style={{ marginBottom: 4 }}>Driving for a fleet company? Your manager gives you your PIN.</Muted>
               <Muted style={{ marginBottom: 8 }}>Own your bike, tempo or truck? Sign up yourself and get jobs directly.</Muted>

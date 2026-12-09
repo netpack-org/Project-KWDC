@@ -5,6 +5,8 @@ import OpsLogin from './auth/OpsLogin';
 import Profile from './common/Profile';
 import Kyc from './common/Kyc';
 import Notifications from './common/Notifications';
+import RateCards from './common/RateCards';
+import PickVehicle from './client/PickVehicle';
 import ClientHome from './client/ClientHome';
 import { SpaceMap, Track } from './client/ClientToday';
 import { AddStock, Dispatch, Inbound, StockLabels } from './client/ClientStock';
@@ -28,6 +30,8 @@ export const SCREENS = {
   Profile,
   Kyc,
   Notifications,
+  RateCards,
+  PickVehicle,
   WarehouseDetail,
   Track,
   SpaceMap,
