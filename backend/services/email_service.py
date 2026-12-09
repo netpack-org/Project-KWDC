@@ -19,6 +19,10 @@ def send_email_via_brevo(
     Dispatches a transactional email using Brevo REST API v3.
     attachments: optional list of (filename, bytes) tuples.
     """
+    if (to_email or "").strip().lower().endswith("@example.com"):
+        # Test accounts (admin "Add test data") use example.com, which has no mailbox: never send real email to them.
+        print(f"[EMAIL SKIPPED - test account] To: {to_email} | Subject: {subject}")
+        return True
     if not settings.BREVO_API_KEY or "your-brevo" in settings.BREVO_API_KEY:
         names = ", ".join(a[0] for a in (attachments or []))
         print(f"[EMAIL MOCK] To: {to_email} | Subject: {subject}" + (f" | Attachments: {names}" if names else ""))

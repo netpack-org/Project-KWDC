@@ -1785,6 +1785,15 @@
             <div id="goLiveSummary" class="px-5 pt-4"></div>
             <div id="goLiveList" class="p-5 space-y-2 text-sm text-slate-500">Loading…</div>
           </div>
+          <div class="bg-white rounded-2xl border border-amber-200 shadow-sm p-5">
+            <h2 class="text-lg font-bold text-navy">Test data (before go-live)</h2>
+            <p class="text-xs text-slate-500 mt-1">Adds made-up clients, property owners, fleet owners with trucks and drivers, independent drivers, machine owners with machines and operators, independent operators and security agencies with guards. All have drawn photos and SAMPLE papers, and wait in the KYC queue for you to approve. They never get real emails or SMS. Remove them all before go-live.</p>
+            <p id="testDataStatus" class="text-xs font-semibold text-slate-700 mt-3">Checking…</p>
+            <div class="flex flex-wrap gap-2 mt-3">
+              <button type="button" onclick="addTestData()" id="addTestDataBtn" class="px-4 py-2 rounded-lg bg-[#ea580c] hover:bg-[#c2410c] text-white text-xs font-bold">Add test data</button>
+              <button type="button" onclick="removeTestData()" class="px-4 py-2 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold">Remove test data</button>
+            </div>
+          </div>
         </section>
 
         <section id="view-users" class="hidden space-y-4">
@@ -2460,6 +2469,44 @@
       }
     }
 
+    async function loadTestDataStatus() {
+      const el = document.getElementById('testDataStatus');
+      if (!el) return;
+      try {
+        const r = await fetch('/api/admin/test-data', { headers: getAuthHeaders() });
+        const d = await r.json();
+        if (!r.ok) { el.textContent = d.detail || 'Could not check.'; return; }
+        el.textContent = (d.test_accounts ? `${d.test_accounts} test accounts are in the system now.` : 'No test accounts yet.')
+          + (d.allowed ? '' : ' Adding is switched off on this server (ALLOW_DEMO_SHORTCUTS=false).');
+      } catch (e) { el.textContent = 'Could not check.'; }
+    }
+    async function addTestData() {
+      if (!confirm('Add the test people now? You will get a file with their logins. The password is shown only once.')) return;
+      const btn = document.getElementById('addTestDataBtn');
+      btn.disabled = true; btn.textContent = 'Adding…';
+      try {
+        const r = await fetch('/api/admin/test-data', { method: 'POST', headers: getAuthHeaders() });
+        const d = await r.json();
+        if (!r.ok) { showToast(d.detail || 'Could not add test data.', true); return; }
+        const blob = new Blob([d.logins_text], { type: 'text/plain' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob); a.download = 'KTM-WDC-test-logins.txt';
+        document.body.appendChild(a); a.click(); a.remove();
+        showToast(d.message);
+        loadTestDataStatus();
+      } catch (e) { showToast('Network error: ' + e.message, true); }
+      finally { btn.disabled = false; btn.textContent = 'Add test data'; }
+    }
+    async function removeTestData() {
+      if (!confirm('Remove ALL test accounts (and their trucks, machines, drivers, operators and guards)? This cannot be undone.')) return;
+      try {
+        const r = await fetch('/api/admin/test-data', { method: 'DELETE', headers: getAuthHeaders() });
+        const d = await r.json();
+        showToast(d.message || d.detail, !r.ok);
+        loadTestDataStatus();
+      } catch (e) { showToast('Network error: ' + e.message, true); }
+    }
+
     function switchTab(tabId) {
       currentAdminTab = tabId || 'overview';
       const tabs = ['overview', 'pending', 'warehouses', 'bookings', 'client-requests', 'feature-requests', 'expiring-leases', 'owners', 'clients', 'notifications', 'incharges', 'logs', 'fleet-radar', 'vehicles', 'machineries', 'payouts', 'invoices', 'tariff-margin', 'maintenance-holds', 'lien-auctions', 'insurance', 'users', 'go-live', 'finance'];
@@ -2522,6 +2569,7 @@
         loadInsuranceRequests();
       } else if (tabId === 'go-live') {
         loadGoLiveReadiness();
+        loadTestDataStatus();
       } else if (tabId === 'finance') {
         loadFinance();
       } else if (tabId === 'users') {

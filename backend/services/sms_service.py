@@ -30,6 +30,10 @@ def _normalize_nepal_phone(phone: str) -> str:
     return cleaned
 
 
+# Mobile numbers of the admin "Add test data" accounts (97000xxxxx) are never sent real SMS.
+TEST_PHONE_PREFIX = "97000"
+
+
 def send_sms(
     db: Optional[Session],
     phone_number: str,
@@ -41,6 +45,8 @@ def send_sms(
     the message into the Sandbox Outbox DB table so QA & testing work immediately.
     """
     provider = get_sms_provider_mode()
+    if "".join(ch for ch in (phone_number or "") if ch.isdigit())[-10:].startswith(TEST_PHONE_PREFIX):
+        provider = "SANDBOX"  # test accounts from the admin "Add test data" button: never text a real phone
     status_val = "QUEUED_SANDBOX"
     ext_ref = None
 
