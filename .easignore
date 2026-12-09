@@ -1,0 +1,11 @@
+# Files sent to Expo when building the apps. Only the mobile app folder is needed;
+# everything else (server code, .env secrets, .tmp, databases, caches) stays on this PC.
+/*
+!/mobile
+!/.easignore
+
+mobile/node_modules/
+mobile/.expo/
+mobile/.expo-check/
+mobile/.env*
+**/*.log
