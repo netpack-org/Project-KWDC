@@ -25,8 +25,10 @@ from sqlalchemy.orm import Session
 from backend.auth_utils import get_password_hash, require_roles
 from backend.config import settings
 from backend.database import get_db
-from backend.models import (Driver, EquipmentOperator, GuardPersonnel, HeavyEquipment, KycStatus, SecurityAgency, User,
-                            UserKycProfile, UserRole, Vehicle, VehicleCategory, Warehouse)
+from backend.models import (BookingStatus, Driver, EquipmentOperator, GatePassStockLink, GuardPersonnel, HeavyEquipment,
+                            InventoryUnit, InventoryUnitType, KycStatus, LeaseBill, PhysicalAuditStatus, SecurityAgency,
+                            SpaceType, StockItem, StockMovementLog, User, UserKycProfile, UserRole, Vehicle, VehicleCategory,
+                            Warehouse, WarehouseBay, WarehousePhoto, WarehouseRequest)
 
 router = APIRouter(tags=["Test data (before go-live)"])
 
@@ -228,6 +230,15 @@ def draw_thing(kind: str, key: str):
         d.line((450, 200, 560, 110), fill=(30, 41, 59), width=16)
         d.line((560, 110, 590, 260), fill=(30, 41, 59), width=12)
         d.rectangle((140, 285, 460, 330), fill=(30, 41, 59))
+    elif kind == "warehouse":
+        wall = r.choice([(203, 213, 225), (226, 232, 240), (254, 243, 199), (220, 252, 231)])
+        d.rectangle((80, 140, 560, 300), fill=wall, outline=(71, 85, 105), width=3)
+        d.polygon([(60, 145), (320, 70), (580, 145)], fill=body)
+        for x in (130, 270, 410):
+            d.rectangle((x, 190, x + 100, 300), fill=(100, 116, 139))
+            for y in range(198, 300, 12):
+                d.line((x + 4, y, x + 96, y), fill=(148, 163, 184), width=2)
+        d.rectangle((0, 300, W, H), fill=(120, 113, 108))
     else:  # truck
         d.rectangle((90, 150, 400, 290), fill=body)
         d.rectangle((400, 190, 540, 290), fill=tuple(max(0, c - 40) for c in body))
@@ -246,7 +257,7 @@ def demo_picture(kind: str, key: str):
         raise HTTPException(status_code=404, detail="Not found.")
     if kind == "face":
         return _png(draw_face(key))
-    if kind in ("truck", "bike", "machine"):
+    if kind in ("truck", "bike", "machine", "warehouse"):
         return _png(draw_thing(kind, key))
     raise HTTPException(status_code=404, detail="Not found.")
 
@@ -476,8 +487,200 @@ def build_test_data(db: Session) -> dict:
             "counts": b.counts, "logins_text": "\n".join(lines) + "\n"}
 
 
+# ------------------------------------------------------------------ more: warehouses, vehicles, stock
+AREAS = [  # (municipality, district, landmark, lat, lng)
+    ("Kathmandu", "Kathmandu", "Balaju Industrial Area", 27.7340, 85.3020), ("Kathmandu", "Kathmandu", "Kalanki Chowk", 27.6935, 85.2810),
+    ("Kathmandu", "Kathmandu", "Teku Dovan", 27.6960, 85.3060), ("Kathmandu", "Kathmandu", "Koteshwor", 27.6780, 85.3490),
+    ("Kathmandu", "Kathmandu", "Gongabu Bus Park", 27.7350, 85.3140), ("Kathmandu", "Kathmandu", "Sinamangal", 27.6960, 85.3530),
+    ("Kathmandu", "Kathmandu", "Kalimati Market", 27.6990, 85.2990), ("Kathmandu", "Kathmandu", "Chabahil", 27.7170, 85.3460),
+    ("Tokha", "Kathmandu", "Dhapasi Height", 27.7480, 85.3270), ("Budhanilkantha", "Kathmandu", "Golfutar", 27.7520, 85.3400),
+    ("Kirtipur", "Kathmandu", "Naya Bazar", 27.6780, 85.2800), ("Nagarjun", "Kathmandu", "Sitapaila", 27.7140, 85.2730),
+    ("Tarakeshwor", "Kathmandu", "Manamaiju", 27.7520, 85.2950), ("Lalitpur", "Lalitpur", "Satdobato", 27.6580, 85.3250),
+    ("Lalitpur", "Lalitpur", "Balkhu Corridor", 27.6850, 85.2990), ("Lalitpur", "Lalitpur", "Imadol", 27.6620, 85.3420),
+    ("Godawari", "Lalitpur", "Harisiddhi", 27.6400, 85.3400), ("Mahalaxmi", "Lalitpur", "Lubhu", 27.6450, 85.3770),
+    ("Bhaktapur", "Bhaktapur", "Sallaghari", 27.6720, 85.4100), ("Madhyapur Thimi", "Bhaktapur", "Bode", 27.6880, 85.3900),
+    ("Suryabinayak", "Bhaktapur", "Jagati", 27.6650, 85.4350), ("Changunarayan", "Bhaktapur", "Duwakot", 27.6950, 85.4200),
+    ("Madhyapur Thimi", "Bhaktapur", "Sano Thimi", 27.6790, 85.3830), ("Kageshwori Manohara", "Kathmandu", "Mulpani", 27.7200, 85.3920),
+    ("Gokarneshwor", "Kathmandu", "Jorpati", 27.7230, 85.3770),
+]
+WH_KIND = [("Godown", SpaceType.COVERED_GODOWN), ("Shutter Store", SpaceType.COMMERCIAL_SHUTTER),
+           ("Basement Store", SpaceType.RESIDENTIAL_BASEMENT), ("Open Yard", SpaceType.WALLED_LAND_PLOT)]
+MORE_TRUCKS = [("MINI_TRUCK", "Tata Ace Gold", 750), ("MINI_TRUCK", "Tata Ace EV", 600), ("MEDIUM_PICKUP", "Mahindra Bolero Pickup", 1500),
+               ("MEDIUM_PICKUP", "Tata Yodha", 1700), ("SIX_WHEELER", "Eicher Pro 3015", 7000), ("SIX_WHEELER", "Tata 1109", 6500),
+               ("TEN_WHEELER", "Ashok Leyland 2518", 18000), ("TEN_WHEELER", "Tata Signa 2823", 20000),
+               ("CONTAINER_TRAILER", "BharatBenz 4028 Trailer (40 ft)", 30000), ("THREE_WHEELER", "Bajaj RE Cargo (EV)", 400)]
+GOODS = {  # client name -> (category, [items])
+    "Sita Shrestha": ("FMCG", ["Wai Wai noodles (carton)", "Basmati rice 25 kg", "Sunflower oil 15 L tin", "Biscuit carton"]),
+    "Rajesh Maharjan": ("Electronics", ["LED TV 43 inch", "Refrigerator 250 L", "Washing machine 7 kg", "Mobile phone carton"]),
+    "Anita Gurung": ("Pharma", ["Paracetamol 500 mg (carton)", "ORS sachet carton", "Surgical gloves carton", "Syringe carton"]),
+    "Bikash Tamang": ("Garments", ["Cotton T-shirt bale", "Denim jeans bale", "Woollen jacket carton", "School uniform carton"]),
+    "Sunita Karki": ("Stationery", ["A4 paper ream box", "Exercise book carton", "Ball pen carton", "Printer toner box"]),
+    "Prakash Adhikari": ("Tea", ["Orthodox tea 20 kg sack", "CTC tea carton", "Green tea box"]),
+}
+
+
+def build_more_test_data(db: Session) -> dict:
+    owners = [u for u in db.query(User).filter(User.role == UserRole.PROPERTY_OWNER, User.email.like(f"{TAG}%{DOMAIN}")).all()]
+    fleets = [u for u in db.query(User).filter(User.role == UserRole.FLEET_PARTNER, User.fleet_operator_type == "COMMERCIAL_3PL",
+                                                 User.email.like(f"{TAG}%{DOMAIN}")).all()]
+    clients = {u.full_name: u for u in db.query(User).filter(User.role == UserRole.COMMERCIAL_CLIENT, User.email.like(f"{TAG}%{DOMAIN}")).all()}
+    if not owners or not fleets or not clients:
+        raise HTTPException(status_code=409, detail="Add the test people first (the “Add test data” button).")
+    if db.query(Warehouse).filter(Warehouse.owner_id.in_([o.id for o in owners])).count():
+        raise HTTPException(status_code=409, detail="Test warehouses are already added. Use “Remove test data” first, then add everything again.")
+    rnd = random.Random()
+    now = datetime.utcnow()
+    counts = {}
+
+    # 1. 100 warehouses (20 per test owner): 90 approved and open, 10 waiting for inspection
+    whs = []
+    for i in range(100):
+        owner = owners[i % len(owners)]
+        mun, dist, mark, lat, lng = AREAS[i % len(AREAS)]
+        label, stype = WH_KIND[rnd.randrange(len(WH_KIND)) if i % 5 else 0]
+        size = rnd.choice([800, 1200, 1500, 2000, 2500, 3000, 4000, 5000, 6000, 8000, 10000, 15000, 20000])
+        cold = i % 10 == 3
+        rate = round(rnd.uniform(18, 32) + (12 if cold else 0), 1)
+        approved = i % 10 != 9
+        w = Warehouse(owner_id=owner.id, title=f"{mark} {'Cold Store' if cold else label} {i // len(AREAS) + 1}", space_type=stype,
+                      total_sqft=size, available_sqft=size, clear_ceiling_height_ft=rnd.choice([10, 12, 14, 18, 22]),
+                      original_input_value=size, monthly_rate_per_sqft=rate, client_rate_per_sqft=round(rate * 1.15, 1),
+                      min_lease_months=rnd.choice([1, 1, 3, 6]), district=dist, municipality=mun, ward_no=rnd.randint(1, 32),
+                      neighborhood_landmark=mark, latitude=round(lat + rnd.uniform(-0.008, 0.008), 6),
+                      longitude=round(lng + rnd.uniform(-0.008, 0.008), 6), road_access_ft=rnd.choice([12, 16, 20, 24, 30]),
+                      has_three_phase_power=rnd.random() < 0.6, has_forklift_ramp=rnd.random() < 0.4, has_cctv=rnd.random() < 0.75,
+                      has_cold_storage=cold, temp_min_c=2.0 if cold else None, temp_max_c=8.0 if cold else None,
+                      physical_audit_status=PhysicalAuditStatus.VERIFIED_PASSED if approved else PhysicalAuditStatus.PENDING_INSPECTION,
+                      audited_at=now - timedelta(days=rnd.randint(5, 60)) if approved else None,
+                      is_approved=approved, is_available=approved, created_at=now - timedelta(days=rnd.randint(10, 120)))
+        whs.append(w)
+    db.add_all(whs)
+    db.flush()
+    extra = []
+    for w in whs:
+        extra.append(WarehousePhoto(warehouse_id=w.id, photo_url=_thing("warehouse", w.title), caption="Front (test picture)",
+                                    is_cover=True, sort_order=0))
+        if w.is_approved:
+            for code in ("A1", "A2", "B1", "B2"):
+                extra.append(WarehouseBay(warehouse_id=w.id, code=code, label=f"Bay {code}", capacity_units=rnd.choice([200, 300, 500])))
+    db.add_all(extra)
+    counts["warehouses"] = len(whs)
+    counts["warehouses approved"] = sum(1 for w in whs if w.is_approved)
+
+    # 2. 40 more vehicles (10 per fleet owner), checked and ready
+    vs = []
+    used = set()
+    for i in range(40):
+        f = fleets[i % len(fleets)]
+        cat, model, kg = MORE_TRUCKS[i % len(MORE_TRUCKS)]
+        while True:
+            plate = f"BA {rnd.randint(1, 9)} {rnd.choice(['KHA', 'PA', 'CHA', 'JA', 'NA'])} {rnd.randint(1000, 9999)}"
+            if plate not in used and not db.query(Vehicle).filter(Vehicle.license_plate == plate).first():
+                used.add(plate)
+                break
+        bb = f"BB-{rnd.randint(100000, 999999)}"
+        vs.append(Vehicle(fleet_partner_id=f.id, category=VehicleCategory(cat), model_name=model, license_plate=plate,
+                          bluebook_number=bb, bluebook_photo_url=_doc("bluebook", f.full_name, bb), payload_capacity_kg=kg,
+                          volume_capacity_cft=round(kg / 8, 1), is_verified=True, is_available=True))
+    db.add_all(vs)
+    counts["vehicles"] = len(vs)
+
+    # 3. Six clients rent space and store goods: most checked in, one line still waiting to be checked in
+    open_whs = [w for w in whs if w.is_approved and w.total_sqft >= 1500]
+    rnd.shuffle(open_whs)
+    bookings = items = boxes = 0
+    for n, (cname, (cat, names)) in enumerate(GOODS.items()):
+        c = clients.get(cname)
+        if not c or n >= len(open_whs):
+            continue
+        w = open_whs[n]
+        sq = min(w.total_sqft, rnd.choice([1000, 1500, 2000]))
+        rent = round(sq * (w.client_rate_per_sqft or w.monthly_rate_per_sqft), 2)
+        start = now - timedelta(days=rnd.randint(25, 70))
+        bk = WarehouseRequest(client_id=c.id, warehouse_id=w.id, requested_sqft=sq, allocated_billed_sqft=sq, monthly_base_rent=rent,
+                              kwdc_margin_amount=round(rent * 0.1, 2), vat_13_percent=round(rent * 0.13, 2),
+                              total_monthly_bill=round(rent * 1.13, 2), status=BookingStatus.ACTIVE_LEASED, lease_start_date=start,
+                              lease_end_date=start + timedelta(days=rnd.choice([180, 270, 365])), booking_duration_type="MONTHLY",
+                              duration_value=6, duration_days=180, client_intended_use=f"{cat} storage", terms_accepted=True,
+                              terms_accepted_at=start, sla_status="CONFIRMED", admin_confirmed=True, admin_confirmed_at=start,
+                              advance_payment_status="VERIFIED", payment_verified_at=start, assigned_at=start)
+        db.add(bk)
+        w.available_sqft = max(0, w.total_sqft - sq)
+        db.flush()
+        bookings += 1
+        db.add(LeaseBill(bill_number=f"TST-BILL-{bk.id}", booking_id=bk.id, client_id=c.id, cycle_no=1,
+                         period_start=start + timedelta(days=30), period_end=start + timedelta(days=60),
+                         due_date=now + timedelta(days=rnd.randint(2, 12)), amount_npr=bk.total_monthly_bill, status="DUE"))
+        for k, iname in enumerate(names[:3]):
+            waiting = k == 2
+            qty = rnd.randint(10, 25) if waiting else rnd.randint(30, 80)
+            bay = ("A1", "A2", "B1")[k]
+            it = StockItem(client_id=c.id, warehouse_id=w.id, booking_id=bk.id, sku_code=f"TST-{c.id}-{w.id}-{k + 1}",
+                           item_name=iname, category=cat, unit_type=InventoryUnitType.CARTOON,
+                           total_quantity=0 if waiting else qty, expected_quantity=qty if waiting else 0,
+                           unit_value_npr=float(rnd.choice([800, 1500, 2500, 4000, 12000])),
+                           verification_status="PENDING_DOCK_VERIFICATION" if waiting else "VERIFIED_IN_STORAGE",
+                           bay_code=bay, bay_rack_location=f"Bay {bay}", inward_date=now - timedelta(days=rnd.randint(1, 20)))
+            db.add(it)
+            db.flush()
+            items += 1
+            from backend.services.qr_inventory_service import build_stock_qr_hash
+            units = []
+            for idx in range(1, qty + 1):
+                serial = f"STK-{it.id:04d}-{idx:03d}"
+                units.append(InventoryUnit(stock_item_id=it.id, unit_type=InventoryUnitType.CARTOON, serial_or_container_no=serial,
+                                           qr_code_hash=build_stock_qr_hash(serial, c.id, idx), gross_weight_kg=25.0,
+                                           status="EXPECTED" if waiting else "IN_STORAGE", bay_rack_location=it.bay_rack_location,
+                                           box_index=idx, is_group=False, checked_in_at=None if waiting else it.inward_date))
+            db.add_all(units)
+            boxes += qty
+            if not waiting:
+                db.add(StockMovementLog(stock_item_id=it.id, booking_id=bk.id, warehouse_id=w.id, client_id=c.id,
+                                        movement_type="INWARD_VERIFIED", quantity_delta=qty, balance_after=qty,
+                                        remarks="Test data: checked in"))
+    counts.update({"client bookings": bookings, "stock entries": items, "boxes": boxes})
+    db.commit()
+    return {"message": f"Added {len(whs)} warehouses, {len(vs)} vehicles and stock for {bookings} clients.", "counts": counts}
+
+
+def _remove_test_places(db: Session):
+    """Bookings, stock and warehouses that belong to test accounts (before the accounts themselves)."""
+    ids = [u.id for u in db.query(User).filter(User.email.like(f"{TAG}%{DOMAIN}")).all() if is_test_email(u.email)]
+    if not ids:
+        return
+    for cid in ids:
+        sp = db.begin_nested()
+        try:
+            item_ids = [i.id for i in db.query(StockItem.id).filter(StockItem.client_id == cid).all()]
+            if item_ids:
+                db.query(InventoryUnit).filter(InventoryUnit.stock_item_id.in_(item_ids)).delete(synchronize_session=False)
+                db.query(StockMovementLog).filter(StockMovementLog.stock_item_id.in_(item_ids)).delete(synchronize_session=False)
+                db.query(GatePassStockLink).filter(GatePassStockLink.stock_item_id.in_(item_ids)).delete(synchronize_session=False)
+                db.query(StockItem).filter(StockItem.id.in_(item_ids)).delete(synchronize_session=False)
+            db.query(LeaseBill).filter(LeaseBill.client_id == cid).delete(synchronize_session=False)
+            db.query(WarehouseRequest).filter(WarehouseRequest.client_id == cid).delete(synchronize_session=False)
+            db.flush()
+            sp.commit()
+        except Exception:
+            sp.rollback()
+    for w in db.query(Warehouse).filter(Warehouse.owner_id.in_(ids)).all():
+        sp = db.begin_nested()
+        try:
+            db.query(WarehouseBay).filter(WarehouseBay.warehouse_id == w.id).delete(synchronize_session=False)
+            db.query(WarehousePhoto).filter(WarehousePhoto.warehouse_id == w.id).delete(synchronize_session=False)
+            db.query(GuardPersonnel).filter(GuardPersonnel.assigned_warehouse_id == w.id).update(
+                {GuardPersonnel.assigned_warehouse_id: None}, synchronize_session=False)
+            db.delete(w)
+            db.flush()
+            sp.commit()
+        except Exception:
+            sp.rollback()
+            w.is_available = False
+
+
 def remove_test_data(db: Session) -> dict:
     """Delete every test account and what hangs off it. Records that later got real activity are switched off instead."""
+    _remove_test_places(db)
     users = [u for u in db.query(User).filter(User.email.like(f"{TAG}%{DOMAIN}")).all() if is_test_email(u.email)]
     removed = kept = 0
     for u in users:
@@ -508,8 +711,15 @@ def remove_test_data(db: Session) -> dict:
 
 @router.get("/api/admin/test-data")
 def test_data_status(current_user: User = Depends(require_roles([UserRole.SUPERADMIN])), db: Session = Depends(get_db)):
-    n = db.query(User).filter(User.email.like(f"{TAG}%{DOMAIN}")).count()
-    return {"allowed": bool(settings.ALLOW_DEMO_SHORTCUTS), "test_accounts": n}
+    ids = [u.id for u in db.query(User).filter(User.email.like(f"{TAG}%{DOMAIN}")).all()]
+    nw = db.query(Warehouse).filter(Warehouse.owner_id.in_(ids)).count() if ids else 0
+    return {"allowed": bool(settings.ALLOW_DEMO_SHORTCUTS), "test_accounts": len(ids), "test_warehouses": nw}
+
+
+@router.post("/api/admin/test-data/more")
+def add_more_test_data(current_user: User = Depends(require_roles([UserRole.SUPERADMIN])), db: Session = Depends(get_db)):
+    _require_allowed()
+    return build_more_test_data(db)
 
 
 @router.post("/api/admin/test-data")

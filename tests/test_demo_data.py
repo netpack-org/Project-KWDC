@@ -70,6 +70,15 @@ def test_add_sign_in_and_remove_test_data():
     ov = client.get("/api/admin/overview-summary", headers=adm).json()
     assert ov["pending_kyc"] >= 33 and ov["pending_vehicles"] >= 18 and ov["pending_machineries"] >= 11
 
+    # Second step: 100 warehouses, 40 vehicles, bookings with stock
+    more = client.post("/api/admin/test-data/more", headers=adm)
+    assert more.status_code == 200, more.text
+    c = more.json()["counts"]
+    assert c["warehouses"] == 100 and c["warehouses approved"] == 90 and c["vehicles"] == 40 and c["client bookings"] == 6, c
+    assert client.post("/api/admin/test-data/more", headers=adm).status_code == 409
+    assert client.get("/api/admin/test-data", headers=adm).json()["test_warehouses"] == 100
+    assert client.get("/api/demo-media/warehouse/balaju-godown-1.png").status_code == 200
+
     # The system never emails or texts them
     from backend.services.email_service import send_email_via_brevo
     assert send_email_via_brevo("ktmtest.sita.shrestha@example.com", "Sita", "x", "<p>x</p>") is True
@@ -77,7 +86,8 @@ def test_add_sign_in_and_remove_test_data():
     # Remove: all gone
     rm = client.request("DELETE", "/api/admin/test-data", headers=adm)
     assert rm.status_code == 200 and rm.json()["removed"] >= 33, rm.text
-    assert client.get("/api/admin/test-data", headers=adm).json()["test_accounts"] == 0
+    st = client.get("/api/admin/test-data", headers=adm).json()
+    assert st["test_accounts"] == 0 and st["test_warehouses"] == 0
     db = SessionLocal()
     assert db.query(Driver).filter(Driver.full_name == "Ganesh Magar").count() == 0
     assert db.query(EquipmentOperator).filter(EquipmentOperator.full_name == "Prem Gurung").count() == 0

@@ -1791,6 +1791,7 @@
             <p id="testDataStatus" class="text-xs font-semibold text-slate-700 mt-3">Checking…</p>
             <div class="flex flex-wrap gap-2 mt-3">
               <button type="button" onclick="addTestData()" id="addTestDataBtn" class="px-4 py-2 rounded-lg bg-[#ea580c] hover:bg-[#c2410c] text-white text-xs font-bold">Add test data</button>
+              <button type="button" onclick="addMoreTestData()" id="addMoreTestDataBtn" class="px-4 py-2 rounded-lg bg-navy hover:opacity-90 text-white text-xs font-bold">Add test warehouses, vehicles &amp; stock</button>
               <button type="button" onclick="removeTestData()" class="px-4 py-2 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold">Remove test data</button>
             </div>
           </div>
@@ -2476,7 +2477,7 @@
         const r = await fetch('/api/admin/test-data', { headers: getAuthHeaders() });
         const d = await r.json();
         if (!r.ok) { el.textContent = d.detail || 'Could not check.'; return; }
-        el.textContent = (d.test_accounts ? `${d.test_accounts} test accounts are in the system now.` : 'No test accounts yet.')
+        el.textContent = (d.test_accounts ? `${d.test_accounts} test accounts and ${d.test_warehouses || 0} test warehouses are in the system now.` : 'No test accounts yet.')
           + (d.allowed ? '' : ' Adding is switched off on this server (ALLOW_DEMO_SHORTCUTS=false).');
       } catch (e) { el.textContent = 'Could not check.'; }
     }
@@ -2496,6 +2497,17 @@
         loadTestDataStatus();
       } catch (e) { showToast('Network error: ' + e.message, true); }
       finally { btn.disabled = false; btn.textContent = 'Add test data'; }
+    }
+    async function addMoreTestData() {
+      const btn = document.getElementById('addMoreTestDataBtn');
+      btn.disabled = true; btn.textContent = 'Adding… (about a minute)';
+      try {
+        const r = await fetch('/api/admin/test-data/more', { method: 'POST', headers: getAuthHeaders() });
+        const d = await r.json();
+        showToast(d.message || d.detail || 'Done', !r.ok);
+        loadTestDataStatus();
+      } catch (e) { showToast('Network error: ' + e.message, true); }
+      finally { btn.disabled = false; btn.textContent = 'Add test warehouses, vehicles & stock'; }
     }
     async function removeTestData() {
       if (!confirm('Remove ALL test accounts (and their trucks, machines, drivers, operators and guards)? This cannot be undone.')) return;
