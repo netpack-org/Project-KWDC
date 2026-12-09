@@ -812,6 +812,9 @@ def get_public_catalog(
             sla_hold_label = "Available"
 
         inc_info = incharge_map.get(w.id, {"id": None, "name": None, "phone": None})
+        if not current_user:
+            # Visitors who are not signed in never see who runs the warehouse or their phone.
+            inc_info = {"id": None, "name": None, "phone": None}
         results.append({
             "id": w.id,
             "title": w.title,

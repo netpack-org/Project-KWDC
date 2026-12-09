@@ -301,10 +301,10 @@ def run_tests():
 
     # Approve warehouse and verify Client catalog & my-bookings show Incharge name + phone
     client.post(f"/api/admin/warehouses/{wh_id}/approve", headers=admin_headers)
-    r_cat = client.get("/api/warehouses/catalog")
+    r_cat = TestClient(app).get("/api/warehouses/catalog")
     cat_match = next((w for w in r_cat.json() if w["id"] == wh_id), None)
-    assert cat_match and cat_match.get("assigned_incharge_phone") == inc_phone, cat_match
-    ok("Client Catalog Incharge Phone", f"{cat_match['assigned_incharge_name']} ({cat_match['assigned_incharge_phone']})")
+    assert cat_match and cat_match.get("assigned_incharge_phone") is None and cat_match.get("assigned_incharge_name") is None, cat_match
+    ok("Public Catalog hides Incharge", "signed-out visitors get no name or phone")
 
     cli_email = f"cli_inc_{sfx}@kwdc.com.np"
     client.post("/api/auth/register", json={
@@ -326,6 +326,10 @@ def run_tests():
         "accepted_terms": True
     })
     assert r_book.status_code == 200, r_book.text
+    r_cat_in = client.get("/api/warehouses/catalog", headers=cli_headers)
+    cat_in = next((w for w in r_cat_in.json() if w["id"] == wh_id), None)
+    assert cat_in and cat_in.get("assigned_incharge_phone") == inc_phone, cat_in
+    ok("Client Catalog Incharge Phone", f"{cat_in['assigned_incharge_name']} ({cat_in['assigned_incharge_phone']})")
     r_my_b = client.get("/api/warehouses/my-bookings", headers=cli_headers)
     assert r_my_b.status_code == 200 and r_my_b.json()[0].get("assigned_incharge_phone") == inc_phone
     ok("Client Bookings Incharge Phone", f"Found on lease #{r_my_b.json()[0]['id']}")
