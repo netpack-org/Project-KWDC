@@ -4912,12 +4912,52 @@ Locks physical specs and dispatches contract.`)) return;
             ${drvHtml}
           `;
         } else {
-          html = `
+          // Machine owners, independent operators and security agencies: show their papers as pictures.
+          const box = (label, val) => `<div class="bg-slate-50 p-2.5 rounded-lg border border-slate-200"><span class="text-slate-400 text-[10px] block">${label}</span><strong class="text-navy text-xs">${escapeHtml(val || 'Not Provided')}</strong></div>`;
+          const idBlock = (p.citizenship_number || p.citizenship_front_url) ? `
+            <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-3">
+              <h5 class="font-bold text-navy text-xs uppercase tracking-wider">Citizenship Document</h5>
+              ${box('Citizenship Number', p.citizenship_number)}
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                ${renderKycDocCard('Front Side', p.citizenship_front_url, 'text-sky-700')}
+                ${renderKycDocCard('Back Side', p.citizenship_back_url, 'text-sky-700')}
+              </div>
+            </div>` : '';
+          const ag = data.agency;
+          const coBlock = (p.company_reg_number || p.company_reg_doc_url || ag) ? `
+            <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-3">
+              <h5 class="font-bold text-navy text-xs uppercase tracking-wider">${ag ? 'Security Agency Licence' : 'Company Registration'}</h5>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                ${box(ag ? 'Agency Name' : 'Company Name', ag ? ag.agency_name : p.company_name)}
+                ${box(ag ? 'Home Ministry Licence No' : 'Registration No', ag ? ag.license_no : p.company_reg_number)}
+                ${p.company_pan_vat ? box('PAN / VAT', p.company_pan_vat) : ''}
+                ${ag ? box('Emergency Phone', ag.emergency_contact_phone) : ''}
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                ${renderKycDocCard(ag ? 'Agency Licence' : 'Company Registration', p.company_reg_doc_url, 'text-sky-700')}
+                ${p.company_pan_doc_url ? renderKycDocCard('PAN / VAT Certificate', p.company_pan_doc_url, 'text-sky-700') : ''}
+              </div>
+            </div>` : '';
+          const mcBlock = (data.machines && data.machines.length) ? `
+            <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-3">
+              <h5 class="font-bold text-navy text-xs uppercase tracking-wider">Machines (${data.machines.length})${data.equipment_operator_type === 'INDEPENDENT_OPERATOR' ? ' &bull; independent operator' : ''}</h5>
+              ${data.machines.map(m => `
+                <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-2">
+                  <div class="flex flex-wrap justify-between gap-2 text-xs"><strong>${escapeHtml(m.model_name)} (${escapeHtml(m.equipment_type)}, ${m.capacity_ton} t)</strong>
+                    <span class="font-mono">${escapeHtml(m.registration_no || '')} &bull; Rs ${Number(m.daily_rate_npr || 0).toLocaleString('en-IN')}/day ${m.is_approved ? '&bull; approved' : '&bull; waiting for approval'}</span></div>
+                  ${renderKycDocCard('Machine Photo', m.photo_url, 'text-amber-700')}
+                </div>`).join('')}
+            </div>` : '';
+          const people = (data.operators && data.operators.length) ? { title: 'Machine Operators', list: data.operators.map(o => ({ n: o.full_name, ph: o.phone_number, x: o.certification_no ? 'Cert ' + o.certification_no : '', img: o.profile_photo_url })) }
+            : (ag && ag.guards && ag.guards.length) ? { title: 'Guards', list: ag.guards.map(g => ({ n: g.guard_name, ph: g.phone_number, x: (g.shift_type || '') + ' shift', img: g.profile_photo_url })) } : null;
+          const pplBlock = people ? `
             <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2">
-              <h5 class="font-bold text-navy text-xs uppercase tracking-wider">General KYC Details</h5>
-              <pre class="bg-slate-50 p-3 rounded-lg text-xs font-mono overflow-x-auto">${escapeHtml(JSON.stringify(p, null, 2))}</pre>
-            </div>
-          `;
+              <h5 class="font-bold text-navy text-xs uppercase tracking-wider">${people.title} (${people.list.length})</h5>
+              ${people.list.map(x => `<div class="flex items-center gap-3 p-2 rounded-lg bg-slate-50 border border-slate-200">
+                ${x.img ? `<img src="${escapeHtml(x.img)}" alt="" class="w-10 h-10 rounded-full object-cover" onerror="this.style.display='none'">` : ''}
+                <div><strong class="text-navy text-xs">${escapeHtml(x.n)}</strong><span class="block text-[11px] text-slate-500 font-mono">${escapeHtml(x.ph)} ${escapeHtml(x.x)}</span></div></div>`).join('')}
+            </div>` : '';
+          html = idBlock + coBlock + mcBlock + pplBlock || `<div class="p-4 rounded-xl border border-slate-200 bg-white text-slate-500">No KYC papers submitted yet.</div>`;
         }
 
         if (data.profile_photo_url) {
@@ -5628,9 +5668,9 @@ Locks physical specs and dispatches contract.`)) return;
         if (!res.ok) return;
         const s = await res.json();
         const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-        const totalPendingItems = Number(s.pending_audits || 0) + Number(s.pending_vehicles || 0) + Number(s.pending_machineries || 0);
+        const totalPendingItems = Number(s.pending_kyc || 0) + Number(s.pending_audits || 0) + Number(s.pending_vehicles || 0) + Number(s.pending_machineries || 0);
         setTxt('kpiPendingAudits', totalPendingItems);
-        setTxt('kpiPendingBreakdown', `${s.pending_audits ?? 0} Property, ${Number(s.pending_vehicles || 0) + Number(s.pending_machineries || 0)} Fleet & Equip`);
+        setTxt('kpiPendingBreakdown', `${s.pending_kyc ?? 0} KYC, ${s.pending_audits ?? 0} Property, ${Number(s.pending_vehicles || 0)} Vehicles, ${Number(s.pending_machineries || 0)} Machines`);
         setTxt('kpiActiveLeases', s.active_leases ?? 0);
         setTxt('kpiOverviewHubs', s.verified_warehouses ?? s.total_warehouses ?? 0);
         setTxt('kpiGrossVolume', formatOverviewNpr(s.gross_monthly_volume_npr || 0));

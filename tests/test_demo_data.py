@@ -57,6 +57,19 @@ def test_add_sign_in_and_remove_test_data():
         assert p.status_code == 200 and p.content[:4] == b"\x89PNG", url
     assert client.get("/api/demo-media/doc/passport/x.png").status_code == 404
 
+    # Machine owners and agencies show their machines / guards; the overview counts what waits for approval
+    from backend.models import User as _U
+    db = SessionLocal()
+    ag_id = db.query(_U).filter(_U.email == "ktmtest.purna.bahadur.gurung@example.com").first().id
+    mo_id = db.query(_U).filter(_U.email == "ktmtest.binod.agrawal@example.com").first().id
+    db.close()
+    ag = client.get(f"/api/admin/users/{ag_id}/kyc", headers=adm).json()
+    assert ag["agency"]["agency_name"] == "Rakshak Security Services" and len(ag["agency"]["guards"]) == 3
+    mo = client.get(f"/api/admin/users/{mo_id}/kyc", headers=adm).json()
+    assert len(mo["machines"]) == 2 and len(mo["operators"]) == 2 and mo["profile"]["citizenship_front_url"]
+    ov = client.get("/api/admin/overview-summary", headers=adm).json()
+    assert ov["pending_kyc"] >= 33 and ov["pending_vehicles"] >= 18 and ov["pending_machineries"] >= 11
+
     # The system never emails or texts them
     from backend.services.email_service import send_email_via_brevo
     assert send_email_via_brevo("ktmtest.sita.shrestha@example.com", "Sita", "x", "<p>x</p>") is True

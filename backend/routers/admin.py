@@ -162,6 +162,9 @@ def get_admin_overview_summary(
 
     return {
         "pending_audits": db.query(func.count(Warehouse.id)).filter(Warehouse.is_approved == False).scalar() or 0,
+        "pending_kyc": db.query(func.count(User.id)).filter(User.kyc_status == KycStatus.UNDER_REVIEW).scalar() or 0,
+        "pending_vehicles": db.query(func.count(Vehicle.id)).filter(Vehicle.is_verified == False).scalar() or 0,  # noqa: E712
+        "pending_machineries": db.query(func.count(HeavyEquipment.id)).filter(HeavyEquipment.is_approved == False).scalar() or 0,  # noqa: E712
         "total_warehouses": db.query(func.count(Warehouse.id)).scalar() or 0,
         "bookings_count": db.query(func.count(WarehouseRequest.id)).scalar() or 0,
         "active_leases": int(active_leases_count),
@@ -1403,12 +1406,37 @@ def get_user_kyc_dossier(
                 "kyc_status": d.kyc_status.value if hasattr(d.kyc_status, "value") else str(d.kyc_status),
             })
 
+    machines, operators, agency = [], [], None
+    if u.role == UserRole.EQUIPMENT_OWNER:
+        from backend.models import EquipmentOperator
+        for m in db.query(HeavyEquipment).filter(HeavyEquipment.owner_id == u.id).all():
+            machines.append({"id": m.id, "equipment_type": m.equipment_type, "model_name": m.model_name,
+                             "registration_no": m.registration_no, "capacity_ton": m.capacity_ton, "photo_url": m.photo_url,
+                             "hourly_rate_npr": m.hourly_rate_npr, "daily_rate_npr": m.daily_rate_npr,
+                             "monthly_rate_npr": m.monthly_rate_npr, "is_approved": bool(m.is_approved)})
+        for o in db.query(EquipmentOperator).filter(EquipmentOperator.owner_id == u.id).all():
+            operators.append({"id": o.id, "full_name": o.full_name, "phone_number": o.phone_number,
+                              "certification_no": o.certification_no, "profile_photo_url": o.profile_photo_url})
+    if u.role == UserRole.SECURITY_AGENCY:
+        from backend.models import SecurityAgency, GuardPersonnel
+        ag = db.query(SecurityAgency).filter(SecurityAgency.user_id == u.id).first()
+        if ag:
+            agency = {"id": ag.id, "agency_name": ag.agency_name, "license_no": ag.home_ministry_license_no,
+                      "emergency_contact_phone": ag.emergency_contact_phone, "is_verified": bool(ag.is_verified),
+                      "guards": [{"id": g.id, "guard_name": g.guard_name, "phone_number": g.phone_number,
+                                  "shift_type": g.shift_type, "profile_photo_url": g.profile_photo_url}
+                                 for g in db.query(GuardPersonnel).filter(GuardPersonnel.agency_id == ag.id).all()]}
+
     return {
         "user_id": u.id,
         "full_name": u.full_name,
         "email": u.email,
         "phone_number": u.phone_number,
         "role": u.role.value,
+        "equipment_operator_type": getattr(u, "equipment_operator_type", None),
+        "machines": machines,
+        "operators": operators,
+        "agency": agency,
         "fleet_operator_type": getattr(u, "fleet_operator_type", None),
         "kyc_status": u.kyc_status.value,
         "is_verified": u.is_verified,
