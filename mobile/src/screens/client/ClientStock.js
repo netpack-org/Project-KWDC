@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Image, Modal, Pressable, Text, View } from 'react-native';
+import { Alert, Image, Linking, Modal, Pressable, Share, Text, View } from 'react-native';
 import { absoluteUrl, del, get, post } from '../../api/client';
 import { useApp } from '../../context';
 import { PhotoField } from '../../ui/photo';
@@ -15,6 +15,23 @@ const TRUCKS = [
 
 const num = (v) => { const n = parseFloat(String(v || '').replace(/,/g, '')); return Number.isFinite(n) ? n : undefined; };
 const int = (v) => { const n = parseInt(String(v || ''), 10); return Number.isFinite(n) ? n : undefined; };
+
+/** Signed links come back with the server address; open them on the address the app uses. */
+function openLink(url) {
+  const i = url.indexOf('/api/labels');
+  return Linking.openURL(i >= 0 ? absoluteUrl(url.slice(i)) : url);
+}
+
+/** Send the gate pass QR to the driver (Viber / WhatsApp / SMS) or open it to save. */
+async function gatePassAction(g, kind) {
+  try {
+    const d = await post(`/api/labels/gate-pass/${g.id}/link`);
+    const i = d.url.indexOf('/api/labels');
+    const url = i >= 0 ? absoluteUrl(d.url.slice(i)) : d.url;
+    if (kind === 'share') await Share.share({ message: d.share_text.replace(d.url, url) });
+    else await Linking.openURL(url);
+  } catch (e) { Alert.alert('Could not open the gate pass', e.message); }
+}
 
 function useInventory() {
   return useLoad(() => get('/api/warehouses/my-inventory'));
@@ -89,7 +106,8 @@ export function StockTab() {
 
       <Card>
         <Row label="Stock entries" value={sum.total_skus || 0} />
-        <Row label="Units stored" value={sum.total_stored_units || 0} strong />
+        <Row label="Free to send out" value={sum.total_stored_units || 0} strong />
+        {sum.total_expected_units ? <Row label="Waiting to be checked in" value={sum.total_expected_units} /> : null}
         <Row label="Units waiting to go out" value={sum.total_reserved_units || 0} />
         <Row label="Space used" value={sum.utilization_percent !== undefined ? `${sum.utilization_percent}%` : '-'} />
       </Card>
@@ -111,6 +129,11 @@ export function StockTab() {
               <Muted>{g.warehouse_title} · {g.vehicle_plate} · {g.driver_name}</Muted>
               {g.expires_at ? <Row label="Valid until" value={g.expires_at} /> : null}
               {g.qr_image ? <Muted style={{ color: C.blue, marginTop: 4 }}>Tap to show the QR (your driver shows it at the gate)</Muted> : null}
+              {g.pass_type === 'INWARD' && g.arrived_at ? <Muted style={{ color: C.amber }}>Truck is inside. The in-charge is counting the goods.</Muted> : null}
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+                <Button small kind="light" style={{ flex: 1 }} title="Send to driver" onPress={() => gatePassAction(g, 'share')} />
+                <Button small kind="light" style={{ flex: 1 }} title="⬇ Download" onPress={() => gatePassAction(g, 'open')} />
+              </View>
             </Card>
           ))}
         </Section>
@@ -125,7 +148,10 @@ export function StockTab() {
               <Badge text={it.has_active_lock ? 'IN GATE PASS' : it.verification_status} />
             </View>
             <Muted>{it.sku_code} · {it.warehouse_title}</Muted>
-            <Row label="Available" value={`${it.available_quantity} ${String(it.unit_type).toLowerCase()}`} strong />
+            <Row label="Free to send out" value={`${it.available_quantity} ${String(it.unit_type).toLowerCase()}`} strong />
+            {it.expected_quantity ? <Row label="Waiting to be checked in" value={it.expected_quantity} /> : null}
+            {it.expected_quantity && !it.available_quantity
+              ? <Muted style={{ color: C.amber }}>Not usable yet. The warehouse in-charge scans or counts these when the truck arrives.</Muted> : null}
             {it.reserved_quantity ? <Row label="Going out" value={it.reserved_quantity} /> : null}
             <Row label="Location" value={it.bay_rack_location} />
           </Card>
@@ -211,6 +237,34 @@ export function StockLabels({ item, onDone }) {
   const stickers = (q.data && q.data.stickers) || [];
   const pg = (q.data && q.data.pagination) || {};
   const batch = (q.data && q.data.batch) || {};
+  const [opt, setOpt] = useState({ which: 'all', size: 'a4', frm: '', to: '', pallet: '', box: '' });
+  const [busy, setBusy] = useState('');
+  const setO = (k) => (v) => setOpt((cur) => ({ ...cur, [k]: v }));
+
+  async function download() {
+    setBusy('pdf');
+    try {
+      const d = await post(`/api/labels/stock/${item.id}/link`, {
+        which: opt.which, size: opt.size, pallet_size: int(opt.pallet) || 0,
+        frm: opt.which === 'range' ? int(opt.frm) : undefined, to: opt.which === 'range' ? int(opt.to) : undefined,
+      });
+      await openLink(d.url);
+    } catch (e) { Alert.alert('Could not make the PDF', e.message); } finally { setBusy(''); }
+  }
+
+  async function reprint() {
+    const n = int(opt.box);
+    if (!n) return Alert.alert('Box number', 'Type the number of the box with the torn sticker (e.g. 7).');
+    setBusy('reprint');
+    try {
+      const d = await post(`/api/labels/stock/${item.id}/boxes/${n}/reprint`);
+      Alert.alert('New sticker made', d.message, [{ text: 'Later' }, { text: 'Print it now', onPress: async () => {
+        try { const l = await post(`/api/labels/stock/${item.id}/link`, { which: 'one', box: n, size: opt.size }); await openLink(l.url); }
+        catch (e) { Alert.alert('Could not open', e.message); }
+      } }]);
+      q.reload();
+    } catch (e) { Alert.alert('Could not reprint', e.message); } finally { setBusy(''); }
+  }
 
   async function remove() {
     try {
@@ -227,12 +281,33 @@ export function StockLabels({ item, onDone }) {
         <H2>{item.item_name}</H2>
         <Row label="SKU" value={item.sku_code} />
         <Row label="Warehouse" value={item.warehouse_title} />
-        <Row label="Available" value={item.available_quantity} strong />
+        <Row label="Free to send out" value={item.available_quantity} strong />
+        {item.expected_quantity ? <Row label="Waiting to be checked in" value={item.expected_quantity} /> : null}
         <Row label="Insurance" value={String(batch.insurance_status || '-').replace(/_/g, ' ')} />
         {!item.is_locked ? <Button small kind="danger" title="Delete this entry" onPress={() => Alert.alert('Delete?', 'Remove this stock entry?', [{ text: 'No' }, { text: 'Delete', style: 'destructive', onPress: remove }])} /> : null}
       </Card>
+      <Card>
+        <H2>Print stickers</H2>
+        <Muted style={{ marginBottom: 8 }}>One QR sticker for each box. Stick them before the truck leaves, so the warehouse can scan each box in.</Muted>
+        <Choice label="Which stickers?" value={opt.which} onChange={setO('which')} options={[
+          { value: 'all', label: 'All' }, { value: 'new', label: 'Not printed yet' }, { value: 'range', label: 'Box numbers…' }]} />
+        {opt.which === 'range' ? (
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Field style={{ flex: 1 }} label="From box" value={opt.frm} onChangeText={setO('frm')} keyboardType="number-pad" />
+            <Field style={{ flex: 1 }} label="To box" value={opt.to} onChangeText={setO('to')} keyboardType="number-pad" />
+          </View>
+        ) : null}
+        <Choice label="Paper" value={opt.size} onChange={setO('size')} options={[
+          { value: 'a4', label: 'A4 sheet (24)' }, { value: 'r50', label: 'Label roll 50×25' }, { value: 'r100', label: 'Label roll 100×50' }]} />
+        <Field label="Boxes per pallet (optional)" value={opt.pallet} onChangeText={setO('pallet')} keyboardType="number-pad"
+          hint="Adds one pallet QR for every this many boxes. Scanning it checks in all its boxes." />
+        <Button title="⬇ Download sticker PDF" onPress={download} loading={busy === 'pdf'} />
+        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end', marginTop: 10 }}>
+          <Field style={{ flex: 1 }} label="Sticker torn? Box number" value={opt.box} onChangeText={setO('box')} keyboardType="number-pad" />
+          <Button small kind="light" title="New sticker" onPress={reprint} loading={busy === 'reprint'} style={{ marginBottom: 12 }} />
+        </View>
+      </Card>
       <Section title={`QR stickers ${pg.total_stickers ? `(${pg.total_stickers})` : ''}`}>
-        <Muted style={{ marginBottom: 8 }}>Stick one on each unit. To print many at once, use the website (Stock → Print labels).</Muted>
         <LoadState q={q} empty={!stickers.length} emptyText="No stickers." />
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
           {stickers.map((s) => (
@@ -278,7 +353,7 @@ export function Inbound({ onDone }) {
     expected_date: '', supplier_name: '', supplier_phone: '', supplier_address: '', driver_phone: '', notes: '', doc1: '', doc2: '', doc3: '' });
   const [busy, setBusy] = useState(false);
   const set = (k) => (v) => setF((cur) => ({ ...cur, [k]: v }));
-  const stock = ((inv.data && inv.data.items) || []).filter((i) => b && i.warehouse_id === b.warehouse_id && !i.has_active_lock && i.verification_status !== 'VERIFIED_IN_STORAGE');
+  const stock = ((inv.data && inv.data.items) || []).filter((i) => b && i.warehouse_id === b.warehouse_id && !i.has_active_lock && Number(i.expected_quantity) > 0);
   const cs = cover.data;
 
   async function submit() {
@@ -382,7 +457,7 @@ export function Inbound({ onDone }) {
           <Field label="Number of pallets / packages" value={f.pallet_count} onChangeText={set('pallet_count')} keyboardType="number-pad" />
           {stock.length && mode !== 'assist' ? (
             <MultiChoice label="Stock entries on this vehicle (optional)" value={f.links} onChange={set('links')}
-              options={stock.map((i) => ({ value: i.id, label: `${i.item_name} (${i.available_quantity})` }))} />
+              options={stock.map((i) => ({ value: i.id, label: `${i.item_name} (${i.expected_quantity} coming)` }))} />
           ) : null}
           {!f.links.length || mode === 'assist' ? <Field label="Value of these goods (Rs.)" value={f.value} onChangeText={set('value')} keyboardType="numeric" hint="Helps check your insurance cover." /> : null}
           <Button kind="amber" title={mode === 'own' ? 'Create gate pass' : mode === 'assist' ? 'Send to the in-charge' : 'Book KTM truck'} onPress={submit} loading={busy} />
@@ -431,7 +506,7 @@ export function Dispatch({ onDone }) {
 
   return (
     <Screen onRefresh={inv.reload} refreshing={inv.loading}>
-      <LoadState q={inv} empty={!items.length} emptyText="No stock available to send out." />
+      <LoadState q={inv} empty={!items.length} emptyText="Nothing is free to send out yet. Goods can go out only after the warehouse in-charge checks them in." />
       {it ? (
         <Card>
           <Choice label="Which stock?" value={it.id} onChange={setSid} options={items.map((i) => ({ value: i.id, label: `${i.item_name} (${i.available_quantity})` }))} />

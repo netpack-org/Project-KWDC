@@ -193,7 +193,8 @@ def guard_gate(g: GuardPersonnel = Depends(require_guard), db: Session = Depends
                    .order_by(GatePass.created_at.asc()).limit(60).all())
     done = (db.query(GuardGateLog).filter(GuardGateLog.guard_id == g.id, GuardGateLog.created_at >= _today_start_utc())
             .order_by(GuardGateLog.id.desc()).limit(40).all())
-    cards = [_pass_card(db, p) for p in open_passes]
+    # An inbound truck already let in is the in-charge's job now (counting the goods), not the gate's.
+    cards = [_pass_card(db, p) for p in open_passes if not ((p.pass_type or "").upper() == "INWARD" and p.arrived_at)]
     return {
         "warehouse": {"id": wh.id, "title": wh.title},
         "coming_in": [c for c in cards if c["direction"] == "IN"],
@@ -243,6 +244,7 @@ def _unit_client(db: Session, code) -> Optional[int]:
 class DecideIn(BaseModel):
     decision: str            # ALLOW or REFUSE
     note: Optional[str] = Field(None, max_length=300)
+    skip_box_scan_reason: Optional[str] = Field(None, max_length=300)  # let out without scanning every box (recorded)
 
 
 def _actor_user(db: Session, g: GuardPersonnel, wh: Warehouse) -> User:
@@ -284,6 +286,35 @@ def guard_decide(pass_id: int, payload: DecideIn, g: GuardPersonnel = Depends(re
     remarks = (f"Let {'in' if inward else 'out'} at gate by {who}" if decision == "ALLOW" else f"Refused at gate by {who}: {note}")
     if decision == "ALLOW" and note:
         remarks += f" - {note}"
+    if (gp.status or "").upper() != "PENDING":
+        raise HTTPException(status_code=400, detail=f"{_token(gp.id)} is already {str(gp.status).lower()}.")
+    from backend.services.notification_sla_service import create_client_notification
+    from backend.services.stock_rules import pass_progress
+    if inward and gp.arrived_at:
+        raise HTTPException(status_code=400, detail=f"{_token(gp.id)} is already let in. The in-charge is checking the goods.")
+    if decision == "ALLOW" and inward:
+        # Letting the truck in does NOT check the goods in: the in-charge scans or counts them first.
+        if not gp.arrived_at:
+            gp.arrived_at = datetime.utcnow()
+        gp.remarks = f"{gp.remarks or ''} | {remarks}".strip(" |")[:1000]
+        db.add(GuardGateLog(guard_id=g.id, warehouse_id=wh.id, action="LET_IN", gate_pass_id=gp.id, vehicle_plate=gp.vehicle_plate,
+                            note=note or None))
+        for a in db.query(WarehouseInchargeAssignment).filter(WarehouseInchargeAssignment.warehouse_id == wh.id,
+                                                              WarehouseInchargeAssignment.is_active == True).all():  # noqa: E712
+            create_client_notification(db, a.incharge_id, "GUARD_GATE", f"{_token(gp.id)} truck let in - check the goods",
+                                       f"{remarks}. Truck {gp.vehicle_plate or '-'}. Scan or count the goods so the client can use them.",
+                                       "GATE_PASS", gp.id)
+        db.commit()
+        return {"message": "Let in. The in-charge will now count the goods.", "status": gp.status, "action": "LET_IN"}
+    if decision == "ALLOW" and not inward:
+        prog = pass_progress(db, gp)
+        if prog["box_scan_possible"] and not prog["all_scanned"]:
+            reason = (payload.skip_box_scan_reason or "").strip()
+            if len(reason) < 3:
+                raise HTTPException(status_code=400, detail=(
+                    f"Only {prog['scanned']} of {prog['quantity']} boxes are scanned onto the truck. "
+                    "Scan the rest first, or write why you are letting it out without scanning."))
+            remarks += f" - not every box scanned ({prog['scanned']}/{prog['quantity']}): {reason}"
     res = process_existing_gate_pass(pass_id, GatePassProcessRequest(status="COMPLETED" if decision == "ALLOW" else "REJECTED",
                                                                      remarks=remarks),
                                      current_user=_actor_user(db, g, wh), db=db)
@@ -294,7 +325,6 @@ def guard_decide(pass_id: int, payload: DecideIn, g: GuardPersonnel = Depends(re
     db.add(GuardGateLog(guard_id=g.id, warehouse_id=wh.id, action=action, gate_pass_id=gp.id, vehicle_plate=gp.vehicle_plate,
                         note=note or None))
     # The in-charge of the site hears about it straight away
-    from backend.services.notification_sla_service import create_client_notification
     for a in db.query(WarehouseInchargeAssignment).filter(WarehouseInchargeAssignment.warehouse_id == wh.id,
                                                           WarehouseInchargeAssignment.is_active == True).all():  # noqa: E712
         create_client_notification(db, a.incharge_id, "GUARD_GATE", f"{_token(gp.id)} {action.replace('_', ' ').lower()}",
@@ -527,3 +557,32 @@ def manage_active(guard_id: int, payload: ActiveIn, current_user: User = Depends
     g.is_active = bool(payload.is_active)
     db.commit()
     return {"message": f"{g.guard_name} is now {'on duty (can sign in)' if g.is_active else 'switched off (cannot sign in)'}."}
+
+
+@router.get("/passes/{pass_id}/boxes")
+def guard_pass_boxes(pass_id: int, g: GuardPersonnel = Depends(require_guard), db: Session = Depends(get_db)):
+    from backend.services.stock_rules import pass_progress
+    wh = _site(db, g)
+    gp = db.query(GatePass).filter(GatePass.id == pass_id).first()
+    if not gp or gp.warehouse_id != wh.id:
+        raise HTTPException(status_code=404, detail="This gate pass is not for your gate.")
+    return pass_progress(db, gp)
+
+
+class BoxScanIn(BaseModel):
+    code: str = Field(..., min_length=3, max_length=255)
+
+
+@router.post("/passes/{pass_id}/scan-box")
+def guard_scan_box(pass_id: int, payload: BoxScanIn, g: GuardPersonnel = Depends(require_guard), db: Session = Depends(get_db)):
+    """Scan each box (or pallet) as it goes onto / comes off a truck. Wrong boxes get a clear DO NOT LET OUT."""
+    from backend.services.stock_rules import scan_box_for_pass
+    wh = _site(db, g)
+    gp = db.query(GatePass).filter(GatePass.id == pass_id).first()
+    if not gp or gp.warehouse_id != wh.id:
+        raise HTTPException(status_code=404, detail="This gate pass is not for your gate.")
+    res = scan_box_for_pass(db, gp, payload.code, _actor_user(db, g, wh).id, f"guard {g.guard_name}")
+    db.add(GuardGateLog(guard_id=g.id, warehouse_id=wh.id, action="BOX_OK" if res.get("ok") else "BOX_STOPPED",
+                        gate_pass_id=gp.id, code=(payload.code or "")[:255], note=(res.get("message") or "")[:300]))
+    db.commit()
+    return res

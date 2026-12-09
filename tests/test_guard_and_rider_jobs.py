@@ -69,7 +69,8 @@ def test_guard_gate_scan_decide_sos_and_management():
     assert client.post(f"/api/guard/passes/{ids['gp']}/decide", headers=g_hdr, json={"decision": "ALLOW"}).status_code == 400
     db = _db()
     gp = db.query(GatePass).filter(GatePass.id == ids["gp"]).first()
-    assert gp.status == "COMPLETED" and "Ram Guard" in (gp.remarks or "")
+    # Letting the truck in does not check the goods in: the pass waits for the in-charge to count them
+    assert gp.status == "PENDING" and gp.arrived_at is not None and "Ram Guard" in (gp.remarks or "")
     assert db.query(Notification).filter(Notification.event_type == "GUARD_GATE").count() >= 1
     # A pass at another warehouse cannot be touched
     other = GatePass(warehouse_id=ids["wh"] + 100000, client_id=gp.client_id, pass_type="OUTWARD", vehicle_plate="X", driver_name="Y", status="PENDING")

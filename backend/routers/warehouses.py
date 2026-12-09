@@ -1444,6 +1444,9 @@ def get_client_stored_inventory(
             "unit_type": item.unit_type.value if hasattr(item.unit_type, "value") else str(item.unit_type),
             "total_quantity": avail,
             "available_quantity": avail,
+            "can_send_out": avail,
+            "expected_quantity": int(getattr(item, "expected_quantity", 0) or 0),
+            "in_storage_quantity": avail + resv,
             "reserved_quantity": resv,
             "dispatched_quantity": disp,
             "verification_status": getattr(item, "verification_status", "PENDING_DOCK_VERIFICATION"),
@@ -1492,96 +1495,14 @@ def get_client_stored_inventory(
             "total_skus": len(ledger),
             "total_stored_units": total_units,
             "total_reserved_units": total_reserved,
-            "total_dispatched_units": total_dispatched
+            "total_dispatched_units": total_dispatched,
+            "total_expected_units": sum(int(getattr(i, "expected_quantity", 0) or 0) for i in items),
         },
         "active_bookings": active_bookings,
         "insured_warehouse_ids": insured_wh_ids,
         "items": ledger,
         "movements": movements_out
     }
-
-def _sync_inventory_units_for_batch(
-    db: Session,
-    item: StockItem,
-    client_id: int,
-    gross_weight_kg: Optional[float] = None,
-) -> list[InventoryUnit]:
-    """
-    Hybrid physical sticker generator:
-    - For batches <= 200 units: generates 1 unique InventoryUnit (with ISO/IEC 18004 QR hash) per box/pallet/crate.
-    - For bulk batches > 200 units: maintains 1 Master Batch QR unit for fast handling.
-    Syncs additions/removals when stock quantity or bay/rack changes prior to Gate Pass lock.
-    """
-    qty = max(1, int(item.total_quantity or 1))
-    existing_units = (
-        db.query(InventoryUnit)
-        .filter(InventoryUnit.stock_item_id == item.id)
-        .order_by(InventoryUnit.id.asc())
-        .all()
-    )
-    wt = float(gross_weight_kg if gross_weight_kg is not None else (existing_units[0].gross_weight_kg if existing_units else 25.0))
-    loc_str = item.bay_rack_location or "Zone A / Bay-1"
-
-    def _unique_serial(suffix: str) -> str:
-        cand = f"{item.sku_code}-{suffix}"
-        if db.query(InventoryUnit).filter(InventoryUnit.serial_or_container_no == cand).first():
-            cand = f"{item.sku_code}-{suffix}-{random.randint(100, 999)}"
-        return cand
-
-    if qty > 200:
-        if existing_units:
-            master = existing_units[0]
-            for extra in existing_units[1:]:
-                db.delete(extra)
-            master.unit_type = item.unit_type
-            master.gross_weight_kg = wt
-            master.bay_rack_location = loc_str
-            return [master]
-        serial = _unique_serial(f"MASTER-{qty}")
-        qr_hash = build_stock_qr_hash(serial, client_id, 1)
-        master = InventoryUnit(
-            stock_item_id=item.id,
-            unit_type=item.unit_type,
-            serial_or_container_no=serial,
-            qr_code_hash=qr_hash,
-            gross_weight_kg=wt,
-            status="IN_STORAGE",
-            bay_rack_location=loc_str,
-        )
-        db.add(master)
-        return [master]
-
-    non_master = [u for u in existing_units if "-MASTER-" not in (u.serial_or_container_no or "")]
-    if len(existing_units) == 1 and "-MASTER-" in (existing_units[0].serial_or_container_no or ""):
-        db.delete(existing_units[0])
-        db.flush()
-        non_master = []
-
-    kept = non_master[:qty]
-    for extra in non_master[qty:]:
-        db.delete(extra)
-    for u in kept:
-        u.unit_type = item.unit_type
-        u.bay_rack_location = loc_str
-        if gross_weight_kg is not None:
-            u.gross_weight_kg = wt
-
-    for idx in range(len(kept) + 1, qty + 1):
-        serial = _unique_serial(f"U{idx:03d}")
-        qr_hash = build_stock_qr_hash(serial, client_id, idx)
-        unit = InventoryUnit(
-            stock_item_id=item.id,
-            unit_type=item.unit_type,
-            serial_or_container_no=serial,
-            qr_code_hash=qr_hash,
-            gross_weight_kg=wt,
-            status="IN_STORAGE",
-            bay_rack_location=loc_str,
-        )
-        db.add(unit)
-        kept.append(unit)
-    return kept
-
 
 @router.post("/my-inventory")
 def log_client_inventory_stock(
@@ -1649,7 +1570,6 @@ def log_client_inventory_stock(
                 )
 
     if existing:
-        existing.total_quantity = int(existing.total_quantity or 0) + payload.quantity
         if linked_booking and not existing.booking_id:
             existing.booking_id = linked_booking.id
         if payload.packing_list_doc_url:
@@ -1658,7 +1578,6 @@ def log_client_inventory_stock(
         existing.bay_code = bay_c
         existing.rack_code = rack_c
         existing.bay_rack_location = loc_str
-        existing.verification_status = "PENDING_DOCK_VERIFICATION"
         item = existing
     else:
         item = StockItem(
@@ -1669,7 +1588,8 @@ def log_client_inventory_stock(
             item_name=payload.item_name.strip(),
             category=payload.category or "General Merchandise",
             unit_type=payload.unit_type,
-            total_quantity=payload.quantity,
+            total_quantity=0,
+            expected_quantity=0,
             reserved_quantity=0,
             dispatched_quantity=0,
             verification_status="PENDING_DOCK_VERIFICATION",
@@ -1686,7 +1606,11 @@ def log_client_inventory_stock(
     if existing and payload.unit_value_npr is not None:
         item.unit_value_npr = payload.unit_value_npr
 
-    units = _sync_inventory_units_for_batch(db, item, current_user.id, gross_weight_kg=payload.gross_weight_kg or 25.0)
+    from backend.services.stock_rules import add_expected, box_query
+    add_expected(db, item, payload.quantity, payload.gross_weight_kg or 25.0)
+    db.flush()
+    units = box_query(db, item).filter(InventoryUnit.status == "EXPECTED").order_by(InventoryUnit.id.desc()).limit(1).all()
+    n_boxes = int(payload.quantity)
     db.add(StockMovementLog(
         stock_item_id=item.id,
         booking_id=item.booking_id,
@@ -1694,20 +1618,22 @@ def log_client_inventory_stock(
         client_id=current_user.id,
         actor_user_id=current_user.id,
         movement_type="INWARD_LOGGED",
-        quantity_delta=payload.quantity,
+        quantity_delta=0,
         balance_after=int(item.total_quantity or 0),
-        remarks=f"Client logged inward batch ({loc_str}) of {payload.quantity} {item.unit_type.value}(s) with {len(units)} QR unit sticker(s)."
+        remarks=f"Client declared {payload.quantity} {item.unit_type.value}(s) coming ({loc_str}); {n_boxes} box QR sticker(s) made. Waiting to be checked in."
     ))
     db.commit()
     db.refresh(units[0])
 
     return {
-        "message": f"Added {payload.quantity} units of '{item.item_name}' ({len(units)} QR sticker(s) generated) — editable until a Gate Pass is assigned.",
+        "message": (f"Added {payload.quantity} {item.unit_type.value.lower()}(s) of '{item.item_name}' as EXPECTED, with {n_boxes} box QR sticker(s). "
+                    "Print the stickers and put one on each box. You can send these goods out after they are checked in at the warehouse."),
         "stock_item_id": item.id,
         "sku_code": item.sku_code,
-        "qr_code_hash": units[0].qr_code_hash,
-        "units_generated": len(units),
+        "qr_code_hash": units[0].qr_code_hash if units else None,
+        "units_generated": n_boxes,
         "available_quantity": item.total_quantity,
+        "expected_quantity": int(item.expected_quantity or 0),
         "allocation_scope": item.allocation_scope,
         "is_locked": False,
         "insurance_warning": _insurance_caution(db, current_user.id, item.warehouse_id),
@@ -1742,7 +1668,7 @@ def update_client_inventory_stock(
             detail=f"Stock entry locked by Gate Pass {lock_info['pass_token']} ({lock_info['pass_status']}). Read-only."
         )
 
-    old_qty = int(item.total_quantity or 0)
+    old_qty = int(item.expected_quantity or 0)
     if payload.sku_code is not None and payload.sku_code.strip():
         new_sku = payload.sku_code.strip().upper()
         clash = db.query(StockItem).filter(StockItem.sku_code == new_sku, StockItem.id != item.id).first()
@@ -1755,8 +1681,6 @@ def update_client_inventory_stock(
         item.category = payload.category.strip() or item.category
     if payload.unit_type is not None:
         item.unit_type = payload.unit_type
-    if payload.quantity is not None:
-        item.total_quantity = int(payload.quantity)
     if payload.packing_list_doc_url is not None:
         item.packing_list_doc_url = payload.packing_list_doc_url.strip() or None
 
@@ -1778,9 +1702,18 @@ def update_client_inventory_stock(
         elif payload.bay_rack_location is not None:
             item.bay_rack_location = payload.bay_rack_location.strip() or "Zone A / Bay-1"
 
-    _sync_inventory_units_for_batch(db, item, current_user.id, gross_weight_kg=payload.gross_weight_kg)
+    from backend.services.stock_rules import set_expected
+    if payload.quantity is not None:
+        if int(item.total_quantity or 0) or int(item.reserved_quantity or 0):
+            raise HTTPException(status_code=400, detail="Goods already checked in cannot be changed here. Ask the in-charge to correct the count.")
+        set_expected(db, item, int(payload.quantity), payload.gross_weight_kg)
+    for u in db.query(InventoryUnit).filter(InventoryUnit.stock_item_id == item.id).all():
+        u.unit_type = item.unit_type
+        u.bay_rack_location = item.bay_rack_location or u.bay_rack_location
+        if payload.gross_weight_kg is not None and not u.is_group:
+            u.gross_weight_kg = float(payload.gross_weight_kg)
 
-    new_qty = int(item.total_quantity or 0)
+    new_qty = int(item.expected_quantity or 0)
     db.add(StockMovementLog(
         stock_item_id=item.id,
         booking_id=item.booking_id,
@@ -1788,7 +1721,7 @@ def update_client_inventory_stock(
         client_id=current_user.id,
         actor_user_id=current_user.id,
         movement_type="STOCK_EDITED",
-        quantity_delta=new_qty - old_qty,
+        quantity_delta=0,
         balance_after=new_qty,
         remarks=f"Client updated stock entry '{item.item_name}' ({item.bay_rack_location})."
     ))
@@ -1817,21 +1750,12 @@ def get_stock_qr_labels(
     if not allowed:
         raise HTTPException(status_code=403, detail="Not authorized to view QR stickers for this stock batch.")
 
-    units = (
-        db.query(InventoryUnit)
-        .filter(InventoryUnit.stock_item_id == item.id)
-        .order_by(InventoryUnit.id.asc())
-        .all()
-    )
-    if not units:
-        units = _sync_inventory_units_for_batch(db, item, item.client_id)
+    from backend.services.stock_rules import LIVE, box_query, ensure_box_units
+    if ensure_box_units(db, item):
         db.commit()
-        units = (
-            db.query(InventoryUnit)
-            .filter(InventoryUnit.stock_item_id == item.id)
-            .order_by(InventoryUnit.id.asc())
-            .all()
-        )
+    units = (box_query(db, item).filter(InventoryUnit.status.in_(LIVE))
+             .order_by(InventoryUnit.box_index.asc(), InventoryUnit.id.asc()).all())
+    n_boxes_total = len(units)
 
     per_page = max(1, min(48, int(per_page or 24)))
     total_stickers = len(units)
@@ -1856,13 +1780,13 @@ def get_stock_qr_labels(
 
     alloc_scope = getattr(item, "allocation_scope", "BAY_RACK") or "BAY_RACK"
     display_loc = "Whole Leased Space" if alloc_scope == "WHOLE_SPACE" else (item.bay_rack_location or "Zone A / Bay-1")
-    is_master_batch = total_stickers == 1 and "-MASTER-" in (units[0].serial_or_container_no or "")
-    unit_total_display = max(1, int(item.total_quantity or 1)) if is_master_batch else total_stickers
+    is_master_batch = False
+    unit_total_display = max(1, n_boxes_total)
     base_url = str(request.base_url).rstrip("/")
 
     stickers = []
     for idx_offset, u in enumerate(slice_units):
-        unit_idx = 1 if is_master_batch else (start + idx_offset + 1)
+        unit_idx = int(u.box_index or (start + idx_offset + 1))
         st_data = generate_unit_sticker_data(
             unit_type=u.unit_type.value if hasattr(u.unit_type, "value") else str(u.unit_type),
             serial_number=u.serial_or_container_no,
@@ -2082,9 +2006,11 @@ def dispatch_or_clear_client_stock(
         ).first()
         if not item:
             raise HTTPException(status_code=404, detail="Stock SKU not found.")
+        from backend.services.stock_rules import assert_can_send_out
         req_qty = int(item.total_quantity or 0) if payload.dispatch_all else int(payload.quantity or 0)
-        if req_qty <= 0 or req_qty > int(item.total_quantity or 0):
-            raise HTTPException(status_code=400, detail=f"Requested quantity ({req_qty}) exceeds available balance ({item.total_quantity}).")
+        if payload.dispatch_all and req_qty <= 0:
+            assert_can_send_out(item, max(1, int(item.expected_quantity or 0)))
+        assert_can_send_out(item, req_qty)
         targets.append((item, req_qty))
     else:
         q = db.query(StockItem).filter(
@@ -2097,7 +2023,7 @@ def dispatch_or_clear_client_stock(
             q = q.filter(StockItem.warehouse_id == payload.warehouse_id)
         all_items = q.all()
         if not all_items:
-            raise HTTPException(status_code=400, detail="No remaining stock found to clear.")
+            raise HTTPException(status_code=400, detail="No checked-in stock to send out. Goods still waiting to be checked in at the warehouse cannot go out yet.")
         targets = [(i, int(i.total_quantity or 0)) for i in all_items]
 
     # Gate freeze check across all affected warehouses/bookings
@@ -2643,12 +2569,8 @@ def create_multi_vehicle_gate_pass(
                     detail=f"Stock entry {item.sku_code} already has an active Gate Pass ({lock_info['pass_token']})."
                 )
             if p_type == "OUTWARD":
-                req_qty = int(lk.quantity or item.total_quantity or 0)
-                if req_qty <= 0 or req_qty > int(item.total_quantity or 0):
-                    raise HTTPException(
-                        status_code=400,
-                        detail=f"Requested outward quantity ({req_qty}) exceeds available balance ({item.total_quantity}) for {item.sku_code}."
-                    )
+                from backend.services.stock_rules import assert_can_send_out
+                assert_can_send_out(item, int(lk.quantity or item.total_quantity or 0))
             seen_stock_ids.add(lk.stock_item_id)
 
     insurance_warning = None
@@ -2685,7 +2607,7 @@ def create_multi_vehicle_gate_pass(
 
         for lk in (veh.linked_stock_entries or []):
             item = db.query(StockItem).filter(StockItem.id == lk.stock_item_id).first()
-            qty = int(lk.quantity or item.total_quantity or 0)
+            qty = int(lk.quantity or (item.total_quantity if p_type == "OUTWARD" else item.expected_quantity) or 0)
             db.add(GatePassStockLink(
                 gate_pass_id=gp.id,
                 stock_item_id=item.id,
@@ -2775,7 +2697,7 @@ def book_ktm_truck_for_inbound(
         lock_info = _get_stock_lock_info(db, item)
         if lock_info["has_active_lock"]:
             raise HTTPException(status_code=409, detail=f"Stock entry {item.sku_code} already has an active Gate Pass ({lock_info['pass_token']}).")
-        links.append((item, int(lk.quantity or item.total_quantity or 0)))
+        links.append((item, int(lk.quantity or item.expected_quantity or 0) or 1))
 
     insurance_warning = check_inbound(db, current_user.id, wh.id, 0 if links else payload.pallet_count,
                                       payload.declared_value_npr or 0)

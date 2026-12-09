@@ -23,21 +23,22 @@ export default function InchargeStock({ site, picker }) {
 
 /* ---------------- Stock check at the dock ---------------- */
 function DockCheck() {
-  const q = useLoad(() => get('/api/incharge/stock-queue'));
+  const q = useLoad(() => get('/api/incharge/stock-to-check'));
   const [item, setItem] = useState(null);
   const list = q.data || [];
   return (
     <Screen onRefresh={q.reload} refreshing={q.loading}>
-      <Muted style={{ marginBottom: 10 }}>Goods that arrived and need counting. Count them, note the bay / rack, then confirm.</Muted>
+      <Muted style={{ marginBottom: 10 }}>Stock to check: goods clients wrote down that are not checked in yet. The client cannot send them out until you scan or count them. If a truck has a gate pass, use Gate → Check goods in to scan each box.</Muted>
       <LoadState q={q} empty={!list.length} emptyText="Nothing waiting to be checked." />
       {list.map((s) => (
         <Card key={s.id}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             <P style={{ fontWeight: '800', flex: 1 }}>{s.item_name}</P>
-            <Badge text={s.verification_status} />
+            <Badge text={s.open_pass || 'NOT CHECKED'} />
           </View>
-          <Muted>{s.sku_code} · {s.warehouse_title}</Muted>
-          <Row label="Declared" value={`${s.total_quantity} ${s.unit_type || ''}`} />
+          <Muted>{s.sku_code} · {s.warehouse_title}{s.client_name ? ` · ${s.client_name}` : ''}</Muted>
+          <Row label="Client says" value={`${s.expected_quantity} ${String(s.unit_type || '').toLowerCase()}`} strong />
+          {s.in_storage_quantity ? <Row label="Already checked in" value={s.in_storage_quantity} /> : null}
           <Row label="Location" value={s.bay_rack_location} />
           <Button small title="Count & confirm" onPress={() => setItem(s)} />
         </Card>
@@ -47,7 +48,7 @@ function DockCheck() {
         visible={!!item}
         title={item ? `Check ${item.item_name}` : ''}
         fields={[
-          { key: 'qty', label: 'Quantity you counted', keyboardType: 'numeric', default: item ? item.total_quantity : '' },
+          { key: 'qty', label: 'Quantity you counted', keyboardType: 'numeric', default: item ? String(item.expected_quantity) : '' },
           { key: 'bay', label: 'Bay / rack', default: item ? item.bay_rack_location || '' : '', autoCapitalize: 'characters' },
           { key: 'notes', label: 'Notes (damage, shortage...)', multiline: true },
         ]}

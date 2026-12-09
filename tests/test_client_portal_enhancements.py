@@ -307,9 +307,9 @@ def run_tests():
     assert bulk_s.status_code == 200, bulk_s.text
     bulk_id = bulk_s.json()["stock_item_id"]
     bulk_lbl = client.get(f"/api/warehouses/my-inventory/{bulk_id}/qr-labels", headers=cli1_hdrs).json()
-    assert bulk_lbl["batch"]["sticker_mode"] == "MASTER_BATCH"
-    assert bulk_lbl["pagination"]["total_stickers"] == 1
-    assert "MASTER BATCH (300 PALLET)" in bulk_lbl["stickers"][0]["label_badge"]
+    # Big batches also get one QR per box now (no shared master QR); pallets are grouped on the sticker PDF
+    assert bulk_lbl["batch"]["sticker_mode"] == "PER_UNIT"
+    assert bulk_lbl["pagination"]["total_stickers"] == 300
 
     # Notifications check & Mark All Read
     n_final = client.get("/api/warehouses/notifications", headers=cli1_hdrs).json()

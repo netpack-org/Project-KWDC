@@ -1518,7 +1518,7 @@
       <div class="grid grid-cols-2 gap-3">
         <div>
           <label class="block text-xs font-bold text-navy mb-1" data-i18n="label_movement">Movement *</label>
-          <select id="gpMovementType" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
+          <select id="gpMovementType" onchange="renderSingleGpStockLinks()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
             <option value="inbound">Inbound (आगमन)</option>
             <option value="outbound">Outbound (प्रस्थान)</option>
           </select>
@@ -1682,7 +1682,7 @@
         </div>
         <div>
           <label class="block font-bold text-navy mb-1">Movement Type *</label>
-          <select id="mvGpMovementType" onchange="setInboundVehicleMode()" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-medium">
+          <select id="mvGpMovementType" onchange="setInboundVehicleMode(); renderMultiVehicleStockLinkOptions()" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-medium">
             <option value="INWARD">INWARD (Goods Receiving)</option>
             <option value="OUTWARD">OUTWARD (Goods Dispatch)</option>
           </select>
@@ -1953,6 +1953,27 @@
     </div>
     <div class="p-5 space-y-4 max-h-[82vh] overflow-y-auto bg-white">
       <div id="qrSheetMetaBanner" class="qr-no-print p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs flex flex-wrap items-center justify-between gap-2"></div>
+      <div class="qr-no-print p-3 rounded-xl bg-purple-50 border border-purple-200 text-xs flex flex-wrap items-end gap-2">
+        <div><label class="block font-bold text-purple-900 mb-1">Which stickers</label>
+          <select id="qrPdfWhich" onchange="document.getElementById('qrPdfRange').classList.toggle('hidden', this.value !== 'range')" class="px-2 py-1.5 rounded-lg border border-slate-300 bg-white">
+            <option value="all">All boxes</option><option value="new">Not printed yet</option><option value="range">Box numbers…</option>
+          </select></div>
+        <div id="qrPdfRange" class="hidden flex gap-1">
+          <div><label class="block font-bold text-purple-900 mb-1">From</label><input id="qrPdfFrom" type="number" min="1" class="w-16 px-2 py-1.5 rounded-lg border border-slate-300"></div>
+          <div><label class="block font-bold text-purple-900 mb-1">To</label><input id="qrPdfTo" type="number" min="1" class="w-16 px-2 py-1.5 rounded-lg border border-slate-300"></div>
+        </div>
+        <div><label class="block font-bold text-purple-900 mb-1">Paper</label>
+          <select id="qrPdfSize" class="px-2 py-1.5 rounded-lg border border-slate-300 bg-white">
+            <option value="a4">A4 sheet (24 per page)</option><option value="r50">Label roll 50×25 mm</option><option value="r100">Label roll 100×50 mm</option>
+          </select></div>
+        <div><label class="block font-bold text-purple-900 mb-1" title="Adds one pallet QR for every N boxes">Boxes per pallet</label>
+          <input id="qrPdfPallet" type="number" min="0" max="500" placeholder="none" class="w-20 px-2 py-1.5 rounded-lg border border-slate-300"></div>
+        <button type="button" onclick="downloadStickerPdf()" class="px-3 py-1.5 rounded-lg bg-purple-700 hover:bg-purple-800 text-white font-bold">⬇ Download PDF</button>
+        <div class="ml-auto flex items-end gap-1">
+          <div><label class="block font-bold text-purple-900 mb-1">Sticker torn? Box no.</label><input id="qrReprintBox" type="number" min="1" class="w-20 px-2 py-1.5 rounded-lg border border-slate-300"></div>
+          <button type="button" onclick="reprintStickerBox()" class="px-3 py-1.5 rounded-lg bg-white border border-purple-300 text-purple-800 font-bold">New sticker</button>
+        </div>
+      </div>
       <div id="qrStickersGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         <div class="col-span-full py-10 text-center text-slate-400 text-xs">Loading QR unit stickers...</div>
       </div>
@@ -3964,7 +3985,8 @@
             const avail = Number(it.available_quantity ?? it.total_quantity ?? 0);
             const rsv = Number(it.reserved_quantity || 0);
             const disp = Number(it.dispatched_quantity || 0);
-            const verified = it.verification_status === 'VERIFIED_IN_STORAGE';
+            const expd = Number(it.expected_quantity || 0);
+            const verified = expd === 0;
             const locked = !!it.is_locked;
             return `
               <tr class="hover:bg-slate-50 transition">
@@ -3972,17 +3994,18 @@
                 <td class="p-3.5 font-sans font-semibold text-slate-800">${escapeHtml(it.item_name)}<span class="block text-[10px] text-slate-400 font-mono">${escapeHtml(it.unit_type)}</span></td>
                 <td class="p-3.5 font-sans text-slate-600">
                   ${escapeHtml(it.warehouse_title)}
-                  <span class="block mt-0.5 text-[10px] font-bold ${verified ? 'text-emerald-700' : 'text-amber-700'}">${verified ? 'Incharge Verified ✓' : 'Pending Dock Verification'}</span>
+                  <span class="block mt-0.5 text-[10px] font-bold ${verified ? 'text-emerald-700' : 'text-amber-700'}">${verified ? 'Checked in by warehouse ✓' : `Waiting for check-in (${expd})`}</span>
                   ${locked ? `<span class="inline-block mt-1 px-2 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-mono font-bold">🔒 Locked by ${escapeHtml(it.locked_by_pass_token || 'Gate Pass')} (${escapeHtml(it.locked_by_pass_status || 'LOCKED')})</span>` : `<span class="inline-block mt-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">Editable (No Gate Pass)</span>`}
                 </td>
                 <td class="p-3.5">
-                  <span class="font-black text-emerald-700">${avail} Avail</span>
-                  <span class="block text-[10px] text-slate-500">Reserved: ${rsv} &bull; Cleared: ${disp}</span>
+                  <span class="font-black text-emerald-700">${avail} free to send out</span>
+                  ${expd ? `<span class="block text-[10px] font-bold text-amber-700">${expd} waiting to be checked in (not usable yet)</span>` : ''}
+                  <span class="block text-[10px] text-slate-500">Going out: ${rsv} &bull; Gone out: ${disp}</span>
                 </td>
                 <td class="p-3.5">
                   <button type="button" onclick="openStockQrStickersModal(${it.id}, 1)" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 text-[10px] font-bold transition">
                     <i data-lucide="qr-code" class="w-3 h-3"></i>
-                    <span>${it.sticker_mode === 'MASTER_BATCH' ? `Master Batch QR (${avail})` : `QR Stickers (${it.units_count || avail})`}</span>
+                    <span>QR stickers (one per box)</span>
                   </button>
                   <span class="block text-[10px] text-slate-500 font-mono mt-0.5">${escapeHtml(u.qr_hash || 'ISO-QR-VERIFIED')}</span>
                   <span class="block text-[10px] text-slate-600 font-bold mt-0.5">${it.allocation_scope === 'WHOLE_SPACE' ? '📦 Whole Leased Space' : escapeHtml(it.bay_rack_location || 'Zone A')}</span>
@@ -4860,19 +4883,21 @@
       const box = document.getElementById('gpSingleLinkedStockList');
       if (!box) return;
       const whId = parseInt(document.getElementById('gpWarehouseId')?.value || '0');
-      const eligible = inventoryItemsCache.filter(it => !it.has_active_lock && (!whId || it.warehouse_id === whId));
+      const inb = (document.getElementById('gpMovementType')?.value || 'inbound') === 'inbound';
+      const q = (it) => inb ? Number(it.expected_quantity || 0) : Number(it.available_quantity || 0);
+      const eligible = inventoryItemsCache.filter(it => !it.has_active_lock && (!whId || it.warehouse_id === whId) && q(it) > 0);
       if (!eligible.length) {
-        box.innerHTML = '<span class="text-slate-400">No unlocked stock entries available. Leave blank so Incharge can link on dock.</span>';
+        box.innerHTML = `<span class="text-slate-400">${inb ? 'No stock waiting to come in. Log the stock first, or leave blank so the in-charge links it at the dock.' : 'Nothing is free to send out yet. Goods can go out only after the warehouse checks them in.'}</span>`;
         return;
       }
       box.innerHTML = eligible.map(it => `
         <label class="flex items-center justify-between gap-2 p-1.5 rounded hover:bg-white cursor-pointer">
           <span class="flex items-center gap-2">
-            <input type="checkbox" class="gpSingleLinkChk rounded" value="${it.id}" data-qty="${it.available_quantity || 1}">
+            <input type="checkbox" class="gpSingleLinkChk rounded" value="${it.id}" data-qty="${q(it) || 1}">
             <span class="font-mono font-bold text-navy">${escapeHtml(it.sku_code)}</span>
             <span>${escapeHtml(it.item_name)}</span>
           </span>
-          <span class="font-mono text-slate-500">${it.available_quantity || 0} units</span>
+          <span class="font-mono text-slate-500">${q(it)} ${inb ? 'coming' : 'free'}</span>
         </label>
       `).join('');
     }
@@ -4929,7 +4954,9 @@
       const box = document.getElementById('mvGpStockLinksContainer');
       if (!box) return;
       const whId = parseInt(document.getElementById('mvGpWarehouseId')?.value || '0');
-      const eligible = inventoryItemsCache.filter(it => !it.has_active_lock && (!whId || it.warehouse_id === whId));
+      const inb = (document.getElementById('mvGpMovementType')?.value || 'INWARD') === 'INWARD';
+      const q = (it) => inb ? Number(it.expected_quantity || 0) : Number(it.available_quantity || 0);
+      const eligible = inventoryItemsCache.filter(it => !it.has_active_lock && (!whId || it.warehouse_id === whId) && q(it) > 0);
       if (!eligible.length) {
         box.innerHTML = '<span class="text-slate-400">No unlocked stock entries for this facility. Leave blank to let Incharge link at dock.</span>';
         return;
@@ -4943,7 +4970,7 @@
               <span class="font-mono font-bold text-navy">${escapeHtml(it.sku_code)}</span>
               <span class="truncate">${escapeHtml(it.item_name)}</span>
             </label>
-            <input type="number" id="mvGpStockQty_${it.id}" value="${it.available_quantity || 1}" min="1" max="${it.available_quantity || 99999}" class="w-20 px-2 py-1 rounded border border-slate-300 font-mono text-[11px]" title="Qty">
+            <input type="number" id="mvGpStockQty_${it.id}" value="${q(it) || 1}" min="1" max="${q(it) || 99999}" class="w-20 px-2 py-1 rounded border border-slate-300 font-mono text-[11px]" title="Qty">
           </div>
         `;
       }).join('');
@@ -5856,6 +5883,33 @@
     }
 
     let _qrSheetState = { itemId: null, page: 1 };
+    async function _openStickerPdf(body) {
+      const res = await fetch(`/api/labels/stock/${_qrSheetState.itemId}/link`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(body) });
+      const d = await res.json();
+      if (!res.ok) throw new Error(formatToastMessage(d.detail) || 'Could not make the PDF.');
+      window.open(d.url, '_blank');
+    }
+    async function downloadStickerPdf() {
+      const which = document.getElementById('qrPdfWhich').value;
+      const body = { which, size: document.getElementById('qrPdfSize').value, pallet_size: parseInt(document.getElementById('qrPdfPallet').value || '0') || 0 };
+      if (which === 'range') {
+        body.frm = parseInt(document.getElementById('qrPdfFrom').value || '0') || undefined;
+        body.to = parseInt(document.getElementById('qrPdfTo').value || '0') || undefined;
+      }
+      try { await _openStickerPdf(body); } catch (e) { showToast(e.message, true); }
+    }
+    async function reprintStickerBox() {
+      const n = parseInt(document.getElementById('qrReprintBox').value || '0');
+      if (!n) return showToast('Type the number of the box with the torn sticker.', true);
+      try {
+        const res = await fetch(`/api/labels/stock/${_qrSheetState.itemId}/boxes/${n}/reprint`, { method: 'POST', headers: getAuthHeaders() });
+        const d = await res.json();
+        if (!res.ok) throw new Error(formatToastMessage(d.detail) || 'Could not reprint.');
+        showToast(d.message);
+        await _openStickerPdf({ which: 'one', box: n, size: document.getElementById('qrPdfSize').value });
+        openStockQrStickersModal(_qrSheetState.itemId, _qrSheetState.page);
+      } catch (e) { showToast(e.message, true); }
+    }
     async function openStockQrStickersModal(itemId, page = 1) {
       _qrSheetState = { itemId, page };
       const modal = document.getElementById('stockQrStickersModal');

@@ -595,7 +595,8 @@ class StockItem(Base):
     item_name = Column(String(255), nullable=False)
     category = Column(String(100), default="General Merchandise")
     unit_type = Column(Enum(InventoryUnitType), default=InventoryUnitType.CARTOON, nullable=False)
-    total_quantity = Column(Integer, default=0)        # Current available units on hand
+    total_quantity = Column(Integer, default=0)        # Checked-in units on hand and free to send out (never includes unchecked goods)
+    expected_quantity = Column(Integer, default=0)     # Declared by the client but not yet checked in at the dock (cannot go out)
     reserved_quantity = Column(Integer, default=0)     # Units reserved on pending outward passes/dispatches
     dispatched_quantity = Column(Integer, default=0)   # Cumulative dispatched units cleared outward
     unit_value_npr = Column(Float, nullable=True)      # Client's declared value of one unit (for insurance cover checks)
@@ -645,8 +646,17 @@ class InventoryUnit(Base):
     serial_or_container_no = Column(String(100), unique=True, index=True, nullable=False) # e.g. "MSKU-9988112" or "BOX-KTM-001"
     qr_code_hash = Column(String(255), unique=True, nullable=False)
     gross_weight_kg = Column(Float, default=1.0)
-    status = Column(String(50), default="IN_STORAGE") # IN_STORAGE, DISPATCHED, DELIVERED
+    # EXPECTED (sticker made, not checked in) -> IN_STORAGE -> LOADED (on an outbound truck) -> DISPATCHED;
+    # also MISSING, DAMAGED, VOID (old QR after a reprint / replaced master sticker). VERIFIED_IN_STORAGE = legacy in-storage.
+    status = Column(String(50), default="IN_STORAGE")
     bay_rack_location = Column(String(100), default="Bay-1 / Rack-A")
+    box_index = Column(Integer, nullable=True)             # "Box 17 of 300"
+    is_group = Column(Boolean, default=False)              # a pallet QR that stands for several boxes
+    parent_unit_id = Column(Integer, ForeignKey("inventory_units.id"), nullable=True)  # the pallet this box sits on
+    inbound_gate_pass_id = Column(Integer, nullable=True)  # pass it was checked in on (box scan)
+    outbound_gate_pass_id = Column(Integer, nullable=True) # pass it was loaded on (box scan)
+    checked_in_at = Column(DateTime, nullable=True)
+    printed_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     stock_item = relationship("StockItem", back_populates="units")
@@ -672,6 +682,7 @@ class GatePass(Base):
     batch_group_id = Column(String(64), nullable=True, index=True)
     expires_at = Column(DateTime, nullable=True)
     verified_at = Column(DateTime, nullable=True)
+    arrived_at = Column(DateTime, nullable=True)  # inbound truck let in at the gate; goods still to be checked in
     remarks = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 

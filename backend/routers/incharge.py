@@ -392,12 +392,12 @@ def process_gate_pass(
                 status_code=409,
                 detail=f"Stock entry {stock.sku_code} is already locked by active Gate Pass GP-2083-{existing_gp.id:04d}."
             )
-        qty = int(lk_in.quantity if lk_in.quantity is not None else (stock.total_quantity or payload.pallet_count or 1))
-        if p_type == "OUTWARD" and current_user.role == UserRole.COMMERCIAL_CLIENT and qty > int(stock.total_quantity or 0):
-            raise HTTPException(
-                status_code=400,
-                detail=f"Requested outward quantity ({qty}) exceeds available stock ({stock.total_quantity}) for {stock.sku_code}."
-            )
+        from backend.services.stock_rules import assert_can_send_out
+        if p_type == "OUTWARD":
+            qty = int(lk_in.quantity if lk_in.quantity is not None else (stock.total_quantity or 0))
+            assert_can_send_out(stock, qty)
+        else:
+            qty = int(lk_in.quantity if lk_in.quantity is not None else (stock.expected_quantity or payload.pallet_count or 1))
         validated_links.append((stock, qty))
 
     units = payload.pallet_count or payload.scanned_units_count or 1
@@ -431,15 +431,19 @@ def process_gate_pass(
     db.commit()
     db.refresh(gate_pass)
 
+    from backend.services.stock_rules import finish_inward_link, finish_outward_link
     for stock, qty in validated_links:
-        db.add(GatePassStockLink(
+        new_link = GatePassStockLink(
             gate_pass_id=gate_pass.id,
             stock_item_id=stock.id,
+            stock_item=stock,
             direction=p_type,
             linked_quantity=qty,
             actual_verified_quantity=None if is_client_request else qty,
             lock_active=True
-        ))
+        )
+        db.add(new_link)
+        db.flush()
         if is_client_request:
             if p_type == "OUTWARD" and qty > 0:
                 stock.total_quantity = max(0, int(stock.total_quantity or 0) - qty)
@@ -456,46 +460,11 @@ def process_gate_pass(
                     gate_pass_id=gate_pass.id,
                     remarks=f"Outward Gate Pass GP-2083-{gate_pass.id:04d} queued ({payload.vehicle_plate})."
                 ))
-        else:
-            # Incharge/Admin immediate stamp: adjust cleanly without double-counting inward batches
-            if p_type == "INWARD":
-                old_qty = int(stock.total_quantity or 0)
-                if qty > 0 and old_qty == 0:
-                    stock.total_quantity = qty
-                stock.verification_status = "VERIFIED_IN_STORAGE"
-                db.add(StockMovementLog(
-                    stock_item_id=stock.id,
-                    booking_id=stock.booking_id,
-                    warehouse_id=stock.warehouse_id,
-                    client_id=stock.client_id,
-                    actor_user_id=current_user.id,
-                    movement_type="INWARD_VERIFIED",
-                    quantity_delta=int(stock.total_quantity or 0) - old_qty,
-                    balance_after=int(stock.total_quantity or 0),
-                    gate_pass_id=gate_pass.id,
-                    remarks=f"Inward Gate Pass GP-2083-{gate_pass.id:04d} cleared ({payload.vehicle_plate})."
-                ))
-            elif p_type == "OUTWARD":
-                reserved = int(getattr(stock, "reserved_quantity", 0) or 0)
-                if reserved >= qty:
-                    stock.reserved_quantity = reserved - qty
-                else:
-                    remainder = qty - reserved
-                    stock.reserved_quantity = 0
-                    stock.total_quantity = max(0, int(stock.total_quantity or 0) - remainder)
-                stock.dispatched_quantity = int(getattr(stock, "dispatched_quantity", 0) or 0) + qty
-                db.add(StockMovementLog(
-                    stock_item_id=stock.id,
-                    booking_id=stock.booking_id,
-                    warehouse_id=stock.warehouse_id,
-                    client_id=stock.client_id,
-                    actor_user_id=current_user.id,
-                    movement_type="OUTWARD_DISPATCHED",
-                    quantity_delta=-qty,
-                    balance_after=int(stock.total_quantity or 0),
-                    gate_pass_id=gate_pass.id,
-                    remarks=f"Outward Gate Pass GP-2083-{gate_pass.id:04d} dispatched via {payload.vehicle_plate}."
-                ))
+        elif p_type == "INWARD":
+            # In-charge / admin stamped it on the spot: they counted `qty` in.
+            finish_inward_link(db, gate_pass, new_link, current_user.id)
+        elif p_type == "OUTWARD":
+            finish_outward_link(db, gate_pass, new_link, current_user.id)
 
     create_client_notification(
         db,
@@ -554,6 +523,8 @@ def process_existing_gate_pass(
     links = db.query(GatePassStockLink).filter(GatePassStockLink.gate_pass_id == gp.id).all()
 
     if decision in ("REJECTED", "CANCELLED"):
+        from backend.services.stock_rules import unload_pass
+        unload_pass(db, gp)
         gp.status = decision
         if payload.remarks:
             gp.remarks = f"{gp.remarks or ''} | {decision}: {payload.remarks}".strip(" |")
@@ -610,7 +581,7 @@ def process_existing_gate_pass(
                     stock_item_id=stock.id,
                     stock_item=stock,
                     direction=gp.pass_type,
-                    linked_quantity=int(vlk.quantity or stock.total_quantity or 0),
+                    linked_quantity=int(vlk.quantity or (stock.expected_quantity if gp.pass_type == "INWARD" else stock.total_quantity) or 0),
                     actual_verified_quantity=vlk.quantity,
                     lock_active=True
                 )
@@ -622,50 +593,16 @@ def process_existing_gate_pass(
     gp.incharge_id = current_user.id
     gp.verified_at = now_naive
 
+    from backend.services.stock_rules import finish_inward_link, finish_outward_link
+    db.flush()
     for lk in links:
         lk.lock_active = True  # Read-only permanently once completed
-        st = lk.stock_item
-        if not st:
+        if not lk.stock_item:
             continue
-        actual = int(lk.actual_verified_quantity if lk.actual_verified_quantity is not None else (lk.linked_quantity or st.total_quantity or 0))
-        lk.actual_verified_quantity = actual
         if gp.pass_type == "INWARD":
-            old_qty = int(st.total_quantity or 0)
-            st.total_quantity = max(0, actual)
-            st.verification_status = "VERIFIED_IN_STORAGE"
-            db.add(StockMovementLog(
-                stock_item_id=st.id,
-                booking_id=st.booking_id,
-                warehouse_id=st.warehouse_id,
-                client_id=st.client_id,
-                actor_user_id=current_user.id,
-                movement_type="INWARD_VERIFIED",
-                quantity_delta=actual - old_qty,
-                balance_after=st.total_quantity,
-                gate_pass_id=gp.id,
-                remarks=f"Inward Gate Pass GP-2083-{gp.id:04d} completed ({actual} verified units; no double-count)."
-            ))
+            finish_inward_link(db, gp, lk, current_user.id)
         elif gp.pass_type == "OUTWARD":
-            reserved = int(getattr(st, "reserved_quantity", 0) or 0)
-            if reserved >= actual:
-                st.reserved_quantity = reserved - actual
-            else:
-                rem = actual - reserved
-                st.reserved_quantity = 0
-                st.total_quantity = max(0, int(st.total_quantity or 0) - rem)
-            st.dispatched_quantity = int(getattr(st, "dispatched_quantity", 0) or 0) + actual
-            db.add(StockMovementLog(
-                stock_item_id=st.id,
-                booking_id=st.booking_id,
-                warehouse_id=st.warehouse_id,
-                client_id=st.client_id,
-                actor_user_id=current_user.id,
-                movement_type="OUTWARD_DISPATCHED",
-                quantity_delta=-actual,
-                balance_after=int(st.total_quantity or 0),
-                gate_pass_id=gp.id,
-                remarks=f"Outward Gate Pass GP-2083-{gp.id:04d} dispatched ({actual} units)."
-            ))
+            finish_outward_link(db, gp, lk, current_user.id)
 
     create_client_notification(
         db,
@@ -749,13 +686,15 @@ def get_incharge_stock_queue(
             "client_id": s.client_id,
             "unit_type": s.unit_type.value if hasattr(s.unit_type, "value") else str(s.unit_type),
             "total_quantity": int(s.total_quantity or 0),
+            "expected_quantity": int(getattr(s, "expected_quantity", 0) or 0),
+            "in_storage_quantity": int(s.total_quantity or 0) + int(getattr(s, "reserved_quantity", 0) or 0),
             "reserved_quantity": int(getattr(s, "reserved_quantity", 0) or 0),
             "dispatched_quantity": int(getattr(s, "dispatched_quantity", 0) or 0),
             "verification_status": getattr(s, "verification_status", "PENDING_DOCK_VERIFICATION"),
             "bay_rack_location": "Whole Leased Space" if getattr(s, "allocation_scope", "BAY_RACK") == "WHOLE_SPACE" else getattr(s, "bay_rack_location", "Zone A / Bay-1"),
             "units_count": len(s.units or []),
             "sample_qr_hash": s.units[0].qr_code_hash if s.units else None,
-            "sticker_mode": "MASTER_BATCH" if int(s.total_quantity or 0) > 200 else "PER_UNIT",
+            "sticker_mode": "PER_UNIT",
         }
         for s in items
     ]
@@ -797,14 +736,37 @@ def incharge_verify_scanned_unit(
     if new_status not in ("IN_STORAGE", "VERIFIED_IN_STORAGE", "DISPATCHED", "DAMAGED"):
         raise HTTPException(status_code=400, detail="Status must be IN_STORAGE, VERIFIED_IN_STORAGE, DISPATCHED, or DAMAGED.")
 
+    from backend.services.stock_rules import IN_STORE, check_in
+    boxes = db.query(InventoryUnit).filter(InventoryUnit.parent_unit_id == unit.id).all() if unit.is_group else [unit]
+    expected_boxes = [b for b in boxes if b.status == "EXPECTED"]
+    if item and new_status in IN_STORE and expected_boxes:
+        # Scanning a box that was only expected checks it in (+1 free to send out).
+        for b in expected_boxes:
+            b.status = "IN_STORAGE"
+            b.checked_in_at = datetime.utcnow()
+        n = len(expected_boxes)
+        part = min(n, int(item.expected_quantity or 0))
+        item.expected_quantity = int(item.expected_quantity or 0) - part
+        item.total_quantity = int(item.total_quantity or 0) + n
+        from backend.services.stock_rules import refresh_status
+        refresh_status(item)
+        db.add(StockMovementLog(
+            stock_item_id=item.id, booking_id=item.booking_id, warehouse_id=item.warehouse_id, client_id=item.client_id,
+            actor_user_id=current_user.id, movement_type="UNIT_CHECKED_IN", quantity_delta=n,
+            balance_after=int(item.total_quantity or 0),
+            remarks=f"{unit.serial_or_container_no} scanned in by the in-charge ({n} box{'es' if n > 1 else ''})."))
+        db.commit()
+        return {"message": f"{n} box{'es' if n > 1 else ''} checked in. {item.item_name}: {item.total_quantity} free to send out.",
+                "qr_hash": unit.qr_code_hash, "unit_status": "IN_STORAGE", "bay_rack_location": unit.bay_rack_location,
+                "batch_verification_status": item.verification_status, "checked_in": n}
+
+    if unit.is_group:
+        raise HTTPException(status_code=400, detail="This is a pallet QR and its boxes are already checked in.")
     unit.status = new_status
     if payload.bay_rack_location and payload.bay_rack_location.strip():
         unit.bay_rack_location = payload.bay_rack_location.strip()
         if item and (item.allocation_scope or "BAY_RACK") != "WHOLE_SPACE":
             item.bay_rack_location = payload.bay_rack_location.strip()
-
-    if item and new_status == "VERIFIED_IN_STORAGE":
-        item.verification_status = "VERIFIED_IN_STORAGE"
 
     if item:
         db.add(StockMovementLog(
@@ -845,6 +807,16 @@ def incharge_verify_stock_batch(
         for u in s.units:
             u.bay_rack_location = s.bay_rack_location
 
+    if int(s.expected_quantity or 0) > 0 and (payload.verified_quantity is None or payload.verified_quantity >= 0):
+        # The in-charge confirms the goods: their count, or (no count typed) the client's declared number.
+        from backend.services.stock_rules import check_in
+        counted = int(payload.verified_quantity) if payload.verified_quantity is not None else int(s.expected_quantity or 0)
+        n = check_in(db, s, counted, int(s.expected_quantity or 0), current_user.id, None,
+                     payload.notes or "Counted in by the in-charge (no gate pass scan).")
+        db.commit()
+        return {"message": f"{n} {s.item_name} checked in. The client can now send them out.",
+                "verification_status": s.verification_status, "bay_rack_location": s.bay_rack_location,
+                "expected_quantity": int(s.expected_quantity or 0), "total_quantity": int(s.total_quantity or 0)}
     if payload.verified_quantity is not None and payload.verified_quantity >= 0:
         s.total_quantity = int(payload.verified_quantity)
 
@@ -903,6 +875,7 @@ def get_my_gate_passes(
             "warehouse_title": g.warehouse.title if getattr(g, 'warehouse', None) else f"Warehouse #{g.warehouse_id}",
             "pass_type": g.pass_type,
             "status": (getattr(g, "status", "PENDING") or "PENDING").upper(),
+            "arrived_at": g.arrived_at.strftime("%Y-%m-%d %H:%M") if getattr(g, "arrived_at", None) else None,
             "batch_group_id": getattr(g, "batch_group_id", None),
             "vehicle_plate": g.vehicle_plate,
             "driver_name": g.driver_name,
@@ -968,6 +941,7 @@ def get_gate_passes(
             "warehouse_title": wh_title,
             "pass_type": g.pass_type,
             "status": (getattr(g, "status", "PENDING") or "PENDING").upper(),
+            "arrived_at": g.arrived_at.strftime("%Y-%m-%d %H:%M") if getattr(g, "arrived_at", None) else None,
             "batch_group_id": getattr(g, "batch_group_id", None),
             "vehicle_plate": g.vehicle_plate,
             "driver_name": g.driver_name,
@@ -979,3 +953,77 @@ def get_gate_passes(
             "created_at": g.created_at.strftime("%Y-%m-%d %H:%M") if g.created_at else ""
         })
     return results
+
+
+# ---------------------------------------------------------------------------------------------
+# Check goods in / out box by box (agreed 2026-12-08): goods may leave only after they are checked in.
+# ---------------------------------------------------------------------------------------------
+def _site_pass(db: Session, user, pass_id: int) -> GatePass:
+    gp = db.query(GatePass).filter(GatePass.id == pass_id).first()
+    if not gp or (user.role != UserRole.SUPERADMIN and gp.warehouse_id not in incharge_site_ids(db, user)):
+        raise HTTPException(status_code=404, detail="Gate pass not found at your warehouses.")
+    return gp
+
+
+@router.post("/gate-passes/{pass_id}/arrived")
+def incharge_truck_arrived(pass_id: int, current_user: User = Depends(require_roles([UserRole.WAREHOUSE_INCHARGE, UserRole.SUPERADMIN])),
+                           db: Session = Depends(get_db)):
+    """Inbound truck let in. The goods still have to be scanned or counted in before the client can send them out."""
+    gp = _site_pass(db, current_user, pass_id)
+    if (gp.pass_type or "").upper() != "INWARD":
+        raise HTTPException(status_code=400, detail="Only inbound passes are let in this way.")
+    if (gp.status or "").upper() != "PENDING":
+        raise HTTPException(status_code=400, detail=f"Gate pass is already {str(gp.status).lower()}.")
+    if not gp.arrived_at:
+        gp.arrived_at = datetime.utcnow()
+        gp.remarks = f"{gp.remarks or ''} | Truck let in by {current_user.full_name}".strip(" |")[:1000]
+    db.commit()
+    from backend.services.stock_rules import pass_progress
+    return {"message": "Truck let in. Now scan the boxes (or count them) to check the goods in.", "progress": pass_progress(db, gp)}
+
+
+@router.get("/gate-passes/{pass_id}/boxes")
+def incharge_pass_boxes(pass_id: int, current_user: User = Depends(require_roles([UserRole.WAREHOUSE_INCHARGE, UserRole.SUPERADMIN])),
+                        db: Session = Depends(get_db)):
+    from backend.services.stock_rules import pass_progress
+    return pass_progress(db, _site_pass(db, current_user, pass_id))
+
+
+class BoxScanIn(BaseModel):
+    code: str
+
+
+@router.post("/gate-passes/{pass_id}/scan-box")
+def incharge_scan_box(pass_id: int, payload: BoxScanIn,
+                      current_user: User = Depends(require_roles([UserRole.WAREHOUSE_INCHARGE, UserRole.SUPERADMIN])),
+                      db: Session = Depends(get_db)):
+    from backend.services.stock_rules import scan_box_for_pass
+    gp = _site_pass(db, current_user, pass_id)
+    if (gp.pass_type or "").upper() == "INWARD" and not gp.arrived_at:
+        gp.arrived_at = datetime.utcnow()
+    res = scan_box_for_pass(db, gp, payload.code, current_user.id, current_user.full_name)
+    db.commit()
+    return res
+
+
+@router.get("/stock-to-check")
+def incharge_stock_to_check(current_user: User = Depends(require_roles([UserRole.WAREHOUSE_INCHARGE, UserRole.SUPERADMIN])),
+                            db: Session = Depends(get_db)):
+    """Goods the client declared that nobody has checked in yet (including old stock from before the rule)."""
+    q = db.query(StockItem).filter(StockItem.expected_quantity > 0)
+    if current_user.role != UserRole.SUPERADMIN:
+        q = q.filter(StockItem.warehouse_id.in_(incharge_site_ids(db, current_user) or [-1]))
+    out = []
+    for s in q.order_by(StockItem.inward_date.asc()).limit(200).all():
+        gp = _active_lock_for_stock(db, s.id)
+        owner = db.query(User).filter(User.id == s.client_id).first()
+        out.append({
+            "id": s.id, "sku_code": s.sku_code, "item_name": s.item_name, "warehouse_id": s.warehouse_id,
+            "warehouse_title": s.warehouse.title if s.warehouse else "", "bay_rack_location": s.bay_rack_location,
+            "client_name": (owner.company_name or owner.full_name) if owner else "",
+            "expected_quantity": int(s.expected_quantity or 0), "in_storage_quantity": int(s.total_quantity or 0) + int(s.reserved_quantity or 0),
+            "unit_type": s.unit_type.value if hasattr(s.unit_type, "value") else str(s.unit_type),
+            "inward_date": s.inward_date.strftime("%Y-%m-%d") if s.inward_date else None,
+            "open_pass": f"GP-2083-{gp.id:04d}" if gp else None, "open_pass_id": gp.id if gp else None,
+        })
+    return out

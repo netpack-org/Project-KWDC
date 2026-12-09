@@ -439,8 +439,10 @@ def lookup_code(db: Session, sites: list, code: str) -> dict:
             "kind": "STOCK_UNIT", "code": unit.qr_code_hash, "serial": unit.serial_or_container_no,
             "item_name": s.item_name, "sku_code": s.sku_code, "client_name": (owner.company_name or owner.full_name) if owner else "",
             "bay": unit.bay_rack_location, "status": unit.status, "warehouse_id": s.warehouse_id,
-            "already_checked": unit.status == "VERIFIED_IN_STORAGE",
-            "action": None if unit.status == "VERIFIED_IN_STORAGE" else {"label": "Slide: sticker checked", "kind": "verify_unit"},
+            "is_pallet": bool(unit.is_group), "box_index": unit.box_index,
+            "already_checked": unit.status in ("IN_STORAGE", "VERIFIED_IN_STORAGE"),
+            "action": ({"label": "Slide: check this box in", "kind": "verify_unit"} if unit.status == "EXPECTED"
+                       else {"label": "Slide: sticker checked", "kind": "verify_unit"} if unit.status == "IN_STORAGE" else None),
         }
 
     pk = _plate_key(raw)
@@ -468,7 +470,9 @@ def _pass_brief(db: Session, gp: GatePass) -> dict:
         "warehouse_title": wh.title if wh else "", "warehouse_id": gp.warehouse_id,
         "goods": (item.item_name if item else (gp.remarks or "")), "quantity": gp.scanned_units_count,
         "unit_type": _v(gp.unit_type),
-        "action": {"label": "Slide to let truck in" if inward else "Slide to let truck out", "kind": "approve_pass"} if st == "PENDING" else None,
+        "arrived_at": gp.arrived_at.strftime("%Y-%m-%d %H:%M") if getattr(gp, "arrived_at", None) else None,
+        "action": (None if st != "PENDING" else {"label": "Check the goods in", "kind": "check_in"} if (inward and gp.arrived_at)
+                   else {"label": "Slide to let truck in" if inward else "Slide to let truck out", "kind": "approve_pass"}),
     }
 
 

@@ -286,8 +286,8 @@ class GatePassCreate(BaseModel):
     client_id: Optional[int] = None
     stock_item_id: Optional[int] = None
     booking_id: Optional[int] = None
-    movement_type: Optional[str] = "inbound"
-    pass_type: Optional[str] = "inbound"
+    movement_type: Optional[str] = None  # either field; inbound when both empty
+    pass_type: Optional[str] = None
     vehicle_plate: str
     driver_name: str
     driver_phone: Optional[str] = None

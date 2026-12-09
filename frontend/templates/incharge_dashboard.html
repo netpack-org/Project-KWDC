@@ -910,7 +910,7 @@
           <tr class="hover:bg-slate-50/80 transition">
             <td class="px-5 py-3"><p class="font-bold text-navy font-mono">${s.sku_code}</p><p class="text-[11px] text-slate-600">${s.item_name}</p></td>
             <td class="px-5 py-3 text-slate-700">${s.warehouse_title}</td>
-            <td class="px-5 py-3 font-mono"><strong>${s.total_quantity}</strong> avail &bull; <span class="text-amber-700">${s.reserved_quantity} rsv</span></td>
+            <td class="px-5 py-3 font-mono"><strong>${s.total_quantity}</strong> checked in &bull; <span class="text-amber-700">${s.reserved_quantity} going out</span>${s.expected_quantity ? `<br><span class="text-sky-700 font-bold">${s.expected_quantity} waiting to be checked in</span>` : ''}</td>
             <td class="px-5 py-3 font-mono text-slate-600">${s.bay_rack_location}</td>
             <td class="px-5 py-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${s.reserved_quantity > 0 ? 'bg-amber-100 text-amber-900' : (s.verification_status === 'VERIFIED_IN_STORAGE' ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800')}">${s.reserved_quantity > 0 ? 'OUTWARD RESERVED' : s.verification_status}</span></td>
             <td class="px-5 py-3 text-right">
@@ -918,8 +918,8 @@
                 <button type="button" onclick="openInchargeQrStickersModal(${s.id}, 1)" class="px-2.5 py-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 font-bold text-[11px]">
                   QR Stickers (${s.units_count || 1})
                 </button>
-                <button onclick="verifyInchargeStock(${s.id}, '${s.bay_rack_location}', ${s.reserved_quantity})" class="px-3 py-1.5 rounded-lg bg-navy hover:bg-slate-800 text-white font-bold text-[11px]">
-                  ${s.reserved_quantity > 0 ? 'Clear Outward' : 'Verify & Assign Bay'}
+                <button onclick="verifyInchargeStock(${s.id}, '${s.bay_rack_location}', ${s.reserved_quantity}, ${s.expected_quantity || 0})" class="px-3 py-1.5 rounded-lg bg-navy hover:bg-slate-800 text-white font-bold text-[11px]">
+                  ${s.expected_quantity ? 'Count & check in' : s.reserved_quantity > 0 ? 'Clear Outward' : 'Verify & Assign Bay'}
                 </button>
               </div>
             </td>
@@ -930,12 +930,19 @@
       }
     }
 
-    async function verifyInchargeStock(stockId, currentBay, reservedQty) {
-      const bay = reservedQty > 0 ? currentBay : prompt('Confirm / assign Bay & Rack location:', currentBay || 'Zone A / Bay-1');
+    async function verifyInchargeStock(stockId, currentBay, reservedQty, expectedQty = 0) {
+      let counted;
+      if (expectedQty > 0) {
+        const c = prompt(`The client says ${expectedQty} are coming. How many did you count? (Only these become usable.)`, String(expectedQty));
+        if (c === null) return;
+        counted = parseInt(c, 10);
+        if (!Number.isFinite(counted) || counted < 0) return showToast('Type the number you counted.', true);
+      }
+      const bay = (reservedQty > 0 && !expectedQty) ? currentBay : prompt('Confirm / assign Bay & Rack location:', currentBay || 'Zone A / Bay-1');
       if (bay === null) return;
       const res = await fetch(`/api/incharge/stock/${stockId}/verify`, {
         method: 'POST', headers: getAuthHeaders(),
-        body: JSON.stringify({ bay_rack_location: bay || currentBay })
+        body: JSON.stringify({ bay_rack_location: bay || currentBay, verified_quantity: counted })
       });
       const data = await res.json();
       if (res.ok) { showToast(data.message); loadInchargeStockQueue(); }

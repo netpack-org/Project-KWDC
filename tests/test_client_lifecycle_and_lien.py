@@ -158,7 +158,9 @@ def test_client_lifecycle_and_lien_auction():
 
     inv_get = client.get("/api/warehouses/my-inventory", headers=client_hdrs)
     assert inv_get.status_code == 200
-    assert inv_get.json()["summary"]["total_stored_units"] >= 40
+    # Logged stock is only expected until the warehouse checks it in
+    assert inv_get.json()["summary"]["total_expected_units"] >= 40
+    assert inv_get.json()["summary"]["total_stored_units"] == 0
 
     # 6. Saved Consignee Address Book & Corporate KYC
     addr_add = client.post("/api/warehouses/saved-addresses", headers=client_hdrs, json={
@@ -207,6 +209,10 @@ def test_client_lifecycle_and_lien_auction():
         "covered_quantity": 3, "stock_manifest_summary": "Cartons"
     })
     assert ins.status_code == 200, ins.text
+    # The warehouse counts them in -> now stored (and part of any auction later)
+    chk = client.post(f"/api/incharge/stock/{inv_add.json()['stock_item_id']}/verify", headers=admin_hdrs, json={"verified_quantity": 40})
+    assert chk.status_code == 200, chk.text
+    assert client.get("/api/warehouses/my-inventory", headers=client_hdrs).json()["summary"]["total_stored_units"] >= 40
 
     # INWARD is still allowed even when Outbound Gate is Frozen!
     gp_inward = client.post("/api/incharge/gate-pass", headers=client_hdrs, json={

@@ -256,6 +256,8 @@ def sweep_expired_sla_and_gate_passes(db: Session) -> dict:
         .all()
     )
     for gp in stale_passes:
+        if getattr(gp, "arrived_at", None):
+            continue  # truck is inside; goods are being checked in
         exp = _to_naive_utc(gp.expires_at)
         if exp and now_naive >= exp:
             gp.status = "EXPIRED"

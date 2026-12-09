@@ -50,6 +50,7 @@ function GateTab({ me }) {
   const [hit, setHit] = useState(null);
   const [looking, setLooking] = useState(false);
   const [refuse, setRefuse] = useState(null);
+  const [loadOut, setLoadOut] = useState(null); // outbound pass whose boxes are being scanned onto the truck
   const d = q.data || {};
   const g = me.data;
 
@@ -72,12 +73,18 @@ function GateTab({ me }) {
     } finally { setLooking(false); }
   }
 
-  async function decide(p, decision, note) {
+  async function decide(p, decision, note, skipReason) {
     try {
-      const r = await post(`/api/guard/passes/${p.id}/decide`, { decision, note: note || undefined });
+      if (decision === 'ALLOW' && p.direction === 'OUT' && skipReason === undefined) {
+        // Boxes with stickers must be scanned onto the truck first.
+        const b = await get(`/api/guard/passes/${p.id}/boxes`);
+        if (b.box_scan_possible && !b.all_scanned) { setHit(null); setLoadOut(p); return; }
+      }
+      const r = await post(`/api/guard/passes/${p.id}/decide`, { decision, note: note || undefined, skip_box_scan_reason: skipReason || undefined });
       buzz(80);
       Alert.alert('Done', r.message);
       setHit(null);
+      setLoadOut(null);
       reload();
     } catch (e) { Alert.alert('Could not save', e.message); }
   }
@@ -122,6 +129,7 @@ function GateTab({ me }) {
         <Button small title="Check" loading={looking} onPress={() => lookup(code)} style={{ marginTop: 2 }} />
       </View>
 
+      {loadOut ? <LoadOut pass={loadOut} onClose={() => setLoadOut(null)} onLetOut={(reason) => decide(loadOut, 'ALLOW', undefined, reason || '')} /> : null}
       {hit ? <ScanResult hit={hit} onClose={() => setHit(null)} onDecide={decide} onRefuse={setRefuse} onSticker={stickerOk} calls={helpCalls(g)} /> : null}
 
       <LoadState q={q} />
@@ -154,6 +162,68 @@ function GateTab({ me }) {
         }}
       />
     </Screen>
+  );
+}
+
+/* Going out: scan every box sticker as it is loaded. A box that is not on this pass turns the screen red. */
+function LoadOut({ pass, onClose, onLetOut }) {
+  const q = useLoad(() => get(`/api/guard/passes/${pass.id}/boxes`), [pass.id]);
+  const [scan, setScan] = useState(false);
+  const [last, setLast] = useState(null);
+  const [reason, setReason] = useState('');
+  const d = q.data || {};
+
+  async function onScanned(code) {
+    setScan(false);
+    try {
+      const r = await post(`/api/guard/passes/${pass.id}/scan-box`, { code });
+      setLast(r);
+      if (r.progress) q.setData(r.progress);
+      if (r.ok) {
+        buzz(30);
+        if (!(r.progress && r.progress.all_scanned)) setTimeout(() => setScan(true), 500);
+      } else buzz(600);
+    } catch (e) { Alert.alert('Could not scan', e.message); }
+  }
+
+  const all = !!d.all_scanned;
+  return (
+    <Card style={{ borderColor: last && !last.ok ? '#dc2626' : C.amber, borderWidth: 2 }}>
+      <H2>Load out · {pass.vehicle_plate || pass.pass_token}</H2>
+      <Muted>{pass.pass_token} · {pass.client_name || ''}</Muted>
+      <LoadState q={q} />
+      {last && !last.ok ? (
+        <View style={{ backgroundColor: '#dc2626', borderRadius: 14, padding: 16, marginVertical: 8 }}>
+          <Text style={{ color: '#fff', fontSize: 22, fontWeight: '900', textAlign: 'center' }}>✋ DO NOT LET OUT</Text>
+          <Text style={{ color: '#fff', fontSize: 15, textAlign: 'center', marginTop: 6 }}>{last.message}</Text>
+          <Text style={{ color: '#fff', fontSize: 13, textAlign: 'center', marginTop: 6 }}>Take this box off the truck, or call the in-charge.</Text>
+        </View>
+      ) : null}
+      {d.quantity ? (
+        <View style={{ marginVertical: 8 }}>
+          <Text style={{ fontSize: 30, fontWeight: '900', color: all ? '#16a34a' : C.amber }}>{d.scanned} / {d.quantity}</Text>
+          <Muted>boxes scanned onto the truck</Muted>
+        </View>
+      ) : null}
+      {last && last.ok ? <Banner kind="ok">✓ {last.message || last.code}</Banner> : null}
+      {!all ? (
+        <Pressable onPress={() => setScan(true)} style={({ pressed }) => [{ height: 64, borderRadius: 16, backgroundColor: C.amber, alignItems: 'center', justifyContent: 'center', marginBottom: 10 }, pressed && { opacity: 0.85 }]}>
+          <Text style={{ fontSize: 18, fontWeight: '900', color: '#0f172a' }}>📷 Scan box sticker</Text>
+        </Pressable>
+      ) : null}
+      {(d.items || []).map((i) => <Row key={i.stock_item_id} label={i.item_name} value={`${i.scanned} / ${i.quantity}`} />)}
+      {all ? (
+        <SlideToConfirm label="Let out" onConfirm={() => onLetOut('')} />
+      ) : (
+        <>
+          <Field label="Cannot scan every box? Write why" value={reason} onChangeText={setReason} multiline
+            placeholder="e.g. sticker torn on 2 boxes, counted by hand" />
+          <Button kind="light" title="Let out without scanning all" disabled={reason.trim().length < 3} onPress={() => onLetOut(reason.trim())} />
+        </>
+      )}
+      <Button small kind="ghost" title="Close" onPress={onClose} />
+      <QrScanner visible={scan} onScanned={onScanned} onClose={() => setScan(false)} />
+    </Card>
   );
 }
 
@@ -233,6 +303,7 @@ function ScanResult({ hit, onClose, onDecide, onRefuse, onSticker, calls }) {
 const ACTION_TEXT = {
   LET_IN: '⬇ Let in', LET_OUT: '⬆ Let out', REFUSED: '✋ Refused', STICKER_OK: '✓ Sticker checked',
   STICKER_WRONG_SITE: '⚠ Sticker from another warehouse', NO_PASS: '⚠ Truck without pass', SOS: '🚨 SOS',
+  BOX_OK: '✓ Box loaded', BOX_STOPPED: '✋ Wrong box stopped',
 };
 
 function LogRow({ r }) {

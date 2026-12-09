@@ -233,6 +233,27 @@ def ensure_db_schema_extensions():
         add_col_if_missing("guard_personnel", "profile_photo_url", "VARCHAR(500)")
         add_col_if_missing("guard_personnel", "added_by_user_id", "INTEGER")
         add_col_if_missing("guard_personnel", "last_login_at", "TIMESTAMP")
+        # Stock check-in rule (2026-12-08): unchecked goods are "expected", not "in storage"
+        if "stock_items" in existing_tables:
+            if "stock_items" not in table_cols:
+                table_cols["stock_items"] = {c["name"] for c in inspector.get_columns("stock_items")}
+            _first_expected = "expected_quantity" not in table_cols["stock_items"]
+            add_col_if_missing("stock_items", "expected_quantity", "INTEGER DEFAULT 0")
+            if _first_expected:
+                with engine.begin() as conn:
+                    conn.execute(text("UPDATE stock_items SET expected_quantity = COALESCE(total_quantity, 0), total_quantity = 0 "
+                                      "WHERE verification_status = 'PENDING_DOCK_VERIFICATION'"))
+                    conn.execute(text("UPDATE stock_items SET expected_quantity = 0 WHERE expected_quantity IS NULL"))
+        for _col, _def in (("box_index", "INTEGER"), ("is_group", "BOOLEAN DEFAULT FALSE"), ("parent_unit_id", "INTEGER"),
+                           ("inbound_gate_pass_id", "INTEGER"), ("outbound_gate_pass_id", "INTEGER"),
+                           ("checked_in_at", "TIMESTAMP"), ("printed_at", "TIMESTAMP")):
+            add_col_if_missing("inventory_units", _col, _def)
+        if "inventory_units" in existing_tables and "stock_items" in existing_tables:
+            with engine.begin() as conn:
+                conn.execute(text("UPDATE inventory_units SET status = 'EXPECTED' WHERE status IN ('IN_STORAGE', 'VERIFIED_IN_STORAGE') "
+                                  "AND checked_in_at IS NULL AND stock_item_id IN (SELECT id FROM stock_items WHERE "
+                                  "COALESCE(total_quantity, 0) = 0 AND COALESCE(reserved_quantity, 0) = 0 AND COALESCE(expected_quantity, 0) > 0)"))
+        add_col_if_missing("gate_passes", "arrived_at", "TIMESTAMP")
         for _t in ("dispatch_orders", "equipment_jobs"):
             add_col_if_missing(_t, "client_payment_status", "VARCHAR(20) DEFAULT 'UNPAID'")
             add_col_if_missing(_t, "client_payment_method", "VARCHAR(30)")

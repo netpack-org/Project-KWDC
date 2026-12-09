@@ -88,6 +88,7 @@ function GateTab({ sites, site, picker }) {
   const [walkIn, setWalkIn] = useState(false);
   const [problem, setProblem] = useState(null);
   const [pickFor, setPickFor] = useState(null);
+  const [checkIn, setCheckIn] = useState(null); // inbound pass whose goods are being counted
   const reload = () => { q.reload(); arrivals.reload(); assist.reload(); };
   const waiting = useAutoSend(reload);
   const assistList = (assist.data || []).filter((r) => ['REQUESTED', 'ACCEPTED', 'PASS_ISSUED'].includes(r.status)).slice(0, 30);
@@ -153,6 +154,20 @@ function GateTab({ sites, site, picker }) {
 
   const call = (n) => Linking.openURL(`tel:${n}`);
 
+  // Inbound: letting the truck in does not check the goods in. Count or scan them next.
+  async function letIn(g) {
+    try {
+      if (!g.arrived_at) await post(`/api/incharge/gate-passes/${g.id}/arrived`);
+      buzz(60);
+      setFound(null);
+      setCheckIn(g);
+      reload();
+    } catch (e) {
+      Alert.alert(e.network ? 'No internet' : 'Could not let in', e.network
+        ? 'Let the truck in, then check the goods in when the signal is back.' : e.message);
+    }
+  }
+
   const renderPass = (g, big) => {
     const isOpen = !CLOSED.includes(String(g.status).toUpperCase());
     return (
@@ -183,7 +198,14 @@ function GateTab({ sites, site, picker }) {
             {g.pass_type === 'INWARD' && !g.discrepancy ? (
               <Button small kind="ghost" title="⚠ Goods short or damaged?" onPress={() => setProblem(g)} />
             ) : null}
-            <SlideToConfirm label={g.pass_type === 'INWARD' ? t('letIn') : t('letOut')} onConfirm={() => decide(g, 'COMPLETED', true)} />
+            {g.pass_type === 'INWARD' ? (
+              g.arrived_at ? (
+                <>
+                  <Banner kind="warn">Truck is inside. Scan or count the goods so the client can use them.</Banner>
+                  <Button kind="amber" title="Check goods in" onPress={() => setCheckIn(g)} />
+                </>
+              ) : <SlideToConfirm label={t('letIn')} onConfirm={() => letIn(g)} />
+            ) : <SlideToConfirm label={t('letOut')} onConfirm={() => decide(g, 'COMPLETED', true)} />}
             <Button small kind="danger" title={t('reject')} onPress={() => decide(g, 'REJECTED')} />
           </>
         )}
@@ -239,6 +261,7 @@ function GateTab({ sites, site, picker }) {
       {walkIn ? <WalkInPass sites={sites} onClose={() => setWalkIn(false)} onDone={() => { setWalkIn(false); reload(); }} /> : null}
       {problem ? <ProblemForm pass={problem} onClose={() => setProblem(null)} onDone={() => { setProblem(null); setFound(null); reload(); }} /> : null}
       {pickFor ? <PickList pass={pickFor} onClose={() => setPickFor(null)} /> : null}
+      {checkIn ? <CheckInGoods pass={checkIn} onClose={() => setCheckIn(null)} onDone={() => { setCheckIn(null); reload(); }} /> : null}
       {found ? renderPass(found, true) : null}
       <Choice value={view} onChange={setView} options={[
         { value: 'arriving', label: `Expected (${arr.length})` },
@@ -422,6 +445,89 @@ function ProblemForm({ pass, onClose, onDone }) {
         <Button kind="light" title="Cancel" onPress={onClose} style={{ flex: 1 }} />
         <Button kind="danger" title="Tell the client" onPress={save} loading={busy} style={{ flex: 1 }} />
       </View>
+    </Card>
+  );
+}
+
+/* Inbound truck is inside: scan each box sticker (or type the count), then finish. Only then can the client send goods out. */
+function CheckInGoods({ pass, onClose, onDone }) {
+  const q = useLoad(() => get(`/api/incharge/gate-passes/${pass.id}/boxes`), [pass.id]);
+  const [scan, setScan] = useState(false);
+  const [last, setLast] = useState(null);
+  const [counts, setCounts] = useState({});
+  const [busy, setBusy] = useState(false);
+  const d = q.data || {};
+  const items = d.items || [];
+
+  async function onScanned(code) {
+    setScan(false);
+    try {
+      const r = await post(`/api/incharge/gate-passes/${pass.id}/scan-box`, { code });
+      setLast(r);
+      if (r.progress) q.setData(r.progress);
+      if (r.ok) {
+        buzz(30);
+        if (!(r.progress && r.progress.all_scanned)) setTimeout(() => setScan(true), 500); // keep scanning
+      } else buzz(300);
+    } catch (e) { Alert.alert('Could not scan', e.message); }
+  }
+
+  async function finish() {
+    const scanned = d.scanned || 0;
+    const typed = items.filter((i) => !i.scanned && counts[i.stock_item_id] !== undefined && counts[i.stock_item_id] !== '');
+    const short = scanned < (d.quantity || 0) && !typed.length;
+    const msg = scanned
+      ? `${scanned} of ${d.quantity} boxes scanned.${short ? ` The other ${d.quantity - scanned} will be marked missing.` : ''}`
+      : typed.length ? 'Your typed counts will be checked in.' : `All ${d.quantity || 0} will be checked in as written on the pass.`;
+    if (!(await confirm('Finish checking in?', msg))) return;
+    setBusy(true);
+    try {
+      const verified = typed.map((i) => ({ stock_item_id: i.stock_item_id, quantity: parseInt(counts[i.stock_item_id], 10) || 0 }));
+      const r = await post(`/api/incharge/gate-passes/${pass.id}/process`, {
+        status: 'COMPLETED', remarks: 'Goods checked in (mobile)', verified_links: verified.length ? verified : undefined,
+      });
+      buzz(60);
+      Alert.alert('Checked in', r.message);
+      onDone();
+    } catch (e) { Alert.alert('Could not finish', e.message); } finally { setBusy(false); }
+  }
+
+  return (
+    <Card style={{ borderColor: C.amber, borderWidth: 2 }}>
+      <H2>Check goods in · {pass.pass_token}</H2>
+      <Muted>{pass.vehicle_plate} · {pass.client_name || ''}</Muted>
+      <LoadState q={q} />
+      {d.quantity ? (
+        <View style={{ marginVertical: 8 }}>
+          <Text style={{ fontSize: 30, fontWeight: '900', color: C.amber }}>{d.scanned} / {d.quantity}</Text>
+          <Muted>boxes scanned</Muted>
+        </View>
+      ) : null}
+      {last ? (
+        <Banner kind={last.ok ? 'ok' : 'error'}>{last.ok ? `✓ ${last.message || last.code}` : `✗ ${last.message}`}</Banner>
+      ) : null}
+      {d.box_scan_possible ? (
+        <Pressable onPress={() => setScan(true)} style={({ pressed }) => [{ height: 64, borderRadius: 16, backgroundColor: C.amber, alignItems: 'center', justifyContent: 'center', marginBottom: 10 }, pressed && { opacity: 0.85 }]}>
+          <Text style={{ fontSize: 18, fontWeight: '900', color: C.navy }}>Scan box sticker</Text>
+        </Pressable>
+      ) : <Muted style={{ marginBottom: 8 }}>These goods have no box stickers. Count them and type the number.</Muted>}
+      {items.map((i) => (
+        <View key={i.stock_item_id} style={{ borderBottomWidth: 1, borderBottomColor: C.border, paddingVertical: 6 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <P style={{ fontWeight: '800', flex: 1 }}>{i.item_name}</P>
+            <P style={{ fontWeight: '900' }}>{i.scanned} / {i.quantity}</P>
+          </View>
+          {!i.scanned ? (
+            <Field label="Or type how many arrived" value={counts[i.stock_item_id] === undefined ? '' : counts[i.stock_item_id]}
+              onChangeText={(v) => setCounts((c) => ({ ...c, [i.stock_item_id]: v }))} keyboardType="number-pad" placeholder={String(i.quantity)} />
+          ) : null}
+        </View>
+      ))}
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+        <Button kind="light" title="Later" onPress={onClose} style={{ flex: 1 }} />
+        <Button kind="green" title="Finish check-in" onPress={finish} loading={busy} style={{ flex: 1 }} />
+      </View>
+      <QrScanner visible={scan} onScanned={onScanned} onClose={() => setScan(false)} />
     </Card>
   );
 }
