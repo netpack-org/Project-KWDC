@@ -1045,8 +1045,8 @@
           </div>
           <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-200">
             <button type="button" onclick="updateScannedUnitStatus('${d.qr_hash}', 'VERIFIED_IN_STORAGE')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px]">Verify at Dock</button>
-            <button type="button" onclick="updateScannedUnitStatus('${d.qr_hash}', 'DISPATCHED')" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-bold text-[11px]">Mark Dispatched</button>
-            <button type="button" onclick="updateScannedUnitStatus('${d.qr_hash}', 'DAMAGED')" class="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold text-[11px]">Flag Damaged</button>
+            <button type="button" onclick="KStock.openProblem({ code: '${d.qr_hash}' })" class="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold text-[11px]">Report a problem</button>
+            <span class="text-[10px] text-slate-500 self-center">Goods leave only on a going-out gate pass (Load the truck).</span>
           </div>
         </div>
       `;
@@ -1178,8 +1178,14 @@
               <td class="px-5 py-3 text-right">
                 <div class="inline-flex items-center gap-1.5 justify-end">
                   <span class="px-2 py-0.5 rounded text-[10px] font-bold ${stBadge}">${escapeHtml(st)}</span>
-                  ${st === 'PENDING' ? `
-                    <button type="button" onclick="inchargeProcessGatePass(${gp.id}, 'COMPLETED')" class="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold">Verify &amp; Clear</button>
+                  ${st === 'PENDING' ? ((gp.pass_type || '').toUpperCase().startsWith('IN') ? `
+                    <button type="button" onclick="KStock.openPassGoods(${gp.id}, 'IN', loadGatePasses)" class="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold">Receive goods</button>
+                  ` : gp.loaded ? `
+                    <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-bold">Loaded ✓</span>
+                    <button type="button" onclick="inchargeProcessGatePass(${gp.id}, 'COMPLETED')" class="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold">Let out</button>
+                  ` : `
+                    <button type="button" onclick="KStock.openPassGoods(${gp.id}, 'OUT', loadGatePasses)" class="px-2 py-1 rounded bg-amber hover:bg-orange-400 text-navy text-[10px] font-bold">Load the truck</button>
+                  `) + `
                     <button type="button" onclick="inchargeProcessGatePass(${gp.id}, 'REJECTED')" class="px-2 py-1 rounded bg-red-600 hover:bg-red-700 text-white text-[10px] font-bold">Reject</button>
                   ` : ''}
                 </div>
@@ -1379,6 +1385,7 @@
       lucide.createIcons();
     });
   </script>
+  <script src="/static/js/kwdc_stock_flow.js?v=20261212a"></script>
   <script src="/static/js/kwdc_portal_ui.js?v=20261205b"></script>
   <script src="/static/js/kwdc_notify.js?v=20261206a"></script>
   <script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script>

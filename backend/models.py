@@ -615,6 +615,8 @@ class StockItem(Base):
     rack_code = Column(String(50), nullable=True)
     bay_rack_location = Column(String(100), default="Zone A / Bay-1")
     packing_list_doc_url = Column(String(500), nullable=True)
+    qr_mode = Column(String(10), default="BOX")           # BOX = a QR sticker on every box; LOT = one QR for the lot + a count
+    units_version = Column(Integer, default=0)            # 1 = the totals are worked out from the boxes/lots (one record of the truth)
     inward_date = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
@@ -660,6 +662,7 @@ class InventoryUnit(Base):
     status = Column(String(50), default="IN_STORAGE")
     bay_rack_location = Column(String(100), default="Bay-1 / Rack-A")
     box_index = Column(Integer, nullable=True)             # "Box 17 of 300"
+    quantity = Column(Integer, default=1)                  # 1 for a box; a lot QR stands for this many units
     is_group = Column(Boolean, default=False)              # a pallet QR that stands for several boxes
     parent_unit_id = Column(Integer, ForeignKey("inventory_units.id"), nullable=True)  # the pallet this box sits on
     inbound_gate_pass_id = Column(Integer, nullable=True)  # pass it was checked in on (box scan)
@@ -692,6 +695,7 @@ class GatePass(Base):
     expires_at = Column(DateTime, nullable=True)
     verified_at = Column(DateTime, nullable=True)
     arrived_at = Column(DateTime, nullable=True)  # inbound truck let in at the gate; goods still to be checked in
+    loaded_at = Column(DateTime, nullable=True)   # outbound: the in-charge finished loading, so the guard may let it out
     remarks = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
@@ -767,6 +771,7 @@ class StockInsurancePolicy(Base):
     payment_ref = Column(String(120), nullable=True)
     coverage_start_date = Column(DateTime, nullable=True)
     coverage_end_date = Column(DateTime, nullable=True)
+    expiry_reminded_at = Column(DateTime, nullable=True)
     admin_notes = Column(Text, nullable=True)
     certificate_qr_payload = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
@@ -1642,6 +1647,7 @@ class InboundAssistRequest(Base):
     incharge_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     incharge_note = Column(Text, nullable=True)
     gate_pass_id = Column(Integer, ForeignKey("gate_passes.id"), nullable=True)
+    stock_item_ids_json = Column(Text, nullable=True)          # stock entries made by "Send goods in"; linked when the pass is issued
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow)
 
@@ -1709,3 +1715,43 @@ class FreightRateChange(Base):
     old_json = Column(Text, nullable=True)
     new_json = Column(Text, nullable=False)
     changed_at = Column(DateTime, default=datetime.utcnow)
+
+
+
+
+class StockProblem(Base):
+    """"Report a problem" on stock: damaged, missing or extra goods. Stock changes only when admin approves."""
+    __tablename__ = "stock_problems"
+
+    id = Column(Integer, primary_key=True, index=True)
+    stock_item_id = Column(Integer, ForeignKey("stock_items.id"), nullable=False, index=True)
+    unit_id = Column(Integer, ForeignKey("inventory_units.id"), nullable=True)
+    client_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False, index=True)
+    kind = Column(String(20), nullable=False)            # DAMAGED, MISSING, EXTRA
+    quantity = Column(Integer, default=1)
+    note = Column(Text, nullable=True)
+    photo_url = Column(String(500), nullable=True)
+    reported_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    reported_by_name = Column(String(255), nullable=True)
+    reported_by_role = Column(String(40), nullable=True)
+    status = Column(String(20), default="OPEN")          # OPEN, APPROVED, REJECTED
+    decided_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    decision_note = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    decided_at = Column(DateTime, nullable=True)
+
+    stock_item = relationship("StockItem")
+
+
+class StockDeletionLog(Base):
+    """A client deleted a stock entry before any goods arrived. Kept so the history is never lost."""
+    __tablename__ = "stock_deletion_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    client_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False)
+    sku_code = Column(String(100), nullable=False)
+    item_name = Column(String(255), nullable=False)
+    snapshot_json = Column(Text, nullable=True)
+    deleted_at = Column(DateTime, default=datetime.utcnow)

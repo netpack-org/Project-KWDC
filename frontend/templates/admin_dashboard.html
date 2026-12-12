@@ -207,6 +207,10 @@
               <span id="badgeInsuranceCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
+            <button type="button" onclick="switchTab('stock-health')" id="nav-stock-health" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+              <span class="flex items-center gap-2.5"><i data-lucide="package-check" class="w-4 h-4"></i> <span>Stock problems &amp; health</span></span>
+            </button>
+
             <button type="button" onclick="switchTab('users')" id="nav-users" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
               <span class="flex items-center gap-2.5"><i data-lucide="users" class="w-4 h-4"></i> <span data-i18n="nav_users">User Directory &amp; RBAC</span></span>
               <span id="badgeUserCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
@@ -1820,6 +1824,10 @@
           </div>
         </section>
 
+        <section id="view-stock-health" class="hidden space-y-4">
+          <div id="adminStockHealthBox"></div>
+        </section>
+
         <section id="view-go-live" class="hidden space-y-4">
           <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
             <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -2453,6 +2461,7 @@
     }
 
     const TAB_TITLES = {
+      'stock-health': 'Stock problems to approve & stock health',
       'go-live': 'Go-Live Readiness Checklist',
       finance: 'Finance: Verify Payments, Payouts, Refunds & Ledger',
       overview: 'Executive Governance Console',
@@ -2596,7 +2605,7 @@
 
     function switchTab(tabId) {
       currentAdminTab = tabId || 'overview';
-      const tabs = ['overview', 'pending', 'warehouses', 'bookings', 'client-requests', 'feature-requests', 'expiring-leases', 'owners', 'clients', 'notifications', 'incharges', 'logs', 'fleet-radar', 'vehicles', 'machineries', 'payouts', 'invoices', 'tariff-margin', 'rate-watch', 'maintenance-holds', 'lien-auctions', 'insurance', 'users', 'go-live', 'finance'];
+      const tabs = ['overview', 'pending', 'warehouses', 'bookings', 'client-requests', 'feature-requests', 'expiring-leases', 'owners', 'clients', 'notifications', 'incharges', 'logs', 'fleet-radar', 'vehicles', 'machineries', 'payouts', 'invoices', 'tariff-margin', 'rate-watch', 'maintenance-holds', 'lien-auctions', 'insurance', 'stock-health', 'users', 'go-live', 'finance'];
       tabs.forEach(t => {
         const view = document.getElementById(`view-${t}`);
         const nav = document.getElementById(`nav-${t}`);
@@ -2613,7 +2622,9 @@
         document.getElementById('leftDrawer').classList.add('-translate-x-full');
       }
 
-      if (tabId === 'pending') {
+      if (tabId === 'stock-health') {
+        if (window.KStock) KStock.renderAdminStock(document.getElementById('adminStockHealthBox'));
+      } else if (tabId === 'pending') {
         loadPendingWarehouses();
       } else if (tabId === 'bookings') {
         loadBookings();
@@ -5957,6 +5968,7 @@ Locks physical specs and dispatches contract.`)) return;
       lucide.createIcons();
     });
   </script>
+  <script src="/static/js/kwdc_stock_flow.js?v=20261212a"></script>
   <script src="/static/js/kwdc_portal_ui.js?v=20261205b"></script>
   <script src="/static/js/kwdc_notify.js?v=20261206a"></script>
   <script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script>

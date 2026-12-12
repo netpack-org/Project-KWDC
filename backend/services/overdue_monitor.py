@@ -340,4 +340,36 @@ def run_overdue_sweep(db: Session) -> List[Dict[str, Any]]:
                 "message": f"Lease #{lease.id} ended on {lease.lease_end_date.strftime('%Y-%m-%d')} with {total_rem} unit(s) still in storage. Clear stock or renew lease."
             })
 
+    try:
+        actions_taken.extend(insurance_expiry_reminders(db))
+    except Exception as e:  # a reminder problem must never stop the lease sweep
+        print("[INSURANCE REMINDER NOTICE]", e)
     return actions_taken
+
+
+def insurance_expiry_reminders(db: Session) -> List[Dict[str, Any]]:
+    """Stock insurance ending within 15 days: tell the client once. Lapsed cover shows red in the apps."""
+    from datetime import timedelta
+    from backend.models import StockInsurancePolicy, Warehouse
+    from backend.services.insurance_cover import DEAD_STATUSES
+    from backend.services.notification_sla_service import create_client_notification
+    now = datetime.utcnow()
+    out = []
+    rows = (db.query(StockInsurancePolicy).filter(StockInsurancePolicy.coverage_end_date.isnot(None),
+                                                  StockInsurancePolicy.coverage_end_date <= now + timedelta(days=15),
+                                                  StockInsurancePolicy.coverage_end_date >= now - timedelta(days=1),
+                                                  StockInsurancePolicy.expiry_reminded_at.is_(None)).all())
+    for p in rows:
+        if (p.status or "").upper() in DEAD_STATUSES:
+            continue
+        wh = db.query(Warehouse).filter(Warehouse.id == p.warehouse_id).first()
+        days = max(0, (p.coverage_end_date - now).days)
+        create_client_notification(
+            db, p.client_id, "INSURANCE_EXPIRY", f"Stock insurance ends in {days} day{'s' if days != 1 else ''}",
+            f"Policy {p.policy_number or '#' + str(p.id)} for {wh.title if wh else 'your warehouse'} ends on "
+            f"{p.coverage_end_date.strftime('%Y-%m-%d')}. Renew it so your goods stay insured.", "INSURANCE", p.id)
+        p.expiry_reminded_at = now
+        out.append({"policy_id": p.id, "action": "INSURANCE_EXPIRY_REMINDER", "days_left": days})
+    if out:
+        db.commit()
+    return out

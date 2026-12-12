@@ -127,7 +127,7 @@ def test_stock_waits_for_check_in_then_boxes_go_out():
     bx = client.get(f"/api/guard/passes/{out_id}/boxes", headers=g_hdr).json()
     assert bx["quantity"] == 2 and bx["scanned"] == 0 and bx["box_scan_possible"]
     no = client.post(f"/api/guard/passes/{out_id}/decide", headers=g_hdr, json={"decision": "ALLOW"})
-    assert no.status_code == 400 and "scan" in no.json()["detail"].lower()
+    assert no.status_code == 400 and "loading" in no.json()["detail"].lower()
     missing_code = next(b[1] for b in _boxes(item_id) if b[2] == "MISSING")
     s = client.post(f"/api/guard/passes/{out_id}/scan-box", headers=g_hdr, json={"code": missing_code}).json()
     assert not s["ok"] and s["reason"] in ("NOT_CHECKED_IN", "GONE"), s
@@ -135,13 +135,16 @@ def test_stock_waits_for_check_in_then_boxes_go_out():
     assert not s["ok"] and s["reason"] == "NOT_ON_PASS"
     in_store = [b for b in _boxes(item_id) if b[2] == "IN_STORAGE"]
     assert client.post(f"/api/guard/passes/{out_id}/scan-box", headers=g_hdr, json={"code": in_store[0][1]}).json()["ok"]
-    # Letting out with one box unscanned needs a reason
-    ok = client.post(f"/api/guard/passes/{out_id}/decide", headers=g_hdr,
-                     json={"decision": "ALLOW", "skip_box_scan_reason": "sticker torn, counted by hand"})
+    # Finishing loading with one box short needs a reason; the truck then leaves with what was loaded
+    assert client.post(f"/api/incharge/gate-passes/{out_id}/finish-loading", headers=inc_hdr, json={}).status_code == 400
+    fl = client.post(f"/api/incharge/gate-passes/{out_id}/finish-loading", headers=inc_hdr,
+                     json={"short_reason": "one box left for the next truck"})
+    assert fl.status_code == 200, fl.text
+    ok = client.post(f"/api/guard/passes/{out_id}/decide", headers=g_hdr, json={"decision": "ALLOW"})
     assert ok.status_code == 200, ok.text and ok.json()["action"] == "LET_OUT"
     it = _item(cli_hdr, item_id)
-    assert it["dispatched_quantity"] == 2 and it["total_quantity"] == 1 and it["reserved_quantity"] == 0
-    assert [b[2] for b in _boxes(item_id)].count("DISPATCHED") == 2
+    assert it["dispatched_quantity"] == 1 and it["total_quantity"] == 2 and it["reserved_quantity"] == 0
+    assert [b[2] for b in _boxes(item_id)].count("DISPATCHED") == 1
 
 
 def test_sticker_pdf_gate_pass_picture_and_signed_links():

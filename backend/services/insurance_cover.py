@@ -93,3 +93,68 @@ def check_inbound(db: Session, client_id: int, warehouse_id: int, extra_qty: int
             f"Stock insurance is required before the first goods come into {wh.title if wh else 'this warehouse'}. "
             "Please submit an insurance request first (you can pay for it later)."))
     return st["warning"]
+
+
+# ---------------------------------------------------------------------------------------------
+# Cover per stock entry (stock rework, 2026-12-12)
+# One policy per client per warehouse. The cover is shared out over the goods IN STORAGE, oldest first,
+# so each entry can say Insured / Partly insured / Not insured. Expected goods count once checked in.
+# ---------------------------------------------------------------------------------------------
+def _policy_live(p, now) -> bool:
+    if (p.status or "").upper() in DEAD_STATUSES:
+        return False
+    end = getattr(p, "coverage_end_date", None)
+    return not (end and end < now)
+
+
+def item_cover(db: Session, client_id: int, warehouse_id: int) -> dict:
+    from datetime import datetime
+    now = datetime.utcnow()
+    all_pol = db.query(StockInsurancePolicy).filter(StockInsurancePolicy.client_id == client_id,
+                                                    StockInsurancePolicy.warehouse_id == warehouse_id).all()
+    live = [p for p in all_pol if _policy_live(p, now)]
+    lapsed = [p for p in all_pol if (p.status or "").upper() not in DEAD_STATUSES and not _policy_live(p, now)]
+    cover = round(sum(float(p.declared_valuation_npr or 0) for p in live), 2)
+    left = cover
+    items, stored_value = {}, 0.0
+    rows = (db.query(StockItem).filter(StockItem.client_id == client_id, StockItem.warehouse_id == warehouse_id)
+            .order_by(StockItem.inward_date.asc(), StockItem.id.asc()).all())
+    for s in rows:
+        on_hand = int(s.total_quantity or 0) + int(s.reserved_quantity or 0)
+        unit_val = float(getattr(s, "unit_value_npr", 0) or 0)
+        value = round(on_hand * unit_val, 2)
+        if on_hand <= 0:
+            state = "AFTER_CHECKIN" if int(s.expected_quantity or 0) > 0 else "NOTHING_STORED"
+            covered = 0.0
+        elif unit_val <= 0:
+            state, covered = "NO_VALUE", 0.0
+        else:
+            covered = round(min(value, max(0.0, left)), 2)
+            left = round(left - covered, 2)
+            state = "INSURED" if covered >= value else ("PARTLY" if covered > 0 else "NOT_INSURED")
+            stored_value += value
+        items[s.id] = {"state": state, "value_npr": value, "covered_npr": covered,
+                       "label": {"INSURED": "Insured", "PARTLY": "Partly insured", "NOT_INSURED": "Not insured",
+                                 "AFTER_CHECKIN": "After check-in", "NO_VALUE": "Add value", "NOTHING_STORED": "-"}[state]}
+    stored_value = round(stored_value, 2)
+    if not live:
+        summary = "LAPSED" if lapsed else "NOT_INSURED"
+    elif stored_value <= cover:
+        summary = "INSURED"
+    else:
+        summary = "PARTLY"
+    ends = [p.coverage_end_date for p in live if getattr(p, "coverage_end_date", None)]
+    return {
+        "items": items,
+        "summary": {"state": summary, "cover_npr": cover, "stored_value_npr": stored_value,
+                    "policy_numbers": [p.policy_number for p in live if p.policy_number],
+                    "ends_on": min(ends).strftime("%Y-%m-%d") if ends else None,
+                    "label": {"INSURED": "Insured", "PARTLY": "Partly insured", "NOT_INSURED": "Not insured",
+                              "LAPSED": "Insurance ended"}[summary]},
+    }
+
+
+def unit_cover(db: Session, item: StockItem) -> dict:
+    c = item_cover(db, item.client_id, item.warehouse_id)
+    one = c["items"].get(item.id, {"state": "NOTHING_STORED", "label": "-"})
+    return {**one, "policy_numbers": c["summary"]["policy_numbers"], "ends_on": c["summary"]["ends_on"]}

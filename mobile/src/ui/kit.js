@@ -112,16 +112,26 @@ export function useLoad(fn, deps = []) {
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
   const alive = useRef(true);
-  const reload = useCallback(async () => {
-    setLoading(true);
-    try {
-      const d = await fn();
-      if (alive.current) { setData(d); setError(null); }
-    } catch (e) {
-      if (alive.current) setError(e.message || String(e));
-    } finally {
-      if (alive.current) setLoading(false);
-    }
+  const inFlight = useRef(null);
+  const hasData = useRef(false);
+  // Speed: the spinner shows only on the first load. Later reloads keep the screen as it is and swap the
+  // data in quietly; two reloads at once share one request.
+  const reload = useCallback(() => {
+    if (inFlight.current) return inFlight.current;
+    if (!hasData.current) setLoading(true);
+    const job = (async () => {
+      try {
+        const d = await fn();
+        if (alive.current) { setData(d); setError(null); hasData.current = true; }
+      } catch (e) {
+        if (alive.current) setError(e.message || String(e));
+      } finally {
+        inFlight.current = null;
+        if (alive.current) setLoading(false);
+      }
+    })();
+    inFlight.current = job;
+    return job;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
   useEffect(() => {
@@ -135,7 +145,10 @@ export function useLoad(fn, deps = []) {
 /** Runs an action with a spinner flag and shows the server's message or error. */
 export function useAction() {
   const [busy, setBusy] = useState(false);
+  const running = useRef(false);
   const run = useCallback(async (fn, { success, silent } = {}) => {
+    if (running.current) return null; // one action at a time: a double tap does not send twice
+    running.current = true;
     setBusy(true);
     try {
       const res = await fn();
@@ -148,6 +161,7 @@ export function useAction() {
       Alert.alert('Could not complete', e.message || String(e));
       return null;
     } finally {
+      running.current = false;
       setBusy(false);
     }
   }, []);
@@ -155,6 +169,12 @@ export function useAction() {
 }
 
 export function Screen({ children, onRefresh, refreshing = false, scroll = true, style }) {
+  // The pull-down spinner shows while the pull's own reload runs (not on every quiet reload).
+  const [pulling, setPulling] = useState(false);
+  const pull = useCallback(async () => {
+    setPulling(true);
+    try { await onRefresh(); } catch (e) { /* the screen shows its own error */ } finally { setPulling(false); }
+  }, [onRefresh]);
   if (!scroll) return <View style={[s.screen, style]}>{children}</View>;
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -162,7 +182,7 @@ export function Screen({ children, onRefresh, refreshing = false, scroll = true,
         style={s.screenScroll}
         contentContainerStyle={[s.screen, style]}
         keyboardShouldPersistTaps="handled"
-        refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined}
+        refreshControl={onRefresh ? <RefreshControl refreshing={pulling} onRefresh={pull} /> : undefined}
       >
         {children}
       </ScrollView>
@@ -170,10 +190,22 @@ export function Screen({ children, onRefresh, refreshing = false, scroll = true,
   );
 }
 
+/** Blocks a second tap that comes within `ms` of the first (stops double-opening screens). */
+export function useTapLock(ms = 700) {
+  const last = useRef(0);
+  return useCallback((fn) => (...args) => {
+    const now = Date.now();
+    if (now - last.current < ms) return undefined;
+    last.current = now;
+    return fn && fn(...args);
+  }, [ms]);
+}
+
 export function Card({ children, style, onPress }) {
+  const lock = useTapLock();
   if (onPress) {
     return (
-      <Pressable onPress={onPress} style={({ pressed }) => [s.card, style, pressed && { opacity: 0.85 }]}>
+      <Pressable onPress={lock(onPress)} style={({ pressed }) => [s.card, style, pressed && { opacity: 0.9, transform: [{ scale: 0.99 }] }]}>
         {children}
       </Pressable>
     );
@@ -204,15 +236,34 @@ export function Button({ title, onPress, kind = 'primary', loading, disabled, st
     light: { bg: C.lightBtn, fg: C.text },
     ghost: { bg: 'transparent', fg: C.blue },
   }[kind] || { bg: C.primary, fg: C.primaryFg };
-  const off = disabled || loading;
+  // Tap lock: one tap = one action. A second tap within 0.7 s is ignored, and while the action the button
+  // started is still running (it returned a promise) the button shows a spinner and ignores taps.
+  const [busy, setBusy] = useState(false);
+  const last = useRef(0);
+  const mounted = useRef(true);
+  useEffect(() => () => { mounted.current = false; }, []);
+  const off = disabled || loading || busy;
+  const press = () => {
+    const now = Date.now();
+    if (off || !onPress || now - last.current < 700) return;
+    last.current = now;
+    const r = onPress();
+    if (r && typeof r.then === 'function') {
+      setBusy(true);
+      r.catch(() => {}).finally(() => { if (mounted.current) setBusy(false); });
+    }
+  };
   return (
     <Pressable
-      onPress={off ? undefined : onPress}
+      onPress={press}
+      hitSlop={6}
+      android_ripple={{ color: 'rgba(255,255,255,0.25)' }}
       style={({ pressed }) => [
-        s.btn, small && s.btnSmall, { backgroundColor: palette.bg, opacity: off ? 0.55 : pressed ? 0.85 : 1 }, style,
+        s.btn, small && s.btnSmall,
+        { backgroundColor: palette.bg, opacity: off ? 0.55 : pressed ? 0.8 : 1, transform: [{ scale: pressed && !off ? 0.97 : 1 }] }, style,
       ]}
     >
-      {loading ? <ActivityIndicator color={palette.fg} /> : <Text style={[s.btnText, small && { fontSize: 13 }, { color: palette.fg }]}>{tr(title)}</Text>}
+      {loading || busy ? <ActivityIndicator color={palette.fg} /> : <Text style={[s.btnText, small && { fontSize: 13 }, { color: palette.fg }]}>{tr(title)}</Text>}
     </Pressable>
   );
 }
@@ -266,9 +317,9 @@ export function MultiChoice({ label, options, value = [], onChange }) {
 }
 
 const BADGE = {
-  green: ['VERIFIED', 'PAID', 'ACTIVE', 'APPROVED', 'COMPLETED', 'DELIVERED', 'CONFIRMED', 'DISBURSED', 'CASH_COLLECTED', 'ISSUED', 'IN_FORCE', 'PASS_ISSUED', 'YOUR_LEASE', 'LEASED_BY_YOU', 'BILLED_SEPARATELY', 'FIXED', 'CLOSED', 'EMPTY', 'ON_SITE', 'OK'],
-  red: ['REJECTED', 'CANCELLED', 'OVERDUE', 'EXPIRED', 'FAILED', 'FORFEITED', 'FULL', 'URGENT', 'SHORT', 'DAMAGED', 'SHORT_AND_DAMAGED', 'EXCESS', 'AWAY', 'TOO_WARM', 'TOO_COLD'],
-  blue: ['SUBMITTED', 'UNDER_REVIEW', 'IN_PROGRESS', 'IN_TRANSIT', 'ASSIGNED', 'ACCEPTED', 'PAYMENT_SUBMITTED', 'EN_ROUTE', 'PICKED_UP', 'ACKNOWLEDGED', 'PARTLY_FULL', 'IN_USE', 'INSIDE'],
+  green: ['VERIFIED', 'PAID', 'ACTIVE', 'APPROVED', 'COMPLETED', 'DELIVERED', 'CONFIRMED', 'DISBURSED', 'CASH_COLLECTED', 'ISSUED', 'IN_FORCE', 'PASS_ISSUED', 'YOUR_LEASE', 'LEASED_BY_YOU', 'BILLED_SEPARATELY', 'FIXED', 'CLOSED', 'EMPTY', 'ON_SITE', 'OK', 'INSURED', 'IN_STORAGE', 'LOADED', 'READY'],
+  red: ['REJECTED', 'CANCELLED', 'OVERDUE', 'EXPIRED', 'FAILED', 'FORFEITED', 'FULL', 'URGENT', 'SHORT', 'DAMAGED', 'SHORT_AND_DAMAGED', 'EXCESS', 'AWAY', 'TOO_WARM', 'TOO_COLD', 'NOT_INSURED', 'LAPSED', 'MISSING'],
+  blue: ['SUBMITTED', 'UNDER_REVIEW', 'IN_PROGRESS', 'IN_TRANSIT', 'ASSIGNED', 'ACCEPTED', 'PAYMENT_SUBMITTED', 'EN_ROUTE', 'PICKED_UP', 'ACKNOWLEDGED', 'PARTLY_FULL', 'IN_USE', 'INSIDE', 'COMING_IN', 'GOING_OUT', 'ON_TRUCK', 'ON_HOLD', 'EXPECTED', 'OPEN'],
 };
 export function Badge({ text }) {
   const t = String(text || '-').toUpperCase();

@@ -413,6 +413,14 @@ def scan_lookup(code: str, current_user: User = Depends(require_roles(INCHARGE))
     return lookup_code(db, incharge_site_ids(db, current_user), code)
 
 
+def _unit_cover_safe(db: Session, item) -> Optional[dict]:
+    try:
+        from backend.services.insurance_cover import unit_cover
+        return unit_cover(db, item)
+    except Exception:
+        return None
+
+
 def lookup_code(db: Session, sites: list, code: str) -> dict:
     """What a scanned code is at these warehouses: GATE_PASS, STOCK_UNIT or TRUCK (404 when unknown)."""
     raw = (code or "").strip()
@@ -439,7 +447,9 @@ def lookup_code(db: Session, sites: list, code: str) -> dict:
             "kind": "STOCK_UNIT", "code": unit.qr_code_hash, "serial": unit.serial_or_container_no,
             "item_name": s.item_name, "sku_code": s.sku_code, "client_name": (owner.company_name or owner.full_name) if owner else "",
             "bay": unit.bay_rack_location, "status": unit.status, "warehouse_id": s.warehouse_id,
-            "is_pallet": bool(unit.is_group), "box_index": unit.box_index,
+            "is_pallet": bool(unit.is_group), "box_index": unit.box_index, "stock_item_id": s.id,
+            "is_lot": (getattr(s, "qr_mode", None) or "BOX") == "LOT", "lot_quantity": int(unit.quantity or 1),
+            "insurance": _unit_cover_safe(db, s),
             "already_checked": unit.status in ("IN_STORAGE", "VERIFIED_IN_STORAGE"),
             "action": ({"label": "Slide: check this box in", "kind": "verify_unit"} if unit.status == "EXPECTED"
                        else {"label": "Slide: sticker checked", "kind": "verify_unit"} if unit.status == "IN_STORAGE" else None),

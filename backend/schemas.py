@@ -217,6 +217,7 @@ class StockItemCreate(BaseModel):
     bay_rack_location: Optional[str] = "Zone A / Bay-1"
     packing_list_doc_url: Optional[str] = None
     unit_value_npr: Optional[float] = Field(default=None, ge=0)
+    qr_mode: Optional[str] = "BOX"   # BOX = a sticker on every box; LOT = one QR for the lot + a count
 
 class StockItemUpdate(BaseModel):
     sku_code: Optional[str] = None

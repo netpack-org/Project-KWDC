@@ -31,7 +31,7 @@ export default function PickVehicle({ booking, orderId, onDone }) {
     try {
       const r = orderId
         ? await post(`/api/freight/orders/${orderId}/choose-vehicle`, { vehicle_id: o.vehicle_id, sort })
-        : await post('/api/freight/book', { vehicle_id: o.vehicle_id, sort, loading_help: booking.loading_help, night: booking.night, full_day: booking.full_day, order: booking.order });
+        : await post('/api/freight/book', { vehicle_id: o.vehicle_id, sort, loading_help: booking.loading_help, night: booking.night, full_day: booking.full_day, order: booking.order, gate_pass_id: booking.gate_pass_id || undefined });
       Alert.alert('Booking sent', r.message);
       if (onDone) onDone();
       pop();

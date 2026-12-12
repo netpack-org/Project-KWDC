@@ -588,6 +588,11 @@ def process_existing_gate_pass(
                 db.add(new_lk)
                 links.append(new_lk)
 
+    if (gp.pass_type or "").upper() == "OUTWARD":
+        from backend.services.stock_rules import ready_to_leave
+        why = ready_to_leave(db, gp)
+        if why:
+            raise HTTPException(status_code=400, detail=why + " Load the goods, then tap Finish loading.")
     now_naive = datetime.utcnow()
     gp.status = "COMPLETED"
     gp.incharge_id = current_user.id
@@ -733,8 +738,17 @@ def incharge_verify_scanned_unit(
 
     item = unit.stock_item
     new_status = (payload.status or "VERIFIED_IN_STORAGE").strip().upper()
-    if new_status not in ("IN_STORAGE", "VERIFIED_IN_STORAGE", "DISPATCHED", "DAMAGED"):
-        raise HTTPException(status_code=400, detail="Status must be IN_STORAGE, VERIFIED_IN_STORAGE, DISPATCHED, or DAMAGED.")
+    if new_status == "DISPATCHED":
+        raise HTTPException(status_code=400, detail="Goods leave only on a going-out gate pass: load them on the pass, then the guard lets the truck out.")
+    if new_status == "DAMAGED":
+        # No shortcut: a damaged box is a problem report; stock changes only when admin approves.
+        from backend.routers.stock_flow import ProblemIn, report_problem
+        res = report_problem(ProblemIn(code=unit.qr_code_hash, kind="DAMAGED", quantity=1, note=payload.remarks),
+                             current_user=current_user, db=db)
+        return {"message": res["message"], "qr_hash": unit.qr_code_hash, "unit_status": unit.status,
+                "bay_rack_location": unit.bay_rack_location, "problem": res["problem"]}
+    if new_status not in ("IN_STORAGE", "VERIFIED_IN_STORAGE"):
+        raise HTTPException(status_code=400, detail="Status must be IN_STORAGE or VERIFIED_IN_STORAGE.")
 
     from backend.services.stock_rules import IN_STORE, check_in
     boxes = db.query(InventoryUnit).filter(InventoryUnit.parent_unit_id == unit.id).all() if unit.is_group else [unit]
@@ -744,7 +758,7 @@ def incharge_verify_scanned_unit(
         for b in expected_boxes:
             b.status = "IN_STORAGE"
             b.checked_in_at = datetime.utcnow()
-        n = len(expected_boxes)
+        n = sum(int(b.quantity if b.quantity is not None else 1) for b in expected_boxes)
         part = min(n, int(item.expected_quantity or 0))
         item.expected_quantity = int(item.expected_quantity or 0) - part
         item.total_quantity = int(item.total_quantity or 0) + n
@@ -817,21 +831,22 @@ def incharge_verify_stock_batch(
         return {"message": f"{n} {s.item_name} checked in. The client can now send them out.",
                 "verification_status": s.verification_status, "bay_rack_location": s.bay_rack_location,
                 "expected_quantity": int(s.expected_quantity or 0), "total_quantity": int(s.total_quantity or 0)}
+    # No shortcuts: a different count is a problem report (admin approves), and goods leave only on a gate pass.
     if payload.verified_quantity is not None and payload.verified_quantity >= 0:
-        s.total_quantity = int(payload.verified_quantity)
-
-    reserved = int(getattr(s, "reserved_quantity", 0) or 0)
-    if reserved > 0:
-        s.dispatched_quantity = int(getattr(s, "dispatched_quantity", 0) or 0) + reserved
-        s.reserved_quantity = 0
-        mv_type = "OUTWARD_DISPATCHED"
-        delta = -reserved
-        msg = f"Cleared {reserved} reserved units outward for {s.sku_code}."
-    else:
+        on_hand = int(s.total_quantity or 0) + int(s.reserved_quantity or 0)
+        diff = int(payload.verified_quantity) - on_hand
+        if diff:
+            from backend.routers.stock_flow import ProblemIn, report_problem
+            res = report_problem(ProblemIn(stock_item_id=s.id, kind="EXTRA" if diff > 0 else "MISSING", quantity=abs(diff),
+                                           note=payload.notes or f"Counted {payload.verified_quantity}, records say {on_hand}."),
+                                 current_user=current_user, db=db)
+            return {"message": f"Counted {payload.verified_quantity}, records say {on_hand}. " + res["message"],
+                    "verification_status": s.verification_status, "bay_rack_location": s.bay_rack_location, "problem": res["problem"]}
+    if (s.verification_status or "") != "VERIFIED_IN_STORAGE" and int(s.total_quantity or 0) + int(s.reserved_quantity or 0) > 0:
         s.verification_status = "VERIFIED_IN_STORAGE"
-        mv_type = "INWARD_VERIFIED"
-        delta = 0
-        msg = f"Physically verified {s.sku_code} at {s.bay_rack_location}."
+    mv_type = "INWARD_VERIFIED"
+    delta = 0
+    msg = f"Checked {s.sku_code} at {s.bay_rack_location}."
 
     db.add(StockMovementLog(
         stock_item_id=s.id,
@@ -875,7 +890,7 @@ def get_my_gate_passes(
             "warehouse_title": g.warehouse.title if getattr(g, 'warehouse', None) else f"Warehouse #{g.warehouse_id}",
             "pass_type": g.pass_type,
             "status": (getattr(g, "status", "PENDING") or "PENDING").upper(),
-            "arrived_at": g.arrived_at.strftime("%Y-%m-%d %H:%M") if getattr(g, "arrived_at", None) else None,
+            "arrived_at": g.arrived_at.strftime("%Y-%m-%d %H:%M") if getattr(g, "arrived_at", None) else None, "loaded": bool(getattr(g, "loaded_at", None)),
             "batch_group_id": getattr(g, "batch_group_id", None),
             "vehicle_plate": g.vehicle_plate,
             "driver_name": g.driver_name,
@@ -941,7 +956,7 @@ def get_gate_passes(
             "warehouse_title": wh_title,
             "pass_type": g.pass_type,
             "status": (getattr(g, "status", "PENDING") or "PENDING").upper(),
-            "arrived_at": g.arrived_at.strftime("%Y-%m-%d %H:%M") if getattr(g, "arrived_at", None) else None,
+            "arrived_at": g.arrived_at.strftime("%Y-%m-%d %H:%M") if getattr(g, "arrived_at", None) else None, "loaded": bool(getattr(g, "loaded_at", None)),
             "batch_group_id": getattr(g, "batch_group_id", None),
             "vehicle_plate": g.vehicle_plate,
             "driver_name": g.driver_name,

@@ -173,8 +173,17 @@ def _pass_card(db: Session, gp: GatePass) -> dict:
     inward = (gp.pass_type or "").upper() == "INWARD"
     b["direction"] = "IN" if inward else "OUT"
     b["created_time"] = _t(gp.created_at)
+    b["loaded"] = bool(getattr(gp, "loaded_at", None))
+    if not inward and not b["loaded"]:
+        from backend.services.stock_rules import ready_to_leave
+        why = ready_to_leave(db, gp)
+        b["loaded"] = why is None
+        b["wait_reason"] = why
     if b.get("action"):
-        b["action"] = {"label": "Slide to let in" if inward else "Slide to let out", "kind": "approve_pass"}
+        if not inward and not b["loaded"]:
+            b["action"] = None
+        else:
+            b["action"] = {"label": "Slide to let in" if inward else "Slide to let out", "kind": "approve_pass"}
     return b
 
 
@@ -307,14 +316,11 @@ def guard_decide(pass_id: int, payload: DecideIn, g: GuardPersonnel = Depends(re
         db.commit()
         return {"message": "Let in. The in-charge will now count the goods.", "status": gp.status, "action": "LET_IN"}
     if decision == "ALLOW" and not inward:
-        prog = pass_progress(db, gp)
-        if prog["box_scan_possible"] and not prog["all_scanned"]:
-            reason = (payload.skip_box_scan_reason or "").strip()
-            if len(reason) < 3:
-                raise HTTPException(status_code=400, detail=(
-                    f"Only {prog['scanned']} of {prog['quantity']} boxes are scanned onto the truck. "
-                    "Scan the rest first, or write why you are letting it out without scanning."))
-            remarks += f" - not every box scanned ({prog['scanned']}/{prog['quantity']}): {reason}"
+        # Guards don't count boxes: the in-charge loads the truck and taps Finish loading first.
+        from backend.services.stock_rules import ready_to_leave
+        why = ready_to_leave(db, gp)
+        if why:
+            raise HTTPException(status_code=400, detail=why + " Do not let it out yet. Call the in-charge.")
     res = process_existing_gate_pass(pass_id, GatePassProcessRequest(status="COMPLETED" if decision == "ALLOW" else "REJECTED",
                                                                      remarks=remarks),
                                      current_user=_actor_user(db, g, wh), db=db)

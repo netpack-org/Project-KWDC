@@ -265,6 +265,18 @@ def issue_pass(req_id: int, body: IssuePass, current_user: User = Depends(requir
     db.add(gp)
     db.commit()
     db.refresh(gp)
+    # Goods the client listed with "Send goods in" go on this pass, so the in-charge can receive them box by box.
+    try:
+        ids = json.loads(r.stock_item_ids_json or "[]")
+    except Exception:
+        ids = []
+    if ids:
+        from backend.models import GatePassStockLink, StockItem
+        for st in db.query(StockItem).filter(StockItem.id.in_(ids), StockItem.client_id == r.client_id).all():
+            if int(st.expected_quantity or 0) > 0:
+                db.add(GatePassStockLink(gate_pass_id=gp.id, stock_item_id=st.id, direction="INWARD",
+                                         linked_quantity=int(st.expected_quantity or 0), lock_active=True))
+        db.commit()
     r.status = "PASS_ISSUED"
     r.incharge_id = r.incharge_id or current_user.id
     r.gate_pass_id = gp.id

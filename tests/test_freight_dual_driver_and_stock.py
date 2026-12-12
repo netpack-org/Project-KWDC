@@ -194,6 +194,20 @@ def test_freight_dual_driver_and_stock_flow():
 
         # Incharge clears the partial outward gate pass before dispatching the second wave (One Active Lock rule)
         gp1_id = p_disp.json()["gate_pass_id"]
+
+        def load_truck(gp_id, n):
+            # The in-charge scans the boxes onto the truck; only then may it leave.
+            from backend.models import InventoryUnit
+            sdb = SessionLocal()
+            codes = [u.qr_code_hash for u in sdb.query(InventoryUnit).filter(
+                InventoryUnit.stock_item_id == stk_id, InventoryUnit.status.in_(("IN_STORAGE", "VERIFIED_IN_STORAGE"))).limit(n).all()]
+            sdb.close()
+            for c in codes:
+                assert client.post(f"/api/incharge/gate-passes/{gp_id}/scan-box", headers=inc_h, json={"code": c}).json()["ok"]
+
+        early = client.post(f"/api/incharge/gate-passes/{gp1_id}/process", headers=inc_h, json={"status": "COMPLETED"})
+        assert early.status_code == 400 and "loading" in early.json()["detail"], early.text
+        load_truck(gp1_id, 30)
         assert client.post(f"/api/incharge/gate-passes/{gp1_id}/process", headers=inc_h, json={"status": "COMPLETED"}).status_code == 200
 
         # Clear remaining 70 via Clear All Stock
@@ -204,6 +218,7 @@ def test_freight_dual_driver_and_stock_flow():
 
         # Incharge completes the final outward gate pass at dock
         gp2_id = full_disp.json()["gate_pass_id"]
+        load_truck(gp2_id, 70)
         assert client.post(f"/api/incharge/gate-passes/{gp2_id}/process", headers=inc_h, json={"status": "COMPLETED"}).status_code == 200
         inv_end = client.get("/api/warehouses/my-inventory", headers=cli_h).json()
         it_end = [i for i in inv_end["items"] if i["id"] == stk_id][0]

@@ -1419,8 +1419,18 @@ def get_client_stored_inventory(
     utilization_pct = round((est_occupied_sqft / total_leased_sqft) * 100, 1) if total_leased_sqft > 0 else 0.0
 
     ledger = []
+    from backend.services.insurance_cover import item_cover
+    from backend.routers.stock_flow import delete_check
+    covers = {}
+    for item in items:
+        key = (item.client_id, item.warehouse_id)
+        if key not in covers:
+            covers[key] = item_cover(db, *key)
     for item in items:
         lock_info = _get_stock_lock_info(db, item)
+        cov = covers[(item.client_id, item.warehouse_id)]
+        dchk = delete_check(db, item)
+        n_units = db.query(InventoryUnit).filter(InventoryUnit.stock_item_id == item.id).count()
         units_list = [
             {
                 "id": u.id,
@@ -1430,7 +1440,7 @@ def get_client_stored_inventory(
                 "status": u.status,
                 "bay_location": u.bay_rack_location
             }
-            for u in (item.units or [])[:10]
+            for u in db.query(InventoryUnit).filter(InventoryUnit.stock_item_id == item.id).order_by(InventoryUnit.id.asc()).limit(10).all()
         ]
         avail = int(item.total_quantity or 0)
         resv = int(getattr(item, "reserved_quantity", 0) or 0)
@@ -1464,8 +1474,14 @@ def get_client_stored_inventory(
             "locked_by_gate_pass_id": lock_info["gate_pass_id"],
             "locked_by_pass_token": lock_info["pass_token"],
             "locked_by_pass_status": lock_info["pass_status"],
-            "units_count": len(item.units or []),
-            "sticker_mode": "MASTER_BATCH" if avail > 200 else "PER_UNIT",
+            "units_count": n_units,
+            "sticker_mode": "LOT" if (getattr(item, "qr_mode", None) or "BOX") == "LOT" else "PER_UNIT",
+            "qr_mode": getattr(item, "qr_mode", None) or "BOX",
+            "unit_value_npr": getattr(item, "unit_value_npr", None),
+            "insurance": cov["items"].get(item.id),
+            "warehouse_insurance": cov["summary"],
+            "can_delete": dchk["can_delete"],
+            "delete_reason": dchk["reason"],
             "sample_units": units_list
         })
 
@@ -1602,6 +1618,8 @@ def log_client_inventory_stock(
             bay_rack_location=loc_str,
             packing_list_doc_url=payload.packing_list_doc_url.strip() if payload.packing_list_doc_url else None,
             unit_value_npr=payload.unit_value_npr,
+            qr_mode="LOT" if (getattr(payload, "qr_mode", None) or "").upper() == "LOT" else "BOX",
+            units_version=1,
         )
         db.add(item)
         db.commit()
@@ -1756,7 +1774,7 @@ def get_stock_qr_labels(
     from backend.services.stock_rules import LIVE, box_query, ensure_box_units
     if ensure_box_units(db, item):
         db.commit()
-    units = (box_query(db, item).filter(InventoryUnit.status.in_(LIVE))
+    units = (box_query(db, item).filter(InventoryUnit.status.in_(LIVE), ~InventoryUnit.serial_or_container_no.like("%/%"))
              .order_by(InventoryUnit.box_index.asc(), InventoryUnit.id.asc()).all())
     n_boxes_total = len(units)
 
@@ -1967,26 +1985,14 @@ def delete_client_inventory_stock(
     current_user: User = Depends(require_user),
     db: Session = Depends(get_db)
 ):
-    """Deletes a stored stock entry ONLY if no active/completed Gate Pass is assigned to it."""
+    """The client deletes a wrong entry while nothing is checked in and its truck has not arrived.
+    It comes off its pending inbound pass (an empty pass is cancelled); a record is kept. After that: Report a problem."""
     sweep_expired_sla_and_gate_passes(db)
     item = db.query(StockItem).filter(StockItem.id == item_id, StockItem.client_id == current_user.id).first()
     if not item:
         raise HTTPException(status_code=404, detail="Stock entry not found.")
-
-    lock_info = _get_stock_lock_info(db, item)
-    if lock_info["is_locked"]:
-        raise HTTPException(
-            status_code=409,
-            detail=f"Cannot delete: locked by Gate Pass {lock_info['pass_token']} ({lock_info['pass_status']})."
-        )
-
-    db.query(GatePassStockLink).filter(GatePassStockLink.stock_item_id == item.id).delete()
-    db.query(StockMovementLog).filter(StockMovementLog.stock_item_id == item.id).delete()
-    db.query(InventoryUnit).filter(InventoryUnit.stock_item_id == item.id).delete()
-    sku = item.sku_code
-    db.delete(item)
-    db.commit()
-    return {"message": f"Stock entry {sku} deleted."}
+    from backend.routers.stock_flow import delete_stock_entry
+    return delete_stock_entry(db, item, current_user)
 
 
 @router.post("/my-inventory/dispatch")

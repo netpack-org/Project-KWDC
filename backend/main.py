@@ -35,6 +35,8 @@ app.middleware("http")(rate_limit_middleware)
 
 # Mount Routers
 app.include_router(auth.router)
+from backend.routers import stock_flow as stock_flow_router  # noqa: E402
+app.include_router(stock_flow_router.router)
 app.include_router(warehouses.router)
 app.include_router(admin.router)
 app.include_router(incharge.router)

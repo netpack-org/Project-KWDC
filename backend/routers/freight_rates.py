@@ -360,6 +360,7 @@ class BookIn(BaseModel):
     night: bool = False
     full_day: bool = False
     order: dict   # the usual freight order details (goods, pickup, delivery, contacts)
+    gate_pass_id: Optional[int] = None   # "Send goods in/out" with a KTM-WDC truck: the truck is put on this pass
 
 
 def _set_offer(o: DispatchOrder, vehicle_id: int, price: float, margin_pct: float):
@@ -386,6 +387,12 @@ def book(payload: BookIn, user: User = Depends(require_roles([UserRole.COMMERCIA
     from backend.routers.fleet import create_client_dispatch_order
     from backend.schemas import ClientDispatchOrderCreate
     body = ClientDispatchOrderCreate(**payload.order)
+    gp = None
+    if payload.gate_pass_id:  # check first, so no booking is made for a pass that cannot take it
+        from backend.models import GatePass
+        gp = db.query(GatePass).filter(GatePass.id == payload.gate_pass_id, GatePass.client_id == user.id).first()
+        if not gp or (gp.status or "").upper() != "PENDING":
+            raise HTTPException(status_code=404, detail="Open gate pass not found for this booking.")
     q = QuoteIn(required_vehicle_category=body.required_vehicle_category.upper(), cargo_weight_kg=body.cargo_weight_kg,
                 distance_km=body.estimated_distance_km, pickup_address=body.pickup_address,
                 destination_address=body.destination_address, pickup_lat=body.pickup_lat, pickup_lng=body.pickup_lng,
@@ -409,6 +416,8 @@ def book(payload: BookIn, user: User = Depends(require_roles([UserRole.COMMERCIA
              if x["vehicle_id"] != pick["vehicle_id"] and x["price_npr"] <= pick["price_npr"]][:5]
     o.offer_queue_json = json.dumps(queue)
     _set_offer(o, pick["vehicle_id"], pick["price_npr"], _margin_pct(db))
+    if gp is not None:
+        gp.dispatch_order_id = o.id
     db.commit()
     _notify_offer(db, o)
     return {**res, "message": f"Booking sent to {pick['owner_name']} ({pick['label']}) for Rs. {pick['price_npr']:,.0f}. "

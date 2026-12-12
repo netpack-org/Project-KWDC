@@ -76,11 +76,91 @@ def _check_box_cap(n: int):
         raise HTTPException(status_code=400, detail=f"Too many boxes in one entry ({n}). Split it into entries of at most {MAX_BOXES_PER_ENTRY}.")
 
 
+def is_lot(item: StockItem) -> bool:
+    return (getattr(item, "qr_mode", None) or "BOX").upper() == "LOT"
+
+
+def _q(u: InventoryUnit) -> int:
+    return int(u.quantity if u.quantity is not None else 1)
+
+
+def _new_lot(db: Session, item: StockItem, qty: int, status: str, wt: Optional[float] = None) -> InventoryUnit:
+    """One QR that stands for `qty` units of a lot (sacks, bags...)."""
+    n = db.query(InventoryUnit).filter(InventoryUnit.stock_item_id == item.id, InventoryUnit.serial_or_container_no.like("LOT-%")).count() + 1
+    serial = f"LOT-{item.id:04d}-{n:02d}"
+    if db.query(InventoryUnit).filter(InventoryUnit.serial_or_container_no == serial).first():
+        serial = f"{serial}-{random.randint(100, 999)}"
+    u = InventoryUnit(
+        stock_item_id=item.id, unit_type=item.unit_type, serial_or_container_no=serial,
+        qr_code_hash=build_stock_qr_hash(serial, item.client_id, 5000 + n), gross_weight_kg=float(wt or 25.0) * max(1, int(qty)),
+        status=status, bay_rack_location=item.bay_rack_location or "Zone A / Bay-1", box_index=n, is_group=False,
+        quantity=int(qty), checked_in_at=datetime.utcnow() if status in IN_STORE else None,
+    )
+    db.add(u)
+    return u
+
+
+def _take_from_lots(db: Session, item: StockItem, from_statuses, to_status: str, n: int, gp_id: Optional[int] = None,
+                    field: Optional[str] = None) -> int:
+    """Move `n` units of a lot item from some statuses to another, splitting a lot QR when only part of it moves.
+    The part that moves keeps a child record (same lot, own row) so the quantities always add up."""
+    n = max(0, int(n or 0))
+    moved = 0
+    rows = (box_query(db, item).filter(InventoryUnit.status.in_(from_statuses))
+            .order_by(InventoryUnit.id.asc()).all())
+    now = datetime.utcnow()
+    for u in rows:
+        if moved >= n:
+            break
+        take = min(_q(u), n - moved)
+        if take <= 0:
+            continue
+        if take == _q(u):
+            target = u
+        else:
+            u.quantity = _q(u) - take
+            k = db.query(InventoryUnit).filter(InventoryUnit.serial_or_container_no.like(f"{u.serial_or_container_no}/%")).count() + 1
+            serial = f"{u.serial_or_container_no}/{k}"
+            target = InventoryUnit(stock_item_id=item.id, unit_type=u.unit_type, serial_or_container_no=serial,
+                                   qr_code_hash=f"{u.qr_code_hash}-{k}", gross_weight_kg=0.0, status=u.status,
+                                   bay_rack_location=u.bay_rack_location, box_index=u.box_index, is_group=False,
+                                   quantity=take, parent_unit_id=u.id, inbound_gate_pass_id=u.inbound_gate_pass_id,
+                                   checked_in_at=u.checked_in_at)
+            db.add(target)
+        target.status = to_status
+        if to_status in IN_STORE:
+            target.checked_in_at = now
+            if gp_id and field == "in":
+                target.inbound_gate_pass_id = gp_id
+        if gp_id and field == "out":
+            target.outbound_gate_pass_id = gp_id
+        moved += take
+    return moved
+
+
+def move_units(db: Session, item: StockItem, from_statuses, to_status: str, n: int, gp_id: Optional[int] = None,
+               field: Optional[str] = None) -> int:
+    """Box or lot, the same call: move `n` units between statuses."""
+    if is_lot(item):
+        return _take_from_lots(db, item, from_statuses, to_status, n, gp_id, field)
+    return _set_box_status(db, item, from_statuses, to_status, n, gp_id, field)
+
+
+def units_sum(db: Session, item: StockItem, statuses) -> int:
+    return sum(_q(u) for u in box_query(db, item).filter(InventoryUnit.status.in_(statuses)).all())
+
+
 def add_expected(db: Session, item: StockItem, qty: int, wt: Optional[float] = None) -> int:
-    """The client declares more goods coming: they wait as 'expected' with one EXPECTED box QR each."""
+    """The client declares more goods coming: they wait as 'expected' with one EXPECTED box QR each
+    (or, for a lot item, one lot QR for the whole quantity)."""
     qty = int(qty or 0)
     if qty <= 0:
         return 0
+    if is_lot(item):
+        item.expected_quantity = int(item.expected_quantity or 0) + qty
+        _new_lot(db, item, qty, "EXPECTED", wt)
+        refresh_status(item)
+        return qty
     _check_box_cap(qty)
     item.expected_quantity = int(item.expected_quantity or 0) + qty
     start = _next_index(db, item)
@@ -98,6 +178,18 @@ def set_expected(db: Session, item: StockItem, new_expected: int, wt: Optional[f
         add_expected(db, item, new_expected - cur, wt)
         return
     drop = cur - new_expected
+    if drop and is_lot(item):
+        for u in (box_query(db, item).filter(InventoryUnit.status == "EXPECTED").order_by(InventoryUnit.id.desc()).all()):
+            if drop <= 0:
+                break
+            take = min(_q(u), drop)
+            if take == _q(u):
+                db.delete(u)
+            else:
+                u.quantity = _q(u) - take
+            drop -= take
+        item.expected_quantity = new_expected
+        drop = 0
     if drop:
         rows = (box_query(db, item).filter(InventoryUnit.status == "EXPECTED")
                 .order_by(InventoryUnit.box_index.desc().nullslast(), InventoryUnit.id.desc()).limit(drop).all())
@@ -108,7 +200,10 @@ def set_expected(db: Session, item: StockItem, new_expected: int, wt: Optional[f
 
 
 def ensure_box_units(db: Session, item: StockItem, wt: Optional[float] = None) -> int:
-    """Old stock (or the old one-master-QR batches) gets one QR per box, matching its numbers. Returns boxes made."""
+    """Old stock (or the old one-master-QR batches) gets one QR per box, matching its numbers. Returns boxes made.
+    Entries on the new rules already have their boxes/lots (they ARE the record), so nothing is added for them."""
+    if int(getattr(item, "units_version", 0) or 0) >= 1 or is_lot(item):
+        return 0
     made = 0
     in_store_need = int(item.total_quantity or 0) + int(item.reserved_quantity or 0)
     have_in = box_query(db, item).filter(InventoryUnit.status.in_(IN_STORE + ("LOADED",))).count()
@@ -175,8 +270,10 @@ def reprint_box(db: Session, item: StockItem, box_index: int) -> InventoryUnit:
 # ------------------------------------------------------------------ numbers
 def refresh_status(item: StockItem):
     on_hand = int(item.total_quantity or 0) + int(item.reserved_quantity or 0)
-    item.verification_status = "VERIFIED_IN_STORAGE" if on_hand > 0 or int(item.expected_quantity or 0) == 0 and int(item.dispatched_quantity or 0) > 0 \
+    st = "VERIFIED_IN_STORAGE" if on_hand > 0 or int(item.expected_quantity or 0) == 0 and int(item.dispatched_quantity or 0) > 0 \
         else "PENDING_DOCK_VERIFICATION"
+    if item.verification_status != st:
+        item.verification_status = st
 
 
 def log(db, item, actor_id, kind, delta, gp_id=None, remarks=""):
@@ -210,14 +307,18 @@ def check_in(db: Session, item: StockItem, counted: int, expected_part: int, act
     part = min(max(0, int(expected_part or 0)), int(item.expected_quantity or 0))
     item.expected_quantity = int(item.expected_quantity or 0) - part
     item.total_quantity = int(item.total_quantity or 0) + counted
-    moved = _set_box_status(db, item, ("EXPECTED",), "IN_STORAGE", min(counted, part), gp_id, "in")
-    if counted > moved:  # extra goods nobody declared: they still need a QR each
-        idx = _next_index(db, item)
-        for i in range(counted - moved):
-            u = _new_box(db, item, idx + i, "IN_STORAGE")
+    moved = move_units(db, item, ("EXPECTED",), "IN_STORAGE", min(counted, part), gp_id, "in")
+    if counted > moved:  # extra goods nobody declared: they still need a QR (each box, or one lot)
+        if is_lot(item):
+            u = _new_lot(db, item, counted - moved, "IN_STORAGE")
             u.inbound_gate_pass_id = gp_id
+        else:
+            idx = _next_index(db, item)
+            for i in range(counted - moved):
+                u = _new_box(db, item, idx + i, "IN_STORAGE")
+                u.inbound_gate_pass_id = gp_id
     if part > counted:
-        _set_box_status(db, item, ("EXPECTED",), "MISSING", part - counted)
+        move_units(db, item, ("EXPECTED",), "MISSING", part - counted)
     refresh_status(item)
     log(db, item, actor_id, "INWARD_VERIFIED", counted, gp_id,
         note or f"Checked in {counted} of {part} expected" + (f" on {token(gp_id)}" if gp_id else "") + ".")
@@ -275,14 +376,20 @@ def pass_progress(db: Session, gp: GatePass) -> dict:
         if not st:
             continue
         col = InventoryUnit.inbound_gate_pass_id if inward else InventoryUnit.outbound_gate_pass_id
-        scanned = box_query(db, st).filter(col == gp.id).count()
-        has_boxes = box_query(db, st).filter(InventoryUnit.status.in_(LIVE)).count() > 0
-        rows.append({"stock_item_id": st.id, "item_name": st.item_name, "sku_code": st.sku_code,
+        lot = is_lot(st)
+        if lot:  # a lot is counted, not scanned box by box
+            scanned = int(lk.actual_verified_quantity) if lk.actual_verified_quantity is not None else 0
+            has_boxes = False
+        else:
+            scanned = box_query(db, st).filter(col == gp.id).count()
+            has_boxes = box_query(db, st).filter(InventoryUnit.status.in_(LIVE)).count() > 0
+        rows.append({"stock_item_id": st.id, "item_name": st.item_name, "sku_code": st.sku_code, "qr_mode": "LOT" if lot else "BOX",
+                     "counted": lk.actual_verified_quantity if lot else None,
                      "quantity": int(lk.linked_quantity or 0), "scanned": scanned, "has_box_stickers": has_boxes})
     need = sum(r["quantity"] for r in rows)
     done = sum(r["scanned"] for r in rows)
     return {"pass_id": gp.id, "pass_token": token(gp.id), "direction": "IN" if inward else "OUT", "status": gp.status,
-            "arrived": bool(gp.arrived_at), "items": rows, "quantity": need, "scanned": done,
+            "arrived": bool(gp.arrived_at), "loaded": bool(getattr(gp, "loaded_at", None)), "items": rows, "quantity": need, "scanned": done,
             "box_scan_possible": any(r["has_box_stickers"] for r in rows), "all_scanned": need > 0 and done >= need}
 
 
@@ -309,6 +416,12 @@ def scan_box_for_pass(db: Session, gp: GatePass, code: str, actor_id: Optional[i
                            + ("Put it aside and tell the driver." if inward else "Take it off the truck.")}
     if u.status == "VOID":
         return {"ok": False, "reason": "VOID", "code": label, "message": "This sticker was replaced by a reprint. Use the new sticker."}
+    if is_lot(st):
+        lk0 = links[st.id]
+        return {"ok": True, "lot": True, "stock_item_id": st.id, "code": "Lot " + (u.serial_or_container_no or ""),
+                "count": 0, "quantity": int(lk0.linked_quantity or 0),
+                "message": f"Lot of {st.item_name} found. Now enter how many {'came in' if inward else 'go on the truck'}.",
+                "progress": pass_progress(db, gp)}
     boxes = (db.query(InventoryUnit).filter(InventoryUnit.parent_unit_id == u.id).all() if u.is_group else [u])
     lk = links[st.id]
     if inward:
@@ -356,7 +469,7 @@ def finish_inward_link(db: Session, gp: GatePass, lk: GatePassStockLink, actor_i
     """Close the inward check for one stock entry on a completed pass. Box scans win over typed counts."""
     st = lk.stock_item
     linked = int(lk.linked_quantity or 0)
-    scanned = box_query(db, st).filter(InventoryUnit.inbound_gate_pass_id == gp.id).count()
+    scanned = 0 if is_lot(st) else box_query(db, st).filter(InventoryUnit.inbound_gate_pass_id == gp.id).count()
     if scanned:
         missing = max(0, linked - scanned)
         part = min(missing, int(st.expected_quantity or 0))
@@ -376,6 +489,21 @@ def finish_inward_link(db: Session, gp: GatePass, lk: GatePassStockLink, actor_i
 def finish_outward_link(db: Session, gp: GatePass, lk: GatePassStockLink, actor_id: Optional[int]) -> int:
     st = lk.stock_item
     linked = int(lk.linked_quantity or 0)
+    if is_lot(st):
+        actual = int(lk.actual_verified_quantity if lk.actual_verified_quantity is not None else linked)
+        move_units(db, st, ("LOADED",) + IN_STORE, "DISPATCHED", actual, gp.id, "out")
+        reserved = int(st.reserved_quantity or 0)
+        take = min(reserved, linked)
+        st.reserved_quantity = reserved - take
+        if actual > take:
+            st.total_quantity = max(0, int(st.total_quantity or 0) - (actual - take))
+        elif take > actual:
+            st.total_quantity = int(st.total_quantity or 0) + (take - actual)
+        st.dispatched_quantity = int(st.dispatched_quantity or 0) + actual
+        refresh_status(st)
+        lk.actual_verified_quantity = actual
+        log(db, st, actor_id, "OUTWARD_DISPATCHED", -actual, gp.id, f"{token(gp.id)} let out: {actual} of {linked}.")
+        return actual
     loaded = box_query(db, st).filter(InventoryUnit.outbound_gate_pass_id == gp.id, InventoryUnit.status == "LOADED").all()
     # The pass is the record of what left; box scans are the check. Boxes let out without a scan
     # (guard wrote a reason) still left the building.
@@ -403,3 +531,170 @@ def unload_pass(db: Session, gp: GatePass):
     """An outbound pass was refused or cancelled: boxes already scanned onto the truck go back to storage."""
     for b in db.query(InventoryUnit).filter(InventoryUnit.outbound_gate_pass_id == gp.id, InventoryUnit.status == "LOADED").all():
         b.status, b.outbound_gate_pass_id = "IN_STORAGE", None
+
+
+# ------------------------------------------------------------------ lots, loading
+def lot_count(db: Session, gp: GatePass, stock_item_id: int, counted: int, actor_id: Optional[int], who: str = "") -> dict:
+    """The in-charge typed how many units of a lot came in (inbound) or went on the truck (outbound)."""
+    if (gp.status or "").upper() != "PENDING":
+        raise HTTPException(status_code=400, detail=f"{token(gp.id)} is {str(gp.status).lower()}. Counting is closed.")
+    lk = db.query(GatePassStockLink).filter(GatePassStockLink.gate_pass_id == gp.id,
+                                            GatePassStockLink.stock_item_id == int(stock_item_id)).first()
+    if not lk or not lk.stock_item:
+        raise HTTPException(status_code=404, detail="This item is not on the gate pass.")
+    counted = int(counted)
+    if counted < 0:
+        raise HTTPException(status_code=400, detail="The count cannot be below zero.")
+    inward = (gp.pass_type or "").upper() == "INWARD"
+    if not inward:
+        st = lk.stock_item
+        if counted > int(lk.linked_quantity or 0):
+            raise HTTPException(status_code=400, detail=f"The pass allows {int(lk.linked_quantity or 0)}. Take the extra off the truck.")
+        if not is_lot(st):
+            raise HTTPException(status_code=400, detail="This item has a sticker on every box. Scan the boxes instead.")
+    lk.actual_verified_quantity = counted
+    log(db, lk.stock_item, actor_id, "LOT_COUNTED", 0, gp.id,
+        f"{counted} of {int(lk.linked_quantity or 0)} counted {'in' if inward else 'onto the truck'} on {token(gp.id)}{(' by ' + who) if who else ''}.")
+    db.flush()
+    return {"ok": True, "message": f"Counted {counted}.", "progress": pass_progress(db, gp)}
+
+
+def ready_to_leave(db: Session, gp: GatePass) -> Optional[str]:
+    """None when an outbound truck may leave; otherwise what is still missing.
+    Loading must be finished by the in-charge. Everything already loaded (or old goods without any stickers) counts as finished."""
+    if getattr(gp, "loaded_at", None):
+        return None
+    prog = pass_progress(db, gp)
+    needs = [r for r in prog["items"] if r["has_box_stickers"] or r.get("qr_mode") == "LOT"]
+    if not needs or all(r["scanned"] >= r["quantity"] for r in needs):
+        gp.loaded_at = datetime.utcnow()
+        return None
+    left = sum(max(0, r["quantity"] - r["scanned"]) for r in needs)
+    return f"The in-charge has not finished loading {token(gp.id)} ({left} still to load)."
+
+
+def finish_loading(db: Session, gp: GatePass, actor_id: Optional[int], short_reason: str = "", who: str = "") -> dict:
+    """Outbound: the in-charge says loading is finished. Only then may the guard let the truck out.
+    If fewer were loaded than the pass says, a reason is needed and the pass is reduced to what was loaded."""
+    if (gp.pass_type or "").upper() != "OUTWARD":
+        raise HTTPException(status_code=400, detail="Only a going-out pass is loaded.")
+    if (gp.status or "").upper() != "PENDING":
+        raise HTTPException(status_code=400, detail=f"{token(gp.id)} is already {str(gp.status).lower()}.")
+    prog = pass_progress(db, gp)
+    short = [r for r in prog["items"] if r["scanned"] < r["quantity"]]
+    reason = (short_reason or "").strip()
+    if short and len(reason) < 3:
+        left = sum(r["quantity"] - r["scanned"] for r in short)
+        raise HTTPException(status_code=400, detail=(
+            f"{left} still to load. Load them, or write why the truck leaves with fewer."))
+    for r in short:  # the truck leaves with what was loaded; the rest stays free in storage
+        lk = db.query(GatePassStockLink).filter(GatePassStockLink.gate_pass_id == gp.id,
+                                                GatePassStockLink.stock_item_id == r["stock_item_id"]).first()
+        if lk:
+            lk.actual_verified_quantity = r["scanned"]
+            lk.linked_quantity = r["scanned"]
+    gp.loaded_at = datetime.utcnow()
+    note = f"Loading finished on {token(gp.id)}{(' by ' + who) if who else ''}" + (f" with fewer: {reason}" if short else "")
+    gp.remarks = f"{gp.remarks or ''} | {note}".strip(" |")[:1000]
+    for lk in db.query(GatePassStockLink).filter(GatePassStockLink.gate_pass_id == gp.id).all():
+        if lk.stock_item:
+            log(db, lk.stock_item, actor_id, "LOADING_FINISHED", 0, gp.id, note + ".")
+    db.flush()
+    return {"message": "Loading finished. The guard can let the truck out now.", "progress": pass_progress(db, gp)}
+
+
+# ------------------------------------------------------------------ one record of the truth
+def sync_totals(db: Session, item: StockItem):
+    """Work the totals out from the boxes/lots and the open going-out passes, so they can never disagree.
+    Only for entries on the new rules (units_version >= 1); old entries wait for the admin clean-up."""
+    if int(getattr(item, "units_version", 0) or 0) < 1:
+        return
+    rows = box_query(db, item).all()
+    exp = sum(_q(u) for u in rows if u.status == "EXPECTED")
+    on_hand = sum(_q(u) for u in rows if u.status in IN_STORE + ("LOADED",))
+    gone = sum(_q(u) for u in rows if u.status == "DISPATCHED")
+    reserved = 0
+    for lk in (db.query(GatePassStockLink).join(GatePass, GatePassStockLink.gate_pass_id == GatePass.id)
+               .filter(GatePassStockLink.stock_item_id == item.id, GatePass.pass_type == "OUTWARD", GatePass.status == "PENDING").all()):
+        reserved += int(lk.linked_quantity or 0)
+    reserved = min(reserved, on_hand)
+    vals = {"expected_quantity": exp, "reserved_quantity": reserved, "total_quantity": on_hand - reserved, "dispatched_quantity": gone}
+    for k, v in vals.items():
+        if int(getattr(item, k) or 0) != v:
+            setattr(item, k, v)
+    refresh_status(item)
+
+
+def health(db: Session, item: StockItem) -> dict:
+    """Do the totals match the boxes/lots? Used by the admin clean-up."""
+    rows = box_query(db, item).all()
+    exp = sum(_q(u) for u in rows if u.status == "EXPECTED")
+    on_hand = sum(_q(u) for u in rows if u.status in IN_STORE + ("LOADED",))
+    gone = sum(_q(u) for u in rows if u.status == "DISPATCHED")
+    t_on_hand = int(item.total_quantity or 0) + int(item.reserved_quantity or 0)
+    ok = exp == int(item.expected_quantity or 0) and on_hand == t_on_hand and gone == int(item.dispatched_quantity or 0)
+    return {"stock_item_id": item.id, "sku_code": item.sku_code, "item_name": item.item_name, "client_id": item.client_id,
+            "warehouse_id": item.warehouse_id, "ok": ok, "on_new_rules": int(getattr(item, "units_version", 0) or 0) >= 1,
+            "totals": {"expected": int(item.expected_quantity or 0), "in_storage": t_on_hand, "gone_out": int(item.dispatched_quantity or 0)},
+            "boxes": {"expected": exp, "in_storage": on_hand, "gone_out": gone}}
+
+
+def fix_to_new_rules(db: Session, item: StockItem) -> dict:
+    """One-time clean-up: trust the current totals once, make the boxes match them, then switch the entry to the
+    new rules so from now on the totals are worked out from the boxes."""
+    before = health(db, item)
+    ensure_box_units(db, item)
+    db.flush()
+    # boxes beyond what the totals say: extra in-storage boxes become MISSING, extra expected ones are removed
+    on_hand_need = int(item.total_quantity or 0) + int(item.reserved_quantity or 0)
+    extra_in = units_sum(db, item, IN_STORE) + units_sum(db, item, ("LOADED",)) - on_hand_need
+    if extra_in > 0:
+        move_units(db, item, IN_STORE, "MISSING", extra_in)
+    extra_exp = units_sum(db, item, ("EXPECTED",)) - int(item.expected_quantity or 0)
+    if extra_exp > 0:
+        want = int(item.expected_quantity or 0)
+        item.expected_quantity = want + extra_exp  # the number as the boxes say, then drop the extra boxes
+        set_expected(db, item, want)
+    item.units_version = 1
+    db.flush()
+    sync_totals(db, item)
+    return {"before": before, "after": health(db, item)}
+
+
+def _register_sync_hook():
+    from sqlalchemy import event
+    from sqlalchemy.orm import Session as _S
+
+    @event.listens_for(_S, "before_flush")
+    def _collect(session, ctx, instances):
+        if session.info.get("stock_syncing"):
+            return
+        ids = session.info.setdefault("stock_sync_ids", set())
+        dirty = [o for o in session.dirty if session.is_modified(o, include_collections=False)]
+        for obj in list(session.new) + dirty + list(session.deleted):
+            if isinstance(obj, StockItem) and obj.id:
+                ids.add(obj.id)
+            elif isinstance(obj, (InventoryUnit, GatePassStockLink)) and getattr(obj, "stock_item_id", None):
+                ids.add(obj.stock_item_id)
+            elif isinstance(obj, GatePass) and obj.id:
+                with session.no_autoflush:
+                    for lk in session.query(GatePassStockLink).filter(GatePassStockLink.gate_pass_id == obj.id).all():
+                        ids.add(lk.stock_item_id)
+
+    @event.listens_for(_S, "after_flush_postexec")
+    def _sync(session, ctx):
+        ids = session.info.pop("stock_sync_ids", set())
+        if not ids or session.info.get("stock_syncing"):
+            return
+        session.info["stock_syncing"] = True
+        try:
+            for sid in ids:
+                item = session.get(StockItem, sid)
+                if item is not None and item not in session.deleted and int(getattr(item, "units_version", 0) or 0) >= 1:
+                    with session.no_autoflush:
+                        sync_totals(session, item)
+        finally:
+            session.info["stock_syncing"] = False
+
+
+_register_sync_hook()

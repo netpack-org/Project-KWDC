@@ -149,7 +149,14 @@ def build_sticker_pdf(db: Session, item: StockItem, boxes, pallets, size: str, b
         stickers.append({"code": p.serial_or_container_no, "qr": f"{base_url}/scan/stock/{p.qr_code_hash}",
                          "big": f"PALLET {p.box_index or ''}".strip(), "line": _pallet_range(db, p), "unit": p})
     for b in boxes:
-        stickers.append({"code": b.serial_or_container_no, "qr": f"{base_url}/scan/stock/{b.qr_code_hash}",
+        serial = b.serial_or_container_no or ""
+        if "/" in serial:  # part of a lot that was split when some of it moved: the lot keeps its one sticker
+            continue
+        if serial.startswith("LOT-"):
+            stickers.append({"code": serial, "qr": f"{base_url}/scan/stock/{b.qr_code_hash}",
+                             "big": f"LOT {b.box_index or ''} · {int(b.quantity or 1)} {('units')}".strip(), "line": "One QR for the lot. Count when scanned.", "unit": b})
+            continue
+        stickers.append({"code": serial, "qr": f"{base_url}/scan/stock/{b.qr_code_hash}",
                          "big": f"BOX {b.box_index or '?'} / {total}", "line": None, "unit": b})
     if not stickers:
         raise HTTPException(status_code=400, detail="Nothing to print. All stickers for this entry are already printed (choose 'All boxes').")

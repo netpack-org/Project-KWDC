@@ -254,6 +254,13 @@ def ensure_db_schema_extensions():
                                   "AND checked_in_at IS NULL AND stock_item_id IN (SELECT id FROM stock_items WHERE "
                                   "COALESCE(total_quantity, 0) = 0 AND COALESCE(reserved_quantity, 0) = 0 AND COALESCE(expected_quantity, 0) > 0)"))
         add_col_if_missing("gate_passes", "arrived_at", "TIMESTAMP")
+        # Stock rework (2026-12-12): lots, one record of the truth, loading finished, insurance reminder
+        add_col_if_missing("stock_items", "qr_mode", "VARCHAR(10) DEFAULT 'BOX'")
+        add_col_if_missing("stock_items", "units_version", "INTEGER DEFAULT 0")
+        add_col_if_missing("inventory_units", "quantity", "INTEGER DEFAULT 1")
+        add_col_if_missing("gate_passes", "loaded_at", "TIMESTAMP")
+        add_col_if_missing("stock_insurance_policies", "expiry_reminded_at", "TIMESTAMP")
+        add_col_if_missing("inbound_assist_requests", "stock_item_ids_json", "TEXT")
         # Owner-set fares
         add_col_if_missing("vehicles", "fuel_type", "VARCHAR(20) DEFAULT 'DIESEL'")
         add_col_if_missing("vehicles", "ev_range_km", "FLOAT")
@@ -284,6 +291,51 @@ def ensure_db_schema_extensions():
                 pass
     except Exception as e:
         print("[DATABASE SCHEMA EXTENSION NOTICE]", e)
+        return False
+    return True
+
+
+# ---------------------------------------------------------------------------------------------
+# Speed: the table/column checks above take many round trips to the database. They only need to run
+# when the code that defines the tables changes, so a stamp of that code is kept in the database and
+# a cold start skips the checks when the stamp matches.
+# ---------------------------------------------------------------------------------------------
+def _schema_fingerprint() -> str:
+    import hashlib
+    import pathlib
+    h = hashlib.sha1()
+    here = pathlib.Path(__file__).parent
+    for f in ("models.py", "database.py"):
+        try:
+            h.update((here / f).read_bytes())
+        except Exception:
+            h.update(f.encode())
+    return h.hexdigest()[:20]
+
+
+def _schema_is_current(fp: str) -> bool:
+    if is_sqlite:
+        return False
+    try:
+        from sqlalchemy import text
+        with engine.connect() as conn:
+            row = conn.execute(text("SELECT v FROM kwdc_schema_stamp WHERE k = 'schema'")).fetchone()
+        return bool(row and row[0] == fp)
+    except Exception:
+        return False
+
+
+def _save_schema_stamp(fp: str):
+    if is_sqlite:
+        return
+    try:
+        from sqlalchemy import text
+        with engine.begin() as conn:
+            conn.execute(text("CREATE TABLE IF NOT EXISTS kwdc_schema_stamp (k VARCHAR(40) PRIMARY KEY, v VARCHAR(64))"))
+            conn.execute(text("DELETE FROM kwdc_schema_stamp WHERE k = 'schema'"))
+            conn.execute(text("INSERT INTO kwdc_schema_stamp (k, v) VALUES ('schema', :v)"), {"v": fp})
+    except Exception as e:
+        print("[SCHEMA STAMP NOTICE]", e)
 
 _db_initialized = False
 
@@ -370,8 +422,11 @@ def init_db_if_needed():
     try:
         import backend.models as models
         import bcrypt
-        Base.metadata.create_all(bind=engine)
-        ensure_db_schema_extensions()
+        fp = _schema_fingerprint()
+        if not _schema_is_current(fp):
+            Base.metadata.create_all(bind=engine)
+            if ensure_db_schema_extensions():
+                _save_schema_stamp(fp)
         db = SessionLocal()
 
         # 1. Master SuperAdmin (real e-mail + password can come from ADMIN_EMAIL / ADMIN_PASSWORD)
