@@ -9,6 +9,7 @@ import { clearSession, get, getLang, loadSession, saveSession, setLangStored, se
 import { Avatar, Button, C, H2, Muted, applyScheme, setKitLang, themed } from './src/ui/kit';
 import { SCREENS, homeFor, roleLabel } from './src/screens/registry';
 import { onNotificationTap, registerPush } from './src/notify';
+import { useAppUpdate } from './src/updates';
 
 export default function App() {
   return (
@@ -51,6 +52,7 @@ function Root() {
   }, [signOut]);
 
   const push = useCallback((name, props = {}) => setStack((st) => [...st, { name, props }]), []);
+  const appUpdate = useAppUpdate();
 
   // G3: unread notification count for the bell in the header (email accounts and in-charges).
   const [unread, setUnread] = useState(0);
@@ -177,6 +179,12 @@ function Root() {
     <AppContext.Provider value={ctx}>
       <SafeAreaView style={{ flex: 1, backgroundColor: C.navy }} edges={['top', 'bottom']}>
         <StatusBar style="light" />
+        {appUpdate.ready ? (
+          <Pressable onPress={appUpdate.restart} style={styles.updateBar} accessibilityRole="button">
+            <Text style={styles.updateText}>{lang === 'ne' ? 'नयाँ संस्करण तयार छ' : 'New version ready'}</Text>
+            <Text style={styles.updateBtn}>{lang === 'ne' ? 'रिस्टार्ट गर्नुहोस्' : 'Restart'}</Text>
+          </Pressable>
+        ) : null}
         <View style={{ flex: 1, backgroundColor: C.bg }}>{body}</View>
       </SafeAreaView>
     </AppContext.Provider>
@@ -200,6 +208,9 @@ function Unsupported() {
 }
 
 const styles = themed(() => StyleSheet.create({
+  updateBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#f59e0b', paddingHorizontal: 16, paddingVertical: 10 },
+  updateText: { color: '#0f172a', fontWeight: '800', fontSize: 14 },
+  updateBtn: { color: '#fff', backgroundColor: '#0f172a', fontWeight: '800', fontSize: 13, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, overflow: 'hidden' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.navy, paddingHorizontal: 14, paddingVertical: 10 },
   headerName: { color: '#fff', fontSize: 16, fontWeight: '800' },

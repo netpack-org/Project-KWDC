@@ -31,6 +31,13 @@ let easIds = {};
 try { easIds = require('./eas-projects.json'); } catch (e) { easIds = {}; }
 const extraEas = easIds[VARIANT] ? { eas: { projectId: easIds[VARIANT] } } : {};
 
+// Over-the-air updates (EAS Update): screen and button changes reach installed apps without a new APK.
+// "runtimeVersion" follows "version": raise version (1.0.0 -> 1.1.0) only when a NEW APK is needed
+// (new permission, new native module, new icon/name); an old APK never gets code it cannot run.
+const updates = easIds[VARIANT]
+  ? { url: `https://u.expo.dev/${easIds[VARIANT]}`, checkAutomatically: 'ON_LOAD', fallbackToCacheTimeout: 0 }
+  : { enabled: false };
+
 const plugins = [
   ['expo-image-picker', {
     photosPermission: 'KTM-WDC uses your photos to upload KYC documents, your profile photo and listing / delivery photos.',
@@ -40,6 +47,7 @@ const plugins = [
     cameraPermission: 'KTM-WDC uses the camera to scan gate-pass QR codes and take photos.',
   }],
   'expo-status-bar',
+  'expo-updates',
   ['expo-notifications', { color: '#f59e0b' }],
 ];
 if (VARIANT === 'ops') {
@@ -63,6 +71,8 @@ module.exports = {
       backgroundColor: v.background,
     },
     plugins,
+    updates,
+    runtimeVersion: { policy: 'appVersion' },
     android: {
       package: v.id,
       versionCode: 1,

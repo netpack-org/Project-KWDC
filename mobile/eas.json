@@ -6,21 +6,45 @@
   "build": {
     "client-apk": {
       "distribution": "internal",
-      "android": { "buildType": "apk" },
-      "env": { "EXPO_PUBLIC_APP_VARIANT": "client", "EXPO_PUBLIC_API_URL": "https://ktmwdc.vercel.app" }
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_APP_VARIANT": "client",
+        "EXPO_PUBLIC_API_URL": "https://ktmwdc.vercel.app"
+      },
+      "channel": "preview"
     },
     "ops-apk": {
       "distribution": "internal",
-      "android": { "buildType": "apk" },
-      "env": { "EXPO_PUBLIC_APP_VARIANT": "ops", "EXPO_PUBLIC_API_URL": "https://ktmwdc.vercel.app" }
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_APP_VARIANT": "ops",
+        "EXPO_PUBLIC_API_URL": "https://ktmwdc.vercel.app"
+      },
+      "channel": "preview"
     },
     "client-store": {
-      "android": { "buildType": "app-bundle" },
-      "env": { "EXPO_PUBLIC_APP_VARIANT": "client", "EXPO_PUBLIC_API_URL": "https://ktmwdc.vercel.app" }
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_APP_VARIANT": "client",
+        "EXPO_PUBLIC_API_URL": "https://ktmwdc.vercel.app"
+      },
+      "channel": "production"
     },
     "ops-store": {
-      "android": { "buildType": "app-bundle" },
-      "env": { "EXPO_PUBLIC_APP_VARIANT": "ops", "EXPO_PUBLIC_API_URL": "https://ktmwdc.vercel.app" }
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_APP_VARIANT": "ops",
+        "EXPO_PUBLIC_API_URL": "https://ktmwdc.vercel.app"
+      },
+      "channel": "production"
     }
   }
 }

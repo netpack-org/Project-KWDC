@@ -8,7 +8,7 @@ const traverse = require('@babel/traverse').default;
 const GLOBALS = new Set(['require', 'module', 'exports', 'process', 'console', 'Promise', 'Object', 'Array', 'String', 'Number',
   'Boolean', 'Math', 'Date', 'JSON', 'Error', 'Set', 'Map', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval',
   'encodeURIComponent', 'decodeURIComponent', 'parseInt', 'parseFloat', 'isNaN', 'undefined', 'NaN', 'Infinity', 'fetch',
-  'AbortController', 'URLSearchParams', 'RegExp', 'Symbol', 'Proxy', 'Reflect', 'globalThis', '__dirname', 'FormData', 'atob', 'btoa']);
+  'AbortController', 'URLSearchParams', 'RegExp', 'Symbol', 'Proxy', 'Reflect', 'globalThis', '__dirname', 'FormData', 'atob', 'btoa', '__DEV__']);
 
 function files(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) => {
