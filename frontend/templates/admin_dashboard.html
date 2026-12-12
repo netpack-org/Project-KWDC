@@ -2269,7 +2269,7 @@
   </dialog>
 
   <!-- Modal: Match & Book Warehouse from Client Request -->
-  <dialog id="adminMatchBookModal" class="rounded-2xl shadow-2xl p-0 w-full max-w-lg border border-slate-200 backdrop:bg-slate-950/60">
+  <dialog id="adminMatchBookModal" class="rounded-2xl shadow-2xl p-0 w-full max-w-3xl border border-slate-200 backdrop:bg-slate-950/60">
     <div class="p-5 border-b border-slate-200 flex items-center justify-between bg-navy text-white rounded-t-2xl">
       <div>
         <h3 class="font-bold text-base">Match &amp; Book Warehouse</h3>
@@ -2280,8 +2280,15 @@
     <form onsubmit="submitAdminMatchBook(event)" class="p-5 space-y-4 text-xs">
       <input type="hidden" id="matchBookReqId">
       <div>
-        <label class="block font-bold text-navy mb-1">Select Approved Warehouse *</label>
-        <select id="matchBookWhSelect" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"></select>
+        <div class="flex items-end justify-between gap-2 mb-1.5">
+          <label class="block font-bold text-navy">Suggested warehouses (best first)</label>
+          <span id="matchBookPlace" class="text-[11px] text-slate-500"></span>
+        </div>
+        <div id="matchBookRanked" class="space-y-2 max-h-[46vh] overflow-y-auto pr-1"></div>
+      </div>
+      <div>
+        <label class="block font-bold text-navy mb-1">Selected warehouse * <span class="font-normal text-slate-500">(or pick any approved warehouse)</span></label>
+        <select id="matchBookWhSelect" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white" onchange="highlightMatchBookCard()"></select>
       </div>
       <div class="grid grid-cols-3 gap-3">
         <div>
@@ -3417,18 +3424,68 @@ Locks physical specs and dispatches contract.`)) return;
       document.getElementById('matchBookNotes').value = `Matched per request (${locPref || 'Kathmandu'})`;
       document.getElementById('matchBookSub').textContent = `Request #SR-${reqId} • Target: ${Number(sqft).toLocaleString('en-IN')} sq ft in ${locPref || 'Kathmandu'}`;
       const sel = document.getElementById('matchBookWhSelect');
+      const box = document.getElementById('matchBookRanked');
+      const placeEl = document.getElementById('matchBookPlace');
       sel.innerHTML = '<option value="">Loading approved warehouses...</option>';
+      box.innerHTML = '<p class="text-slate-400 p-3">Finding the best warehouses...</p>';
+      placeEl.textContent = '';
       document.getElementById('adminMatchBookModal').showModal();
       try {
-        const res = await fetch('/api/admin/warehouses', { headers: getAuthHeaders() });
-        const whs = res.ok ? await res.json() : [];
-        const approved = whs.filter(w => w.is_approved && Number(w.available_sqft || 0) > 0);
-        sel.innerHTML = approved.length
-          ? approved.map(w => `<option value="${w.id}">${escapeHtml(w.title)} (${escapeHtml(w.municipality || w.district || '')} • Avail: ${Number(w.available_sqft).toLocaleString('en-IN')} sq ft • Rs.${w.client_rate_per_sqft || w.monthly_rate_per_sqft}/sqft)</option>`).join('')
+        const res = await fetch(`/api/admin/schedule-requests/${reqId}/matches`, { headers: getAuthHeaders() });
+        const d = await res.json();
+        if (!res.ok) throw new Error(formatToastMessage(d.detail) || 'Could not load matches');
+        const rows = d.matches || [];
+        window._matchBookRows = rows;
+        const fmt = (n) => Number(n || 0).toLocaleString('en-IN');
+        placeEl.innerHTML = d.place
+          ? `📍 Distances from <b>${escapeHtml(d.place.name)}</b> · best space ${fmt(d.best_range[0])}–${fmt(d.best_range[1])} sq ft`
+          : `📍 Place "${escapeHtml(d.place_text || '')}" not recognised: same-area warehouses first`;
+        sel.innerHTML = rows.length
+          ? rows.map(w => `<option value="${w.warehouse_id}">${escapeHtml(w.label)}: ${escapeHtml(w.title)} (${escapeHtml(w.place || '')} • Avail: ${fmt(w.available_sqft)} sq ft • Rs.${w.rate_per_sqft}/sqft)</option>`).join('')
           : '<option value="">No approved warehouses with available capacity</option>';
+        const badge = { 1: 'bg-emerald-600 text-white', 2: 'bg-sky-600 text-white', 3: 'bg-slate-200 text-slate-700', 4: 'bg-red-100 text-red-700' };
+        const top = rows.filter(r => r.group <= 3).slice(0, 8);
+        const shown = top.length ? top : rows.slice(0, 8);
+        box.innerHTML = shown.length ? shown.map((w, i) => `
+          <div data-mb-card="${w.warehouse_id}" class="p-3 rounded-xl border ${i === 0 ? 'border-emerald-400' : 'border-slate-200'} bg-white flex items-start gap-3">
+            <div class="flex-1 min-w-0">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-black ${badge[w.group]}">${w.group === 1 ? '⭐ ' : ''}${escapeHtml(w.label)}</span>
+                <b class="text-navy text-[13px]">${escapeHtml(w.title)}</b>
+              </div>
+              <div class="text-slate-500 mt-0.5">${escapeHtml(w.place || '')}${w.distance_km !== null && w.distance_km !== undefined ? ` · <b class="text-slate-700">${w.distance_km} km away</b>` : ''}</div>
+              <div class="mt-1 text-slate-700">Free <b>${fmt(w.available_sqft)} sq ft</b> · Rs.${w.rate_per_sqft}/sq ft${w.group === 4 ? ` · <span class="text-red-600 font-bold">can give only ${fmt(w.can_allocate_sqft)}</span>` : ''}</div>
+              ${(d.requested_features || []).length ? `<div class="mt-1"><span class="font-bold ${w.feature_pct >= 100 ? 'text-emerald-700' : w.feature_pct >= 60 ? 'text-orange-700' : 'text-red-600'}">${w.features_have.length} of ${d.requested_features.length} features ✓</span>${w.features_missing.length ? ` <span class="text-slate-500">· missing: ${w.features_missing.map(escapeHtml).join(', ')}</span>` : ''}</div>` : ''}
+            </div>
+            <button type="button" onclick="pickMatchBookWarehouse(${w.warehouse_id})" class="shrink-0 px-3 py-1.5 rounded-lg bg-navy hover:bg-slate-800 text-white font-bold">Select</button>
+          </div>`).join('') : '<p class="text-slate-400 p-3">No approved warehouse has free space right now.</p>';
+        if (shown.length) pickMatchBookWarehouse(shown[0].warehouse_id);
       } catch (e) {
+        box.innerHTML = `<p class="text-red-600 p-3">${escapeHtml(e.message)}</p>`;
         sel.innerHTML = '<option value="">Error loading warehouses</option>';
       }
+    }
+
+    function pickMatchBookWarehouse(whId) {
+      const sel = document.getElementById('matchBookWhSelect');
+      sel.value = String(whId);
+      const row = (window._matchBookRows || []).find(r => r.warehouse_id === whId);
+      if (row) document.getElementById('matchBookSqft').value = Math.round(row.can_allocate_sqft);
+      highlightMatchBookCard();
+    }
+
+    function highlightMatchBookCard() {
+      const v = document.getElementById('matchBookWhSelect').value;
+      const row = (window._matchBookRows || []).find(r => String(r.warehouse_id) === v);
+      if (row) document.getElementById('matchBookSqft').value = Math.round(row.can_allocate_sqft);
+      document.querySelectorAll('[data-mb-card]').forEach(c => {
+        const on = c.dataset.mbCard === v;
+        c.classList.toggle('ring-2', on);
+        c.classList.toggle('ring-emerald-500', on);
+        c.classList.toggle('bg-emerald-50', on);
+        const b = c.querySelector('button');
+        if (b) b.textContent = on ? 'Selected ✓' : 'Select';
+      });
     }
 
     async function submitAdminMatchBook(e) {

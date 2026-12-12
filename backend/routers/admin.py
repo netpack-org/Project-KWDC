@@ -2213,6 +2213,27 @@ def process_scheduled_space_request(
     return {"message": f"Schedule request #{req.id} updated to {decision}.", "status": req.status}
 
 
+@router.get("/schedule-requests/{req_id}/matches")
+def ranked_matches_for_schedule_request(
+    req_id: int,
+    current_user: User = Depends(require_roles([UserRole.SUPERADMIN])),
+    db: Session = Depends(get_db),
+):
+    """Approved warehouses ranked for this request: space within 10% first, then 10-20% more; nearer and better-featured first."""
+    from backend.services.space_match import rank_warehouses
+    from backend.routers.warehouses import get_warehouse_features_list
+
+    req = db.query(ScheduledSpaceRequest).filter(ScheduledSpaceRequest.id == req_id).first()
+    if not req:
+        raise HTTPException(status_code=404, detail="Scheduled request not found.")
+    whs = db.query(Warehouse).filter(
+        Warehouse.is_approved == True,  # noqa: E712
+        Warehouse.available_sqft > 0,
+    ).all()
+    whs = [w for w in whs if not getattr(w, "is_on_maintenance_hold", False)]
+    return rank_warehouses(req, whs, get_warehouse_features_list)
+
+
 @router.post("/schedule-requests/{req_id}/match-book")
 def match_and_book_schedule_request(
     req_id: int,
