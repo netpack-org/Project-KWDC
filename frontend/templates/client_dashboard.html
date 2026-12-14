@@ -1018,20 +1018,16 @@
                     </div>
                     <div>
                       <label class="block text-[11px] font-bold text-navy mb-1" data-i18n="label_vehicle_req">Transport Vehicle Category *</label>
-                      <select id="directVehCat" required onchange="handleDirectVehChange(); calcDirectTariff();" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white font-medium">
-                        <option value="mini_truck">Mini Truck (Tata Ace / Bolero - 1.5 MT)</option>
-                        <option value="two_wheeler">2-Wheeler Express Courier (Up to 25 kg)</option>
-                        <option value="three_wheeler">3-Wheeler Auto Cargo (Up to 500 kg)</option>
-                        <option value="medium_pickup">Medium Pickup (Tata 407 - 3.5 MT)</option>
-                        <option value="six_wheeler">6-Wheeler Heavy Truck (Tata 1613 - 10 MT)</option>
-                        <option value="ten_wheeler">10-Wheeler Multi-Axle (16-20 MT)</option>
-                        <option value="container_trailer">Container Trailer (20/40 Ft Trailer)</option>
-                        <option value="OTHER">Other Vehicle Class (अन्य सवारी - खुलाउनुहोस्)...</option>
+                      <select id="directVehCat" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white font-medium">
+                        <option value="MINI_TRUCK">Mini truck (Tata Ace / Bolero, about 1.5 t)</option>
+                        <option value="TWO_WHEELER">Bike (small parcels, up to about 25 kg)</option>
+                        <option value="THREE_WHEELER">Tempo / 3-wheeler (up to about 500 kg)</option>
+                        <option value="MEDIUM_PICKUP">Pickup (Tata 407, about 3.5 t)</option>
+                        <option value="SIX_WHEELER">6-wheeler truck (about 10 t)</option>
+                        <option value="TEN_WHEELER">10-wheeler+ (16-20 t)</option>
+                        <option value="CONTAINER_TRAILER">Trailer / container (20/40 ft)</option>
                       </select>
-                      <div id="directVehOtherCol" class="hidden mt-2">
-                        <label class="block text-[10px] font-bold text-navy mb-1">Specify Vehicle Specification *</label>
-                        <input type="text" id="directVehOther" placeholder="e.g. Refrigerated Reefer Truck, Flatbed Low-bed Trailer" class="w-full px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50/40 text-xs font-medium">
-                      </div>
+                      <p class="text-[10px] text-slate-500 mt-1">You will also see bigger vehicles that fit, if they are cheaper.</p>
                     </div>
                   </div>
 
@@ -1044,7 +1040,7 @@
                         </button>
                       </div>
                       <div class="flex items-center gap-2">
-                        <input type="number" id="directDistKm" min="1" max="1200" step="0.5" value="12" oninput="calcDirectTariff()" class="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono text-xs bg-white">
+                        <input type="number" id="directDistKm" min="1" max="1200" step="0.5" value="12" class="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono text-xs bg-white">
                         <span class="text-xs font-mono text-slate-500">km</span>
                       </div>
                       <p id="directEtaBadge" class="text-[10px] text-emerald-700 font-mono mt-1 hidden"></p>
@@ -1063,41 +1059,31 @@
                 </div>
               </div>
 
-              <!-- Transparent Tariff Preview Card -->
+              <!-- Owner-priced vehicles: how it works -->
               <div class="p-5 rounded-2xl bg-navy text-white flex flex-col justify-between shadow-xl">
                 <div>
                   <div class="flex items-center justify-between border-b border-white/10 pb-3">
-                    <span class="text-xs font-mono font-bold text-amber-400 uppercase tracking-widest" data-i18n="tariff_summary_title">Freight Fare Guarantee</span>
-                    <span class="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded font-mono">Zero Freight VAT</span>
+                    <span class="text-xs font-mono font-bold text-orange-300 uppercase tracking-widest">Owners set the price</span>
+                    <span class="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded font-mono">No freight VAT</span>
                   </div>
-
-                  <div class="mt-4 space-y-2.5 font-mono text-xs text-slate-300 border-b border-white/10 pb-4">
-                    <div class="flex justify-between">
-                      <span data-i18n="tariff_carrier_base">Agreed Trip Fare (Matched with Driver):</span>
-                      <strong class="text-white" id="directBaseTariff">Rs. 2,940</strong>
-                    </div>
-                    <div class="flex justify-between">
-                      <span data-i18n="tariff_platform_fee">Platform Fee (Settled by Carrier Later):</span>
-                      <strong class="text-amber-400" id="directPlatformFee">Rs. 294</strong>
-                    </div>
-                    <div class="flex justify-between">
-                      <span data-i18n="tariff_vat">Freight VAT (Exempt / Removed):</span>
-                      <strong class="text-emerald-400" id="directVat">Rs. 0</strong>
-                    </div>
-                  </div>
-
-                  <div class="mt-4">
-                    <p class="text-[11px] text-slate-400" data-i18n="tariff_total_payable">Total Net Trip Fare (Same on Client &amp; Driver App)</p>
-                    <h4 class="text-2xl font-black text-white font-mono mt-0.5" id="directTotalFare">Rs. 2,940</h4>
-                    <p class="text-[10px] text-emerald-300 mt-1 flex items-center gap-1">
-                      <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> Fixed transparent fare. Zero hidden charges.
-                    </p>
+                  <ol class="mt-4 space-y-2 text-xs text-slate-200 list-decimal list-inside">
+                    <li>Fill in the trip and press the button.</li>
+                    <li>You see every free vehicle that fits, each with its owner's own price.</li>
+                    <li>Pick one. The owner has 10 minutes to accept; if not, the next vehicle at the same price or cheaper is asked.</li>
+                  </ol>
+                  <div class="mt-4 space-y-2">
+                    <label class="block text-[11px] font-bold text-slate-200">Weight of goods (kg, approx.)</label>
+                    <input type="number" id="directWeightKg" min="0" step="1" placeholder="e.g. 800" class="w-full px-3 py-2 rounded-lg border border-white/20 bg-white/10 text-white font-mono text-xs placeholder:text-slate-400">
+                    <p class="text-[11px] font-bold text-slate-200 pt-1">Extras (optional)</p>
+                    <label class="flex items-center gap-2 text-xs cursor-pointer"><input type="checkbox" id="directXLoading" class="rounded"> Loading help</label>
+                    <label class="flex items-center gap-2 text-xs cursor-pointer"><input type="checkbox" id="directXNight" class="rounded"> Night trip</label>
+                    <label class="flex items-center gap-2 text-xs cursor-pointer"><input type="checkbox" id="directXFullDay" class="rounded"> Full-day hire</label>
                   </div>
                 </div>
 
                 <div class="pt-6">
                   <button type="submit" id="btnSubmitDirectHaul" class="w-full py-2.5 rounded-xl bg-amber hover:bg-amber-400 text-navy font-bold text-xs shadow transition flex items-center justify-center gap-2">
-                    <i data-lucide="send" class="w-4 h-4"></i> <span data-i18n="btn_dispatch_direct">Confirm On-Demand Haul</span>
+                    <i data-lucide="search" class="w-4 h-4"></i> <span>See vehicles and prices</span>
                   </button>
                 </div>
               </div>
@@ -1388,7 +1374,7 @@
           </button>
         </div>
         <div id="whDispVehRows" class="space-y-2"></div>
-        <p id="whDispVehSummary" class="text-[11px] text-slate-500">Each vehicle becomes its own freight order, so different drivers can accept them.</p>
+        <p id="whDispVehSummary" class="text-[11px] text-slate-500">Next you pick each vehicle from the owners' own prices; each becomes its own freight order.</p>
       </div>
 
       <div>
@@ -1399,7 +1385,7 @@
       <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">
         <button type="button" onclick="document.getElementById('warehouseDispatchModal').close()" class="px-3.5 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold" data-i18n="btn_cancel">Cancel</button>
         <button type="submit" id="btnSubmitWhDisp" class="px-4 py-2 rounded-xl bg-navy hover:bg-slate-800 text-white font-bold shadow flex items-center gap-1.5">
-          <i data-lucide="check" class="w-4 h-4 text-emerald-400"></i> Dispatch Transport Order
+          <i data-lucide="search" class="w-4 h-4 text-emerald-400"></i> See vehicles and prices
         </button>
       </div>
     </form>
@@ -3165,16 +3151,6 @@
     // -------------------------------------------------------------
     // Warehouse Freight & On-Demand Direct Haul Engine
     // -------------------------------------------------------------
-    const VEHICLE_RATES = {
-      two_wheeler: [350.0, 25.0],
-      three_wheeler: [800.0, 55.0],
-      mini_truck: [1800.0, 95.0],
-      medium_pickup: [2500.0, 130.0],
-      six_wheeler: [4500.0, 220.0],
-      ten_wheeler: [8500.0, 350.0],
-      container_trailer: [14000.0, 550.0]
-    };
-
     function handleDirectCargoChange() {
       const val = document.getElementById('directCargoType').value;
       const col = document.getElementById('directCargoOtherCol');
@@ -3187,86 +3163,42 @@
       if (col) col.classList.toggle('hidden', val !== 'OTHER');
     }
 
-    async function calcDirectTariff() {
-      const vcat = document.getElementById('directVehCat')?.value || 'mini_truck';
-      const dist = Math.max(parseFloat(document.getElementById('directDistKm')?.value) || 12.0, 1.0);
+    // Prices now come from each vehicle owner's rate card (see KStock.pickVehicle); nothing to pre-calculate.
+    function calcDirectTariff() {}
 
-      const renderFare = (agreed, margin) => {
-        const baseEl = document.getElementById('directBaseTariff');
-        const feeEl = document.getElementById('directPlatformFee');
-        const vatEl = document.getElementById('directVat');
-        const totalEl = document.getElementById('directTotalFare');
-        if (baseEl) baseEl.textContent = 'Rs. ' + Math.round(agreed).toLocaleString('en-IN');
-        if (feeEl) feeEl.textContent = 'Rs. ' + Math.round(margin).toLocaleString('en-IN');
-        if (vatEl) vatEl.textContent = 'Rs. 0';
-        if (totalEl) totalEl.textContent = 'Rs. ' + Math.round(agreed).toLocaleString('en-IN');
-      };
-
-      const rates = VEHICLE_RATES[vcat] || [1800.0, 95.0];
-      const fallbackBase = Math.round(rates[0] + (dist * rates[1]));
-      renderFare(fallbackBase, Math.round(fallbackBase * 0.10));
-
-      try {
-        const res = await fetch(`/api/fleet/calculate-fare?vehicle_category=${encodeURIComponent(vcat)}&distance_km=${dist}&cargo_weight_kg=1000`);
-        if (res.ok) {
-          const data = await res.json();
-          if (data && data.benchmark_fare_npr) {
-            renderFare(data.benchmark_fare_npr, data.platform_revenue_npr || Math.round(data.benchmark_fare_npr * 0.10));
-          }
-        }
-      } catch (_) {}
-    }
-
-    async function handleDirectHaulSubmit(e) {
+    function handleDirectHaulSubmit(e) {
       e.preventDefault();
-      const btn = document.getElementById('btnSubmitDirectHaul');
-      btn.disabled = true;
-      btn.innerHTML = `<div class="w-4 h-4 border-2 border-navy border-t-transparent rounded-full animate-spin"></div> Contracting...`;
-
       const rawCargo = document.getElementById('directCargoType').value;
       const cargoOther = document.getElementById('directCargoOther')?.value?.trim();
-      const rawVeh = document.getElementById('directVehCat').value;
-      const vehOther = document.getElementById('directVehOther')?.value?.trim();
-
-      const payload = {
+      if (rawCargo === 'OTHER' && !cargoOther) { showToast('Please describe the goods.', true); return; }
+      const order = {
         movement_type: "DIRECT_HAUL",
         cargo_description: rawCargo,
         cargo_description_other: (rawCargo === 'OTHER') ? cargoOther : undefined,
-        required_vehicle_category: rawVeh,
-        vehicle_category_other: (rawVeh === 'OTHER') ? vehOther : undefined,
+        required_vehicle_category: document.getElementById('directVehCat').value,
+        cargo_weight_kg: parseFloat(document.getElementById('directWeightKg')?.value) || undefined,
         pickup_address: document.getElementById('directPickupAddr').value.trim(),
         pickup_contact_name: document.getElementById('directPickupName').value.trim(),
         pickup_contact_phone: document.getElementById('directPickupPhone').value.trim(),
         destination_address: document.getElementById('directDestAddr').value.trim(),
         consignee_name: document.getElementById('directDestName').value.trim(),
         consignee_phone: document.getElementById('directDestPhone').value.trim(),
-        estimated_distance_km: parseFloat(document.getElementById('directDistKm').value) || 12.0,
+        estimated_distance_km: parseFloat(document.getElementById('directDistKm').value) || undefined,
         is_fragile: document.getElementById('directFragile').checked,
         is_perishable: document.getElementById('directPerishable').checked
       };
+      const extras = {
+        loading_help: !!document.getElementById('directXLoading')?.checked,
+        night: !!document.getElementById('directXNight')?.checked,
+        full_day: !!document.getElementById('directXFullDay')?.checked
+      };
+      if (!window.KStock) { showToast('Page is still loading. Please try again.', true); return; }
+      KStock.pickVehicle({ order, extras, title: 'Pick a vehicle', onDone: () => { e.target.reset(); loadClientOrders(); } });
+    }
 
-      try {
-        const res = await fetch('/api/fleet/client-orders', {
-          method: 'POST',
-          headers: getAuthHeaders(),
-          body: JSON.stringify(payload)
-        });
-        const data = await res.json();
-        if (res.ok) {
-          showToast(`Direct haul order #${data.order_number} confirmed! Dispatched to nearby carriers.`);
-          e.target.reset();
-          calcDirectTariff();
-          loadClientOrders();
-        } else {
-          showToast(formatToastMessage(data.detail) || "Direct haul order submission failed.", true);
-        }
-      } catch (err) {
-        showToast("Network error submitting direct haul order: " + err.message, true);
-      } finally {
-        btn.disabled = false;
-        btn.innerHTML = `<i data-lucide="send" class="w-4 h-4"></i> Confirm On-Demand Haul`;
-        lucide.createIcons();
-      }
+    function repickFreightVehicle(orderId) {
+      if (!window.KStock) return;
+      KStock.pickVehicle({ orderId, title: 'Pick another vehicle', onDone: () => loadClientOrders() });
     }
 
     function openWarehouseDispatchModal() {
@@ -3293,12 +3225,12 @@
     }
 
     const WH_DISP_VEHICLES = [
-      ['mini_truck', 'Mini Truck (1.5 MT)'], ['medium_pickup', 'Medium Pickup (3.5 MT)'], ['six_wheeler', '6-Wheeler (10 MT)'],
-      ['ten_wheeler', '10-Wheeler (16 MT)'], ['container_trailer', 'Container Trailer'], ['three_wheeler', '3-Wheeler'],
-      ['two_wheeler', '2-Wheeler Express'], ['OTHER', 'Other Vehicle (अन्य सवारी)...']
+      ['MINI_TRUCK', 'Mini truck (about 1.5 t)'], ['MEDIUM_PICKUP', 'Pickup (about 3.5 t)'], ['SIX_WHEELER', '6-wheeler (about 10 t)'],
+      ['TEN_WHEELER', '10-wheeler+ (16-20 t)'], ['CONTAINER_TRAILER', 'Trailer / container'], ['THREE_WHEELER', 'Tempo / 3-wheeler'],
+      ['TWO_WHEELER', 'Bike']
     ];
 
-    function addWhDispVehicleRow(cat = 'mini_truck', qty = 1) {
+    function addWhDispVehicleRow(cat = 'MINI_TRUCK', qty = 1) {
       const box = document.getElementById('whDispVehRows');
       if (!box) return;
       const row = document.createElement('div');
@@ -3340,9 +3272,9 @@
     function updateWhDispVehSummary() {
       const n = getWhDispVehicles().length;
       const el = document.getElementById('whDispVehSummary');
-      if (el) el.textContent = `${n} vehicle${n === 1 ? '' : 's'} in total. Each vehicle becomes its own freight order, so different drivers can accept them.`;
+      if (el) el.textContent = `${n} vehicle${n === 1 ? '' : 's'} in total. Next you pick ${n === 1 ? 'the vehicle' : 'each vehicle'} from the owners' own prices; each becomes its own freight order.`;
       const btn = document.getElementById('btnSubmitWhDisp');
-      if (btn && !btn.disabled) btn.innerHTML = `<i data-lucide="check" class="w-4 h-4 text-emerald-400"></i> Dispatch ${n > 1 ? n + ' Transport Orders' : 'Transport Order'}`;
+      if (btn && !btn.disabled) btn.innerHTML = `<i data-lucide="search" class="w-4 h-4 text-emerald-400"></i> See vehicles and prices`;
       if (window.lucide) lucide.createIcons();
     }
 
@@ -3391,43 +3323,31 @@
         destination_address: destAddr,
         consignee_name: destContact,
         consignee_phone: destPhone,
-        estimated_distance_km: parseFloat(document.getElementById('whDispDistKm').value) || 8.0
+        estimated_distance_km: parseFloat(document.getElementById('whDispDistKm').value) || undefined
       };
 
-      const made = [];
-      const failed = [];
-      try {
-        for (let i = 0; i < vehicles.length; i++) {
-          const v = vehicles[i];
-          btn.innerHTML = `<div class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div> Booking vehicle ${i + 1} of ${vehicles.length}...`;
-          const res = await fetch('/api/fleet/client-orders', {
-            method: 'POST',
-            headers: getAuthHeaders(),
-            body: JSON.stringify(Object.assign({}, basePayload, {
-              required_vehicle_category: v.cat,
-              vehicle_category_other: v.cat === 'OTHER' ? v.other : undefined
-            }))
-          });
-          const data = await res.json().catch(() => ({}));
-          if (res.ok) made.push(data.order_number || data.id);
-          else { failed.push(formatToastMessage(data.detail) || 'failed'); break; }
-        }
-        if (made.length) {
-          showToast(made.length === 1 ? `Warehouse dispatch order #${made[0]} confirmed!` : `${made.length} dispatch orders confirmed: ${made.map(n => '#' + n).join(', ')}`);
-          loadClientOrders();
-        }
-        if (failed.length) {
-          showToast(`${made.length ? `Only ${made.length} of ${vehicles.length} vehicles booked. ` : ''}${failed[0]}`, true);
-        } else {
-          document.getElementById('warehouseDispatchModal').close();
+      btn.disabled = false;
+      updateWhDispVehSummary();
+      if (!window.KStock) { showToast('Page is still loading. Please try again.', true); return; }
+      document.getElementById('warehouseDispatchModal').close();
+      const picked = [];
+      let i = 0;
+      const next = () => {
+        if (i >= vehicles.length) {
+          KStock.close();
+          showToast(picked.length === 1 ? 'Booking sent. The owner has 10 minutes to accept.' : `${picked.length} bookings sent. Each owner has 10 minutes to accept.`);
           e.target.reset();
+          return;
         }
-      } catch (err) {
-        showToast("Network error submitting warehouse dispatch: " + err.message, true);
-      } finally {
-        btn.disabled = false;
-        updateWhDispVehSummary();
-      }
+        const v = vehicles[i];
+        KStock.pickVehicle({
+          order: Object.assign({}, basePayload, { required_vehicle_category: v.cat }),
+          title: vehicles.length > 1 ? `Pick vehicle ${i + 1} of ${vehicles.length}` : 'Pick a vehicle',
+          skip: picked,
+          onPicked: (r, opt) => { if (opt) picked.push(opt.vehicle_id); i++; loadClientOrders(); next(); }
+        });
+      };
+      next();
     }
 
     async function loadClientOrders() {
@@ -3466,6 +3386,13 @@
                   <p class="text-xs text-slate-700 font-medium mt-1">${escapeHtml(o.cargo_description)} • <span class="capitalize font-mono">${escapeHtml(o.required_vehicle_category.replace(/_/g, ' '))}</span></p>
                   <p class="text-[11px] text-slate-500 font-mono mt-0.5">${escapeHtml(o.pickup_address)} &rarr; ${escapeHtml(o.destination_address)} (${o.total_distance_km} km)</p>
                   <p class="text-[11px] text-slate-400 mt-0.5">Carrier: <strong>${escapeHtml(o.driver_name)}</strong> (${escapeHtml(o.vehicle_plate)})</p>
+                  ${String(o.status).toUpperCase() === 'REQUESTED' && o.offer_state === 'WAITING' ? `
+                    <p class="mt-1.5 text-[11px] font-semibold text-sky-800 bg-sky-50 border border-sky-200 rounded-lg px-2 py-1">Waiting for ${escapeHtml(o.offered_vehicle || 'the vehicle owner')} to accept (${Math.max(1, Math.ceil((o.offer_seconds_left || 0) / 60))} min left). If they do not, we ask the next vehicle at the same price or cheaper.</p>` : ''}
+                  ${String(o.status).toUpperCase() === 'REQUESTED' && o.offer_state === 'NONE_ACCEPTED' ? `
+                    <div class="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] font-semibold text-orange-800 bg-orange-50 border border-orange-200 rounded-lg px-2 py-1">
+                      The vehicles you chose could not take this trip.
+                      <button onclick="repickFreightVehicle(${o.id})" class="px-2.5 py-1 rounded-lg bg-orange-400 hover:bg-orange-500 text-slate-900 font-bold">Pick another vehicle</button>
+                    </div>` : ''}
                 </div>
                 <div class="text-right shrink-0">
                   <span class="text-[10px] text-slate-400 uppercase font-mono">Agreed / Offered Fare</span>
@@ -3487,7 +3414,7 @@
                 </div>
               </div>
 
-              ${(o.counter_offers && o.counter_offers.length > 0 && (o.status === 'REQUESTED' || o.status === 'requested')) ? `
+              ${(o.pricing_mode !== 'RATE_CARD' && o.counter_offers && o.counter_offers.length > 0 && (o.status === 'REQUESTED' || o.status === 'requested')) ? `
                 <div class="mt-2 p-3.5 bg-amber-50/80 border border-amber-200 rounded-xl space-y-2">
                   <div class="flex items-center justify-between text-xs font-bold text-navy">
                     <span class="flex items-center gap-1.5"><i data-lucide="handshake" class="w-3.5 h-3.5 text-amber-600"></i> Incoming Driver Counter-Offers (${o.counter_offers.length})</span>
@@ -6037,7 +5964,7 @@
       lucide.createIcons();
     });
   </script>
-  <script src="/static/js/kwdc_stock_flow.js?v=20261212a"></script>
+  <script src="/static/js/kwdc_stock_flow.js?v=20261214a"></script>
   <script src="/static/js/kwdc_portal_ui.js?v=20261205b"></script>
   <script src="/static/js/kwdc_notify.js?v=20261206a"></script>
   <script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script>

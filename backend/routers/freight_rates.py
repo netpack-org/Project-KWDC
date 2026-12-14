@@ -393,8 +393,11 @@ def book(payload: BookIn, user: User = Depends(require_roles([UserRole.COMMERCIA
         gp = db.query(GatePass).filter(GatePass.id == payload.gate_pass_id, GatePass.client_id == user.id).first()
         if not gp or (gp.status or "").upper() != "PENDING":
             raise HTTPException(status_code=404, detail="Open gate pass not found for this booking.")
-    q = QuoteIn(required_vehicle_category=body.required_vehicle_category.upper(), cargo_weight_kg=body.cargo_weight_kg,
-                distance_km=body.estimated_distance_km, pickup_address=body.pickup_address,
+    # Same weight and distance the price list used: an empty field must not become the order form's defaults
+    # (1000 kg / 8.5 km), or a vehicle shown to the client could not be booked, or at a different price.
+    q = QuoteIn(required_vehicle_category=body.required_vehicle_category.upper(),
+                cargo_weight_kg=float(payload.order.get("cargo_weight_kg") or 0),
+                distance_km=payload.order.get("estimated_distance_km") or None, pickup_address=body.pickup_address,
                 destination_address=body.destination_address, pickup_lat=body.pickup_lat, pickup_lng=body.pickup_lng,
                 dest_lat=body.dest_lat, dest_lng=body.dest_lng, loading_help=payload.loading_help, night=payload.night,
                 full_day=payload.full_day, sort=payload.sort)

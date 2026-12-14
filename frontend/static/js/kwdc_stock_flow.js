@@ -240,28 +240,75 @@
   }
 
   /* KTM-WDC truck: owners' own prices; the truck is put on the gate pass. */
-  async function pickTruck(order, gatePassId, intro, onDone) {
-    const body = open('Pick a truck', `<p class="text-slate-500">${esc(intro || '')}</p><p class="text-slate-500 mt-2">Finding trucks...</p>`, true);
-    try {
-      const q = await api('POST', '/api/freight/quote', {
-        required_vehicle_category: order.required_vehicle_category, cargo_weight_kg: order.cargo_weight_kg, distance_km: order.estimated_distance_km,
-        pickup_address: order.pickup_address, destination_address: order.destination_address, pickup_lat: order.pickup_lat, pickup_lng: order.pickup_lng,
-        dest_lat: order.dest_lat, dest_lng: order.dest_lng, sort: 'cheapest',
-      });
-      const opts = q.options || [];
+  function pickTruck(order, gatePassId, intro, onDone) {
+    return pickVehicle({ order, gatePassId, intro, title: 'Pick a truck', onDone,
+      emptyText: 'No free vehicle of this size right now. Your gate pass is kept: try again from Freight later.' });
+  }
+
+  /**
+   * The client sees vehicles that fit, each priced by its own owner, and picks one (same as the apps).
+   * New booking: { order, extras:{loading_help,night,full_day}, gatePassId? }. Picking again: { orderId }.
+   * skip: vehicle ids already picked in this round (several vehicles for one job).
+   * onPicked(result, option) runs after a booking is sent; onDone() when the picker closes after success.
+   */
+  const SORTS = [['cheapest', 'Cheapest'], ['rating', 'Best rated'], ['nearest', 'Nearest']];
+  const FUEL = { EV: 'Electric', PETROL: 'Petrol', DIESEL: 'Diesel', CNG: 'CNG' };
+  async function pickVehicle(cfg) {
+    const ex = cfg.extras || {};
+    const skip = new Set(cfg.skip || []);
+    let sort = 'cheapest';
+    const body = open(cfg.title || 'Pick a vehicle', '<p class="text-slate-500">Finding vehicles and prices...</p>', true);
+    const load = async () => {
+      body.innerHTML = '<p class="text-slate-500">Finding vehicles and prices...</p>';
+      let q;
+      try {
+        if (cfg.orderId) q = await api('GET', `/api/freight/orders/${cfg.orderId}/options?sort=${sort}`);
+        else {
+          const o = cfg.order;
+          q = await api('POST', '/api/freight/quote', {
+            required_vehicle_category: o.required_vehicle_category, cargo_weight_kg: o.cargo_weight_kg, distance_km: o.estimated_distance_km,
+            pickup_address: o.pickup_address, destination_address: o.destination_address, pickup_lat: o.pickup_lat, pickup_lng: o.pickup_lng,
+            dest_lat: o.dest_lat, dest_lng: o.dest_lng, loading_help: !!ex.loading_help, night: !!ex.night, full_day: !!ex.full_day, sort,
+          });
+        }
+      } catch (e) {
+        body.innerHTML = `<p class="text-red-600">${esc(e.message)}</p>${cfg.gatePassId ? '<p class="text-slate-500 mt-2">Your gate pass is kept.</p>' : ''}`;
+        return;
+      }
+      const opts = (q.options || []).filter((o) => !skip.has(o.vehicle_id));
       body.innerHTML = `
-        <p class="text-slate-600 mb-3">${esc(intro || '')}${q.distance_km ? ` Trip about ${q.distance_km} km.` : ''} Prices are set by each owner.</p>
-        ${opts.length ? '' : '<div class="p-3 rounded-xl bg-orange-50 text-orange-900">No free vehicle of this size right now. Your gate pass is kept: try again from Freight later.</div>'}
+        ${cfg.intro ? `<p class="text-slate-700 font-bold mb-2">${esc(cfg.intro)}</p>` : ''}
+        <p class="text-slate-500 mb-3">${q.distance_km ? `Trip about <b>${esc(q.distance_km)} km</b>. ` : ''}Prices are set by each vehicle owner. Waiting time is extra by the hour. Freight has no VAT.</p>
+        <div class="flex flex-wrap gap-2 mb-3">${SORTS.map(([v, l]) => `<button type="button" data-sort="${v}" class="px-3 py-1.5 rounded-full text-xs font-bold border ${v === sort ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300'}">${l}</button>`).join('')}</div>
+        ${opts.length ? '' : `<div class="p-3 rounded-xl bg-orange-50 text-orange-900">${esc(cfg.emptyText || 'No free vehicle of this size right now. Try a bigger size or again a little later.')}</div>`}
         <div class="grid gap-2">${opts.map((o, i) => `
-          <div class="p-3 rounded-xl border ${i === 0 ? 'border-orange-400 border-2' : 'border-slate-200'} flex items-center justify-between gap-3">
-            <div><b>${esc(o.model_name)}</b> <span class="text-slate-500">· ${esc(o.label)} · ${esc(o.owner_name)} · ${o.rating ? '★ ' + o.rating : 'New'}</span></div>
-            <button type="button" data-v="${o.vehicle_id}" class="${btnCls} ${i === 0 ? 'bg-orange-400 text-slate-900' : 'bg-slate-100 text-slate-800'} shrink-0">Book ${money(o.price_npr)}</button>
-          </div>`).join('')}</div>`;
+          <div class="p-3 rounded-xl border ${i === 0 ? 'border-orange-400 border-2' : 'border-slate-200'}">
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <div class="font-black text-slate-900">${esc(o.model_name || o.label)} ${o.exact_size ? '' : '<span class="ml-1 px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 text-[10px] font-bold align-middle">BIGGER VEHICLE</span>'}</div>
+                <div class="text-xs text-slate-500">${esc(o.label)} · ${esc(FUEL[o.fuel_type] || o.fuel_type)}${o.capacity_kg ? ` · up to ${Math.round(o.capacity_kg).toLocaleString('en-IN')} kg` : ''}${o.plate_hint ? ` · ...${esc(o.plate_hint)}` : ''}</div>
+                <div class="text-xs text-slate-700 mt-1">${o.is_independent ? 'Driver-owner' : 'Company'}: <b>${esc(o.owner_name)}</b> · ${o.rating ? `★ ${o.rating} (${o.ratings_count})` : 'New'}${o.distance_to_pickup_km != null ? ` · ${o.distance_to_pickup_km} km from pickup` : ''}</div>
+                ${o.rate ? `<div class="text-[11px] text-slate-500 mt-1">${money(o.rate.min_fare_npr)} for the first ${esc(o.rate.min_km)} km, then ${money(o.rate.per_km_npr)}/km · waiting ${money(o.rate.waiting_per_hour_npr)}/hour</div>` : ''}
+              </div>
+              <button type="button" data-v="${o.vehicle_id}" class="${btnCls} ${i === 0 ? 'bg-orange-400 text-slate-900' : 'bg-slate-100 text-slate-800'} shrink-0">Book ${money(o.price_npr)}</button>
+            </div>
+          </div>`).join('')}</div>
+        ${opts.length ? '<div class="mt-3 p-3 rounded-xl bg-sky-50 text-sky-900 text-xs">The owner has 10 minutes to accept. If they do not, we ask the next vehicle at the same price or cheaper.</div>' : ''}`;
+      body.querySelectorAll('[data-sort]').forEach((b) => b.addEventListener('click', () => { sort = b.dataset.sort; load(); }));
       body.querySelectorAll('[data-v]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
-        const r = await api('POST', '/api/freight/book', { vehicle_id: +b.dataset.v, sort: 'cheapest', loading_help: false, night: false, full_day: false, order, gate_pass_id: gatePassId });
-        close(); toast(r.message); if (onDone) onDone();
+        const vid = +b.dataset.v;
+        let r;
+        try {
+          r = cfg.orderId
+            ? await api('POST', `/api/freight/orders/${cfg.orderId}/choose-vehicle`, { vehicle_id: vid, sort })
+            : await api('POST', '/api/freight/book', { vehicle_id: vid, sort, loading_help: !!ex.loading_help, night: !!ex.night, full_day: !!ex.full_day, order: cfg.order, gate_pass_id: cfg.gatePassId || undefined });
+        } catch (e) { toast(e.message, true); load(); return; }
+        const opt = opts.find((x) => x.vehicle_id === vid);
+        if (cfg.onPicked) { cfg.onPicked(r, opt); return; }
+        close(); toast(r.message); if (cfg.onDone) cfg.onDone(r);
       })));
-    } catch (e) { body.innerHTML = `<p class="text-red-600">${esc(e.message)}</p><p class="text-slate-500 mt-2">Your gate pass is kept.</p>`; }
+    };
+    load();
   }
 
   /* ================= client: Send goods out ================= */
@@ -537,5 +584,5 @@
     }));
   }
 
-  window.KStock = { openSendIn, openSendOut, openJourney, openProblem, openPassGoods, renderAdminStock, journeyBar, insBadge, stageOf, close };
+  window.KStock = { openSendIn, openSendOut, openJourney, openProblem, openPassGoods, renderAdminStock, journeyBar, insBadge, stageOf, close, pickVehicle };
 })();

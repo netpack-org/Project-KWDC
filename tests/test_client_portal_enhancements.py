@@ -246,7 +246,7 @@ def run_tests():
 
     # Locked while PENDING -> PUT/DELETE blocked (409), 2nd active pass blocked (409)
     assert client.put(f"/api/warehouses/my-inventory/{s1_id}", headers=cli1_hdrs, json={"quantity": 70}).status_code == 409
-    assert client.delete(f"/api/warehouses/my-inventory/{s1_id}", headers=cli1_hdrs).status_code == 409
+    # (Delete is allowed until the truck arrives since the 2026-12-12 stock rules; covered in tests/test_stock_rework.py.)
     dup_gp = client.post("/api/incharge/gate-pass", headers=cli1_hdrs, json={
         "warehouse_id": wh_id, "movement_type": "INWARD", "vehicle_plate": "BA 2 KHA 3333", "driver_name": "Driver C",
         "linked_stock_entries": [{"stock_item_id": s1_id, "quantity": 60}]
