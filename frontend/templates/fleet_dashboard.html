@@ -2570,6 +2570,7 @@
           localStorage.setItem('kwdc_token', data.access_token);
           if (data.user_role === 'superadmin') localStorage.setItem('kwdc_admin_token', data.access_token); else localStorage.removeItem('kwdc_admin_token');
           localStorage.setItem('kwdc_user', JSON.stringify(data));
+          if (leaveIfNotFleet(data)) return;
           document.getElementById('fleetAuthModal').close();
           updateFleetUiAuth(data, data.access_token);
           showToast(`Welcome back, ${data.full_name}!`);
@@ -2707,11 +2708,23 @@
     }
 
     // Initialize Page
+    // This page is only for fleet partners (and the admin). Anyone else goes to their own page.
+    const FLEET_ROLE_HOME = { property_owner: '/owner', commercial_client: '/marketplace', warehouse_incharge: '/incharge',
+                              equipment_owner: '/equipment', security_agency: '/security' };
+    function leaveIfNotFleet(u) {
+      const role = String((u && u.user_role) || '').toLowerCase();
+      if (!role || role === 'fleet_partner' || role === 'superadmin') return false;
+      showToast('This page is for truck owners. Taking you to your own page...', true);
+      setTimeout(() => window.location.replace(FLEET_ROLE_HOME[role] || '/'), 1200);
+      return true;
+    }
+
     document.addEventListener('DOMContentLoaded', async () => {
       const verifiedUser = window.ensureKwdcSession
         ? await window.ensureKwdcSession({ redirectOnFail: true })
         : null;
       if (!verifiedUser) return;
+      if (leaveIfNotFleet(verifiedUser)) return;
       const user = verifiedUser || JSON.parse(localStorage.getItem('kwdc_user') || 'null');
       const token = localStorage.getItem('kwdc_token') || sessionStorage.getItem('kwdc_token') || localStorage.getItem('kwdc_admin_token');
       updateFleetUiAuth(user, token || 'cookie-session');

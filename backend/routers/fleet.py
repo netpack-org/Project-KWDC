@@ -46,16 +46,11 @@ def require_fleet_partner(
     current_user: User = Depends(require_user),
     db: Session = Depends(get_db)
 ) -> User:
-    """
-    Ensures the user has fleet operating privileges.
-    Seamlessly upgrades client/unassigned sessions to FLEET_PARTNER when interacting with fleet portal.
-    """
+    """Only fleet partners (truck owners) and the admin. Other accounts are refused and never changed:
+    this used to turn any signed-in client, owner or in-charge into a fleet partner for good."""
     if current_user.role not in (UserRole.FLEET_PARTNER, UserRole.SUPERADMIN):
-        current_user.role = UserRole.FLEET_PARTNER
-        try:
-            db.commit()
-        except Exception:
-            db.rollback()
+        raise HTTPException(status_code=403,
+                            detail="This is for truck owners (fleet partners) only. Please sign in with your fleet partner account.")
     return current_user
 
 def normalize_vehicle_category(val) -> VehicleCategory:
