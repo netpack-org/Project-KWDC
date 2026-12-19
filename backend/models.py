@@ -135,6 +135,9 @@ class User(Base):
     # Optional face photo (KYC / app avatar) and optional phone+PIN sign-in (warehouse in-charge app)
     profile_photo_url = Column(String(500), nullable=True)
     login_pin_hash = Column(String(255), nullable=True)
+    # Admin officials: a SUPERADMIN with a job (LEASING / OPERATIONS / FINANCE) may change only that job's things.
+    # None = the full Super Admin. See backend/services/official_scope.py.
+    admin_scope = Column(String(20), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     # Relationships

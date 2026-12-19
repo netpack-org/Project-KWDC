@@ -905,6 +905,120 @@ def provision_incharge_staff(
         "login_portal_url": "https://ktmwdc.vercel.app/login"
     }
 
+# ---------------------------------------------------------------------------
+# ADMIN OFFICIALS (Leasing / Operations / Finance): only the Super Admin creates and manages them.
+# ---------------------------------------------------------------------------
+class OfficialCreateRequest(BaseModel):
+    full_name: str
+    email: str
+    phone_number: str
+    scope: str                       # LEASING / OPERATIONS / FINANCE
+    password: Optional[str] = None   # blank = a random temporary password
+
+
+class OfficialUpdateRequest(BaseModel):
+    scope: Optional[str] = None
+    is_active: Optional[bool] = None
+    full_name: Optional[str] = None
+    phone_number: Optional[str] = None
+
+
+def require_full_superadmin(current_user: User = Depends(require_roles([UserRole.SUPERADMIN]))) -> User:
+    from backend.services.official_scope import is_full_superadmin
+    if not is_full_superadmin(current_user):
+        raise HTTPException(status_code=403, detail="Only the Super Admin can do this.")
+    return current_user
+
+
+def _official_scope(value: str) -> str:
+    from backend.services.official_scope import SCOPES
+    s = (value or "").strip().upper()
+    if s not in SCOPES:
+        raise HTTPException(status_code=400, detail=f"Role must be one of: {', '.join(SCOPES)}.")
+    return s
+
+
+def _official_json(u: User) -> dict:
+    from backend.services.official_scope import SCOPES
+    return {"id": u.id, "full_name": u.full_name, "email": u.email, "phone_number": u.phone_number,
+            "scope": u.admin_scope, "role_title": SCOPES.get(u.admin_scope or "", "Super Admin"),
+            "is_active": u.is_active, "created_at": u.created_at.strftime("%Y-%m-%d") if u.created_at else None}
+
+
+def _temp_password() -> str:
+    chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789"
+    return "KWDC@" + "".join(random.SystemRandom().choice(chars) for _ in range(8))
+
+
+@router.get("/officials")
+def list_officials(current_user: User = Depends(require_full_superadmin), db: Session = Depends(get_db)):
+    from backend.services.official_scope import SCOPES
+    rows = (db.query(User).filter(User.role == UserRole.SUPERADMIN)
+            .order_by(User.admin_scope.isnot(None), User.created_at.asc()).all())
+    return {"officials": [_official_json(u) for u in rows], "roles": [{"value": k, "label": v} for k, v in SCOPES.items()]}
+
+
+@router.post("/officials")
+def create_official(payload: OfficialCreateRequest, current_user: User = Depends(require_full_superadmin),
+                    db: Session = Depends(get_db)):
+    scope = _official_scope(payload.scope)
+    email = payload.email.strip().lower()
+    phone = payload.phone_number.strip()
+    if not payload.full_name.strip() or "@" not in email or not phone:
+        raise HTTPException(status_code=400, detail="Name, email and mobile number are needed.")
+    if db.query(User).filter(User.email == email).first():
+        raise HTTPException(status_code=400, detail="An account with this email already exists.")
+    if db.query(User).filter(User.phone_number == phone).first():
+        raise HTTPException(status_code=400, detail="An account with this mobile number already exists.")
+    raw = (payload.password or "").strip() or _temp_password()
+    if len(raw) < 8:
+        raise HTTPException(status_code=400, detail="Password must be at least 8 characters.")
+    u = User(email=email, phone_number=phone, full_name=payload.full_name.strip(), company_name="KTM-WDC",
+             operating_location="Kathmandu Valley", hashed_password=get_password_hash(raw), role=UserRole.SUPERADMIN,
+             admin_scope=scope, is_active=True, is_verified=True, kyc_status=KycStatus.VERIFIED)
+    db.add(u)
+    db.commit()
+    db.refresh(u)
+    return {**_official_json(u), "temporary_password": raw, "login_portal_url": "https://ktmwdc.vercel.app/login",
+            "message": f"{u.full_name} can now sign in as {_official_json(u)['role_title']}."}
+
+
+def _get_official(db: Session, official_id: int) -> User:
+    u = db.query(User).filter(User.id == official_id, User.role == UserRole.SUPERADMIN).first()
+    if not u or not u.admin_scope:
+        raise HTTPException(status_code=404, detail="Official not found. (The Super Admin account cannot be changed here.)")
+    return u
+
+
+@router.put("/officials/{official_id}")
+def update_official(official_id: int, payload: OfficialUpdateRequest, current_user: User = Depends(require_full_superadmin),
+                    db: Session = Depends(get_db)):
+    u = _get_official(db, official_id)
+    if payload.scope is not None:
+        u.admin_scope = _official_scope(payload.scope)
+    if payload.is_active is not None:
+        u.is_active = bool(payload.is_active)
+    if payload.full_name and payload.full_name.strip():
+        u.full_name = payload.full_name.strip()
+    if payload.phone_number and payload.phone_number.strip():
+        phone = payload.phone_number.strip()
+        if db.query(User).filter(User.phone_number == phone, User.id != u.id).first():
+            raise HTTPException(status_code=400, detail="Another account already uses this mobile number.")
+        u.phone_number = phone
+    db.commit()
+    return {**_official_json(u), "message": f"{u.full_name} updated."}
+
+
+@router.post("/officials/{official_id}/reset-password")
+def reset_official_password(official_id: int, current_user: User = Depends(require_full_superadmin),
+                            db: Session = Depends(get_db)):
+    u = _get_official(db, official_id)
+    raw = _temp_password()
+    u.hashed_password = get_password_hash(raw)
+    db.commit()
+    return {"message": f"New temporary password for {u.full_name}.", "temporary_password": raw, "email": u.email}
+
+
 @router.post("/incharges/{incharge_id}/set-pin")
 def admin_set_incharge_pin(
     incharge_id: int,
@@ -1976,6 +2090,9 @@ def update_auction_lot(
     lot = db.query(StockAuctionItem).filter(StockAuctionItem.id == auction_id).first()
     if not lot:
         raise HTTPException(status_code=404, detail="Auction lot not found.")
+    from backend.services.official_scope import is_full_superadmin
+    if payload.auction_status.upper() == "SOLD" and not is_full_superadmin(current_user):
+        raise HTTPException(status_code=403, detail="Only the Super Admin can give the final yes to sell auction goods.")
 
     lot.auction_status = payload.auction_status.upper()
     if payload.reserve_price_npr is not None:

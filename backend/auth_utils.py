@@ -88,8 +88,9 @@ def get_current_user(
             user = db.query(User).filter(User.email == candidate_email.lower()).first()
 
     # C. Resilient Self-Healing Reconstitution for Serverless Deployments
-    # If the database was restarted or is an ephemeral container, reconstitute the verified user
-    if not user and (email or sub):
+    # If the database was restarted or is an ephemeral container, reconstitute the verified user.
+    # Never for an admin token: a removed official's old token must not come back as a full Super Admin.
+    if not user and (email or sub) and payload.get("role") != UserRole.SUPERADMIN.value:
         try:
             import random
             from backend.models import KycStatus
@@ -122,6 +123,9 @@ def get_current_user(
 
     if not user or not user.is_active:
         return None
+    # Admin officials (Leasing / Operations / Finance) may change only what their job covers.
+    from backend.services.official_scope import enforce
+    enforce(request, user)
     return user
 
 def require_user(current_user: Optional[User] = Depends(get_current_user)) -> User:

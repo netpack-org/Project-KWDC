@@ -44,6 +44,7 @@ class TokenResponse(BaseModel):
     kyc_status: str
     email: Optional[str] = None
     fleet_operator_type: Optional[str] = None
+    admin_scope: Optional[str] = None   # admin officials: LEASING / OPERATIONS / FINANCE (None = Super Admin)
 
 class SubmitKycRequest(BaseModel):
     # Backward compatibility

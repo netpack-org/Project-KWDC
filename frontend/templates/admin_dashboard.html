@@ -211,6 +211,11 @@
               <span class="flex items-center gap-2.5"><i data-lucide="package-check" class="w-4 h-4"></i> <span>Stock problems &amp; health</span></span>
             </button>
 
+            <button type="button" onclick="switchTab('officials')" id="nav-officials" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+              <span class="flex items-center gap-2.5"><i data-lucide="user-cog" class="w-4 h-4"></i> <span>Officials &amp; roles</span></span>
+              <span id="badgeOfficialsCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5"></span>
+            </button>
+
             <button type="button" onclick="switchTab('users')" id="nav-users" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
               <span class="flex items-center gap-2.5"><i data-lucide="users" class="w-4 h-4"></i> <span data-i18n="nav_users">User Directory &amp; RBAC</span></span>
               <span id="badgeUserCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
@@ -1852,6 +1857,45 @@
           </div>
         </section>
 
+        <section id="view-officials" class="hidden space-y-4">
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+            <h3 class="text-base font-bold text-navy flex items-center gap-2"><i data-lucide="user-cog" class="w-5 h-5 text-indigo-600"></i> Officials &amp; roles</h3>
+            <p class="text-xs text-slate-500 mt-1">Give parts of the admin work to officials. Each official signs in at the normal login page and sees only their own sections. They can look at other admin lists but can change only what their role covers.</p>
+            <div class="grid sm:grid-cols-3 gap-3 mt-4 text-xs">
+              <div class="p-3 rounded-xl bg-sky-50 border border-sky-200"><b class="text-sky-900">Leasing / Client Relations</b><p class="text-sky-800 mt-1">Client warehouse requests &amp; Match &amp; Book, leases (approve, activate, reject), renewals, feature requests.</p></div>
+              <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200"><b class="text-emerald-900">Property &amp; Operations</b><p class="text-emerald-800 mt-1">Inspections, approving warehouses, prices &amp; holds, in-charges &amp; guards, KYC checks, vehicles &amp; machinery.</p></div>
+              <div class="p-3 rounded-xl bg-orange-50 border border-orange-200"><b class="text-orange-900">Finance</b><p class="text-orange-800 mt-1">Verify payments, refunds, owner payouts, VAT invoices, stock problems, insurance &amp; 60-day lien (final auction sale stays with you).</p></div>
+            </div>
+            <p class="text-[11px] text-slate-500 mt-3">Only you (Super Admin) can add officials, suspend accounts, change the freight margin, use test data and the Go-Live checklist.</p>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+            <h4 class="font-bold text-navy text-sm">Add an official</h4>
+            <form id="officialForm" onsubmit="createOfficial(event)" class="grid sm:grid-cols-2 gap-3 mt-3 text-xs">
+              <input id="offName" required placeholder="Full name" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
+              <select id="offScope" required class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+                <option value="LEASING">Leasing / Client Relations Officer</option>
+                <option value="OPERATIONS">Property &amp; Operations Manager</option>
+                <option value="FINANCE">Finance Officer</option>
+              </select>
+              <input id="offEmail" type="email" required placeholder="Email (used to sign in)" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
+              <input id="offPhone" type="tel" required placeholder="Mobile 98XXXXXXXX" class="rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono">
+              <input id="offPassword" placeholder="Password (leave blank for a random one)" class="rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono sm:col-span-2">
+              <button type="submit" id="btnCreateOfficial" class="sm:col-span-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm">Add official</button>
+            </form>
+            <div id="officialResult" class="hidden mt-3 p-3 rounded-xl bg-emerald-50 border border-emerald-300 text-xs"></div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto">
+            <table class="w-full text-xs">
+              <thead class="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider">
+                <tr><th class="text-left px-4 py-3">Name</th><th class="text-left px-4 py-3">Sign-in</th><th class="text-left px-4 py-3">Role</th><th class="text-left px-4 py-3">Status</th><th class="text-right px-4 py-3">Actions</th></tr>
+              </thead>
+              <tbody id="officialsTableBody" class="divide-y divide-slate-100"><tr><td colspan="5" class="px-4 py-6 text-center text-slate-400">Loading...</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+
         <section id="view-users" class="hidden space-y-4">
           <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
             <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -2495,7 +2539,8 @@
       'rate-watch': 'Rate watch: owner-set freight prices',
       'lien-auctions': '60-Day Lien Governance & Stock Liquidation Auctions',
       insurance: 'Cargo & Stock Insurance Underwriting Policies',
-      users: 'Platform User Directory & Role-Based Access Control'
+      users: 'Platform User Directory & Role-Based Access Control',
+      officials: 'Officials & roles (who does which admin work)'
     };
 
     let currentAdminTab = 'overview';
@@ -2612,9 +2657,126 @@
       } catch (e) { showToast('Network error: ' + e.message, true); }
     }
 
+    // ---------------------------------------------------------------- admin officials (Leasing / Operations / Finance)
+    // Each official sees only their sections. The server also refuses any change outside their role.
+    let ADMIN_SCOPE = null;
+    const ADMIN_SCOPE_TITLES = { LEASING: 'Leasing / Client Relations Officer', OPERATIONS: 'Property & Operations Manager', FINANCE: 'Finance Officer' };
+    const ADMIN_SCOPE_TABS = {
+      LEASING: ['overview', 'client-requests', 'bookings', 'expiring-leases', 'feature-requests', 'clients', 'owners', 'warehouses', 'notifications'],
+      OPERATIONS: ['overview', 'pending', 'warehouses', 'maintenance-holds', 'incharges', 'logs', 'owners', 'clients', 'users', 'feature-requests',
+                   'fleet-radar', 'vehicles', 'machineries', 'rate-watch', 'notifications'],
+      FINANCE: ['overview', 'finance', 'payouts', 'invoices', 'insurance', 'lien-auctions', 'stock-health', 'bookings', 'clients', 'owners', 'notifications']
+    };
+    function adminTabAllowed(tabId) {
+      return !ADMIN_SCOPE || (ADMIN_SCOPE_TABS[ADMIN_SCOPE] || ['overview']).includes(tabId || 'overview');
+    }
+    function applyAdminScope(scope) {
+      ADMIN_SCOPE = scope ? String(scope).toUpperCase() : null;
+      document.querySelectorAll('#adminNavList button[id^="nav-"]').forEach(b => {
+        b.classList.toggle('hidden', !adminTabAllowed(b.id.slice(4)));
+      });
+      // hide a group heading when nothing under it is left
+      document.querySelectorAll('#adminNavList > div').forEach(g => {
+        const items = g.querySelectorAll('button[id^="nav-"]');
+        if (items.length) g.classList.toggle('hidden', [...items].every(b => b.classList.contains('hidden')));
+      });
+      // shortcuts to other roles' work (e.g. "Provision Incharge") are hidden too
+      document.querySelectorAll('[onclick*="openProvisionModal"]').forEach(b => b.classList.toggle('hidden', !adminTabAllowed('incharges')));
+      const title = document.getElementById('pageTitle');
+      let badge = document.getElementById('adminScopeBadge');
+      if (ADMIN_SCOPE && title && !badge) {
+        badge = document.createElement('span');
+        badge.id = 'adminScopeBadge';
+        badge.className = 'ml-2 align-middle inline-block px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[11px] font-bold';
+        title.insertAdjacentElement('afterend', badge);
+      }
+      if (badge) badge.textContent = ADMIN_SCOPE ? ADMIN_SCOPE_TITLES[ADMIN_SCOPE] || ADMIN_SCOPE : '';
+      if (!adminTabAllowed(currentAdminTab)) switchTab('overview');
+    }
+
+    async function loadOfficials() {
+      const tbody = document.getElementById('officialsTableBody');
+      try {
+        const res = await fetch('/api/admin/officials', { headers: getAuthHeaders() });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Could not load officials.');
+        const list = data.officials || [];
+        const badge = document.getElementById('badgeOfficialsCount');
+        if (badge) badge.textContent = list.filter(o => o.scope).length || '';
+        const roleOpts = (cur) => Object.entries(ADMIN_SCOPE_TITLES).map(([v, l]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${l}</option>`).join('');
+        tbody.innerHTML = list.map(o => `
+          <tr class="hover:bg-slate-50">
+            <td class="px-4 py-3"><b class="text-navy">${escapeHtml(o.full_name)}</b><div class="text-[10px] text-slate-400">since ${escapeHtml(o.created_at || '-')}</div></td>
+            <td class="px-4 py-3">${escapeHtml(o.email)}<div class="text-[10px] text-slate-500 font-mono">${escapeHtml(o.phone_number || '')}</div></td>
+            <td class="px-4 py-3">${o.scope
+              ? `<select onchange="updateOfficial(${o.id}, { scope: this.value })" class="rounded-lg border border-slate-300 px-2 py-1 bg-white">${roleOpts(o.scope)}</select>`
+              : '<span class="px-2 py-0.5 rounded bg-navy text-white font-bold text-[10px]">SUPER ADMIN</span>'}</td>
+            <td class="px-4 py-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${o.is_active ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-red-50 text-red-700 border border-red-200'}">${o.is_active ? 'ACTIVE' : 'SUSPENDED'}</span></td>
+            <td class="px-4 py-3 text-right whitespace-nowrap">${o.scope ? `
+              <button onclick="resetOfficialPassword(${o.id})" class="px-2 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 font-bold text-[11px]">New password</button>
+              <button onclick="updateOfficial(${o.id}, { is_active: ${o.is_active ? 'false' : 'true'} })" class="px-2 py-1 rounded-lg border ${o.is_active ? 'border-red-200 text-red-700 hover:bg-red-50' : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'} font-bold text-[11px]">${o.is_active ? 'Suspend' : 'Activate'}</button>` : '<span class="text-[10px] text-slate-400">you</span>'}</td>
+          </tr>`).join('') || '<tr><td colspan="5" class="px-4 py-6 text-center text-slate-400">No officials yet.</td></tr>';
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="5" class="px-4 py-6 text-center text-red-500">${escapeHtml(err.message)}</td></tr>`;
+      }
+    }
+
+    function showOfficialLogin(title, email, pw) {
+      const box = document.getElementById('officialResult');
+      const text = `KTM-WDC admin sign-in\n${title}\nLogin page: https://ktmwdc.vercel.app/login\nEmail: ${email}\nTemporary password: ${pw}\n(Change it after the first sign-in. Do not share.)`;
+      box.innerHTML = `<p class="font-bold text-emerald-900">${escapeHtml(title)}</p>
+        <p class="mt-1">Email: <b>${escapeHtml(email)}</b></p>
+        <p>Temporary password: <span class="bg-orange-100 text-orange-900 px-1 rounded font-mono font-bold">${escapeHtml(pw)}</span></p>
+        <p class="text-slate-500 mt-1">This password is shown only now. Copy it and give it to the official privately.</p>
+        <button type="button" class="mt-2 px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold">Copy sign-in details</button>`;
+      box.querySelector('button').onclick = () => navigator.clipboard.writeText(text).then(() => showToast('Copied.'));
+      box.classList.remove('hidden');
+    }
+
+    async function createOfficial(e) {
+      e.preventDefault();
+      const btn = document.getElementById('btnCreateOfficial');
+      btn.disabled = true; btn.textContent = 'Adding...';
+      try {
+        const res = await fetch('/api/admin/officials', { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify({
+          full_name: document.getElementById('offName').value.trim(), email: document.getElementById('offEmail').value.trim(),
+          phone_number: document.getElementById('offPhone').value.trim(), scope: document.getElementById('offScope').value,
+          password: document.getElementById('offPassword').value.trim() || null }) });
+        const data = await res.json();
+        if (!res.ok) { showToast((typeof formatToastMessage === 'function' ? formatToastMessage(data.detail) : data.detail) || 'Could not add official.', true); return; }
+        showToast(data.message);
+        showOfficialLogin(`${data.full_name} — ${data.role_title}`, data.email, data.temporary_password);
+        document.getElementById('officialForm').reset();
+        loadOfficials();
+      } catch (err) { showToast('Connection error: ' + err.message, true); }
+      finally { btn.disabled = false; btn.textContent = 'Add official'; }
+    }
+
+    async function updateOfficial(id, body) {
+      if (body.is_active === false && !confirm('Suspend this official? They will be signed out and cannot sign in until you activate them again.')) return;
+      try {
+        const res = await fetch(`/api/admin/officials/${id}`, { method: 'PUT', headers: getAuthHeaders(), body: JSON.stringify(body) });
+        const data = await res.json();
+        showToast(res.ok ? data.message : (data.detail || 'Could not update.'), !res.ok);
+      } catch (err) { showToast('Connection error: ' + err.message, true); }
+      loadOfficials();
+    }
+
+    async function resetOfficialPassword(id) {
+      if (!confirm('Make a new temporary password for this official? Their old password stops working.')) return;
+      try {
+        const res = await fetch(`/api/admin/officials/${id}/reset-password`, { method: 'POST', headers: getAuthHeaders() });
+        const data = await res.json();
+        if (!res.ok) { showToast(data.detail || 'Could not reset.', true); return; }
+        showOfficialLogin(data.message, data.email, data.temporary_password);
+        document.getElementById('officialResult').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } catch (err) { showToast('Connection error: ' + err.message, true); }
+    }
+
     function switchTab(tabId) {
+      if (!adminTabAllowed(tabId)) tabId = 'overview';
       currentAdminTab = tabId || 'overview';
-      const tabs = ['overview', 'pending', 'warehouses', 'bookings', 'client-requests', 'feature-requests', 'expiring-leases', 'owners', 'clients', 'notifications', 'incharges', 'logs', 'fleet-radar', 'vehicles', 'machineries', 'payouts', 'invoices', 'tariff-margin', 'rate-watch', 'maintenance-holds', 'lien-auctions', 'insurance', 'stock-health', 'users', 'go-live', 'finance'];
+      const tabs = ['overview', 'pending', 'warehouses', 'bookings', 'client-requests', 'feature-requests', 'expiring-leases', 'owners', 'clients', 'notifications', 'incharges', 'logs', 'fleet-radar', 'vehicles', 'machineries', 'payouts', 'invoices', 'tariff-margin', 'rate-watch', 'maintenance-holds', 'lien-auctions', 'insurance', 'stock-health', 'officials', 'users', 'go-live', 'finance'];
       tabs.forEach(t => {
         const view = document.getElementById(`view-${t}`);
         const nav = document.getElementById(`nav-${t}`);
@@ -2631,7 +2793,9 @@
         document.getElementById('leftDrawer').classList.add('-translate-x-full');
       }
 
-      if (tabId === 'stock-health') {
+      if (tabId === 'officials') {
+        loadOfficials();
+      } else if (tabId === 'stock-health') {
         if (window.KStock) KStock.renderAdminStock(document.getElementById('adminStockHealthBox'));
       } else if (tabId === 'pending') {
         loadPendingWarehouses();
@@ -6092,6 +6256,7 @@ Locks physical specs and dispatches contract.`)) return;
         ? await window.ensureKwdcSession({ redirectOnFail: true, requiredRole: 'superadmin' })
         : null;
       if (!verifiedAdmin) return;
+      applyAdminScope(verifiedAdmin.admin_scope);
       const adminToken = localStorage.getItem('kwdc_admin_token') || localStorage.getItem('kwdc_token');
       if (adminToken && !localStorage.getItem('kwdc_admin_token')) {
         localStorage.setItem('kwdc_admin_token', adminToken);

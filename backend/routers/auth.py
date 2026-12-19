@@ -208,7 +208,8 @@ def login_user(payload: UserLogin, response: Response, request: Request, db: Ses
         user_id=user.id,
         is_verified=user.is_verified,
         kyc_status=user.kyc_status.value,
-        fleet_operator_type=user.fleet_operator_type
+        fleet_operator_type=user.fleet_operator_type,
+        admin_scope=getattr(user, "admin_scope", None)
     )
 
 @router.get("/kyc-profile")
@@ -440,6 +441,7 @@ def get_profile(current_user: User = Depends(require_user)):
         "is_verified": current_user.is_verified,
         "kyc_status": current_user.kyc_status.value,
         "fleet_operator_type": current_user.fleet_operator_type,
+        "admin_scope": getattr(current_user, "admin_scope", None),
         "profile_photo_url": getattr(current_user, "profile_photo_url", None),
         "has_login_pin": bool(getattr(current_user, "login_pin_hash", None)),
     }

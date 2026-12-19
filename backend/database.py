@@ -229,6 +229,7 @@ def ensure_db_schema_extensions():
         for _t in ("users", "drivers", "equipment_operators"):
             add_col_if_missing(_t, "profile_photo_url", "VARCHAR(500)")
         add_col_if_missing("users", "login_pin_hash", "VARCHAR(255)")
+        add_col_if_missing("users", "admin_scope", "VARCHAR(20)")
         add_col_if_missing("guard_personnel", "login_pin_hash", "VARCHAR(255)")
         add_col_if_missing("guard_personnel", "profile_photo_url", "VARCHAR(500)")
         add_col_if_missing("guard_personnel", "added_by_user_id", "INTEGER")
