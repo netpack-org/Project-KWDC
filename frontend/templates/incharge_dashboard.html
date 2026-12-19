@@ -774,7 +774,7 @@
             <button onclick="openInchargeMediaModal(${wid})" class="w-full h-9 rounded-xl bg-sky-600 text-white text-xs font-bold hover:bg-sky-700 transition">
               Add Photos, Video &amp; Details
             </button>
-            <button onclick="openGatePassModal()" class="w-full h-9 rounded-xl bg-navy text-white text-xs font-bold hover:bg-slate-800 transition">
+            <button onclick="openGatePassModal(${wid})" class="w-full h-9 rounded-xl bg-navy text-white text-xs font-bold hover:bg-slate-800 transition">
               Issue Gate Pass
             </button>
           </div>
@@ -1253,9 +1253,33 @@
       }
     }
 
-    function openGatePassModal() { document.getElementById('gatePassModal').showModal(); }
-    function openActivityModal() { document.getElementById('activityModal').showModal(); }
-    function openIncidentModal() { document.getElementById('incidentModal').showModal(); }
+    // One in-charge can look after several warehouses: every form asks "Which warehouse?" when there is more than one.
+    function ensureSitePicker(formId, preselect) {
+      const form = document.getElementById(formId);
+      if (!form) return;
+      let box = form.querySelector('.site-picker');
+      const list = cachedAssignedFacilities || [];
+      if (list.length < 2) { if (box) box.remove(); return; }
+      if (!box) {
+        box = document.createElement('div');
+        box.className = 'site-picker';
+        form.insertBefore(box, form.firstChild);
+      }
+      const cur = preselect || parseInt(box.querySelector('select')?.value, 10) || defaultWarehouseId;
+      box.innerHTML = `
+        <label class="block font-semibold text-slate-700 mb-1">Which warehouse? *</label>
+        <select required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-medium">
+          ${list.map(w => { const wid = w.warehouse_id || w.id; return `<option value="${wid}" ${wid === cur ? 'selected' : ''}>${escapeHtml(w.title)}${w.municipality ? ' · ' + escapeHtml(w.municipality) : ''}</option>`; }).join('')}
+        </select>`;
+    }
+    function pickedSite(formId) {
+      const v = parseInt(document.getElementById(formId)?.querySelector('.site-picker select')?.value, 10);
+      return v || defaultWarehouseId;
+    }
+
+    function openGatePassModal(whId) { ensureSitePicker('gatePassForm', whId); document.getElementById('gatePassModal').showModal(); }
+    function openActivityModal(whId) { ensureSitePicker('activityForm', whId); document.getElementById('activityModal').showModal(); }
+    function openIncidentModal(whId) { ensureSitePicker('incidentForm', whId); document.getElementById('incidentModal').showModal(); }
 
     async function handleGatePassSubmit(e) {
       e.preventDefault();
@@ -1263,7 +1287,7 @@
       const passType = (rawType === 'OTHER') ? (document.getElementById('gpTypeOther')?.value?.trim() || 'Custom Movement') : rawType;
 
       const payload = {
-        warehouse_id: defaultWarehouseId,
+        warehouse_id: pickedSite('gatePassForm'),
         client_id: 1,
         pass_type: passType,
         vehicle_plate: document.getElementById('gpPlate').value,
@@ -1299,7 +1323,7 @@
       const logType = (rawCat === 'OTHER') ? (document.getElementById('actTypeOther')?.value?.trim() || 'CUSTOM_INSPECTION') : rawCat;
 
       const payload = {
-        warehouse_id: defaultWarehouseId,
+        warehouse_id: pickedSite('activityForm'),
         log_type: logType,
         summary: document.getElementById('actSummary').value,
         detailed_notes: document.getElementById('actNotes').value
@@ -1333,7 +1357,7 @@
         method: 'POST',
         headers: getAuthHeaders(),
         body: JSON.stringify({
-          warehouse_id: defaultWarehouseId,
+          warehouse_id: pickedSite('incidentForm'),
           severity: sev,
           title: document.getElementById('incTitle').value.trim(),
           observation_notes: document.getElementById('incNotes').value.trim(),

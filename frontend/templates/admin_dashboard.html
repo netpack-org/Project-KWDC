@@ -1974,10 +1974,12 @@
       </div>
 
       <div>
-        <label class="block font-semibold text-slate-700">Assign Warehouse Facility <span class="text-slate-400 font-normal">(Optional)</span></label>
-        <select id="provWarehouseSelect" class="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-600 focus:outline-none bg-white">
-          <option value="" selected>Unassigned (Assign later)</option>
-        </select>
+        <label class="block font-semibold text-slate-700">Warehouses they look after <span class="text-slate-400 font-normal">(Optional, tick one or more)</span></label>
+        <input type="text" id="provWarehouseFilter" oninput="filterWarehouseChecks('provWarehouseList', this.value)" placeholder="Type to find a warehouse..." class="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-600 focus:outline-none">
+        <div id="provWarehouseList" class="mt-1.5 max-h-44 overflow-y-auto rounded-xl border border-slate-200 divide-y divide-slate-100 bg-white text-xs">
+          <p class="p-3 text-slate-400">Loading warehouses...</p>
+        </div>
+        <p id="provWarehouseCount" class="text-[11px] text-slate-400 mt-1">None ticked: you can add warehouses later.</p>
       </div>
 
       <div>
@@ -3920,6 +3922,7 @@ Locks physical specs and dispatches contract.`)) return;
         const res = await fetch('/api/admin/incharges', { headers: getAuthHeaders() });
         if (!res.ok) throw new Error('Failed to load incharges');
         const data = await res.json();
+        window.inchargesCache = data;
         document.getElementById('badgeInchargeCount').textContent = data.length;
 
         if (data.length === 0) {
@@ -3945,9 +3948,12 @@ Locks physical specs and dispatches contract.`)) return;
               <p class="text-[11px] text-slate-500 font-mono">${inc.phone_number}</p>
             </td>
             <td class="px-5 py-3">
-              <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 font-semibold text-xs">
-                <i data-lucide="building" class="w-3.5 h-3.5 text-slate-500"></i> ${inc.assigned_warehouse_title}
-              </span>
+              <div class="flex flex-wrap gap-1 max-w-xs">
+                ${(inc.warehouses || []).length ? inc.warehouses.map(w => `
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 text-slate-800 font-semibold text-[11px]">
+                    <i data-lucide="building" class="w-3 h-3 text-slate-500"></i> ${escapeHtml(w.title)}
+                  </span>`).join('') : '<span class="text-[11px] text-slate-400">No warehouse yet</span>'}
+              </div>
             </td>
             <td class="px-5 py-3 font-mono font-bold text-navy">
               ${inc.logs_count} shift reports
@@ -3959,6 +3965,9 @@ Locks physical specs and dispatches contract.`)) return;
             </td>
             <td class="px-5 py-3 text-right">
               <div class="inline-flex items-center gap-1.5">
+                <button onclick="openInchargeWarehouses(${inc.id})" title="Change warehouses" class="px-2 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 text-[11px] font-bold transition inline-flex items-center gap-1">
+                  <i data-lucide="building-2" class="w-3.5 h-3.5"></i> Warehouses
+                </button>
                 <button onclick="setInchargePin(${inc.id}, '${escapeHtml(inc.full_name).replace(/'/g, '')}')" title="Set Ops app PIN" class="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 transition">
                   <i data-lucide="key-round" class="w-3.5 h-3.5"></i>
                 </button>
@@ -4000,16 +4009,88 @@ Locks physical specs and dispatches contract.`)) return;
       }
     }
 
+    // One in-charge can look after several warehouses: tick boxes, not a single drop-down.
+    async function fetchWarehousesForIncharge() {
+      const res = await fetch('/api/admin/warehouses', { headers: getAuthHeaders() });
+      return res.ok ? await res.json() : [];
+    }
+
+    function warehouseChecksHtml(list, ticked) {
+      if (!list.length) return '<p class="p-3 text-slate-400">No warehouses listed yet.</p>';
+      const on = new Set(ticked || []);
+      return list.map(w => `
+        <label class="wh-check flex items-center gap-2.5 px-3 py-2 cursor-pointer hover:bg-slate-50" data-text="${escapeHtml(((w.title || '') + ' ' + (w.district || '') + ' ' + (w.municipality || '')).toLowerCase())}">
+          <input type="checkbox" value="${w.id}" ${on.has(w.id) ? 'checked' : ''} class="rounded border-slate-300 text-indigo-600">
+          <span class="flex-1"><b class="text-navy">${escapeHtml(w.title)}</b> <span class="text-slate-500">· ${escapeHtml(w.district || 'Kathmandu')} · ${Number(w.total_sqft || 0).toLocaleString('en-IN')} sq ft</span></span>
+        </label>`).join('');
+    }
+
+    function filterWarehouseChecks(boxId, text) {
+      const q = String(text || '').trim().toLowerCase();
+      document.querySelectorAll(`#${boxId} .wh-check`).forEach(el => { el.classList.toggle('hidden', !!q && !el.dataset.text.includes(q)); });
+    }
+
+    function tickedWarehouseIds(boxId) {
+      return [...document.querySelectorAll(`#${boxId} input[type=checkbox]:checked`)].map(c => parseInt(c.value, 10));
+    }
+
     async function loadWarehouseOptionsForProvision() {
-      const select = document.getElementById('provWarehouseSelect');
+      const box = document.getElementById('provWarehouseList');
+      const count = document.getElementById('provWarehouseCount');
+      const showCount = () => {
+        const n = tickedWarehouseIds('provWarehouseList').length;
+        count.textContent = n ? `${n} warehouse${n === 1 ? '' : 's'} ticked.` : 'None ticked: you can add warehouses later.';
+      };
       try {
-        const res = await fetch('/api/admin/warehouses', { headers: getAuthHeaders() });
-        const data = res.ok ? await res.json() : [];
-        select.innerHTML = '<option value="" selected>Unassigned (Assign later)</option>' +
-          data.map(w => `<option value="${w.id}">${escapeHtml(w.title)} (${escapeHtml(w.district || 'Kathmandu')}) - ${Number(w.total_sqft).toLocaleString('en-IN')} sq ft</option>`).join('');
+        box.innerHTML = warehouseChecksHtml(await fetchWarehousesForIncharge(), []);
       } catch (err) {
-        select.innerHTML = '<option value="" selected>Unassigned (Assign later)</option>';
+        box.innerHTML = '<p class="p-3 text-red-500">Could not load warehouses.</p>';
       }
+      box.onchange = showCount;
+      showCount();
+    }
+
+    async function openInchargeWarehouses(id) {
+      const inc = (window.inchargesCache || []).find(x => x.id === id);
+      if (!inc) return;
+      let dlg = document.getElementById('inchargeWhDialog');
+      if (!dlg) {
+        dlg = document.createElement('dialog');
+        dlg.id = 'inchargeWhDialog';
+        dlg.className = 'm-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-navy/70';
+        document.body.appendChild(dlg);
+      }
+      dlg.innerHTML = `
+        <div class="p-5 border-b border-slate-100">
+          <h3 class="text-base font-bold text-navy">Warehouses for ${escapeHtml(inc.full_name)}</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Tick every warehouse this in-charge looks after. Untick to take one off.</p>
+        </div>
+        <div class="p-5 space-y-2 text-xs">
+          <input type="text" oninput="filterWarehouseChecks('incWhList', this.value)" placeholder="Type to find a warehouse..." class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-600 focus:outline-none">
+          <div id="incWhList" class="max-h-72 overflow-y-auto rounded-xl border border-slate-200 divide-y divide-slate-100"><p class="p-3 text-slate-400">Loading warehouses...</p></div>
+        </div>
+        <div class="p-5 pt-0 flex justify-end gap-2">
+          <button type="button" data-cancel class="px-4 py-2 rounded-xl border border-slate-300 font-semibold text-slate-700 hover:bg-slate-100 text-xs">Cancel</button>
+          <button type="button" data-save class="px-4 py-2 rounded-xl bg-indigo-600 text-white font-bold hover:bg-indigo-700 text-xs">Save warehouses</button>
+        </div>`;
+      dlg.querySelector('[data-cancel]').onclick = () => dlg.close();
+      dlg.showModal();
+      try {
+        dlg.querySelector('#incWhList').innerHTML = warehouseChecksHtml(await fetchWarehousesForIncharge(), (inc.warehouses || []).map(w => w.id));
+      } catch (err) {
+        dlg.querySelector('#incWhList').innerHTML = '<p class="p-3 text-red-500">Could not load warehouses.</p>';
+      }
+      const save = dlg.querySelector('[data-save]');
+      save.onclick = async () => {
+        save.disabled = true; save.textContent = 'Saving...';
+        try {
+          const res = await fetch(`/api/admin/incharges/${id}/warehouses`, { method: 'PUT', headers: getAuthHeaders(), body: JSON.stringify({ warehouse_ids: tickedWarehouseIds('incWhList') }) });
+          const data = await res.json();
+          if (res.ok) { showToast(data.message); dlg.close(); loadIncharges(); }
+          else showToast(data.detail || 'Could not save warehouses.', true);
+        } catch (err) { showToast('Connection error: ' + err.message, true); }
+        finally { save.disabled = false; save.textContent = 'Save warehouses'; }
+      };
     }
 
     function openProvisionModal() {
@@ -4037,8 +4118,7 @@ Locks physical specs and dispatches contract.`)) return;
       const fullName = document.getElementById('provFullName').value.trim();
       const email = document.getElementById('provEmail').value.trim();
       const phone = document.getElementById('provPhone').value.trim();
-      const rawWh = document.getElementById('provWarehouseSelect').value;
-      const warehouseId = rawWh ? parseInt(rawWh, 10) : null;
+      const warehouseIds = tickedWarehouseIds('provWarehouseList');
       const password = document.getElementById('provPassword').value.trim();
       const pin = (document.getElementById('provPin')?.value || '').trim();
 
@@ -4053,7 +4133,7 @@ Locks physical specs and dispatches contract.`)) return;
             full_name: fullName,
             email: email,
             phone_number: phone,
-            warehouse_id: warehouseId,
+            warehouse_ids: warehouseIds,
             password: password || null,
             login_pin: pin || null
           })
@@ -4064,12 +4144,12 @@ Locks physical specs and dispatches contract.`)) return;
 
         if (res.ok) {
           showToast(data.message || 'Staff provisioned successfully!');
-          provisionedCredentialsRaw = `KTM-WDC WAREHOUSE INCHARGE CREDENTIALS\nStaff: ${data.full_name}\nFacility: ${data.assigned_facility_name}\nPortal Login: ${data.login_portal_url}\nUsername: ${data.email}\nTemporary Password: ${data.temporary_password}\n${data.login_pin ? `Ops App: ${data.phone_number} + PIN ${data.login_pin}\n` : ''}(Strictly Confidential - Do not share)`;
+          provisionedCredentialsRaw = `KTM-WDC WAREHOUSE INCHARGE CREDENTIALS\nStaff: ${data.full_name}\nWarehouses: ${data.assigned_facility_name}\nPortal Login: ${data.login_portal_url}\nUsername: ${data.email}\nTemporary Password: ${data.temporary_password}\n${data.login_pin ? `Ops App: ${data.phone_number} + PIN ${data.login_pin}\n` : ''}(Strictly Confidential - Do not share)`;
 
           document.getElementById('provisionedDetailsText').innerHTML = `
             <p><strong>Username / Email:</strong> ${data.email}</p>
             <p><strong>Temporary Password:</strong> <span class="bg-amber-100 text-amber-900 px-1 py-0.5 rounded font-bold">${data.temporary_password}</span></p>
-            <p><strong>Assigned Facility:</strong> ${data.assigned_facility_name}</p>
+            <p><strong>Warehouses:</strong> ${escapeHtml(data.assigned_facility_name)}</p>
             ${data.login_pin ? `<p><strong>Ops App:</strong> ${escapeHtml(data.phone_number)} + PIN <span class="bg-amber-100 text-amber-900 px-1 py-0.5 rounded font-bold">${escapeHtml(data.login_pin)}</span></p>` : ''}
             <p class="text-slate-500 mt-1">Copy and dispatch these credentials to the staff member via SMS or WhatsApp.</p>
           `;

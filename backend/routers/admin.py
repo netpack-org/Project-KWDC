@@ -51,9 +51,14 @@ class InchargeProvisionRequest(BaseModel):
     full_name: str
     email: str
     phone_number: str
-    warehouse_id: Optional[int] = None
+    warehouse_id: Optional[int] = None            # older callers: one warehouse
+    warehouse_ids: Optional[List[int]] = None     # one in-charge can look after several warehouses
     password: Optional[str] = None
     login_pin: Optional[str] = None   # optional phone + PIN sign-in for the Field Ops app
+
+
+class InchargeWarehousesRequest(BaseModel):
+    warehouse_ids: List[int] = []                 # the full list this in-charge looks after (may be empty)
 
 
 class InchargePinRequest(BaseModel):
@@ -794,14 +799,18 @@ def get_all_incharges(
     incharges = db.query(User).filter(User.role == UserRole.WAREHOUSE_INCHARGE).order_by(User.created_at.desc()).all()
     results = []
     for inc in incharges:
-        assignment = db.query(WarehouseInchargeAssignment).filter(
-            WarehouseInchargeAssignment.incharge_id == inc.id,
-            WarehouseInchargeAssignment.is_active == True
-        ).first()
-
-        assigned_warehouse_id = assignment.warehouse_id if assignment else None
-        assigned_warehouse_title = assignment.warehouse.title if (assignment and assignment.warehouse) else "Unassigned / Roaming"
-        assigned_date = assignment.assigned_date.strftime("%Y-%m-%d") if assignment else None
+        rows = (db.query(WarehouseInchargeAssignment)
+                .filter(WarehouseInchargeAssignment.incharge_id == inc.id, WarehouseInchargeAssignment.is_active == True)
+                .order_by(WarehouseInchargeAssignment.assigned_date.asc()).all())
+        sites, seen = [], set()
+        for a in rows:   # one in-charge can look after several warehouses
+            if a.warehouse_id in seen or not a.warehouse:
+                continue
+            seen.add(a.warehouse_id)
+            sites.append({"id": a.warehouse_id, "title": a.warehouse.title, "district": a.warehouse.district})
+        assigned_warehouse_id = sites[0]["id"] if sites else None
+        assigned_warehouse_title = ", ".join(s["title"] for s in sites) if sites else "Unassigned / Roaming"
+        assigned_date = rows[0].assigned_date.strftime("%Y-%m-%d") if rows else None
         logs_count = db.query(WarehouseActivityLog).filter(WarehouseActivityLog.incharge_id == inc.id).count()
 
         results.append({
@@ -814,6 +823,7 @@ def get_all_incharges(
             "kyc_status": inc.kyc_status.value,
             "assigned_warehouse_id": assigned_warehouse_id,
             "assigned_warehouse_title": assigned_warehouse_title,
+            "warehouses": sites,
             "assigned_date": assigned_date,
             "logs_count": logs_count,
             "created_at": inc.created_at.strftime("%Y-%m-%d %H:%M")
@@ -843,11 +853,17 @@ def provision_incharge_staff(
     if db.query(User).filter(User.phone_number == phone_clean).first():
         raise HTTPException(status_code=400, detail="A staff user with this mobile number already exists.")
 
-    warehouse = None
-    if payload.warehouse_id:
-        warehouse = db.query(Warehouse).filter(Warehouse.id == payload.warehouse_id).first()
-        if not warehouse:
-            raise HTTPException(status_code=404, detail="Selected warehouse facility does not exist.")
+    wanted = []
+    for wid in list(payload.warehouse_ids or []) + ([payload.warehouse_id] if payload.warehouse_id else []):
+        if wid and wid not in wanted:
+            wanted.append(wid)
+    sites = []
+    for wid in wanted:
+        w = db.query(Warehouse).filter(Warehouse.id == wid).first()
+        if not w:
+            raise HTTPException(status_code=404, detail=f"Selected warehouse facility #{wid} does not exist.")
+        sites.append(w)
+    warehouse = sites[0] if sites else None
 
     # Determine password
     raw_password = payload.password.strip() if payload.password and payload.password.strip() else f"KTMwdc@{random.randint(1000, 9999)}"
@@ -870,13 +886,9 @@ def provision_incharge_staff(
     db.commit()
     db.refresh(incharge_user)
 
-    if warehouse:
-        assignment = WarehouseInchargeAssignment(
-            incharge_id=incharge_user.id,
-            warehouse_id=warehouse.id,
-            is_active=True
-        )
-        db.add(assignment)
+    for w in sites:
+        db.add(WarehouseInchargeAssignment(incharge_id=incharge_user.id, warehouse_id=w.id, is_active=True))
+    if sites:
         db.commit()
 
     return {
@@ -888,7 +900,8 @@ def provision_incharge_staff(
         "temporary_password": raw_password,
         "login_pin": pin_clean,
         "assigned_facility_id": warehouse.id if warehouse else None,
-        "assigned_facility_name": warehouse.title if warehouse else "Unassigned (Assign via Property Audits)",
+        "assigned_facility_ids": [w.id for w in sites],
+        "assigned_facility_name": ", ".join(w.title for w in sites) if sites else "Unassigned (Assign via Property Audits)",
         "login_portal_url": "https://ktmwdc.vercel.app/login"
     }
 
@@ -910,6 +923,39 @@ def admin_set_incharge_pin(
             "phone_number": inc.phone_number}
 
 
+@router.put("/incharges/{incharge_id}/warehouses")
+def set_incharge_warehouses(
+    incharge_id: int,
+    payload: InchargeWarehousesRequest,
+    current_user: User = Depends(require_roles([UserRole.SUPERADMIN])),
+    db: Session = Depends(get_db)
+):
+    """Sets every warehouse this in-charge looks after. Warehouses left out are taken off; others stay as they were."""
+    inc = db.query(User).filter(User.id == incharge_id, User.role == UserRole.WAREHOUSE_INCHARGE).first()
+    if not inc:
+        raise HTTPException(status_code=404, detail="Incharge staff member not found.")
+    wanted = []
+    for wid in payload.warehouse_ids or []:
+        if wid not in wanted:
+            if not db.query(Warehouse.id).filter(Warehouse.id == wid).first():
+                raise HTTPException(status_code=404, detail=f"Warehouse #{wid} not found.")
+            wanted.append(wid)
+    active = db.query(WarehouseInchargeAssignment).filter(
+        WarehouseInchargeAssignment.incharge_id == inc.id, WarehouseInchargeAssignment.is_active == True).all()
+    have = set()
+    for a in active:
+        if a.warehouse_id in wanted and a.warehouse_id not in have:
+            have.add(a.warehouse_id)
+        else:
+            a.is_active = False          # taken off (or a duplicate row)
+    for wid in wanted:
+        if wid not in have:
+            db.add(WarehouseInchargeAssignment(incharge_id=inc.id, warehouse_id=wid, is_active=True))
+    db.commit()
+    n = len(wanted)
+    return {"message": f"{inc.full_name} now looks after {n} warehouse{'' if n == 1 else 's'}.", "warehouse_ids": wanted}
+
+
 @router.put("/incharges/{incharge_id}/reassign")
 def reassign_incharge_facility(
     incharge_id: int,
@@ -925,21 +971,15 @@ def reassign_incharge_facility(
     if not warehouse:
         raise HTTPException(status_code=404, detail="Selected warehouse facility not found.")
 
-    # Deactivate previous active assignments
-    db.query(WarehouseInchargeAssignment).filter(
-        WarehouseInchargeAssignment.incharge_id == inc.id
-    ).update({"is_active": False})
+    # Older call: ADD this warehouse; the in-charge keeps their other warehouses (one in-charge, many warehouses).
+    # To take warehouses off, use PUT /incharges/{id}/warehouses.
+    if not db.query(WarehouseInchargeAssignment).filter(
+            WarehouseInchargeAssignment.incharge_id == inc.id, WarehouseInchargeAssignment.warehouse_id == warehouse.id,
+            WarehouseInchargeAssignment.is_active == True).first():
+        db.add(WarehouseInchargeAssignment(incharge_id=inc.id, warehouse_id=warehouse.id, is_active=True))
+        db.commit()
 
-    # Create new active assignment
-    new_assign = WarehouseInchargeAssignment(
-        incharge_id=inc.id,
-        warehouse_id=warehouse.id,
-        is_active=True
-    )
-    db.add(new_assign)
-    db.commit()
-
-    return {"message": f"Staff '{inc.full_name}' reassigned to '{warehouse.title}' successfully."}
+    return {"message": f"Staff '{inc.full_name}' now also looks after '{warehouse.title}'."}
 
 @router.put("/incharges/{incharge_id}/status")
 def toggle_incharge_status(
