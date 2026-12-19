@@ -12,6 +12,6 @@ const note = process.argv.slice(3).filter((a) => a !== '--production').join(' ')
 const env = { ...process.env, EXPO_PUBLIC_APP_VARIANT: variant, EXPO_PUBLIC_API_URL: process.env.EXPO_PUBLIC_API_URL || 'https://ktmwdc.vercel.app' };
 
 console.log(`Sending an update to the ${variant === 'ops' ? 'KTM-WDC Ops (App 2)' : 'KTM-WDC Client & Partner (App 1)'} app, channel "${channel}"...`);
-const r = spawnSync('npx', ['eas-cli@latest', 'update', '--channel', channel, '--platform', 'android', '--message', JSON.stringify(note), '--non-interactive'],
+const r = spawnSync('npx', ['eas-cli@latest', 'update', '--channel', channel, '--environment', channel, '--platform', 'android', '--message', JSON.stringify(note), '--non-interactive'],
   { env, stdio: 'inherit', shell: true });
 process.exit(r.status || 0);
