@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { absoluteUrl } from '../api/client';
 import { useApp } from '../context';
-import NE, { NE_STATUS } from '../i18n_phrases_ne';
+import NE, { NE_PATTERNS, NE_STATUS } from '../i18n_phrases_ne';
 
 // Language for the fixed words on screens. App.js calls setKitLang() on every render.
 let LANG = 'en';
@@ -13,10 +13,23 @@ export function setKitLang(l) { LANG = l === 'ne' ? 'ne' : 'en'; }
 /** Nepali for a whole fixed English phrase when the app is in Nepali; anything else is returned as it is. */
 export function tr(x) {
   if (LANG !== 'ne') return x;
-  if (typeof x === 'string') return NE[x] || NE[x.trim()] || x;
+  if (typeof x === 'string') return NE[x] || NE[x.trim()] || trPattern(x);
   if (Array.isArray(x)) return x.map((y) => (typeof y === 'string' ? (NE[y] || y) : y));
   return x;
 }
+
+function trPattern(x) {
+  for (const [re, ne] of NE_PATTERNS) if (re.test(x)) return x.replace(re, ne);
+  return x;
+}
+
+// Pop-up messages: titles, messages and button words use the same Nepali list.
+const nativeAlert = Alert.alert;
+Alert.alert = (title, message, buttons, options) => nativeAlert(
+  tr(title), tr(message),
+  Array.isArray(buttons) ? buttons.map((b) => (b && typeof b.text === 'string' ? { ...b, text: tr(b.text) } : b)) : buttons,
+  options,
+);
 
 // Brand colours (same in light and dark): navy header, amber accent.
 const BRAND = { navy: '#0f172a', navy2: '#1e293b', amber: '#f59e0b' };

@@ -5,7 +5,7 @@ import { Alert, Linking, Pressable, Share, StyleSheet, Text, TextInput, View } f
 import Svg, { Circle, Path } from 'react-native-svg';
 import { get, post } from '../../api/client';
 import { useApp } from '../../context';
-import { Banner, C, LoadState, Muted, Screen, money, themed, useLoad } from '../../ui/kit';
+import { Banner, C, LoadState, Muted, Screen, money, themed, tr, useLoad } from '../../ui/kit';
 import { ActionCard, Ring, StepBar, StepTrack, Stat, buzz } from '../../ui/fx';
 import { PointMap } from '../../ui/map';
 import { BankPayModal } from '../../ui/pay';
@@ -59,7 +59,7 @@ export function TodayTab() {
   return (
     <Screen onRefresh={q.reload} refreshing={q.loading} style={{ paddingTop: 18 }}>
       <Muted>Namaste{d.name ? `, ${d.name}` : ''}</Muted>
-      <Text style={s.h1}>Today</Text>
+      <Text style={s.h1}>{tr('Today')}</Text>
       <Muted style={{ marginBottom: 14 }}>{d.date || ''}</Muted>
       <LoadState q={q} />
 
@@ -67,8 +67,8 @@ export function TodayTab() {
 
       {q.data ? (
         <View style={s.rowBetween}>
-          <Text style={s.h2}>Needs you</Text>
-          <Muted>{warnings.length + (rent ? 1 : 0) ? `${warnings.length + (rent ? 1 : 0)} things` : 'All clear'}</Muted>
+          <Text style={s.h2}>{tr('Needs you')}</Text>
+          <Muted>{tr(warnings.length + (rent ? 1 : 0) ? `${warnings.length + (rent ? 1 : 0)} things` : 'All clear')}</Muted>
         </View>
       ) : null}
 
@@ -90,12 +90,12 @@ export function TodayTab() {
         <ActionCard tone="ok" title="Nothing needs you right now" text="Your space, stock and bills are all in order." />
       ) : null}
 
-      {(d.spaces || []).length ? <Text style={[s.h2, { marginTop: 6, marginBottom: 10 }]}>Your space</Text> : null}
+      {(d.spaces || []).length ? <Text style={[s.h2, { marginTop: 6, marginBottom: 10 }]}>{tr('Your space')}</Text> : null}
       {(d.spaces || []).map((sp) => (
         <Pressable key={sp.booking_id} onPress={() => push('SpaceMap', { title: sp.title, warehouseId: sp.warehouse_id })} style={({ pressed }) => [s.card, pressed && { opacity: 0.85 }]}>
           <View style={s.rowBetween}>
             <Text style={s.cardTitle} numberOfLines={1}>{sp.title}</Text>
-            <Text style={s.link}>See map →</Text>
+            <Text style={s.link}>{tr('See map →')}</Text>
           </View>
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
             <Stat value={Number(sp.units_stored || 0).toLocaleString('en-IN')} label="units stored" />
@@ -118,7 +118,7 @@ export function TodayTab() {
 function QuickBtn({ label, onPress }) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [s.quick, pressed && { opacity: 0.8 }]}>
-      <Text style={s.quickText}>{label}</Text>
+      <Text style={s.quickText}>{tr(label)}</Text>
     </Pressable>
   );
 }
@@ -148,8 +148,8 @@ function LiveCard({ m, onPress }) {
       {m.vehicle_plate || m.driver_name ? <Text style={s.heroSmall} numberOfLines={1}>{[m.vehicle_plate, m.driver_name].filter(Boolean).join(' · ')}</Text> : null}
       <View style={{ marginTop: 12 }}><StepBar total={m.steps_total} current={Math.min(m.step, m.steps_total)} /></View>
       <View style={[s.rowBetween, { marginTop: 8 }]}>
-        <Text style={s.heroSmall}>Step {Math.min(m.step, m.steps_total)} of {m.steps_total}</Text>
-        <Text style={s.heroLink}>Track →</Text>
+        <Text style={s.heroSmall}>{tr(`Step ${Math.min(m.step, m.steps_total)} of ${m.steps_total}`)}</Text>
+        <Text style={s.heroLink}>{tr('Track →')}</Text>
       </View>
     </Pressable>
   );
@@ -201,7 +201,7 @@ function RateTrip({ m, onDone }) {
   if (m.rating) {
     return (
       <View style={[s.card, { marginTop: 12, alignItems: 'center' }]}>
-        <Text style={s.cardTitle}>You rated this trip</Text>
+        <Text style={s.cardTitle}>{tr('You rated this trip')}</Text>
         <Text style={s.stars}>{'★'.repeat(m.rating)}{'☆'.repeat(5 - m.rating)}</Text>
         {m.rating_note ? <Muted>“{m.rating_note}”</Muted> : null}
       </View>
@@ -219,7 +219,7 @@ function RateTrip({ m, onDone }) {
   }
   return (
     <View style={[s.card, { marginTop: 12 }]}>
-      <Text style={s.cardTitle}>How was the delivery{m.driver_name ? ` by ${m.driver_name}` : ''}?</Text>
+      <Text style={s.cardTitle}>{tr(`How was the delivery${m.driver_name ? ` by ${m.driver_name}` : ''}?`)}</Text>
       <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 6, marginVertical: 10 }}>
         {[1, 2, 3, 4, 5].map((n) => (
           <Pressable key={n} onPress={() => { buzz(10); setStars(n); }} hitSlop={6} accessibilityLabel={`${n} star${n > 1 ? 's' : ''}`}>
@@ -229,7 +229,7 @@ function RateTrip({ m, onDone }) {
       </View>
       <TextInput value={note} onChangeText={setNote} placeholder="Anything to say? (optional)" placeholderTextColor={C.placeholder} style={s.input} maxLength={300} />
       <Pressable onPress={send} disabled={busy} style={[s.amberBtn, { marginTop: 10, opacity: busy ? 0.6 : 1 }]}>
-        <Text style={s.amberBtnText}>{busy ? 'Sending…' : 'Send rating'}</Text>
+        <Text style={s.amberBtnText}>{tr(busy ? 'Sending…' : 'Send rating')}</Text>
       </Pressable>
     </View>
   );
@@ -297,7 +297,7 @@ export function SpaceMap({ warehouseId }) {
       ) : (
         <View style={s.card}>
           <View style={[s.rowBetween, { marginBottom: 10 }]}>
-            <Text style={s.mapGate}>GATE ↓</Text>
+            <Text style={s.mapGate}>{tr('GATE ↓')}</Text>
             <Muted>Tap a bay</Muted>
           </View>
           <View style={s.bayGrid}>
@@ -314,7 +314,7 @@ export function SpaceMap({ warehouseId }) {
                     on && { borderWidth: 3, borderColor: C.amber, borderStyle: 'solid' }]}
                 >
                   <Text style={[s.bayCode, { color: look ? look.fg : C.text }]} numberOfLines={1}>{b.code}</Text>
-                  <Text style={[s.baySub, { color: look ? look.fg : C.muted }]} numberOfLines={1}>{b.state === 'MINE' ? `${b.units}` : b.state === 'OTHER' ? 'not yours' : 'free'}</Text>
+                  <Text style={[s.baySub, { color: look ? look.fg : C.muted }]} numberOfLines={1}>{b.state === 'MINE' ? `${b.units}` : tr(b.state === 'OTHER' ? 'not yours' : 'free')}</Text>
                 </Pressable>
               );
             })}
@@ -329,7 +329,7 @@ export function SpaceMap({ warehouseId }) {
       {sel ? (
         <View style={s.hero}>
           <View style={s.rowBetween}>
-            <Text style={s.heroTitle}>Bay {sel.code}</Text>
+            <Text style={s.heroTitle}>{tr(`Bay ${sel.code}`)}</Text>
             {sel.age_band ? <Text style={[s.ageTag, { backgroundColor: AGE[sel.age_band].bg, color: AGE[sel.age_band].fg }]}>{AGE[sel.age_band].label.toUpperCase()}</Text> : null}
           </View>
           {sel.state === 'MINE' ? sel.items.map((it) => (
@@ -337,10 +337,10 @@ export function SpaceMap({ warehouseId }) {
               <Text style={{ color: '#fff', fontWeight: '800', fontSize: 15 }}>{it.item_name}</Text>
               <Text style={s.heroSmall}>{it.quantity} {String(it.unit_type || '').toLowerCase()}s · in {it.age_days} days ago{it.age_days > 90 ? ' · send these out first' : ''}</Text>
             </View>
-          )) : <Text style={[s.heroSmall, { marginTop: 8 }]}>{sel.state === 'FREE' ? 'Empty bay. Ask the in-charge to put your next inbound here.' : 'Another client’s goods (hidden for privacy).'}</Text>}
+          )) : <Text style={[s.heroSmall, { marginTop: 8 }]}>{tr(sel.state === 'FREE' ? 'Empty bay. Ask the in-charge to put your next inbound here.' : 'Another client’s goods (hidden for privacy).')}</Text>}
           {sel.state === 'MINE' ? (
             <Pressable onPress={() => push('Dispatch', { title: 'Send goods out', onDone: q.reload })} style={[s.amberBtn, { marginTop: 14 }]}>
-              <Text style={s.amberBtnText}>Send out from here</Text>
+              <Text style={s.amberBtnText}>{tr('Send out from here')}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -348,7 +348,7 @@ export function SpaceMap({ warehouseId }) {
 
       {(d.whole_space || []).length ? (
         <View style={s.card}>
-          <Text style={s.cardTitle}>Stored across your whole space</Text>
+          <Text style={s.cardTitle}>{tr('Stored across your whole space')}</Text>
           {d.whole_space.map((it) => <Muted key={it.sku_code}>{it.item_name} · {it.quantity} · {it.age_days} days</Muted>)}
         </View>
       ) : null}

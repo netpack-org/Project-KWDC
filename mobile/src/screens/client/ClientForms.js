@@ -3,7 +3,7 @@ import { Alert, Linking, Pressable, Text, View } from 'react-native';
 import { get, post } from '../../api/client';
 import { useApp } from '../../context';
 import {
-  Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, MultiChoice, P, Row, Screen, Section, Thumb, confirm, money, useLoad,
+  Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, MultiChoice, P, Row, Screen, Section, Thumb, confirm, money, useLoad, tr,
 } from '../../ui/kit';
 import { BankPayModal } from '../../ui/pay';
 import { PointMap } from '../../ui/map';
@@ -89,7 +89,7 @@ export function WarehouseDetail({ warehouse: w }) {
           {est > 0 && <Banner kind="info">Approx. rent {money(est)} per month + VAT and deposit. KTM-WDC confirms the final amount.</Banner>}
           <Pressable onPress={() => setAgree(!agree)} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
             <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: C.primary, backgroundColor: agree ? C.primary : C.inputBg, marginRight: 10 }} />
-            <Text style={{ flex: 1, color: C.text }}>I accept the KTM-WDC storage terms and conditions.</Text>
+            <Text style={{ flex: 1, color: C.text }}>{tr('I accept the KTM-WDC storage terms and conditions.')}</Text>
           </Pressable>
           <Button title="Send booking request" onPress={book} loading={busy} />
         </Card>

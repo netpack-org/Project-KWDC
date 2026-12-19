@@ -4,7 +4,7 @@ import { absoluteUrl, del, get, post } from '../../api/client';
 import { useApp } from '../../context';
 import { PhotoField } from '../../ui/photo';
 import {
-  Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, P, Row, Screen, Section, confirm, money, useLoad,
+  Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, P, Row, Screen, Section, confirm, money, useLoad, tr,
 } from '../../ui/kit';
 
 const UNIT_TYPES = [{ value: 'CARTOON', label: 'Carton / box' }, { value: 'PALLET', label: 'Pallet' }, { value: 'CONTAINER', label: 'Container' }];
@@ -225,7 +225,7 @@ export function StockTab() {
               <Text style={{ fontWeight: '900', fontSize: 20, color: '#0f172a' }}>{qr.pass_token}</Text>
               <Text style={{ color: '#475569', marginBottom: 10 }}>{`${qr.pass_type} · ${qr.warehouse_title}`}</Text>
               <Image source={{ uri: qr.qr_image }} style={{ width: 240, height: 240 }} />
-              <Text style={{ color: '#475569', marginTop: 10, textAlign: 'center' }}>Show this at the warehouse gate. Tap anywhere to close.</Text>
+              <Text style={{ color: '#475569', marginTop: 10, textAlign: 'center' }}>{tr('Show this at the warehouse gate. Tap anywhere to close.')}</Text>
             </View>
           ) : null}
         </Pressable>

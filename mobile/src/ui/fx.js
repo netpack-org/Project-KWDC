@@ -3,7 +3,7 @@
 import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Animated, PanResponder, Pressable, StyleSheet, Text, Vibration, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
-import { C, themed } from './kit';
+import { C, themed, tr } from './kit';
 
 /** One short buzz to confirm an action happened (works without extra permissions). */
 export function buzz(ms = 35) {
@@ -86,7 +86,7 @@ export function SlideToConfirm({ label, onConfirm, disabled, color, dark = true,
       onAccessibilityAction={() => { if (!lock.current) fire(); }}
     >
       <Animated.View style={[fx.slideFill, { width: fill, backgroundColor: dark ? '#78350f' : C.amberBg }]} />
-      <Text style={[fx.slideText, { color: dark ? '#fde68a' : C.amberDark }]} numberOfLines={1}>{busy ? '' : `${label}  →`}</Text>
+      <Text style={[fx.slideText, { color: dark ? '#fde68a' : C.amberDark }]} numberOfLines={1}>{busy ? '' : `${tr(label)}  →`}</Text>
       <Animated.View {...pan.panHandlers} style={[fx.knob, { backgroundColor: accent, transform: [{ translateX: x }] }]}>
         {busy ? <ActivityIndicator color={C.navy} /> : <Text style={fx.knobArrow}>»</Text>}
       </Animated.View>
@@ -150,15 +150,15 @@ export function ActionCard({ tone = 'plain', title, text, left, actions = [], on
       <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
         {left || null}
         <View style={{ flex: 1 }}>
-          <Text style={[fx.actionTitle, tone !== 'plain' && { color: fg }]}>{title}</Text>
-          {text ? <Text style={fx.actionText}>{text}</Text> : null}
+          <Text style={[fx.actionTitle, tone !== 'plain' && { color: fg }]}>{tr(title)}</Text>
+          {text ? <Text style={fx.actionText}>{tr(text)}</Text> : null}
         </View>
       </View>
       {actions.length ? (
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
           {actions.map((a) => (
             <Pressable key={a.label} onPress={a.onPress} style={({ pressed }) => [fx.actionBtn, a.primary ? { backgroundColor: tone === 'warn' ? C.amber : C.primary, flex: 1 } : { borderWidth: 1, borderColor: border }, pressed && { opacity: 0.8 }]}>
-              <Text style={[fx.actionBtnText, { color: a.primary ? (tone === 'warn' ? C.navy : C.primaryFg) : C.text }]}>{a.label}</Text>
+              <Text style={[fx.actionBtnText, { color: a.primary ? (tone === 'warn' ? C.navy : C.primaryFg) : C.text }]}>{tr(a.label)}</Text>
             </Pressable>
           ))}
         </View>
@@ -176,7 +176,7 @@ export function Stat({ value, label, style }) {
   return (
     <View style={[fx.stat, style]}>
       <Text style={fx.statValue} numberOfLines={1}>{value}</Text>
-      <Text style={fx.statLabel} numberOfLines={2}>{label}</Text>
+      <Text style={fx.statLabel} numberOfLines={2}>{tr(label)}</Text>
     </View>
   );
 }
