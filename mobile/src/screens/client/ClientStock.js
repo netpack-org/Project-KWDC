@@ -13,7 +13,7 @@ const TRUCKS = [
   { value: 'MEDIUM_PICKUP', label: 'Pickup' }, { value: 'SIX_WHEELER', label: '6-wheeler' }, { value: 'TEN_WHEELER', label: '10-wheeler' },
 ];
 const QR_MODES = [{ value: 'BOX', label: 'Sticker on every box' }, { value: 'LOT', label: 'One QR for the lot' }];
-const STEPS = [['EXPECTED', 'Expected'], ['ON_TRUCK', 'On truck'], ['IN_STORAGE', 'In storage'], ['ON_HOLD', 'On hold'], ['GONE_OUT', 'Gone out']];
+const STEPS = [['EXPECTED', 'Registered'], ['ON_TRUCK', 'On truck'], ['IN_STORAGE', 'In storage'], ['ON_HOLD', 'On hold'], ['GONE_OUT', 'Gone out']];
 const INS_COLOR = { INSURED: 'green', PARTLY: 'amber', NOT_INSURED: 'red', LAPSED: 'red', AFTER_CHECKIN: 'blue', NO_VALUE: 'amber' };
 
 const num = (v) => { const n = parseFloat(String(v || '').replace(/,/g, '')); return Number.isFinite(n) ? n : undefined; };
@@ -99,7 +99,7 @@ function Journey({ at }) {
       {STEPS.map(([k, label], i) => (
         <View key={k} style={{ flex: 1 }}>
           <View style={{ height: 5, borderRadius: 3, backgroundColor: i <= idx ? (i === idx ? C.primary : C.green) : C.border }} />
-          <Text style={{ fontSize: 9, marginTop: 2, color: i === idx ? C.text : C.muted, fontWeight: i === idx ? '800' : '500' }} numberOfLines={1}>{label}</Text>
+          <Text style={{ fontSize: 9, marginTop: 2, color: i === idx ? C.text : C.muted, fontWeight: i === idx ? '800' : '500' }} numberOfLines={1}>{tr(label)}</Text>
         </View>
       ))}
     </View>
@@ -116,6 +116,53 @@ function InsuranceBadge({ ins }) {
   );
 }
 
+/* ---------------- Bringing goods in: 1 Register stock > 2 Insurance > 3 Send goods in ---------------- */
+const wordsOf = (w) => ((w && w.items) || []).map((i) => `${i.quantity} ${i.item_name}`).join(', ').slice(0, 300);
+
+/** Opens Insurance with the amount already filled in; after the request it leads on to Send goods in. */
+function openInsurance(push, w, warehouseId, onDone) {
+  const ask = (w && w.suggested_cover) || {};
+  push('Insurance', { title: 'Insurance', prefillWarehouseId: (w && w.warehouse_id) || warehouseId, prefillValue: ask.value_npr, prefillQty: ask.quantity,
+    prefillSummary: wordsOf(w), nextSendIn: !!w, onDone });
+}
+
+function StepButton({ n, title, note, state, onPress }) {
+  const col = state === 'todo' ? [C.amberBg, C.amber] : state === 'done' ? [C.greenBg, C.green] : [C.card, C.border];
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={tr(title)}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 14, borderWidth: 1.5, borderColor: col[1], backgroundColor: col[0], opacity: pressed ? 0.8 : 1 })}>
+      <View style={{ width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: state === 'done' ? C.green : C.primary }}>
+        <Text style={{ color: state === 'done' ? '#ffffff' : C.primaryFg, fontWeight: '900' }}>{state === 'done' ? '✓' : n}</Text>
+      </View>
+      <View style={{ flex: 1 }}>
+        <P style={{ fontWeight: '800' }}>{title}</P>
+        {note ? <Muted>{note}</Muted> : null}
+      </View>
+      <Text style={{ color: C.muted, fontSize: 18, fontWeight: '800' }}>›</Text>
+    </Pressable>
+  );
+}
+
+function InboundSteps({ waiting, bookings, reload }) {
+  const { push } = useApp();
+  const list = waiting || [];
+  const count = list.reduce((a, w) => a + w.items.length, 0);
+  const value = list.reduce((a, w) => a + w.registered_value_npr, 0);
+  const short = list.find((w) => w.insurance.needs_first_insurance_request) || list.find((w) => w.suggested_cover.needed);
+  const must = !!(short && short.insurance.needs_first_insurance_request);
+  return (
+    <View style={{ gap: 8, marginBottom: 12 }}>
+      <StepButton n="1" title="Register stock" state={count ? 'done' : 'todo'} note={count ? `${count} registered · ${money(value)}` : 'Write what you want to store. Stickers are made at once.'}
+        onPress={() => push('RegisterStock', { title: 'Register stock', onDone: reload })} />
+      <StepButton n="2" title="Insurance" state={!count ? 'idle' : short ? 'todo' : 'done'}
+        note={!count ? 'The amount is worked out from your registered stock.' : must ? 'Needed before your first goods come in.' : short ? 'Your cover is lower than your stock.' : 'Your stock is covered.'}
+        onPress={() => openInsurance(push, short || list[0], bookings[0] && bookings[0].warehouse_id, reload)} />
+      <StepButton n="3" title="Send goods in" state={count && !must ? 'todo' : 'idle'} note={count ? 'Choose the registered goods and the truck.' : 'Register stock first.'}
+        onPress={() => push('Inbound', { title: 'Send goods in', warehouseId: list[0] && list[0].warehouse_id, onDone: reload })} />
+    </View>
+  );
+}
+
 /* ---------------- Stock tab (home) ---------------- */
 const FILTERS = [{ value: 'all', label: 'All' }, { value: 'IN_STORAGE', label: 'In storage' }, { value: 'COMING', label: 'Coming in' }, { value: 'ON_HOLD', label: 'Going out' }];
 
@@ -124,13 +171,14 @@ export function StockTab() {
   const inv = useInventory();
   const passes = useLoad(() => get('/api/incharge/my-gate-passes'));
   const problems = useLoad(() => get('/api/incharge/discrepancies'));
+  const waiting = useLoad(() => get('/api/warehouses/stock/registered'));
   const [qr, setQr] = useState(null);
   const [filter, setFilter] = useState('all');
   const items = (inv.data && inv.data.items) || [];
   const sum = (inv.data && inv.data.summary) || {};
   const bookings = (inv.data && inv.data.active_bookings) || [];
   const openPasses = (passes.data || []).filter((g) => g.status === 'PENDING');
-  const reload = () => Promise.all([inv.reload(), passes.reload(), problems.reload()]);
+  const reload = () => Promise.all([inv.reload(), passes.reload(), problems.reload(), waiting.reload()]);
   const openProblems = (problems.data || []).filter((d) => d.status === 'OPEN');
   const insByWh = {};
   items.forEach((it) => { if (it.warehouse_insurance) insByWh[it.warehouse_title] = it.warehouse_insurance; });
@@ -144,9 +192,10 @@ export function StockTab() {
   return (
     <Screen onRefresh={reload} refreshing={inv.loading}>
       {!bookings.length && !inv.loading ? <Banner kind="info">Book warehouse space first. Then you can store stock here.</Banner> : null}
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Button style={{ flex: 1 }} kind="amber" title="⬇ Send goods in" onPress={() => push('Inbound', { title: 'Send goods in', onDone: reload })} />
+      <InboundSteps waiting={waiting.data && waiting.data.warehouses} bookings={bookings} reload={reload} />
+      <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
         <Button style={{ flex: 1 }} title="⬆ Send goods out" onPress={() => push('Dispatch', { title: 'Send goods out', onDone: reload })} />
+        <Button style={{ flex: 1 }} kind="light" title="Stock statement" onPress={() => push('StockStatement', { title: 'Stock statement' })} />
       </View>
 
       {Object.keys(insByWh).map((w) => {
@@ -201,7 +250,7 @@ export function StockTab() {
 
       <Section title="My stock">
         <Choice value={filter} onChange={setFilter} options={FILTERS} />
-        <LoadState q={inv} empty={!shown.length} emptyText={items.length ? 'Nothing in this list.' : 'No stock yet. Tap “Send goods in”.'} />
+        <LoadState q={inv} empty={!shown.length} emptyText={items.length ? 'Nothing in this list.' : 'No stock yet. Tap “Register stock”.'} />
         {shown.map((it) => (
           <Card key={it.id} onPress={() => push('StockLabels', { title: it.item_name, item: it, onDone: reload })}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
@@ -234,8 +283,7 @@ export function StockTab() {
   );
 }
 
-/* The old "Add stock entry" now goes through Send goods in (one form makes the stock and the gate pass). */
-export function AddStock(props) { return <Inbound {...props} />; }
+export function AddStock(props) { return <RegisterStock {...props} />; }
 
 /* ---------------- Report a problem (damaged / missing / extra) ---------------- */
 export function ReportProblem({ stockItemId, code, onDone }) {
@@ -332,6 +380,7 @@ export function StockLabels({ item, onDone }) {
         {d.missing ? <Row label="Missing" value={d.missing} /> : null}
         {d.damaged ? <Row label="Damaged" value={d.damaged} /> : null}
         {d.unit_value_npr ? <Row label="Value of one unit" value={money(d.unit_value_npr)} /> : null}
+        <Button small kind="light" title="Stock statement" onPress={() => push('StockStatement', { title: 'Stock statement', stockItemId: item.id })} />
       </Card>
 
       <Card>
@@ -444,40 +493,103 @@ function AddressPicker({ onPick }) {
   );
 }
 
-/* ---------------- Send goods in: one form makes the stock + the gate pass ---------------- */
+/* ---------------- Step 1: Register stock (no truck yet) ---------------- */
 const newLine = () => ({ key: String(Math.random()), item_name: '', quantity: '', unit_value_npr: '', unit_type: 'CARTOON', qr_mode: 'BOX' });
 
-export function Inbound({ onDone }) {
-  const { pop, push, session } = useApp();
+export function RegisterStock({ warehouseId, onDone }) {
+  const { pop, push } = useApp();
   const inv = useInventory();
   const bookings = (inv.data && inv.data.active_bookings) || [];
   const [bid, setBid] = useState(null);
-  const b = bookings.find((x) => x.booking_id === bid) || bookings[0];
-  const cover = useLoad(() => (b ? get('/api/insurance/cover-status', { warehouse_id: b.warehouse_id }) : Promise.resolve(null)), [b && b.warehouse_id]);
+  const b = bookings.find((x) => x.booking_id === bid) || bookings.find((x) => x.warehouse_id === warehouseId) || bookings[0];
   const [lines, setLines] = useState([newLine()]);
-  const [mode, setMode] = useState('OWN');
-  const [t, setT] = useState({ vehicle_plate: '', driver_name: '', driver_phone: '', arriving: '', pickup_address: '', pickup_contact_phone: '',
-    truck: 'MINI_TRUCK', distance: '', expected_date: '', supplier_name: '', supplier_phone: '', supplier_address: '', notes: '', doc1: '', doc2: '' });
-  const setTk = (k) => (v) => setT((cur) => ({ ...cur, [k]: v }));
   const setLine = (key, k) => (v) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, [k]: v } : l)));
-  const cs = cover.data;
   const total = lines.reduce((a, l) => a + (int(l.quantity) || 0) * (num(l.unit_value_npr) || 0), 0);
-  const user = (session && session.user) || {};
 
-  async function submit() {
-    if (!b) return;
+  async function save() {
     const items = lines.filter((l) => l.item_name.trim() || l.quantity);
     if (!items.length) return Alert.alert('Add goods', 'Add at least one item.');
     if (items.some((l) => !l.item_name.trim() || !int(l.quantity) || !num(l.unit_value_npr))) {
       return Alert.alert('Missing', 'Every item needs a name, a quantity and the value of one unit (for insurance).');
     }
+    try {
+      const r = await post('/api/warehouses/stock/register', {
+        warehouse_id: b.warehouse_id, booking_id: b.booking_id,
+        items: items.map((l) => ({ item_name: l.item_name.trim(), quantity: int(l.quantity), unit_value_npr: num(l.unit_value_npr), unit_type: l.unit_type, qr_mode: l.qr_mode })),
+      });
+      if (onDone) onDone();
+      pop();
+      const sendIn = { text: 'Next: send goods in', onPress: () => push('Inbound', { title: 'Send goods in', warehouseId: b.warehouse_id, onDone }) };
+      const insure = { text: 'Next: insurance', onPress: () => openInsurance(push, { ...r, items: r.items }, b.warehouse_id, onDone) };
+      Alert.alert('Registered', r.message, r.next === 'INSURANCE' ? [{ text: 'Later' }, ...(r.insurance_required ? [] : [sendIn]), insure] : [{ text: 'Later' }, sendIn]);
+    } catch (e) { Alert.alert('Could not save', e.message); }
+  }
+
+  if (!bookings.length) {
+    return <Screen><LoadState q={inv} />{!inv.loading && <Banner kind="warn">You need an active warehouse booking first.</Banner>}</Screen>;
+  }
+  return (
+    <Screen onRefresh={inv.reload} refreshing={inv.loading}>
+      <Card>
+        <Choice label="Into which warehouse?" value={b.booking_id} onChange={setBid} options={bookings.map((x) => ({ value: x.booking_id, label: x.warehouse_title }))} />
+        <Muted>No truck needed yet. You can delete an entry until its truck arrives.</Muted>
+      </Card>
+      <Section title="What will you store?">
+        {lines.map((l, i) => (
+          <Card key={l.key}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <P style={{ fontWeight: '800' }}>{`Item ${i + 1}`}</P>
+              {lines.length > 1 ? <Button small kind="ghost" title="Remove" onPress={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} /> : null}
+            </View>
+            <Field label="Item name *" value={l.item_name} onChangeText={setLine(l.key, 'item_name')} autoCapitalize="sentences" placeholder="e.g. Wai Wai noodles" />
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Field style={{ flex: 1 }} label="How many *" value={l.quantity} onChangeText={setLine(l.key, 'quantity')} keyboardType="number-pad" />
+              <Field style={{ flex: 1 }} label="Value of one (Rs.) *" value={l.unit_value_npr} onChangeText={setLine(l.key, 'unit_value_npr')} keyboardType="numeric" />
+            </View>
+            <Choice label="Packed as" value={l.unit_type} onChange={setLine(l.key, 'unit_type')} options={UNIT_TYPES} />
+            <Choice label="QR stickers" value={l.qr_mode} onChange={setLine(l.key, 'qr_mode')} options={QR_MODES} />
+            {l.qr_mode === 'LOT' ? <Muted>Good for sacks and bags: one QR, the in-charge counts them.</Muted> : null}
+          </Card>
+        ))}
+        <Button kind="light" title="+ Add another item" onPress={() => setLines((ls) => [...ls, newLine()])} />
+        {total ? <Muted style={{ marginTop: 6 }}>{`Total value ${money(total)}`}</Muted> : null}
+      </Section>
+      <Button kind="amber" title="Register stock" onPress={save} />
+    </Screen>
+  );
+}
+
+/* ---------------- Step 3: Send goods in: registered goods + a truck = the gate pass ---------------- */
+export function Inbound({ warehouseId, onDone }) {
+  const { pop, push, session } = useApp();
+  const inv = useInventory();
+  const bookings = (inv.data && inv.data.active_bookings) || [];
+  const [bid, setBid] = useState(null);
+  const b = bookings.find((x) => x.booking_id === bid) || bookings.find((x) => x.warehouse_id === warehouseId) || bookings[0];
+  const cover = useLoad(() => (b ? get('/api/insurance/cover-status', { warehouse_id: b.warehouse_id }) : Promise.resolve(null)), [b && b.warehouse_id]);
+  const waiting = useLoad(() => get('/api/warehouses/stock/registered'));
+  const w = ((waiting.data && waiting.data.warehouses) || []).find((x) => b && x.warehouse_id === b.warehouse_id);
+  const ready = (w && w.items) || [];
+  const [off, setOff] = useState({});   // everything registered goes, unless it is unticked
+  const picked = ready.filter((i) => !off[i.stock_item_id]);
+  const [mode, setMode] = useState('OWN');
+  const [t, setT] = useState({ vehicle_plate: '', driver_name: '', driver_phone: '', arriving: '', pickup_address: '', pickup_contact_phone: '',
+    truck: 'MINI_TRUCK', distance: '', expected_date: '', supplier_name: '', supplier_phone: '', supplier_address: '', notes: '', doc1: '', doc2: '' });
+  const setTk = (k) => (v) => setT((cur) => ({ ...cur, [k]: v }));
+  const cs = cover.data;
+  const total = picked.reduce((a, i) => a + i.value_npr, 0);
+  const user = (session && session.user) || {};
+
+  async function submit() {
+    if (!b) return;
+    if (!picked.length) return Alert.alert('Add goods', 'Tick at least one registered item.');
     if (mode === 'OWN' && (!t.vehicle_plate.trim() || !t.driver_name.trim())) return Alert.alert('Truck', 'Enter the truck number and the driver name.');
     if (mode === 'KTM' && !t.pickup_address.trim()) return Alert.alert('Pickup', 'Where should the truck pick up the goods?');
     try {
       const docs = [['Invoice', t.doc1], ['Challan', t.doc2]].filter(([, u]) => u).map(([name, url]) => ({ name, url }));
       const r = await post('/api/warehouses/send-in', {
         warehouse_id: b.warehouse_id, booking_id: b.booking_id,
-        items: items.map((l) => ({ item_name: l.item_name.trim(), quantity: int(l.quantity), unit_value_npr: num(l.unit_value_npr), unit_type: l.unit_type, qr_mode: l.qr_mode })),
+        items: picked.map((i) => ({ stock_item_id: i.stock_item_id, use_registered: true, quantity: i.quantity })),
         truck: {
           mode, vehicle_plate: t.vehicle_plate.trim() || undefined, driver_name: t.driver_name.trim() || undefined,
           driver_phone: t.driver_phone.trim() || undefined, arriving: t.arriving.trim() || undefined,
@@ -513,13 +625,13 @@ export function Inbound({ onDone }) {
     return <Screen><LoadState q={inv} />{!inv.loading && <Banner kind="warn">You need an active warehouse booking first.</Banner>}</Screen>;
   }
   return (
-    <Screen onRefresh={() => Promise.all([inv.reload(), cover.reload()])} refreshing={inv.loading}>
+    <Screen onRefresh={() => Promise.all([inv.reload(), cover.reload(), waiting.reload()])} refreshing={inv.loading}>
       <Card>
         <Choice label="Into which warehouse?" value={b.booking_id} onChange={setBid} options={bookings.map((x) => ({ value: x.booking_id, label: x.warehouse_title }))} />
         {cs && cs.needs_first_insurance_request ? (
           <View>
             <Banner kind="error">Stock insurance is needed before your first goods come into this warehouse. Send a request first — you can pay for it later.</Banner>
-            <Button kind="amber" title="Request insurance" onPress={() => push('Insurance', { title: 'Insurance', prefillWarehouseId: b.warehouse_id, onDone: cover.reload })} />
+            <Button kind="amber" title="Request insurance" onPress={() => { pop(); openInsurance(push, w, b.warehouse_id, onDone); }} />
           </View>
         ) : null}
         {cs && cs.has_insurance_request ? <Muted>{`Insured: ${money(cs.covered_value_npr)} — stored now: ${money(cs.stored_value_npr)}`}</Muted> : null}
@@ -528,26 +640,24 @@ export function Inbound({ onDone }) {
       {cs && !cs.needs_first_insurance_request ? (
         <View>
           <Section title="What is coming?">
-            {lines.map((l, i) => (
-              <Card key={l.key}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <P style={{ fontWeight: '800' }}>{`Item ${i + 1}`}</P>
-                  {lines.length > 1 ? <Button small kind="ghost" title="Remove" onPress={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} /> : null}
-                </View>
-                <Field label="Item name *" value={l.item_name} onChangeText={setLine(l.key, 'item_name')} autoCapitalize="sentences" placeholder="e.g. Wai Wai noodles" />
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  <Field style={{ flex: 1 }} label="How many *" value={l.quantity} onChangeText={setLine(l.key, 'quantity')} keyboardType="number-pad" />
-                  <Field style={{ flex: 1 }} label="Value of one (Rs.) *" value={l.unit_value_npr} onChangeText={setLine(l.key, 'unit_value_npr')} keyboardType="numeric" />
-                </View>
-                <Choice label="Packed as" value={l.unit_type} onChange={setLine(l.key, 'unit_type')} options={UNIT_TYPES} />
-                <Choice label="QR stickers" value={l.qr_mode} onChange={setLine(l.key, 'qr_mode')} options={QR_MODES} />
-                {l.qr_mode === 'LOT' ? <Muted>Good for sacks and bags: one QR, the in-charge counts them.</Muted> : null}
-              </Card>
-            ))}
-            <Button kind="light" title="+ Add another item" onPress={() => setLines((ls) => [...ls, newLine()])} />
+            <LoadState q={waiting} empty={!ready.length} emptyText="Nothing registered for this warehouse yet. Register stock first." />
+            {ready.map((i) => {
+              const on = !off[i.stock_item_id];
+              return (
+                <Card key={i.stock_item_id} onPress={() => setOff((o) => ({ ...o, [i.stock_item_id]: on }))} style={on ? { borderColor: C.green, borderWidth: 1.5 } : { opacity: 0.6 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+                    <P style={{ fontWeight: '800', flex: 1 }}>{`${on ? '☑' : '☐'}  ${i.item_name}`}</P>
+                    <P style={{ fontWeight: '800' }}>{i.quantity}</P>
+                  </View>
+                  <Muted>{`${i.sku_code} · ${money(i.value_npr)}`}</Muted>
+                </Card>
+              );
+            })}
+            <Button kind="light" title="+ Register more stock" onPress={() => { pop(); push('RegisterStock', { title: 'Register stock', warehouseId: b.warehouse_id, onDone }); }} />
             {total ? <Muted style={{ marginTop: 6 }}>{`Total value ${money(total)}${cs && cs.covered_value_npr ? ` · your cover ${money(cs.covered_value_npr)}` : ''}`}</Muted> : null}
           </Section>
 
+          {ready.length ? (
           <Card>
             <Choice label="Which truck?" value={mode} onChange={setMode} options={[{ value: 'OWN', label: 'My own truck' }, { value: 'KTM', label: 'KTM-WDC truck' }, { value: 'ASSIST', label: 'Ask the in-charge' }]} />
             {mode === 'OWN' ? (
@@ -580,6 +690,7 @@ export function Inbound({ onDone }) {
             )}
             <Button kind="amber" title={mode === 'OWN' ? 'Make gate pass + stickers' : mode === 'KTM' ? 'Next: pick a truck' : 'Send to the in-charge'} onPress={submit} />
           </Card>
+          ) : null}
         </View>
       ) : null}
     </Screen>

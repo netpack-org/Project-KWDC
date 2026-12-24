@@ -619,7 +619,8 @@ def process_existing_gate_pass(
         related_id=gp.id,
     )
     db.commit()
-    return {"message": f"Gate pass GP-2083-{gp.id:04d} marked COMPLETED.", "status": gp.status}
+    from backend.services.stock_rules import stock_now
+    return {"message": f"Gate pass GP-2083-{gp.id:04d} marked COMPLETED. {stock_now(db, gp)}".strip(), "status": gp.status}
 
 
 @router.get("/my-logs")

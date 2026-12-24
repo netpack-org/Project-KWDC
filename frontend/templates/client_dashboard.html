@@ -99,9 +99,17 @@
           <span id="badgeScheduleReqCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
         </button>
 
-        <button type="button" onclick="switchTab('operations')" id="nav-operations" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
-          <span class="flex items-center gap-2.5"><i data-lucide="boxes" class="w-4 h-4"></i> <span>Inventory, Gate &amp; Insurance</span></span>
+        <button type="button" onclick="switchTab('inventory')" id="nav-stock" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+          <span class="flex items-center gap-2.5"><i data-lucide="boxes" class="w-4 h-4"></i> <span>My Stock</span></span>
           <span id="badgeInventoryCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
+        </button>
+
+        <button type="button" onclick="switchTab('insurance')" id="nav-insurance" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium transition text-slate-600">
+          <i data-lucide="shield-check" class="w-4 h-4"></i> <span>Stock Insurance</span>
+        </button>
+
+        <button type="button" onclick="switchTab('gatepass')" id="nav-gatepass" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium transition text-slate-600">
+          <i data-lucide="qr-code" class="w-4 h-4"></i> <span>Gate Passes</span>
         </button>
 
         <button type="button" onclick="switchTab('calculator')" id="nav-calculator" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium transition text-slate-600">
@@ -479,48 +487,26 @@
               <div>
                 <h3 class="text-base font-bold text-navy flex items-center gap-2">
                   <i data-lucide="layers" class="w-5 h-5 text-purple-600"></i>
-                  <span>Inventory, Stock Insurance &amp; Digital Gate Operations</span>
+                  <span>My Stock</span>
                 </h3>
-                <p class="text-xs text-slate-500 mt-0.5">Unified 3-step inbound workflow: Log Stock Details &rarr; Insurance Verification &rarr; Multi-Vehicle Inbound Gate Pass.</p>
+                <p class="text-xs text-slate-500 mt-0.5">Bring goods in: 1. Register stock &rarr; 2. Insurance &rarr; 3. Send goods in.</p>
               </div>
               <div class="flex flex-wrap items-center gap-2">
                 <button type="button" onclick="setOperationsSubTab('stock')" id="op-tab-stock" class="px-3.5 py-2 rounded-xl bg-navy text-white text-xs font-bold shadow-xs flex items-center gap-1.5">
-                  <i data-lucide="boxes" class="w-3.5 h-3.5"></i> 1. Stored Inventory &amp; SKUs
+                  <i data-lucide="boxes" class="w-3.5 h-3.5"></i> Stock list
                 </button>
                 <button type="button" onclick="setOperationsSubTab('insurance')" id="op-tab-insurance" class="px-3.5 py-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 text-xs font-bold flex items-center gap-1.5">
-                  <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-600"></i> 2. Cargo &amp; Stock Insurance
+                  <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-600"></i> Insurance
                   <span id="badgeInsuranceCount" class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-mono">0</span>
                 </button>
                 <button type="button" onclick="setOperationsSubTab('gatepass')" id="op-tab-gatepass" class="px-3.5 py-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 text-xs font-bold flex items-center gap-1.5">
-                  <i data-lucide="qr-code" class="w-3.5 h-3.5 text-indigo-600"></i> 3. Digital Gate Passes
+                  <i data-lucide="qr-code" class="w-3.5 h-3.5 text-indigo-600"></i> Gate passes
                 </button>
               </div>
             </div>
 
-            <!-- Interactive 3-Step Flow Progress Indicator -->
-            <div id="inwardFlowBanner" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-              <div id="flowStepCard1" onclick="setOperationsSubTab('stock')" class="cursor-pointer p-3 rounded-xl border-2 border-navy bg-slate-50 flex items-center gap-2.5">
-                <span class="w-6 h-6 rounded-full bg-navy text-white font-bold grid place-items-center text-[11px] shrink-0">1</span>
-                <div>
-                  <p class="font-bold text-navy">Stock &amp; Packing List</p>
-                  <p class="text-[10px] text-slate-500">Fill SKU details, Whole Space / Bay-Rack &amp; docs</p>
-                </div>
-              </div>
-              <div id="flowStepCard2" onclick="setOperationsSubTab('insurance')" class="cursor-pointer p-3 rounded-xl border border-slate-200 bg-white flex items-center gap-2.5">
-                <span class="w-6 h-6 rounded-full bg-emerald-600 text-white font-bold grid place-items-center text-[11px] shrink-0">2</span>
-                <div>
-                  <p class="font-bold text-navy">Proceed with Insurance</p>
-                  <p class="text-[10px] text-slate-500">1st stock insurance (or skip if already insured)</p>
-                </div>
-              </div>
-              <div id="flowStepCard3" onclick="setOperationsSubTab('gatepass')" class="cursor-pointer p-3 rounded-xl border border-slate-200 bg-white flex items-center gap-2.5">
-                <span class="w-6 h-6 rounded-full bg-indigo-600 text-white font-bold grid place-items-center text-[11px] shrink-0">3</span>
-                <div>
-                  <p class="font-bold text-navy">Inbound Gate Pass</p>
-                  <p class="text-[10px] text-slate-500">Issue pass for 1 or multiple delivery vehicles</p>
-                </div>
-              </div>
-            </div>
+            <!-- The three connected buttons: Register stock, Insurance, Send goods in (filled by KStock.renderSteps) -->
+            <div id="inboundSteps" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs"></div>
           </div>
 
           <!-- Sub-Panel A: Stored Inventory & SKUs -->
@@ -528,11 +514,14 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
               <div>
                 <h4 class="text-sm font-bold text-navy">My stock</h4>
-                <p class="text-xs text-slate-500 mt-0.5">One form brings goods in (stock + gate pass + QR stickers together). A wrong entry can be deleted until its truck arrives; after that, use Report a problem.</p>
+                <p class="text-xs text-slate-500 mt-0.5">Register stock first; it moves to In storage when the in-charge checks it in. A wrong entry can be deleted until its truck arrives; after that, use Report a problem.</p>
               </div>
               <div class="flex flex-wrap items-center gap-2">
-<button type="button" onclick="KStock.openSendIn(reloadStockViews)" class="px-4 py-2 rounded-xl bg-amber hover:bg-orange-400 text-navy text-xs font-black shadow flex items-center gap-1.5 transition">
-                  <i data-lucide="arrow-down-to-line" class="w-4 h-4"></i> Send goods in
+<button type="button" onclick="KStock.openRegister(reloadStockViews)" class="px-4 py-2 rounded-xl bg-amber hover:bg-orange-400 text-navy text-xs font-black shadow flex items-center gap-1.5 transition">
+                  <i data-lucide="plus" class="w-4 h-4"></i> Register stock
+                </button>
+                <button type="button" onclick="KStock.openStatement()" class="px-4 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-navy text-xs font-black flex items-center gap-1.5 transition">
+                  <i data-lucide="scroll-text" class="w-4 h-4"></i> Stock statement
                 </button>
                 <button type="button" onclick="KStock.openSendOut(null, reloadStockViews)" class="px-4 py-2 rounded-xl bg-navy hover:bg-slate-800 text-white text-xs font-black shadow flex items-center gap-1.5 transition">
                   <i data-lucide="arrow-up-from-line" class="w-4 h-4 text-amber-400"></i> Send goods out
@@ -625,16 +614,17 @@
                   <p class="text-xs text-slate-500 mt-0.5">Submit insurance for your stock before inbound dock pass issuance. Policy pricing is bound with licensed underwriters during review.</p>
                 </div>
                 <button type="button" id="btnAlreadyInsuredContinue" onclick="continueAfterInsuranceToGatePass()" class="hidden px-3.5 py-2 rounded-xl border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-bold transition flex items-center gap-1.5">
-                  <span>Already Insured — Continue to Gate Pass</span>
+                  <span>Already insured — send goods in</span>
                   <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
                 </button>
               </div>
 
+              <div id="stepInsFromStock" class="hidden p-3 rounded-xl bg-emerald-50 text-emerald-900 text-xs"></div>
               <form onsubmit="submitInlineInsuranceStep(event)" class="space-y-3 text-xs">
                 <div class="grid sm:grid-cols-3 gap-3">
                   <div>
                     <label class="block font-bold text-navy mb-1">Storage Facility *</label>
-                    <select id="stepInsWarehouseId" required onchange="refreshAlreadyInsuredButton()" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-medium"></select>
+                    <select id="stepInsWarehouseId" required onchange="refreshAlreadyInsuredButton(); fillInsuranceFromStock()" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-medium"></select>
                   </div>
                   <div>
                     <label class="block font-bold text-navy mb-1">Commodity Classification *</label>
@@ -642,7 +632,7 @@
                   </div>
                   <div>
                     <label class="block font-bold text-navy mb-1">Declared Valuation (NPR) *</label>
-                    <input type="number" id="stepInsValuation" required min="10000" step="1000" value="1000000" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono bg-white">
+                    <input type="number" id="stepInsValuation" required min="1" step="any" value="" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono bg-white">
                   </div>
                 </div>
                 <div class="grid sm:grid-cols-2 gap-3">
@@ -1175,7 +1165,11 @@
       <i data-lucide="calculator" class="w-5 h-5"></i>
       <span class="mt-0.5" data-i18n="mob_calc">Calc</span>
     </button>
-    <button onclick="switchTab('operations')" id="mob-operations" class="flex flex-col items-center justify-center w-full h-full hover:text-white">
+    <button onclick="switchTab('inventory')" id="mob-stock" class="flex flex-col items-center justify-center w-full h-full hover:text-white">
+      <i data-lucide="boxes" class="w-5 h-5"></i>
+      <span class="mt-0.5">Stock</span>
+    </button>
+    <button onclick="switchTab('gatepass')" id="mob-gatepass" class="flex flex-col items-center justify-center w-full h-full hover:text-white">
       <i data-lucide="qr-code" class="w-5 h-5"></i>
       <span class="mt-0.5" data-i18n="mob_gatepass">Ops / Gate</span>
     </button>
@@ -2566,6 +2560,31 @@
       lucide.createIcons();
     }
 
+    function paintNav(id, on) {
+      const nav = document.getElementById('nav-' + id);
+      const mob = document.getElementById('mob-' + id);
+      if (nav) {
+        ['text-white', 'bg-white/10'].forEach(c => nav.classList.toggle(c, on));
+        ['text-slate-300', 'hover:bg-white/5'].forEach(c => nav.classList.toggle(c, !on));
+      }
+      if (mob) {
+        mob.classList.toggle('text-amber-400', on);
+        mob.classList.toggle('hover:text-white', !on);
+      }
+    }
+
+    // Step 2 opens the insurance form with the amount worked out from the registered stock
+    function openStockInsurance(whId) {
+      insuranceForWarehouse = whId || null;
+      if (document.getElementById('view-operations').classList.contains('hidden')) switchTab('insurance');
+      else setOperationsSubTab('insurance');
+    }
+    let insuranceForWarehouse = null;
+    function renderInboundSteps() {
+      KStock.onInsurance(openStockInsurance);
+      KStock.renderSteps(document.getElementById('inboundSteps'), reloadStockViews);
+    }
+
     function setOperationsSubTab(subTab) {
       currentOpSubTab = subTab;
       ['stock', 'insurance', 'gatepass'].forEach(st => {
@@ -2582,17 +2601,8 @@
           }
         }
       });
-      const stepMap = { stock: 'flowStepCard1', insurance: 'flowStepCard2', gatepass: 'flowStepCard3' };
-      Object.entries(stepMap).forEach(([k, cardId]) => {
-        const card = document.getElementById(cardId);
-        if (card) {
-          card.classList.toggle('border-2', k === subTab);
-          card.classList.toggle('border-navy', k === subTab);
-          card.classList.toggle('bg-slate-50', k === subTab);
-          card.classList.toggle('border', k !== subTab);
-          card.classList.toggle('border-slate-200', k !== subTab);
-        }
-      });
+      ['stock', 'insurance', 'gatepass'].forEach(st => paintNav(st, st === subTab));
+      renderInboundSteps();
       if (subTab === 'stock') loadClientInventory();
       if (subTab === 'insurance') { loadClientInsurance(); populateStepInsuranceSelect(); }
       if (subTab === 'gatepass') loadClientGatePasses();
@@ -2609,28 +2619,10 @@
 
       ['catalog', 'bookings', 'schedule-request', 'operations', 'calculator', 'equipment', 'invoices', 'notifications', 'pickup-dispatch', 'pickup-drop'].forEach(id => {
         const view = document.getElementById('view-' + id);
-        const nav = document.getElementById('nav-' + id);
-        const mob = document.getElementById('mob-' + id);
         if (view) view.classList.toggle('hidden', id !== resolvedTab);
-        if (nav) {
-          if (id === resolvedTab) {
-            nav.classList.add('text-white', 'bg-white/10');
-            nav.classList.remove('text-slate-300', 'hover:bg-white/5');
-          } else {
-            nav.classList.remove('text-white', 'bg-white/10');
-            nav.classList.add('text-slate-300', 'hover:bg-white/5');
-          }
-        }
-        if (mob) {
-          if (id === resolvedTab) {
-            mob.classList.add('text-amber-400');
-            mob.classList.remove('hover:text-white');
-          } else {
-            mob.classList.remove('text-amber-400');
-            mob.classList.add('hover:text-white');
-          }
-        }
+        paintNav(id, id === resolvedTab);
       });
+      if (resolvedTab !== 'operations') ['stock', 'insurance', 'gatepass'].forEach(st => paintNav(st, false));
       if (window.innerWidth < 1024) toggleDrawer(false);
 
       if (resolvedTab === 'catalog') loadCatalog();
@@ -3866,6 +3858,7 @@
     // Stored Inventory, Whole Space Option, Edit/Delete Lock & Lease Lifecycle
     // -------------------------------------------------------------
     function reloadStockViews() {
+      renderInboundSteps();
       loadClientInventory();
       if (typeof loadClientGatePasses === 'function') loadClientGatePasses();
       if (typeof loadInboundAssistRequests === 'function') loadInboundAssistRequests();
@@ -3911,7 +3904,7 @@
 
         const items = inventoryItemsCache;
         if (items.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="6" class="p-8 text-center text-slate-400 font-sans">No stock yet. Click "Send goods in" above.</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="6" class="p-8 text-center text-slate-400 font-sans">No stock yet. Click "Register stock" above.</td></tr>';
         } else {
           tbody.innerHTML = items.map(it => {
             const u = (it.sample_units && it.sample_units[0]) ? it.sample_units[0] : {};
@@ -3947,6 +3940,7 @@
                 <td class="p-3.5 text-right">
                   <div class="inline-flex flex-wrap items-center justify-end gap-1.5">
                     <button type="button" onclick="KStock.openJourney(${it.id}, reloadStockViews)" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-navy font-bold text-[11px]">Details</button>
+                    <button type="button" onclick="KStock.openStatement({ stock_item_id: ${it.id} })" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-navy font-bold text-[11px]">Statement</button>
                     ${it.can_delete ? `
                       <button type="button" onclick="deleteStockEntry(${it.id}, '${escapeHtml(it.sku_code)}')" class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold text-[11px]">Delete</button>
                     ` : `
@@ -5200,21 +5194,48 @@
       const sel = document.getElementById('stepInsWarehouseId');
       if (!sel) return;
       sel.innerHTML = contractedWarehouseOptions();
-      if (lastLoggedStockBatch && lastLoggedStockBatch.warehouse_id) sel.value = lastLoggedStockBatch.warehouse_id;
+      const want = insuranceForWarehouse || (lastLoggedStockBatch && lastLoggedStockBatch.warehouse_id);
+      if (want) sel.value = want;
+      insuranceForWarehouse = null;
       refreshAlreadyInsuredButton();
+      fillInsuranceFromStock();
+    }
+
+    let suggestedInsuranceQty = null;
+    async function fillInsuranceFromStock() {
+      const whId = parseInt(document.getElementById('stepInsWarehouseId')?.value || '0');
+      const note = document.getElementById('stepInsFromStock');
+      const val = document.getElementById('stepInsValuation');
+      const man = document.getElementById('stepInsManifest');
+      suggestedInsuranceQty = null;
+      note.classList.add('hidden');
+      if (!whId) return;
+      try {
+        const res = await fetch('/api/warehouses/stock/registered?warehouse_id=' + whId, { headers: getAuthHeaders() });
+        if (!res.ok) return;
+        const w = ((await res.json()).warehouses || [])[0];
+        if (parseInt(document.getElementById('stepInsWarehouseId').value) !== whId) return;
+        if (!w || !w.suggested_cover.needed) { val.value = ''; man.value = ''; return; }
+        val.value = Math.ceil(w.suggested_cover.value_npr);
+        man.value = w.items.map(i => `${i.quantity} ${i.item_name}`).join(', ').slice(0, 500);
+        suggestedInsuranceQty = w.suggested_cover.quantity || null;
+        note.textContent = `Worked out from your stock: Rs. ${Number(w.suggested_cover.value_npr).toLocaleString('en-IN')} needs cover (stored + registered goods, less what is already insured). You can change it.`;
+        note.classList.remove('hidden');
+      } catch (e) { /* the form can still be filled by hand */ }
     }
 
     function refreshAlreadyInsuredButton() {
       const whId = parseInt(document.getElementById('stepInsWarehouseId')?.value || '0');
       const btn = document.getElementById('btnAlreadyInsuredContinue');
       if (!btn) return;
-      const hasIns = insuredWarehouseIds.has(whId) || insuredWarehouseIds.size > 0;
+      const hasIns = insuredWarehouseIds.has(whId);
       btn.classList.toggle('hidden', !hasIns);
     }
 
     function continueAfterInsuranceToGatePass() {
+      const whId = parseInt(document.getElementById('stepInsWarehouseId')?.value || '0');
       setOperationsSubTab('gatepass');
-      openMultiVehicleGatePassModal('INWARD');
+      KStock.openSendIn(reloadStockViews, whId || undefined);
     }
 
     async function submitInlineInsuranceStep(e) {
@@ -5228,6 +5249,7 @@
         declared_valuation_npr: parseFloat(document.getElementById('stepInsValuation').value),
         stock_manifest_summary: document.getElementById('stepInsManifest').value.trim(),
         manifest_summary: document.getElementById('stepInsManifest').value.trim(),
+        covered_quantity: suggestedInsuranceQty || undefined,
         invoice_document_ref: document.getElementById('stepInsDocUrl')?.value.trim() || undefined
       };
       try {
@@ -5239,7 +5261,7 @@
         const data = await res.json();
         if (res.ok) {
           insuredWarehouseIds.add(whId);
-          showToast(`Insurance submitted (${data.policy_number}). Proceeding to Inbound Gate Pass!`);
+          showToast(`Insurance submitted (${data.policy_number}). Next: send the goods in.`);
           await loadClientInsurance();
           loadClientNotificationsCount();
           continueAfterInsuranceToGatePass();
@@ -5964,7 +5986,7 @@
       lucide.createIcons();
     });
   </script>
-  <script src="/static/js/kwdc_stock_flow.js?v=20261214a"></script>
+  <script src="/static/js/kwdc_stock_flow.js?v=20261224a"></script>
   <script src="/static/js/kwdc_portal_ui.js?v=20261205b"></script>
   <script src="/static/js/kwdc_notify.js?v=20261206a"></script>
   <script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script>

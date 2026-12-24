@@ -9,7 +9,8 @@ import RateCards from './common/RateCards';
 import PickVehicle from './client/PickVehicle';
 import ClientHome from './client/ClientHome';
 import { SpaceMap, Track } from './client/ClientToday';
-import { AddStock, Dispatch, Inbound, ReportProblem, StockLabels } from './client/ClientStock';
+import StockStatement from './common/StockStatement';
+import { AddStock, Dispatch, Inbound, RegisterStock, ReportProblem, StockLabels } from './client/ClientStock';
 import { ChangeBooking, Contract, FeatureRequests, FindSpace, InsuranceClaim, SavedAddresses } from './client/ClientMore';
 import { BookEquipment, FreightDetail, Insurance, Invoices, NewFreight, WarehouseDetail } from './client/ClientForms';
 import OwnerHome, { NewListing } from './owner/OwnerHome';
@@ -41,6 +42,8 @@ export const SCREENS = {
   Insurance,
   Invoices,
   AddStock,
+  RegisterStock,
+  StockStatement,
   StockLabels,
   ReportProblem,
   Inbound,

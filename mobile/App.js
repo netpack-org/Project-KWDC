@@ -6,7 +6,7 @@ import { AppContext } from './src/context';
 import { translate } from './src/i18n';
 import { IS_OPS, APP_TITLE } from './src/config';
 import { clearSession, get, getLang, loadSession, saveSession, setLangStored, setUnauthorizedHandler, getApiBaseUrl } from './src/api/client';
-import { Avatar, Button, C, H2, Muted, applyScheme, setKitLang, themed } from './src/ui/kit';
+import { Avatar, Button, C, H2, Muted, applyScheme, setKitLang, tr, themed } from './src/ui/kit';
 import { SCREENS, homeFor, roleLabel } from './src/screens/registry';
 import { onNotificationTap, registerPush } from './src/notify';
 import { useAppUpdate } from './src/updates';
@@ -136,7 +136,7 @@ function Root() {
       <View style={{ flex: 1 }}>
         <View style={styles.subHeader}>
           <Pressable onPress={pop} hitSlop={12} style={styles.backBtn}><Text style={styles.backText}>‹ {translate(lang, 'back')}</Text></Pressable>
-          <Text style={styles.subTitle} numberOfLines={1}>{top.props.title || ''}</Text>
+          <Text style={styles.subTitle} numberOfLines={1}>{tr(top.props.title || '')}</Text>
         </View>
         {Comp ? <Comp {...top.props} /> : <Muted>Screen not found.</Muted>}
       </View>

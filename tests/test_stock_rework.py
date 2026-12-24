@@ -51,7 +51,7 @@ def test_send_in_delete_receive_send_out_problem_and_health():
     bad = client.post("/api/warehouses/send-in", headers=cli_hdr, json={
         "warehouse_id": wh, "truck": {"mode": "OWN", "vehicle_plate": "BA 1 PA 1", "driver_name": "Ram"},
         "items": [{"item_name": "Tea", "quantity": 3}]})
-    assert bad.status_code == 422, bad.text
+    assert bad.status_code == 400 and "value" in bad.json()["detail"], bad.text
     ins = client.post("/api/insurance/request", headers=cli_hdr, json={
         "warehouse_id": wh, "commodity_type": "Groceries", "declared_valuation_npr": 50000,
         "covered_quantity": 1000, "stock_manifest_summary": "Tea and rice"})

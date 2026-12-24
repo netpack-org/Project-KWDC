@@ -5,6 +5,7 @@ import {
   Badge, Banner, Button, C, Card, Choice, Field, FormModal, H2, LoadState, Muted, P, Row, Screen, confirm, useLoad,
 } from '../../ui/kit';
 import QrScanner from '../../ui/QrScanner';
+import StockStatement from '../common/StockStatement';
 import { siteId } from './inchargeUtil';
 
 export default function InchargeStock({ site, picker }) {
@@ -13,10 +14,10 @@ export default function InchargeStock({ site, picker }) {
     <View style={{ flex: 1 }}>
       <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
         <Choice value={mode} onChange={setMode} options={[
-          { value: 'dock', label: 'Check arrivals' }, { value: 'count', label: 'Count a bay' }, { value: 'map', label: 'Bay map' },
+          { value: 'dock', label: 'Check arrivals' }, { value: 'count', label: 'Count a bay' }, { value: 'map', label: 'Bay map' }, { value: 'statement', label: 'Stock statement' },
         ]} />
       </View>
-      {mode === 'dock' ? <DockCheck /> : mode === 'count' ? <BayCount site={site} picker={picker} /> : <BayMap site={site} picker={picker} />}
+      {mode === 'statement' ? <StockStatement /> : mode === 'dock' ? <DockCheck /> : mode === 'count' ? <BayCount site={site} picker={picker} /> : <BayMap site={site} picker={picker} />}
     </View>
   );
 }

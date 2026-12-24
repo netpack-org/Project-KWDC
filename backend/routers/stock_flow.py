@@ -121,11 +121,12 @@ def delete_stock_entry(db: Session, item: StockItem, actor: User) -> dict:
 # ---------------------------------------------------------------------------------------------
 class SendInItem(BaseModel):
     stock_item_id: Optional[int] = None       # add more of an entry that is not on a pass yet
+    use_registered: bool = False              # send in goods registered earlier (Register stock), as they are
     item_name: Optional[str] = None
     category: Optional[str] = "General Merchandise"
     unit_type: InventoryUnitType = InventoryUnitType.CARTOON
     quantity: int = Field(..., gt=0)
-    unit_value_npr: float = Field(..., gt=0)  # needed so insurance cover can be worked out
+    unit_value_npr: Optional[float] = Field(None, gt=0)  # needed so insurance cover can be worked out
     qr_mode: str = "BOX"                      # BOX or LOT
     gross_weight_kg: Optional[float] = 25.0
     bay_code: Optional[str] = None
@@ -180,20 +181,32 @@ def send_goods_in(payload: SendIn, current_user: User = Depends(require_roles(CL
     wh = db.query(Warehouse).filter(Warehouse.id == payload.warehouse_id).first()
     if not wh:
         raise HTTPException(status_code=404, detail="Warehouse not found.")
+    waiting = {s.id: s for s in registered_items(db, current_user.id, wh.id)}
     for it in payload.items:
+        if it.use_registered:
+            reg = waiting.get(it.stock_item_id)
+            if not reg:
+                raise HTTPException(status_code=409, detail="That registered item is already on a gate pass, or was not found. Pull down to refresh.")
+            it.quantity = int(reg.expected_quantity or 0)
+            it.unit_value_npr = float(reg.unit_value_npr or 0) or it.unit_value_npr
+            continue
         if not it.stock_item_id and len((it.item_name or "").strip()) < 2:
             raise HTTPException(status_code=400, detail="Give every item a name.")
+        if not it.unit_value_npr:
+            raise HTTPException(status_code=400, detail="Enter the value of one unit for every item (needed for insurance).")
         if (it.qr_mode or "BOX").upper() not in ("BOX", "LOT"):
             raise HTTPException(status_code=400, detail="Sticker type must be BOX (every box) or LOT (one per lot).")
 
     total_qty = sum(int(i.quantity) for i in payload.items)
-    total_value = round(sum(int(i.quantity) * float(i.unit_value_npr) for i in payload.items), 2)
+    total_value = round(sum(int(i.quantity) * float(i.unit_value_npr or 0) for i in payload.items), 2)
     insurance_warning = check_inbound(db, current_user.id, wh.id, total_qty, total_value)  # 409 for a first inbound with no insurance
 
     made, created_ids = [], []
     try:
         for it in payload.items:
-            if it.stock_item_id:
+            if it.use_registered:
+                item = waiting[it.stock_item_id]
+            elif it.stock_item_id:
                 item = db.query(StockItem).filter(StockItem.id == it.stock_item_id, StockItem.client_id == current_user.id,
                                                   StockItem.warehouse_id == wh.id).first()
                 if not item:
@@ -576,6 +589,10 @@ def incharge_finish_loading(pass_id: int, payload: FinishLoadingIn = FinishLoadi
                                f"Your goods on {_tok(gp.id)} are loaded on truck {gp.vehicle_plate}. The guard will let it out.",
                                "GATE_PASS", gp.id)
     db.commit()
+    from backend.services.stock_rules import stock_now
+    now = stock_now(db, gp)
+    if now and isinstance(res, dict):
+        res["message"] = f"{res.get('message') or 'Loading finished.'} {now}"
     return res
 
 
@@ -620,3 +637,236 @@ def stock_health_fix(payload: FixIn = FixIn(), current_user: User = Depends(requ
     left = db.query(StockItem).filter((StockItem.units_version.is_(None)) | (StockItem.units_version < 1)).count()
     return {"message": f"{done} stock entr{'y' if done == 1 else 'ies'} moved to the new rules" + (f"; {left} left, run again." if left else "."),
             "done": done, "left": left, "boxes_fixed": changed}
+
+
+# ---------------------------------------------------------------------------------------------
+# Step 1 of bringing goods in: register stock (2026-12-19)
+# Register stock -> Insurance (worked out from the registered value) -> Send goods in (pick a truck).
+# Registered goods wait as EXPECTED with their stickers ready; they are not on any gate pass yet.
+# ---------------------------------------------------------------------------------------------
+OPEN_ASSIST = ("REQUESTED", "ACCEPTED")
+
+
+def _assist_item_ids(db: Session, client_id: int) -> set:
+    ids = set()
+    for r in db.query(InboundAssistRequest).filter(InboundAssistRequest.client_id == client_id,
+                                                   InboundAssistRequest.status.in_(OPEN_ASSIST),
+                                                   InboundAssistRequest.stock_item_ids_json.isnot(None)).all():
+        try:
+            ids.update(int(i) for i in json.loads(r.stock_item_ids_json or "[]"))
+        except Exception:
+            pass
+    return ids
+
+
+def registered_items(db: Session, client_id: int, warehouse_id: Optional[int] = None) -> list:
+    """Stock the client registered that is not on a truck / gate pass yet."""
+    from backend.routers.warehouses import _get_stock_lock_info
+    q = db.query(StockItem).filter(StockItem.client_id == client_id, StockItem.expected_quantity > 0)
+    if warehouse_id:
+        q = q.filter(StockItem.warehouse_id == warehouse_id)
+    busy = _assist_item_ids(db, client_id)
+    return [s for s in q.order_by(StockItem.id.asc()).all()
+            if s.id not in busy and not _get_stock_lock_info(db, s)["has_active_lock"]]
+
+
+def registered_totals(db: Session, client_id: int, warehouse_id: int) -> dict:
+    rows = registered_items(db, client_id, warehouse_id)
+    qty = sum(int(s.expected_quantity or 0) for s in rows)
+    value = round(sum(int(s.expected_quantity or 0) * float(s.unit_value_npr or 0) for s in rows), 2)
+    return {"registered_items": len(rows), "registered_quantity": qty, "registered_value_npr": value}
+
+
+def suggested_cover(cover: dict, reg_qty: int, reg_value: float) -> dict:
+    """How much more insurance to ask for: stored + registered goods, less what is already covered.
+    `cover` is cover_status() called with the registered goods as the extra."""
+    value = max(0.0, float(cover["stored_value_npr"] or 0) - float(cover["covered_value_npr"] or 0))
+    known = cover["covered_quantity"] is not None
+    qty = max(0, int(cover["stored_quantity"] or 0) - int(cover["covered_quantity"] or 0)) if known or not cover["has_insurance_request"] else 0
+    if value <= 0 and qty <= 0:
+        return {"needed": False, "value_npr": 0, "quantity": 0}
+    return {"needed": True, "value_npr": round(value or reg_value, 2), "quantity": qty or reg_qty}
+
+
+class RegisterIn(BaseModel):
+    warehouse_id: int
+    booking_id: Optional[int] = None
+    items: List[SendInItem] = Field(..., min_length=1, max_length=30)
+
+
+@router.post("/api/warehouses/stock/register")
+def register_stock(payload: RegisterIn, current_user: User = Depends(require_roles(CLIENT)), db: Session = Depends(get_db)):
+    from backend.routers.warehouses import log_client_inventory_stock
+    from backend.schemas import StockItemCreate
+    from backend.services.insurance_cover import cover_status
+
+    wh = db.query(Warehouse).filter(Warehouse.id == payload.warehouse_id).first()
+    if not wh:
+        raise HTTPException(status_code=404, detail="Warehouse not found.")
+    for it in payload.items:
+        if len((it.item_name or "").strip()) < 2:
+            raise HTTPException(status_code=400, detail="Give every item a name.")
+        if not it.unit_value_npr:
+            raise HTTPException(status_code=400, detail="Enter the value of one unit for every item (needed for insurance).")
+        if (it.qr_mode or "BOX").upper() not in ("BOX", "LOT"):
+            raise HTTPException(status_code=400, detail="Sticker type must be BOX (every box) or LOT (one per lot).")
+    created = []
+    try:
+        for it in payload.items:
+            res = log_client_inventory_stock(StockItemCreate(
+                warehouse_id=wh.id, booking_id=payload.booking_id, item_name=it.item_name.strip(), category=it.category,
+                unit_type=it.unit_type, quantity=int(it.quantity), gross_weight_kg=it.gross_weight_kg or 25.0,
+                bay_code=_clean(it.bay_code), unit_value_npr=it.unit_value_npr, qr_mode=(it.qr_mode or "BOX").upper(),
+            ), current_user=current_user, db=db)
+            created.append(db.query(StockItem).filter(StockItem.id == res["stock_item_id"]).first())
+    except Exception:
+        db.rollback()
+        for item in created:
+            db.query(StockMovementLog).filter(StockMovementLog.stock_item_id == item.id).delete()
+            db.query(InventoryUnit).filter(InventoryUnit.stock_item_id == item.id).delete()
+            db.delete(item)
+        db.commit()
+        raise
+
+    reg = registered_totals(db, current_user.id, wh.id)
+    cover = cover_status(db, current_user.id, wh.id, reg["registered_quantity"], reg["registered_value_npr"])
+    ask = suggested_cover(cover, reg["registered_quantity"], reg["registered_value_npr"])
+    needs_insurance = bool(cover["needs_first_insurance_request"] or ask["needed"])
+    names = ", ".join(f"{int(i.expected_quantity or 0)} {i.item_name}" for i in created)[:300]
+    return {
+        "message": f"Registered: {names}. Stickers are ready. "
+                   + ("Next: insurance for these goods." if needs_insurance else "Next: send the goods in."),
+        "items": [{"stock_item_id": i.id, "sku_code": i.sku_code, "item_name": i.item_name, "quantity": int(i.expected_quantity or 0),
+                   "qr_mode": getattr(i, "qr_mode", "BOX")} for i in created],
+        "warehouse_id": wh.id, **reg,
+        "insurance": cover, "suggested_cover": ask,
+        "insurance_required": bool(cover["needs_first_insurance_request"]),
+        "next": "INSURANCE" if needs_insurance else "SEND_IN",
+    }
+
+
+@router.get("/api/warehouses/stock/registered")
+def list_registered(warehouse_id: Optional[int] = None, current_user: User = Depends(require_roles(CLIENT)),
+                    db: Session = Depends(get_db)):
+    """Registered goods waiting for a truck, per warehouse, with the insurance position."""
+    from backend.services.insurance_cover import cover_status
+    rows = registered_items(db, current_user.id, warehouse_id)
+    out = {}
+    for s in rows:
+        w = out.setdefault(s.warehouse_id, {"warehouse_id": s.warehouse_id,
+                                            "warehouse_title": s.warehouse.title if s.warehouse else f"Warehouse #{s.warehouse_id}",
+                                            "items": []})
+        w["items"].append({"stock_item_id": s.id, "sku_code": s.sku_code, "item_name": s.item_name,
+                           "quantity": int(s.expected_quantity or 0), "unit_type": s.unit_type.value if hasattr(s.unit_type, "value") else str(s.unit_type),
+                           "unit_value_npr": float(s.unit_value_npr or 0), "value_npr": round(int(s.expected_quantity or 0) * float(s.unit_value_npr or 0), 2),
+                           "qr_mode": getattr(s, "qr_mode", None) or "BOX"})
+    for w in out.values():
+        qty = sum(i["quantity"] for i in w["items"])
+        value = round(sum(i["value_npr"] for i in w["items"]), 2)
+        cover = cover_status(db, current_user.id, w["warehouse_id"], qty, value)
+        w.update({"registered_quantity": qty, "registered_value_npr": value, "insurance": cover,
+                  "suggested_cover": suggested_cover(cover, qty, value)})
+    return {"warehouses": list(out.values())}
+
+
+# ---------------------------------------------------------------------------------------------
+# Stock statement: before -> +in / -out -> after for every check-in and every truck going out
+# The balance is the goods physically in the warehouse (free + on hold). It is worked out
+# backwards from today's numbers, so it always ends on what is really there now.
+# ---------------------------------------------------------------------------------------------
+IN_KINDS = ("INWARD_VERIFIED", "UNIT_CHECKED_IN")
+OUT_KINDS = ("OUTWARD_DISPATCHED",)
+FIX_KINDS = ("PROBLEM_APPROVED",)
+KIND_LABEL = {"INWARD_VERIFIED": "In", "UNIT_CHECKED_IN": "In", "OUTWARD_DISPATCHED": "Out", "PROBLEM_APPROVED": "Correction"}
+
+
+def _day(s: Optional[str], end=False):
+    if not s:
+        return None
+    try:
+        d = datetime.strptime(s.strip()[:10], "%Y-%m-%d")
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Dates must look like 2026-12-19.")
+    return d.replace(hour=23, minute=59, second=59) if end else d
+
+
+def _physical_moves(db: Session, item_ids: list) -> dict:
+    out = {i: [] for i in item_ids}
+    for m in (db.query(StockMovementLog).filter(StockMovementLog.stock_item_id.in_(item_ids or [-1]),
+                                                StockMovementLog.movement_type.in_(IN_KINDS + OUT_KINDS + FIX_KINDS),
+                                                StockMovementLog.quantity_delta != 0)
+              .order_by(StockMovementLog.created_at.asc(), StockMovementLog.id.asc()).all()):
+        out[m.stock_item_id].append(m)
+    return out
+
+
+def item_statement(item: StockItem, moves: list, d_from=None, d_to=None) -> dict:
+    now_qty = int(item.total_quantity or 0) + int(item.reserved_quantity or 0)
+    bal, lines = now_qty, []
+    for m in reversed(moves):
+        after = bal
+        before = after - int(m.quantity_delta)
+        lines.append({"id": m.id, "date": m.created_at.strftime("%Y-%m-%d %H:%M") if m.created_at else "",
+                      "kind": KIND_LABEL.get(m.movement_type, "Change"), "before": before,
+                      "in": int(m.quantity_delta) if m.quantity_delta > 0 else 0,
+                      "out": -int(m.quantity_delta) if m.quantity_delta < 0 else 0, "after": after,
+                      "gate_pass": _tok(m.gate_pass_id) if m.gate_pass_id else None, "note": m.remarks or "",
+                      "_at": m.created_at})
+        bal = before
+    lines.reverse()
+    in_period = [ln for ln in lines if (not d_from or (ln["_at"] and ln["_at"] >= d_from)) and (not d_to or (ln["_at"] and ln["_at"] <= d_to))]
+    after_from = [ln for ln in lines if not d_from or (ln["_at"] and ln["_at"] >= d_from)]
+    opening = after_from[0]["before"] if after_from else now_qty
+    after_to = [ln for ln in lines if d_to and ln["_at"] and ln["_at"] > d_to]
+    closing = after_to[0]["before"] if after_to else now_qty
+    for ln in lines:
+        ln.pop("_at", None)
+    unit = item.unit_type.value if hasattr(item.unit_type, "value") else str(item.unit_type)
+    return {"stock_item_id": item.id, "sku_code": item.sku_code, "item_name": item.item_name, "unit_type": unit,
+            "warehouse_id": item.warehouse_id, "warehouse_title": item.warehouse.title if item.warehouse else "",
+            "client_id": item.client_id, "opening": opening, "total_in": sum(ln["in"] for ln in in_period),
+            "total_out": sum(ln["out"] for ln in in_period), "closing": closing, "now_in_warehouse": now_qty,
+            "on_hold": int(item.reserved_quantity or 0), "free_to_send_out": int(item.total_quantity or 0),
+            "coming_in": int(item.expected_quantity or 0), "unit_value_npr": float(item.unit_value_npr or 0),
+            "starts_at_zero": bal == 0, "lines": in_period}
+
+
+@router.get("/api/stock/statement")
+def stock_statement(warehouse_id: Optional[int] = None, client_id: Optional[int] = None, stock_item_id: Optional[int] = None,
+                    date_from: Optional[str] = None, date_to: Optional[str] = None,
+                    current_user: User = Depends(require_user), db: Session = Depends(get_db)):
+    """Stock statement per item: opening, every check-in and truck out (before / +in / -out / after), closing.
+    Clients see their own goods, in-charges their warehouses, admin everything."""
+    role = current_user.role
+    if role not in (UserRole.COMMERCIAL_CLIENT, UserRole.WAREHOUSE_INCHARGE, UserRole.SUPERADMIN):
+        raise HTTPException(status_code=403, detail="Stock statements are for clients, in-charges and admin.")
+    q = db.query(StockItem)
+    if role == UserRole.COMMERCIAL_CLIENT:
+        q = q.filter(StockItem.client_id == current_user.id)
+    elif role == UserRole.WAREHOUSE_INCHARGE:
+        from backend.routers.incharge import incharge_site_ids
+        q = q.filter(StockItem.warehouse_id.in_(incharge_site_ids(db, current_user) or [-1]))
+    if client_id and role != UserRole.COMMERCIAL_CLIENT:
+        q = q.filter(StockItem.client_id == client_id)
+    if warehouse_id:
+        q = q.filter(StockItem.warehouse_id == warehouse_id)
+    if stock_item_id:
+        q = q.filter(StockItem.id == stock_item_id)
+    d_from, d_to = _day(date_from), _day(date_to, end=True)
+    rows = q.order_by(StockItem.warehouse_id.asc(), StockItem.item_name.asc()).limit(501).all()
+    more, rows = len(rows) > 500, rows[:500]
+    moves = _physical_moves(db, [s.id for s in rows])
+    items = [item_statement(s, moves[s.id], d_from, d_to) for s in rows]
+    if stock_item_id and not items:
+        raise HTTPException(status_code=404, detail="Stock entry not found.")
+    if not (stock_item_id or date_from or date_to):  # leave out entries that never had goods in and have none coming
+        items = [i for i in items if i["lines"] or i["now_in_warehouse"] or i["coming_in"]]
+    clients = {}
+    for c in db.query(User).filter(User.id.in_({i["client_id"] for i in items} or {-1})).all():
+        clients[c.id] = c.company_name or c.full_name
+    for i in items:
+        i["client_name"] = clients.get(i["client_id"], "")
+    return {"date_from": date_from, "date_to": date_to, "items": items, "more": more,
+            "totals": {"opening": sum(i["opening"] for i in items), "in": sum(i["total_in"] for i in items),
+                       "out": sum(i["total_out"] for i in items), "closing": sum(i["closing"] for i in items),
+                       "value_now_npr": round(sum(i["now_in_warehouse"] * i["unit_value_npr"] for i in items), 2)}}

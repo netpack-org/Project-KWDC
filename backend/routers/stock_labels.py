@@ -6,6 +6,8 @@ Printable QR stickers and shareable gate-pass QR pictures (agreed 2026-12-08).
 - POST /api/labels/stock/{item_id}/boxes/{n}/reprint   new QR for one damaged sticker (old one stops working)
 - GET  /api/labels/gate-pass/{pass_id}.png      the gate pass QR as a picture
 - POST /api/labels/gate-pass/{pass_id}/link     link to send the driver (WhatsApp / Viber), valid until the pass expires
+- POST /api/labels/statement/link               short-lived link to download a stock statement (opens in Excel)
+- GET  /api/labels/statement.csv                the stock statement file behind that link
 
 Links carry a signed token `t` that only opens that one file; it cannot be used to sign in.
 """
@@ -329,3 +331,55 @@ def gate_pass_link(pass_id: int, request: Request, user: Optional[User] = Depend
     text = (f"KTM-WDC gate pass {stock_rules.token(gp.id)} ({'goods coming in' if inward else 'goods going out'}), "
             f"truck {gp.vehicle_plate or '-'}. Show this QR at the gate: {url}")
     return {"url": url, "share_text": text, "pass_token": stock_rules.token(gp.id)}
+
+
+# ------------------------------------------------------------------ stock statement download
+class StatementLinkIn(BaseModel):
+    warehouse_id: Optional[int] = None
+    client_id: Optional[int] = None
+    stock_item_id: Optional[int] = None
+    date_from: Optional[str] = None
+    date_to: Optional[str] = None
+
+
+def _cell(v):
+    """Names typed by people must not run as formulas when the file is opened in Excel."""
+    s = "" if v is None else str(v)
+    return "'" + s if isinstance(v, str) and s[:1] in ("=", "+", "-", "@", "\t", "\r") else s
+
+
+@router.post("/statement/link")
+def statement_link(payload: StatementLinkIn, request: Request, user: Optional[User] = Depends(get_current_user),
+                   db: Session = Depends(get_db)):
+    from backend.routers.stock_flow import stock_statement
+    if not user:
+        raise HTTPException(status_code=401, detail="Please sign in.")
+    q = payload.model_dump()
+    stock_statement(**q, current_user=user, db=db)  # same access rules and date checks as on screen
+    return {"url": f"{_base(request)}/api/labels/statement.csv?t={_sign('statement', user.id, 15, {'q': q})}"}
+
+
+@router.get("/statement.csv")
+def statement_csv(t: str, db: Session = Depends(get_db)):
+    import csv
+    from backend.routers.stock_flow import stock_statement
+    try:
+        d = jwt.decode(t, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+    except jwt.PyJWTError:
+        d = {}
+    user = db.query(User).filter(User.id == int(d.get("id", -1))).first() if d.get("dl") == "statement" else None
+    if not user or not user.is_active:
+        raise HTTPException(status_code=403, detail="This download link has expired. Please ask for a new one.")
+    st = stock_statement(**d["q"], current_user=user, db=db)
+    out = io.StringIO()
+    w = csv.writer(out)
+    w.writerow(["KTM-WDC stock statement", f"From {st['date_from'] or 'the start'}", f"To {st['date_to'] or 'today'}"])
+    w.writerow(["Warehouse", "Client", "Item", "Stock no.", "Unit", "Date (UTC)", "What", "Gate pass", "Before", "In", "Out", "After", "Note"])
+    for i in st["items"]:
+        head = [_cell(i["warehouse_title"]), _cell(i["client_name"]), _cell(i["item_name"]), _cell(i["sku_code"]), i["unit_type"]]
+        w.writerow(head + ["", "Opening", "", "", "", "", i["opening"], ""])
+        for ln in i["lines"]:
+            w.writerow(head + [ln["date"], ln["kind"], ln["gate_pass"] or "", ln["before"], ln["in"] or "", ln["out"] or "", ln["after"], _cell(ln["note"])])
+        w.writerow(head + ["", "Closing", "", "", i["total_in"], i["total_out"], i["closing"], ""])
+    return Response("\ufeff" + out.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": "attachment; filename=stock-statement.csv", "Cache-Control": "no-store"})

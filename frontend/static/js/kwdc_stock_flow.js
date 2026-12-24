@@ -69,7 +69,7 @@
   const inputCls = 'w-full px-3 py-2 rounded-lg border border-slate-300 focus:border-orange-500 focus:ring-2 focus:ring-orange-200 outline-none';
   const btnCls = 'px-4 py-2 rounded-xl font-bold text-sm transition';
   const label = (t) => `<label class="block text-xs font-bold text-slate-600 mb-1">${esc(t)}</label>`;
-  const STEPS = [['EXPECTED', 'Expected'], ['ON_TRUCK', 'On truck'], ['IN_STORAGE', 'In storage'], ['ON_HOLD', 'On hold'], ['GONE_OUT', 'Gone out']];
+  const STEPS = [['EXPECTED', 'Registered'], ['ON_TRUCK', 'On truck'], ['IN_STORAGE', 'In storage'], ['ON_HOLD', 'On hold'], ['GONE_OUT', 'Gone out']];
   const INS = { INSURED: 'bg-emerald-100 text-emerald-800', PARTLY: 'bg-orange-100 text-orange-900', NOT_INSURED: 'bg-red-100 text-red-800',
     LAPSED: 'bg-red-100 text-red-800', AFTER_CHECKIN: 'bg-sky-100 text-sky-800', NO_VALUE: 'bg-orange-100 text-orange-900' };
   const TRUCKS = [['TWO_WHEELER', 'Bike'], ['THREE_WHEELER', 'Tempo'], ['MINI_TRUCK', 'Mini truck'], ['MEDIUM_PICKUP', 'Pickup'], ['SIX_WHEELER', '6-wheeler'], ['TEN_WHEELER', '10-wheeler']];
@@ -92,22 +92,110 @@
     return `<span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-black ${INS[ins.state] || 'bg-slate-100 text-slate-700'}">🛡 ${esc(ins.label)}</span>`;
   }
 
-  /* ================= client: Send goods in ================= */
-  async function openSendIn(onDone) {
-    const body = open('Send goods in', '<p class="text-slate-500">Loading...</p>', true);
+  /* ================= client: 1 Register stock > 2 Insurance > 3 Send goods in ================= */
+  const bookingSelect = (bookings, whId) => `<select data-bk class="${inputCls}">${bookings.map((b, i) => `<option value="${b.booking_id}" data-wh="${b.warehouse_id}" ${whId && b.warehouse_id === whId && bookings.findIndex((x) => x.warehouse_id === whId) === i ? 'selected' : ''}>${esc(b.warehouse_title)}</option>`).join('')}</select>`;
+  let goInsurance = null;   // the page says how to open its insurance form: (warehouseId) => void
+
+  async function openRegister(onDone, whId) {
+    const body = open('Register stock', '<p class="text-slate-500">Loading...</p>', true);
     let inv;
     try { inv = await api('GET', '/api/warehouses/my-inventory'); } catch (e) { body.innerHTML = `<p class="text-red-600">${esc(e.message)}</p>`; return; }
     const bookings = inv.active_bookings || [];
     if (!bookings.length) { body.innerHTML = '<p class="text-orange-700 font-bold">You need an active warehouse booking first.</p>'; return; }
-    let lines = [{}];
+    const lines = [{}];
+    body.innerHTML = `
+      <div class="grid gap-3">
+        <p class="text-xs text-slate-500">Write what you want to store. No truck is needed yet, and the stickers are made at once. You can delete an entry until its truck arrives.</p>
+        <div>${label('Into which warehouse?')}${bookingSelect(bookings, whId)}</div>
+        <div data-lines class="grid gap-2"></div>
+        <button type="button" data-add class="${btnCls} bg-slate-100 hover:bg-slate-200 text-slate-800">+ Add another item</button>
+        <div data-total class="text-xs text-slate-500"></div>
+        <button type="button" data-go class="${btnCls} bg-orange-400 hover:bg-orange-300 text-slate-900 text-base py-3">Register stock</button>
+      </div>`;
+    const linesEl = body.querySelector('[data-lines]');
+    const drawLines = () => {
+      linesEl.innerHTML = lines.map((l, i) => `
+        <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 grid gap-2" data-line="${i}">
+          <div class="flex justify-between items-center"><span class="font-bold">Item ${i + 1}</span>${lines.length > 1 ? `<button type="button" data-rm="${i}" class="text-xs text-red-600 font-bold">Remove</button>` : ''}</div>
+          <input data-f="item_name" class="${inputCls}" placeholder="Item name, e.g. Wai Wai noodles" value="${esc(l.item_name || '')}">
+          <div class="grid grid-cols-2 gap-2">
+            <input data-f="quantity" class="${inputCls}" type="number" min="1" placeholder="How many" value="${esc(l.quantity || '')}">
+            <input data-f="unit_value_npr" class="${inputCls}" type="number" min="1" placeholder="Value of one (Rs.)" value="${esc(l.unit_value_npr || '')}">
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <select data-f="unit_type" class="${inputCls}">${[['CARTOON', 'Carton / box'], ['PALLET', 'Pallet'], ['CONTAINER', 'Container']].map(([v, t]) => `<option value="${v}" ${l.unit_type === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+            <select data-f="qr_mode" class="${inputCls}"><option value="BOX" ${l.qr_mode !== 'LOT' ? 'selected' : ''}>Sticker on every box</option><option value="LOT" ${l.qr_mode === 'LOT' ? 'selected' : ''}>One QR for the lot (sacks, bags)</option></select>
+          </div>
+        </div>`).join('');
+      linesEl.querySelectorAll('[data-f]').forEach((el) => el.addEventListener('input', () => {
+        const i = +el.closest('[data-line]').dataset.line; lines[i][el.dataset.f] = el.value; showTotal();
+      }));
+      linesEl.querySelectorAll('[data-rm]').forEach((b) => b.addEventListener('click', () => { lines.splice(+b.dataset.rm, 1); drawLines(); showTotal(); }));
+    };
+    const showTotal = () => {
+      const t = lines.reduce((a, l) => a + int(l.quantity) * num(l.unit_value_npr), 0);
+      body.querySelector('[data-total]').textContent = t ? `Total value ${money(t)}` : '';
+    };
+    body.querySelector('[data-add]').addEventListener('click', () => { lines.push({}); drawLines(); });
+    drawLines();
+    const goBtn = body.querySelector('[data-go]');
+    goBtn.addEventListener('click', () => busy(goBtn, async () => {
+      const items = lines.filter((l) => (l.item_name || '').trim() || l.quantity);
+      if (!items.length) throw new Error('Add at least one item.');
+      if (items.some((l) => !(l.item_name || '').trim() || !int(l.quantity) || !num(l.unit_value_npr))) throw new Error('Every item needs a name, a quantity and the value of one unit (for insurance).');
+      const opt = body.querySelector('[data-bk]').selectedOptions[0];
+      const r = await api('POST', '/api/warehouses/stock/register', {
+        warehouse_id: +opt.dataset.wh, booking_id: +opt.value,
+        items: items.map((l) => ({ item_name: l.item_name.trim(), quantity: int(l.quantity), unit_value_npr: num(l.unit_value_npr), unit_type: l.unit_type || 'CARTOON', qr_mode: l.qr_mode || 'BOX' })),
+      });
+      if (onDone) onDone();
+      const insureFirst = r.next === 'INSURANCE' && goInsurance;
+      doneScreen(r, onDone, 'Registered', [
+        ...(insureFirst ? [['Next: insurance', () => { close(); goInsurance(r.warehouse_id); }]] : []),
+        ...(r.insurance_required ? [] : [['Next: send goods in', () => openSendIn(onDone, r.warehouse_id)]]),
+      ]);
+    }));
+  }
+
+  /** The three connected buttons at the top of the client's stock pages. */
+  async function renderSteps(el, onDone) {
+    let list;
+    try { list = (await api('GET', '/api/warehouses/stock/registered')).warehouses; } catch (e) { el.innerHTML = `<p class="text-xs text-red-600">${esc(e.message)}</p>`; return; }
+    const count = list.reduce((a, w) => a + w.items.length, 0);
+    const value = list.reduce((a, w) => a + w.registered_value_npr, 0);
+    const short = list.find((w) => w.insurance.needs_first_insurance_request) || list.find((w) => w.suggested_cover.needed);
+    const must = !!(short && short.insurance.needs_first_insurance_request);
+    const step = (n, title, note, state) => `
+      <button type="button" data-step="${n}" class="text-left p-3 rounded-xl border-2 flex items-center gap-2.5 transition hover:shadow ${state === 'todo' ? 'border-orange-400 bg-orange-50' : state === 'done' ? 'border-emerald-300 bg-emerald-50' : 'border-slate-200 bg-white'}">
+        <span class="w-7 h-7 rounded-full ${state === 'done' ? 'bg-emerald-600' : 'bg-slate-900'} text-white font-bold grid place-items-center text-xs shrink-0">${state === 'done' ? '✓' : n}</span>
+        <span><b class="block text-slate-900">${title}</b><span class="block text-[11px] text-slate-600">${esc(note)}</span></span>
+      </button>`;
+    el.innerHTML = step(1, 'Register stock', count ? `${count} registered · ${money(value)}` : 'Write what you want to store', count ? 'done' : 'todo')
+      + step(2, 'Insurance', !count ? 'The amount is worked out from your registered stock' : must ? 'Needed before your first goods come in' : short ? 'Your cover is lower than your stock' : 'Your stock is covered', !count ? 'idle' : short ? 'todo' : 'done')
+      + step(3, 'Send goods in', count ? 'Choose the registered goods and the truck' : 'Register stock first', count && !must ? 'todo' : 'idle');
+    el.querySelector('[data-step="1"]').addEventListener('click', () => openRegister(onDone));
+    el.querySelector('[data-step="2"]').addEventListener('click', () => goInsurance && goInsurance((short || list[0] || {}).warehouse_id));
+    el.querySelector('[data-step="3"]').addEventListener('click', () => openSendIn(onDone, list[0] && list[0].warehouse_id));
+  }
+
+  async function openSendIn(onDone, whId) {
+    const body = open('Send goods in', '<p class="text-slate-500">Loading...</p>', true);
+    let inv;
+    let waiting;
+    try {
+      [inv, waiting] = await Promise.all([api('GET', '/api/warehouses/my-inventory'), api('GET', '/api/warehouses/stock/registered')]);
+    } catch (e) { body.innerHTML = `<p class="text-red-600">${esc(e.message)}</p>`; return; }
+    const bookings = inv.active_bookings || [];
+    if (!bookings.length) { body.innerHTML = '<p class="text-orange-700 font-bold">You need an active warehouse booking first.</p>'; return; }
+    const off = {};   // everything registered goes, unless it is unticked
     const draw = () => {
       body.innerHTML = `
         <div class="grid gap-3">
-          <div>${label('Into which warehouse?')}<select data-bk class="${inputCls}">${bookings.map((b) => `<option value="${b.booking_id}" data-wh="${b.warehouse_id}">${esc(b.warehouse_title)}</option>`).join('')}</select></div>
+          <div>${label('Into which warehouse?')}${bookingSelect(bookings, whId)}</div>
           <div data-cover class="text-xs"></div>
           <div class="font-black text-slate-800 mt-1">What is coming?</div>
           <div data-lines class="grid gap-2"></div>
-          <button type="button" data-add class="${btnCls} bg-slate-100 hover:bg-slate-200 text-slate-800">+ Add another item</button>
+          <button type="button" data-add class="${btnCls} bg-slate-100 hover:bg-slate-200 text-slate-800">+ Register more stock</button>
           <div data-total class="text-xs text-slate-500"></div>
           <div class="font-black text-slate-800 mt-1">Which truck?</div>
           <div class="flex flex-wrap gap-2" data-modes>
@@ -118,28 +206,26 @@
           <button type="button" data-go class="${btnCls} bg-orange-400 hover:bg-orange-300 text-slate-900 text-base py-3">Make gate pass + stickers</button>
         </div>`;
       const linesEl = body.querySelector('[data-lines]');
-      const drawLines = () => {
-        linesEl.innerHTML = lines.map((l, i) => `
-          <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 grid gap-2" data-line="${i}">
-            <div class="flex justify-between items-center"><span class="font-bold">Item ${i + 1}</span>${lines.length > 1 ? `<button type="button" data-rm="${i}" class="text-xs text-red-600 font-bold">Remove</button>` : ''}</div>
-            <input data-f="item_name" class="${inputCls}" placeholder="Item name, e.g. Wai Wai noodles" value="${esc(l.item_name || '')}">
-            <div class="grid grid-cols-2 gap-2">
-              <input data-f="quantity" class="${inputCls}" type="number" min="1" placeholder="How many" value="${esc(l.quantity || '')}">
-              <input data-f="unit_value_npr" class="${inputCls}" type="number" min="1" placeholder="Value of one (Rs.)" value="${esc(l.unit_value_npr || '')}">
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-              <select data-f="unit_type" class="${inputCls}">${[['CARTOON', 'Carton / box'], ['PALLET', 'Pallet'], ['CONTAINER', 'Container']].map(([v, t]) => `<option value="${v}" ${l.unit_type === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
-              <select data-f="qr_mode" class="${inputCls}"><option value="BOX" ${l.qr_mode !== 'LOT' ? 'selected' : ''}>Sticker on every box</option><option value="LOT" ${l.qr_mode === 'LOT' ? 'selected' : ''}>One QR for the lot (sacks, bags)</option></select>
-            </div>
-          </div>`).join('');
-        linesEl.querySelectorAll('[data-f]').forEach((el) => el.addEventListener('input', () => {
-          const i = +el.closest('[data-line]').dataset.line; lines[i][el.dataset.f] = el.value; showTotal();
-        }));
-        linesEl.querySelectorAll('[data-rm]').forEach((b) => b.addEventListener('click', () => { lines.splice(+b.dataset.rm, 1); drawLines(); showTotal(); }));
+      const bkSel = body.querySelector('[data-bk]');
+      const ready = () => {
+        const wh = +bkSel.selectedOptions[0].dataset.wh;
+        return (waiting.warehouses.find((w) => w.warehouse_id === wh) || { items: [] }).items;
       };
+      const picked = () => ready().filter((x) => !off[x.stock_item_id]);
       const showTotal = () => {
-        const t = lines.reduce((a, l) => a + int(l.quantity) * num(l.unit_value_npr), 0);
+        const t = picked().reduce((a, x) => a + x.value_npr, 0);
         body.querySelector('[data-total]').textContent = t ? `Total value ${money(t)}` : '';
+      };
+      const drawLines = () => {
+        const list = ready();
+        linesEl.innerHTML = list.length ? list.map((x) => `
+          <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
+            <input type="checkbox" data-pick="${x.stock_item_id}" ${off[x.stock_item_id] ? '' : 'checked'} class="w-4 h-4">
+            <span class="flex-1"><b>${esc(x.item_name)}</b> <span class="block text-xs text-slate-500">${esc(x.sku_code)} · ${money(x.value_npr)}</span></span>
+            <b>${x.quantity}</b>
+          </label>`).join('') : '<p class="p-3 rounded-xl bg-orange-50 text-orange-900 font-bold">Nothing registered for this warehouse yet. Register stock first.</p>';
+        linesEl.querySelectorAll('[data-pick]').forEach((el) => el.addEventListener('change', () => { off[+el.dataset.pick] = !el.checked; showTotal(); }));
+        showTotal();
       };
       const truckEl = body.querySelector('[data-truck]');
       const goBtn = body.querySelector('[data-go]');
@@ -162,14 +248,15 @@
           <textarea data-t="notes" class="${inputCls}" placeholder="Note for the in-charge"></textarea>`;
       };
       const coverEl = body.querySelector('[data-cover]');
-      const bkSel = body.querySelector('[data-bk]');
       const loadCover = async () => {
         const wh = bkSel.selectedOptions[0].dataset.wh;
         coverEl.innerHTML = '';
         try {
           const c = await api('GET', `/api/insurance/cover-status?warehouse_id=${wh}`);
           if (c.needs_first_insurance_request) {
-            coverEl.innerHTML = '<div class="p-3 rounded-xl bg-red-50 text-red-800 font-bold">Stock insurance is needed before your first goods come into this warehouse. Send an insurance request first (you can pay later).</div>';
+            coverEl.innerHTML = '<div class="p-3 rounded-xl bg-red-50 text-red-800 font-bold">Stock insurance is needed before your first goods come into this warehouse. Send an insurance request first (you can pay later).' + (goInsurance ? '<br><button type="button" data-ins class="mt-2 px-3 py-1.5 rounded-lg bg-red-700 text-white">Request insurance</button>' : '') + '</div>';
+            const insBtn = coverEl.querySelector('[data-ins]');
+            if (insBtn) insBtn.addEventListener('click', () => { close(); goInsurance(+wh); });
             goBtn.disabled = true; goBtn.classList.add('opacity-50');
           } else {
             goBtn.disabled = false; goBtn.classList.remove('opacity-50');
@@ -178,15 +265,14 @@
           }
         } catch (e) { /* cover check is advice only */ }
       };
-      bkSel.addEventListener('change', loadCover);
-      body.querySelector('[data-add]').addEventListener('click', () => { lines.push({}); drawLines(); });
+      bkSel.addEventListener('change', () => { loadCover(); drawLines(); });
+      body.querySelector('[data-add]').addEventListener('click', () => openRegister(onDone, +bkSel.selectedOptions[0].dataset.wh));
       body.querySelectorAll('input[name=ksMode]').forEach((r) => r.addEventListener('change', drawTruck));
       drawLines(); drawTruck(); loadCover();
 
       goBtn.addEventListener('click', () => busy(goBtn, async () => {
-        const items = lines.filter((l) => (l.item_name || '').trim() || l.quantity);
-        if (!items.length) throw new Error('Add at least one item.');
-        if (items.some((l) => !(l.item_name || '').trim() || !int(l.quantity) || !num(l.unit_value_npr))) throw new Error('Every item needs a name, a quantity and the value of one unit (for insurance).');
+        const items = picked();
+        if (!items.length) throw new Error('Tick at least one registered item.');
         const m = body.querySelector('input[name=ksMode]:checked').value;
         const tv = {};
         truckEl.querySelectorAll('[data-t]').forEach((el) => { tv[el.dataset.t] = el.value.trim(); });
@@ -195,7 +281,7 @@
         const opt = bkSel.selectedOptions[0];
         const r = await api('POST', '/api/warehouses/send-in', {
           warehouse_id: +opt.dataset.wh, booking_id: +opt.value,
-          items: items.map((l) => ({ item_name: l.item_name.trim(), quantity: int(l.quantity), unit_value_npr: num(l.unit_value_npr), unit_type: l.unit_type || 'CARTOON', qr_mode: l.qr_mode || 'BOX' })),
+          items: items.map((x) => ({ stock_item_id: x.stock_item_id, use_registered: true, quantity: x.quantity })),
           truck: { mode: m, vehicle_plate: tv.vehicle_plate || undefined, driver_name: tv.driver_name || undefined, driver_phone: tv.driver_phone || undefined,
             arriving: tv.arriving || undefined, supplier_name: tv.supplier_name || undefined, supplier_phone: tv.supplier_phone || undefined,
             supplier_address: tv.supplier_address || undefined, expected_date: tv.expected_date || undefined, notes: tv.notes || undefined },
@@ -218,8 +304,8 @@
     draw();
   }
 
-  function doneScreen(r, onDone) {
-    const body = open('Done', '');
+  function doneScreen(r, onDone, title, next) {
+    const body = open(title || 'Done', '');
     body.innerHTML = `
       <div class="p-4 rounded-xl bg-emerald-50 text-emerald-900 font-bold mb-3">${esc(r.message)}</div>
       ${r.insurance_warning ? `<div class="p-3 rounded-xl bg-orange-50 text-orange-900 mb-3">${esc(r.insurance_warning)}</div>` : ''}
@@ -228,7 +314,9 @@
           <div><b>${esc(it.item_name)}</b> <span class="text-slate-500">· ${it.quantity} · ${it.qr_mode === 'LOT' ? 'one QR for the lot' : 'sticker on every box'}</span></div>
           <button type="button" data-stk="${it.stock_item_id}" class="${btnCls} bg-purple-50 text-purple-800 border border-purple-200">⬇ Stickers PDF</button>
         </div>`).join('')}</div>
-      <button type="button" data-x2 class="${btnCls} bg-slate-900 text-white mt-4 w-full">Close</button>`;
+      <div class="grid gap-2 mt-4">${(next || []).map(([t], i) => `<button type="button" data-next="${i}" class="${btnCls} ${i ? 'bg-slate-100 text-slate-900' : 'bg-orange-400 text-slate-900 py-3'}">${esc(t)}</button>`).join('')}
+        <button type="button" data-x2 class="${btnCls} ${next && next.length ? 'text-slate-500' : 'bg-slate-900 text-white'}">${next && next.length ? 'Later' : 'Close'}</button></div>`;
+    body.querySelectorAll('[data-next]').forEach((b) => b.addEventListener('click', () => next[+b.dataset.next][1]()));
     body.querySelectorAll('[data-stk]').forEach((b) => b.addEventListener('click', () => busy(b, () => stickers(+b.dataset.stk))));
     body.querySelector('[data-x2]').addEventListener('click', () => { close(); if (onDone) onDone(); });
   }
@@ -532,6 +620,58 @@
     } catch (e) { body.innerHTML = `<p class="text-red-600">${esc(e.message)}</p>`; }
   }
 
+  /* ================= stock statement: before, + in / - out, after (client, in-charge, admin) ================= */
+  async function openStatement(filters, opts) {
+    const f = { ...(filters || {}) };
+    const admin = !!(opts && opts.admin);
+    const body = open('Stock statement', '<p class="text-slate-500">Loading...</p>', true);
+    let clients = null;
+    let whs = null;
+    const query = () => Object.entries(f).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+    const pick = (key, list, all) => `<select data-k="${key}" class="${inputCls}"><option value="">${all}</option>${list.map(([id, n]) => `<option value="${id}" ${String(f[key] || '') === String(id) ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
+    async function load() {
+      let d;
+      try { d = await api('GET', `/api/stock/statement?${query()}`); } catch (e) { body.innerHTML = `<p class="text-red-600">${esc(e.message)}</p>`; return; }
+      if (!clients) {
+        clients = [...new Map(d.items.map((i) => [i.client_id, i.client_name || `#${i.client_id}`])).entries()];
+        whs = [...new Map(d.items.map((i) => [i.warehouse_id, i.warehouse_title])).entries()];
+      }
+      const t = d.totals;
+      const box = (l, v, c) => `<div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><div class="text-[11px] text-slate-500">${l}</div><b class="text-lg ${c || 'text-slate-900'}">${v}</b></div>`;
+      body.innerHTML = `
+        <div class="grid sm:grid-cols-2 gap-2 mb-3">
+          <div>${label('From')}<input type="date" data-k="date_from" class="${inputCls}" value="${esc(f.date_from || '')}"></div>
+          <div>${label('To')}<input type="date" data-k="date_to" class="${inputCls}" value="${esc(f.date_to || '')}"></div>
+          ${whs.length > 1 ? pick('warehouse_id', whs, 'All warehouses') : ''}${clients.length > 1 ? pick('client_id', clients, 'All clients') : ''}
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">${box('Opening stock', t.opening)}${box('Came in', '+' + t.in, 'text-emerald-700')}${box('Went out', '−' + t.out, 'text-red-700')}${box('Closing stock', t.closing)}</div>
+        <div class="flex items-center justify-between gap-2 mb-3"><span class="text-xs text-slate-500">Goods now worth ${money(t.value_now_npr)}</span>
+          <button type="button" data-dl class="${btnCls} bg-slate-100 hover:bg-slate-200 text-slate-900">⬇ Download (Excel)</button></div>
+        ${d.more ? '<p class="p-2 mb-3 rounded-lg bg-orange-50 text-orange-900 text-xs">Only the first 500 entries are shown and added up. Choose a warehouse or client to see the rest.</p>' : ''}
+        ${d.items.length ? d.items.map((i) => `
+          <div class="border border-slate-200 rounded-xl p-3 mb-3">
+            <div class="flex justify-between gap-2"><b>${esc(i.item_name)}</b><b>Stock now: ${i.now_in_warehouse}</b></div>
+            <div class="text-xs text-slate-500">${esc(i.sku_code)} · ${esc(i.warehouse_title)}${clients.length > 1 ? ` · ${esc(i.client_name)}` : ''}${i.on_hold ? ` · ${i.on_hold} on hold` : ''}${i.coming_in ? ` · ${i.coming_in} coming in` : ''}</div>
+            ${admin && !i.starts_at_zero ? '<div class="text-xs text-orange-800 mt-1">Some older stock came in before movements were recorded.</div>' : ''}
+            <div class="overflow-x-auto"><table class="w-full text-xs mt-2"><thead><tr class="text-left text-slate-500 border-b"><th class="p-1.5">Date</th><th class="p-1.5">What</th><th class="p-1.5 text-right">Before</th><th class="p-1.5 text-right">In</th><th class="p-1.5 text-right">Out</th><th class="p-1.5 text-right">After</th></tr></thead><tbody>
+              <tr class="border-b border-slate-100 text-slate-500"><td class="p-1.5" colspan="5">Opening stock</td><td class="p-1.5 text-right font-bold">${i.opening}</td></tr>
+              ${i.lines.map((l) => `<tr class="border-b border-slate-100"><td class="p-1.5 whitespace-nowrap">${esc(l.date)}</td><td class="p-1.5">${esc(l.kind)}${l.gate_pass ? ` <span class="font-mono text-slate-400">${esc(l.gate_pass)}</span>` : ''}</td>
+                <td class="p-1.5 text-right">${l.before}</td><td class="p-1.5 text-right font-bold text-emerald-700">${l.in ? '+' + l.in : ''}</td><td class="p-1.5 text-right font-bold text-red-700">${l.out ? '−' + l.out : ''}</td><td class="p-1.5 text-right font-bold">${l.after}</td></tr>`).join('')}
+              <tr><td class="p-1.5 font-bold" colspan="5">Closing stock</td><td class="p-1.5 text-right font-black">${i.closing}</td></tr>
+            </tbody></table></div>
+          </div>`).join('') : '<p class="text-slate-400">No stock movements yet.</p>'}`;
+      body.querySelectorAll('[data-k]').forEach((el) => el.addEventListener('change', () => { f[el.dataset.k] = el.value; load(); }));
+      const dl = body.querySelector('[data-dl]');
+      dl.addEventListener('click', () => busy(dl, async () => {
+        const send = {};
+        Object.entries(f).forEach(([k, v]) => { if (v) send[k] = k.endsWith('_id') ? +v : v; });
+        const r = await api('POST', '/api/labels/statement/link', send);
+        window.location.href = r.url.slice(r.url.indexOf('/api/labels'));
+      }));
+    }
+    load();
+  }
+
   /* ================= admin: stock problems + stock health ================= */
   async function renderAdminStock(container) {
     container.innerHTML = '<p class="text-slate-500 text-sm">Loading...</p>';
@@ -557,7 +697,8 @@
           </tbody></table></div>` : '<p class="text-sm text-slate-400">Nothing waiting.</p>'}
         </div>
         <div class="bg-white rounded-2xl border border-slate-200 p-5">
-          <h3 class="font-black text-slate-900 mb-1">Stock health</h3>
+          <div class="flex items-center justify-between gap-2 mb-1"><h3 class="font-black text-slate-900">Stock health</h3>
+            <button type="button" data-stmt class="${btnCls} bg-slate-900 text-white">Stock statement</button></div>
           <p class="text-xs text-slate-500 mb-3">Checks that each entry's totals match its boxes / lots. ${health.checked} entries checked · ${health.on_new_rules} on the new rules · ${health.mismatched} do not match.</p>
           ${health.to_fix.length ? `
             <button type="button" data-fix class="${btnCls} bg-orange-400 text-slate-900 mb-3">Move all to the new rules (one-time clean-up)</button>
@@ -569,6 +710,7 @@
             </tbody></table></div>` : '<p class="text-sm text-emerald-700 font-bold">All stock entries match. ✓</p>'}
         </div>
       </div>`;
+    container.querySelector('[data-stmt]').addEventListener('click', () => openStatement({}, { admin: true }));
     const decide = (id, approve, btn) => busy(btn, async () => {
       const note = approve ? '' : (prompt('Why not approved? (the client sees this)') || '');
       const r = await api('POST', `/api/admin/stock-problems/${id}/decide`, { approve, note: note || undefined });
@@ -584,5 +726,5 @@
     }));
   }
 
-  window.KStock = { openSendIn, openSendOut, openJourney, openProblem, openPassGoods, renderAdminStock, journeyBar, insBadge, stageOf, close, pickVehicle };
+  window.KStock = { openRegister, renderSteps, openStatement, onInsurance: (fn) => { goInsurance = fn; }, openSendIn, openSendOut, openJourney, openProblem, openPassGoods, renderAdminStock, journeyBar, insBadge, stageOf, close, pickVehicle };
 })();

@@ -106,6 +106,7 @@ def _take_from_lots(db: Session, item: StockItem, from_statuses, to_status: str,
     The part that moves keeps a child record (same lot, own row) so the quantities always add up."""
     n = max(0, int(n or 0))
     moved = 0
+    db.flush()  # sessions do not autoflush: without this, boxes moved a moment ago are picked again
     rows = (box_query(db, item).filter(InventoryUnit.status.in_(from_statuses))
             .order_by(InventoryUnit.id.asc()).all())
     now = datetime.utcnow()
@@ -285,6 +286,7 @@ def log(db, item, actor_id, kind, delta, gp_id=None, remarks=""):
 def _set_box_status(db, item, from_statuses, to_status, n, gp_id=None, field=None):
     if n <= 0:
         return 0
+    db.flush()  # sessions do not autoflush: without this, boxes moved a moment ago are picked again
     rows = (box_query(db, item).filter(InventoryUnit.status.in_(from_statuses))
             .order_by(InventoryUnit.box_index.asc().nullslast(), InventoryUnit.id.asc()).limit(n).all())
     now = datetime.utcnow()
@@ -323,6 +325,16 @@ def check_in(db: Session, item: StockItem, counted: int, expected_part: int, act
     log(db, item, actor_id, "INWARD_VERIFIED", counted, gp_id,
         note or f"Checked in {counted} of {part} expected" + (f" on {token(gp_id)}" if gp_id else "") + ".")
     return counted
+
+
+def stock_now(db: Session, gp) -> str:
+    """'Stock now: 48 Rice sacks (20 on hold), 3 Tea.' for the goods on this gate pass."""
+    ids = {lk.stock_item_id for lk in gp.stock_links}
+    parts = []
+    for s in db.query(StockItem).filter(StockItem.id.in_(ids or {-1})).order_by(StockItem.id.asc()).all():
+        hold = int(s.reserved_quantity or 0)
+        parts.append(f"{int(s.total_quantity or 0) + hold} {s.item_name}" + (f" ({hold} on hold to go out)" if hold else ""))
+    return f"Stock now: {', '.join(parts)}." if parts else ""
 
 
 def can_send_out(item: StockItem) -> int:

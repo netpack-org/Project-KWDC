@@ -1420,7 +1420,8 @@ def get_client_stored_inventory(
 
     ledger = []
     from backend.services.insurance_cover import item_cover
-    from backend.routers.stock_flow import delete_check
+    from backend.routers.stock_flow import delete_check, registered_items
+    waiting_ids = {s.id for s in registered_items(db, current_user.id)}
     covers = {}
     for item in items:
         key = (item.client_id, item.warehouse_id)
@@ -1481,6 +1482,7 @@ def get_client_stored_inventory(
             "insurance": cov["items"].get(item.id),
             "warehouse_insurance": cov["summary"],
             "can_delete": dchk["can_delete"],
+            "is_registered": item.id in waiting_ids,
             "delete_reason": dchk["reason"],
             "sample_units": units_list
         })
@@ -1516,6 +1518,7 @@ def get_client_stored_inventory(
             "total_reserved_units": total_reserved,
             "total_dispatched_units": total_dispatched,
             "total_expected_units": sum(int(getattr(i, "expected_quantity", 0) or 0) for i in items),
+            "total_registered_units": sum(int(i.expected_quantity or 0) for i in items if i.id in waiting_ids),
         },
         "active_bookings": active_bookings,
         "insured_warehouse_ids": insured_wh_ids,

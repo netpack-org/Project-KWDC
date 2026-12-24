@@ -280,8 +280,8 @@ export function BookEquipment({ machine: m, onBooked }) {
 }
 
 /* ---------------- Insurance ---------------- */
-export function Insurance({ prefillWarehouseId, onDone }) {
-  const { push } = useApp();
+export function Insurance({ prefillWarehouseId, prefillValue, prefillQty, prefillSummary, nextSendIn, onDone }) {
+  const { push, pop } = useApp();
   const q = useLoad(() => get('/api/insurance/my-policies'));
   const bookings = useLoad(() => get('/api/warehouses/my-bookings'));
   const [pay, setPay] = useState(null);
@@ -293,7 +293,9 @@ export function Insurance({ prefillWarehouseId, onDone }) {
     if (opened.current || !prefillWarehouseId || !active.length) return;
     const b = active.find((x) => x.warehouse_id === prefillWarehouseId) || active[0];
     opened.current = true;
-    setForm({ warehouse_id: b.warehouse_id, booking_id: b.id, commodity: '', value: '', qty: '', summary: '' });
+    // From Register stock: the registered goods' value and count come filled in (the client can change them)
+    setForm({ warehouse_id: b.warehouse_id, booking_id: b.id, commodity: '', value: prefillValue ? String(Math.round(prefillValue)) : '',
+      qty: prefillQty ? String(prefillQty) : '', summary: prefillSummary || '' });
   }, [prefillWarehouseId, active.length]); // eslint-disable-line
 
   async function request() {
@@ -303,7 +305,11 @@ export function Insurance({ prefillWarehouseId, onDone }) {
         declared_valuation_npr: num(form.value), covered_quantity: num(form.qty) ? Math.round(num(form.qty)) : undefined,
         stock_manifest_summary: form.summary.trim() || form.commodity.trim(),
       });
-      Alert.alert('Requested', d.message || 'KTM-WDC will send you a quote.');
+      const sentFor = form.warehouse_id;
+      Alert.alert('Requested', d.message || 'KTM-WDC will send you a quote.', nextSendIn ? [
+        { text: 'Later' },
+        { text: 'Next: send goods in', onPress: () => { pop(); push('Inbound', { title: 'Send goods in', warehouseId: sentFor, onDone }); } },
+      ] : undefined);
       setForm(null);
       q.reload();
       if (onDone) onDone();
