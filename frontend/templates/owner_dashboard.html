@@ -80,6 +80,10 @@
           <span class="flex items-center gap-2.5"><i data-lucide="users" class="w-4 h-4"></i> <span>My Staff &amp; Zones</span></span>
         </button>
 
+        <button type="button" onclick="switchTab('handling')" id="nav-handling" class="w-full px-3 py-2 rounded-lg font-medium transition text-slate-600 text-left">
+          <span class="flex items-center gap-2.5"><i data-lucide="truck" class="w-4 h-4"></i> <span>Loading Charges</span></span>
+        </button>
+
         <button type="button" onclick="switchTab('leases')" id="nav-leases" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
           <span class="flex items-center gap-2.5"><i data-lucide="calendar" class="w-4 h-4"></i> <span data-i18n="nav_leases">Active Tenant Leases</span></span>
           <span id="badgeLeaseCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
@@ -356,6 +360,9 @@
         <!-- View 4B: Anonymized Facility Health & Incharge Audit Feed (Privacy Shield) -->
         <!-- PARTNER: buildings run by the owner's own staff (kwdc_partner.js) -->
         <section id="view-partner" class="hidden space-y-6"></section>
+
+        <!-- Loading and unloading prices + payments (kwdc_handling.js) -->
+        <section id="view-handling" class="hidden space-y-4"></section>
 
         <section id="view-health" class="hidden space-y-6">
           <div class="flex items-center justify-between">
@@ -1332,7 +1339,7 @@
     }
 
     function switchTab(tabId) {
-      ['properties', 'partner', 'leases', 'payouts', 'maintenance', 'health', 'governance', 'kyc', 'notifications'].forEach(id => {
+      ['properties', 'partner', 'handling', 'leases', 'payouts', 'maintenance', 'health', 'governance', 'kyc', 'notifications'].forEach(id => {
         const view = document.getElementById('view-' + id);
         const nav = document.getElementById('nav-' + id);
         if (view) view.classList.toggle('hidden', id !== tabId);
@@ -1349,6 +1356,7 @@
       if (window.innerWidth < 1024) toggleDrawer(false);
 
       if (tabId === 'partner') KPartner.show(document.getElementById('view-partner'));
+      if (tabId === 'handling') KHandling.prices(document.getElementById('view-handling'));
       if (tabId === 'payouts') loadOwnerPayouts();
       if (tabId === 'maintenance') loadMaintenanceListings();
       if (tabId === 'health') loadOwnerFacilityHealth();
@@ -3194,6 +3202,7 @@
     });
   </script>
   <script src="/static/js/kwdc_layout.js?v=20261228d"></script>
+  <script src="/static/js/kwdc_handling.js?v=20261227a"></script>
   <script src="/static/js/kwdc_partner.js?v=20261227a"></script>
   <script src="/static/js/kwdc_portal_ui.js?v=20261205b"></script>
   <script src="/static/js/kwdc_notify.js?v=20261206a"></script>

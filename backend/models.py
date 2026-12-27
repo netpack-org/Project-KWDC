@@ -761,6 +761,8 @@ class GatePass(Base):
     verified_at = Column(DateTime, nullable=True)
     arrived_at = Column(DateTime, nullable=True)  # inbound truck let in at the gate; goods still to be checked in
     loaded_at = Column(DateTime, nullable=True)   # outbound: the in-charge finished loading, so the guard may let it out
+    handling_by = Column(String(12), nullable=True)        # who loads / unloads: WAREHOUSE (charged), OWN (free), empty = not chosen
+    handling_rates_json = Column(Text, nullable=True)      # the prices the client saw when choosing
     remarks = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
@@ -1787,6 +1789,46 @@ class GuardGateLog(Base):
     vehicle_plate = Column(String(50), nullable=True)
     note = Column(String(500), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+class HandlingRate(Base):
+    """What a warehouse asks for unloading (in) and loading (out). Empty = free. Set by the owner."""
+    __tablename__ = "handling_rates"
+
+    id = Column(Integer, primary_key=True, index=True)
+    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False, unique=True, index=True)
+    in_box = Column(Float, nullable=True)
+    in_pallet = Column(Float, nullable=True)
+    in_container = Column(Float, nullable=True)
+    out_box = Column(Float, nullable=True)
+    out_pallet = Column(Float, nullable=True)
+    out_container = Column(Float, nullable=True)
+    updated_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    updated_at = Column(DateTime, default=datetime.utcnow)
+
+
+class HandlingCharge(Base):
+    """Loading / unloading of one truck, paid at the warehouse before it leaves (services/handling.py)."""
+    __tablename__ = "handling_charges"
+
+    id = Column(Integer, primary_key=True, index=True)
+    gate_pass_id = Column(Integer, ForeignKey("gate_passes.id"), nullable=False, unique=True, index=True)
+    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False, index=True)
+    client_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    direction = Column(String(3), nullable=False)               # IN = unloading, OUT = loading
+    lines_json = Column(Text, nullable=True)
+    amount_npr = Column(Float, nullable=False)
+    status = Column(String(12), nullable=False, default="DUE")  # DUE, PAID, CANCELLED, RETURN_DUE, RETURNED
+    method = Column(String(12), nullable=True)                  # CASH, ESEWA, KHALTI, BANK
+    reference = Column(String(120), nullable=True)
+    collected_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    paid_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    gate_pass = relationship("GatePass")
+    warehouse = relationship("Warehouse")
+    client = relationship("User", foreign_keys=[client_id])
+    collected_by = relationship("User", foreign_keys=[collected_by_id])
 
 
 class FreightRateCard(Base):

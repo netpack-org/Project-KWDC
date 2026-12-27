@@ -203,6 +203,7 @@
               <label class="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-300 cursor-pointer"><input type="radio" name="ksMode" value="${v}" ${i === 0 ? 'checked' : ''}> <span class="font-bold">${l}</span></label>`).join('')}
           </div>
           <div data-truck class="grid gap-2"></div>
+          <div data-handling></div>
           <button type="button" data-go class="${btnCls} bg-orange-400 hover:bg-orange-300 text-slate-900 text-base py-3">Make gate pass + stickers</button>
         </div>`;
       const linesEl = body.querySelector('[data-lines]');
@@ -215,7 +216,11 @@
       const showTotal = () => {
         const t = picked().reduce((a, x) => a + x.value_npr, 0);
         body.querySelector('[data-total]').textContent = t ? `Total value ${money(t)}` : '';
+        if (hand) hand.refresh();
       };
+      const handEl = body.querySelector('[data-handling]');
+      let hand = null;
+      const drawHandling = () => { hand = KHandling.choice(handEl, +bkSel.selectedOptions[0].dataset.wh, 'in', picked); };
       const drawLines = () => {
         const list = ready();
         linesEl.innerHTML = list.length ? list.map((x) => `
@@ -231,6 +236,7 @@
       const goBtn = body.querySelector('[data-go]');
       const drawTruck = () => {
         const m = body.querySelector('input[name=ksMode]:checked').value;
+        handEl.classList.toggle('hidden', m === 'ASSIST');   // the in-charge arranges it and settles who unloads
         goBtn.textContent = m === 'OWN' ? 'Make gate pass + stickers' : m === 'KTM' ? 'Next: pick a truck' : 'Send to the in-charge';
         truckEl.innerHTML = m === 'OWN' ? `
           <div class="grid grid-cols-2 gap-2"><input data-t="vehicle_plate" class="${inputCls}" placeholder="Truck number *"><input data-t="driver_name" class="${inputCls}" placeholder="Driver name *"></div>
@@ -265,10 +271,10 @@
           }
         } catch (e) { /* cover check is advice only */ }
       };
-      bkSel.addEventListener('change', () => { loadCover(); drawLines(); });
+      bkSel.addEventListener('change', () => { loadCover(); drawLines(); drawHandling(); });
       body.querySelector('[data-add]').addEventListener('click', () => openRegister(onDone, +bkSel.selectedOptions[0].dataset.wh));
       body.querySelectorAll('input[name=ksMode]').forEach((r) => r.addEventListener('change', drawTruck));
-      drawLines(); drawTruck(); loadCover();
+      drawHandling(); drawLines(); drawTruck(); loadCover();
 
       goBtn.addEventListener('click', () => busy(goBtn, async () => {
         const items = picked();
@@ -282,6 +288,7 @@
         const r = await api('POST', '/api/warehouses/send-in', {
           warehouse_id: +opt.dataset.wh, booking_id: +opt.value,
           items: items.map((x) => ({ stock_item_id: x.stock_item_id, use_registered: true, quantity: x.quantity })),
+          handling_by: m === 'ASSIST' ? undefined : hand.value(),
           truck: { mode: m, vehicle_plate: tv.vehicle_plate || undefined, driver_name: tv.driver_name || undefined, driver_phone: tv.driver_phone || undefined,
             arriving: tv.arriving || undefined, supplier_name: tv.supplier_name || undefined, supplier_phone: tv.supplier_phone || undefined,
             supplier_address: tv.supplier_address || undefined, expected_date: tv.expected_date || undefined, notes: tv.notes || undefined },
@@ -427,14 +434,18 @@
             <label class="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-300 cursor-pointer"><input type="radio" name="ksOut" value="KTM"> <b>KTM-WDC truck delivers</b></label>
           </div>
           <div data-truck class="grid gap-2"></div>
+          <div data-handling></div>
           <div class="p-3 rounded-xl bg-sky-50 text-sky-900 text-xs">The goods go on hold now. They leave when the in-charge has loaded them and the guard lets the truck out.</div>
           <button type="button" data-go class="${btnCls} bg-slate-900 text-white text-base py-3">Make gate pass</button>
         </div>`;
       const whSel = body.querySelector('[data-wh]');
       if (whSel) whSel.addEventListener('change', () => { wh = +whSel.value; draw(); });
       body.querySelectorAll('[data-all]').forEach((b) => b.addEventListener('click', () => {
-        const el = body.querySelector(`[data-q="${b.dataset.all}"]`); el.value = el.dataset.max;
+        const el = body.querySelector(`[data-q="${b.dataset.all}"]`); el.value = el.dataset.max; hand.refresh();
       }));
+      const hand = KHandling.choice(body.querySelector('[data-handling]'), wh, 'out',
+        () => [...body.querySelectorAll('[data-q]')].map((el) => ({ quantity: int(el.value), unit_type: items.find((i) => i.id === +el.dataset.q).unit_type })));
+      body.querySelectorAll('[data-q]').forEach((el) => el.addEventListener('input', hand.refresh));
       const truckEl = body.querySelector('[data-truck]');
       const drawTruck = () => {
         const m = body.querySelector('input[name=ksOut]:checked').value;
@@ -460,7 +471,7 @@
         if (m === 'OWN' && (!tv.vehicle_plate || !tv.driver_name)) throw new Error('Enter the truck number and the driver name.');
         if (m === 'KTM' && (!tv.destination_address || !tv.consignee_name || !tv.consignee_phone)) throw new Error('Enter where to deliver and the receiver.');
         const r = await api('POST', '/api/warehouses/send-out', {
-          warehouse_id: wh, items: chosen.map((x) => ({ stock_item_id: x.id, quantity: x.q })),
+          warehouse_id: wh, items: chosen.map((x) => ({ stock_item_id: x.id, quantity: x.q })), handling_by: hand.value(),
           truck: { mode: m, vehicle_plate: tv.vehicle_plate || undefined, driver_name: tv.driver_name || undefined, driver_phone: tv.driver_phone || undefined },
           destination_address: tv.destination_address || undefined, consignee_name: tv.consignee_name || undefined, consignee_phone: tv.consignee_phone || undefined,
         });
@@ -556,6 +567,7 @@
     const body = open(inward ? 'Receive goods' : 'Load the truck', '<p class="text-slate-500">Loading...</p>', true);
     let prog;
     let last = null;
+    let hand = null;
     const counts = {};
     const draw = () => {
       const items = prog.items || [];
@@ -578,7 +590,9 @@
               : inward && !i.scanned && !i.has_box_stickers ? `<input data-typed="${i.stock_item_id}" type="number" min="0" class="${inputCls} mt-2" placeholder="No stickers: type how many arrived" value="${counts[i.stock_item_id] ?? ''}">` : ''}
           </div>`).join('')}</div>
         ${!inward && need > done ? `<div class="mt-3">${label('Truck leaves with fewer? Write why')}<input data-reason class="${inputCls}" placeholder="e.g. client asked to send the rest tomorrow"></div>` : ''}
+        ${KHandling.workers(hand, inward)}
         <button type="button" data-finish class="${btnCls} bg-emerald-600 text-white w-full mt-4 py-3">${inward ? 'Finish receiving' : 'Finish loading'}</button>`;
+      body.querySelectorAll('input[name=khWorker]').forEach((r) => r.addEventListener('change', () => { hand.handling_by = r.value; }));  // kept while scanning
       const codeEl = body.querySelector('[data-code]');
       const scanBtn = body.querySelector('[data-scan]');
       const doScan = () => busy(scanBtn, async () => {
@@ -599,23 +613,25 @@
       })));
       const fin = body.querySelector('[data-finish]');
       fin.addEventListener('click', () => busy(fin, async () => {
+        const handling_by = KHandling.workerOf(body, hand);
+        const settle = (r) => { close(); toast(r.message); if (onDone) onDone(); if (r.handling_due_npr) KHandling.collect(passId, onDone); };
         if (inward) {
           const left = need - done;
           if (!confirm(left > 0 ? `${done} of ${need} received. The other ${left} will be marked missing. Finish?` : `All ${need} received. Finish?`)) return;
           const typed = items.filter((i) => i.qr_mode !== 'LOT' && !i.scanned && counts[i.stock_item_id] !== undefined && counts[i.stock_item_id] !== '')
             .map((i) => ({ stock_item_id: i.stock_item_id, quantity: int(counts[i.stock_item_id]) }));
-          const r = await api('POST', `/api/incharge/gate-passes/${passId}/process`, { status: 'COMPLETED', remarks: 'Goods received (website)', verified_links: typed.length ? typed : undefined });
-          close(); toast(r.message); if (onDone) onDone();
+          const r = await api('POST', `/api/incharge/gate-passes/${passId}/process`, { status: 'COMPLETED', remarks: 'Goods received (website)', verified_links: typed.length ? typed : undefined, handling_by });
+          settle(r);
         } else {
           const reasonEl = body.querySelector('[data-reason]');
-          const r = await api('POST', `/api/incharge/gate-passes/${passId}/finish-loading`, { short_reason: reasonEl ? reasonEl.value.trim() || undefined : undefined });
-          close(); toast(r.message); if (onDone) onDone();
+          const r = await api('POST', `/api/incharge/gate-passes/${passId}/finish-loading`, { short_reason: reasonEl ? reasonEl.value.trim() || undefined : undefined, handling_by });
+          settle(r);
         }
       }));
     };
     try {
       if (inward) { try { await api('POST', `/api/incharge/gate-passes/${passId}/arrived`); } catch (e) { /* already let in */ } }
-      prog = await api('GET', `/api/incharge/gate-passes/${passId}/boxes`);
+      [prog, hand] = await Promise.all([api('GET', `/api/incharge/gate-passes/${passId}/boxes`), KHandling.info(passId)]);
       draw();
     } catch (e) { body.innerHTML = `<p class="text-red-600">${esc(e.message)}</p>`; }
   }

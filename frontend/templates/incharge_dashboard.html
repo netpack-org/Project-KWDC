@@ -1177,16 +1177,17 @@
                   ${escapeHtml((gp.pass_type || '').toUpperCase())}
                 </span>
               </td>
-              <td class="px-5 py-3 font-mono font-bold text-navy">${gp.scanned_units_count} ${escapeHtml(gp.unit_type || '')}s</td>
+              <td class="px-5 py-3 font-mono font-bold text-navy">${gp.scanned_units_count} ${escapeHtml(gp.unit_type || '')}s${KHandling.badge(gp)}</td>
               <td class="px-5 py-3 font-mono text-xs text-slate-500">${escapeHtml(gp.issued_at || gp.created_at || '')}</td>
               <td class="px-5 py-3 text-right">
                 <div class="inline-flex items-center gap-1.5 justify-end">
                   <span class="px-2 py-0.5 rounded text-[10px] font-bold ${stBadge}">${escapeHtml(st)}</span>
+                  ${gp.handling && ['DUE', 'RETURN_DUE'].includes(gp.handling.status) ? `<button type="button" onclick="KHandling.collect(${gp.id}, loadGatePasses)" class="px-2 py-1 rounded bg-orange-500 hover:bg-orange-600 text-white text-[10px] font-bold">${gp.handling.status === 'DUE' ? 'Take payment' : 'Give money back'}</button>` : ''}
                   ${st === 'PENDING' ? ((gp.pass_type || '').toUpperCase().startsWith('IN') ? `
                     <button type="button" onclick="KStock.openPassGoods(${gp.id}, 'IN', loadGatePasses)" class="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold">Receive goods</button>
                   ` : gp.loaded ? `
                     <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-bold">Loaded ✓</span>
-                    <button type="button" onclick="inchargeProcessGatePass(${gp.id}, 'COMPLETED')" class="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold">Let out</button>
+                    ${gp.handling && gp.handling.status === 'DUE' ? '' : `<button type="button" onclick="inchargeProcessGatePass(${gp.id}, 'COMPLETED')" class="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold">Let out</button>`}
                   ` : `
                     <button type="button" onclick="KStock.openPassGoods(${gp.id}, 'OUT', loadGatePasses)" class="px-2 py-1 rounded bg-amber hover:bg-orange-400 text-navy text-[10px] font-bold">Load the truck</button>
                   `) + `
@@ -1413,7 +1414,8 @@
       lucide.createIcons();
     });
   </script>
-  <script src="/static/js/kwdc_stock_flow.js?v=20261224a"></script>
+  <script src="/static/js/kwdc_handling.js?v=20261227a"></script>
+  <script src="/static/js/kwdc_stock_flow.js?v=20261227a"></script>
   <script src="/static/js/kwdc_layout.js?v=20261228d"></script>
   <script src="/static/js/kwdc_portal_ui.js?v=20261205b"></script>
   <script src="/static/js/kwdc_notify.js?v=20261206a"></script>

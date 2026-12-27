@@ -22,6 +22,7 @@ from backend.models import (
     GatePass, GatePassStockLink, InboundAssistRequest, InventoryUnit, InventoryUnitType, StockDeletionLog, StockItem,
     StockMovementLog, StockProblem, User, UserRole, Warehouse, WarehouseInchargeAssignment,
 )
+from backend.services import handling
 from backend.services.notification_sla_service import create_client_notification, notify_superadmins
 
 router = APIRouter(tags=["Stock flow"])
@@ -151,6 +152,7 @@ class SendIn(BaseModel):
     booking_id: Optional[int] = None
     items: List[SendInItem] = Field(..., min_length=1, max_length=30)
     truck: SendTruck
+    handling_by: Optional[str] = None         # who unloads: WAREHOUSE or OWN
 
 
 def _truck_mode(t: SendTruck, allowed) -> str:
@@ -174,6 +176,7 @@ def send_goods_in(payload: SendIn, current_user: User = Depends(require_roles(CL
     from backend.services.insurance_cover import check_inbound
     from backend.services.stock_rules import add_expected
 
+    handling.clean_choice(payload.handling_by)
     mode = _truck_mode(payload.truck, ("OWN", "KTM", "ASSIST"))
     t = payload.truck
     if mode == "OWN" and (not _clean(t.vehicle_plate) or not _clean(t.driver_name)):
@@ -257,6 +260,7 @@ def send_goods_in(payload: SendIn, current_user: User = Depends(require_roles(CL
         gp_id = res["passes"][0]["gate_pass_id"]
         gp = db.query(GatePass).filter(GatePass.id == gp_id).first()
         gp.driver_phone = _clean(t.driver_phone)
+        handling.choose(db, gp, payload.handling_by)
         if _clean(t.arriving):
             gp.remarks = f"{gp.remarks or ''} | Arriving: {t.arriving.strip()}".strip(" |")[:1000]
         db.commit()
@@ -295,6 +299,7 @@ class SendOut(BaseModel):
     booking_id: Optional[int] = None
     items: List[SendOutItem] = Field(..., min_length=1, max_length=30)
     truck: SendTruck
+    handling_by: Optional[str] = None         # who loads: WAREHOUSE or OWN
     destination_address: Optional[str] = None
     consignee_name: Optional[str] = None
     consignee_phone: Optional[str] = None
@@ -306,6 +311,7 @@ def send_goods_out(payload: SendOut, current_user: User = Depends(require_roles(
     from backend.routers.warehouses import create_multi_vehicle_gate_pass
     from backend.schemas import GatePassStockLinkInput, GatePassVehicleItem, MultiVehicleGatePassCreate
 
+    handling.clean_choice(payload.handling_by)
     mode = _truck_mode(payload.truck, ("OWN", "KTM"))
     t = payload.truck
     if mode == "OWN" and (not _clean(t.vehicle_plate) or not _clean(t.driver_name)):
@@ -334,6 +340,7 @@ def send_goods_out(payload: SendOut, current_user: User = Depends(require_roles(
     gp_id = res["passes"][0]["gate_pass_id"]
     gp = db.query(GatePass).filter(GatePass.id == gp_id).first()
     gp.driver_phone = _clean(t.driver_phone)
+    handling.choose(db, gp, payload.handling_by)
     db.commit()
     wh = db.query(Warehouse).filter(Warehouse.id == payload.warehouse_id).first()
     out = {"gate_pass_id": gp_id, "pass_token": _tok(gp_id),
@@ -576,6 +583,7 @@ def incharge_lot_count(pass_id: int, payload: LotCountIn, current_user: User = D
 
 class FinishLoadingIn(BaseModel):
     short_reason: Optional[str] = Field(None, max_length=300)
+    handling_by: Optional[str] = None         # who really loaded, WAREHOUSE or OWN
 
 
 @router.post("/api/incharge/gate-passes/{pass_id}/finish-loading")
@@ -585,8 +593,14 @@ def incharge_finish_loading(pass_id: int, payload: FinishLoadingIn = FinishLoadi
     from backend.services.stock_rules import finish_loading
     gp = _site_pass(db, current_user, pass_id)
     res = finish_loading(db, gp, current_user.id, payload.short_reason or "", current_user.full_name)
+    charge = handling.ensure_charge(db, gp, payload.handling_by, current_user)
+    due = charge.amount_npr if charge and charge.status == "DUE" else 0
+    if due:
+        res["message"] = f"Loading finished. Take Rs. {due:,.0f} before the truck leaves."
+    res["handling_due_npr"] = due
     create_client_notification(db, gp.client_id, "GATE_PASS_UPDATE", f"{_tok(gp.id)} loaded",
-                               f"Your goods on {_tok(gp.id)} are loaded on truck {gp.vehicle_plate}. The guard will let it out.",
+                               f"Your goods on {_tok(gp.id)} are loaded on truck {gp.vehicle_plate}. "
+                               + ("Pay the loading charge and the truck can leave." if due else "The guard will let it out."),
                                "GATE_PASS", gp.id)
     db.commit()
     from backend.services.stock_rules import stock_now

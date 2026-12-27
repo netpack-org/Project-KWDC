@@ -261,6 +261,8 @@ def sweep_expired_sla_and_gate_passes(db: Session) -> dict:
         exp = _to_naive_utc(gp.expires_at)
         if exp and now_naive >= exp:
             gp.status = "EXPIRED"
+            from backend.services.handling import pass_closed
+            pass_closed(db, gp)
             links = db.query(GatePassStockLink).filter(GatePassStockLink.gate_pass_id == gp.id).all()
             for lk in links:
                 lk.lock_active = False

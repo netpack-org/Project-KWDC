@@ -528,6 +528,8 @@ def process_existing_gate_pass(
     if decision in ("REJECTED", "CANCELLED"):
         from backend.services.stock_rules import unload_pass
         unload_pass(db, gp)
+        from backend.services.handling import pass_closed
+        pass_closed(db, gp)
         gp.status = decision
         if payload.remarks:
             gp.remarks = f"{gp.remarks or ''} | {decision}: {payload.remarks}".strip(" |")
@@ -596,6 +598,11 @@ def process_existing_gate_pass(
         why = ready_to_leave(db, gp)
         if why:
             raise HTTPException(status_code=400, detail=why + " Load the goods, then tap Finish loading.")
+        from backend.services import handling
+        handling.ensure_charge(db, gp)
+        why = handling.unpaid_reason(db, gp)
+        if why:
+            raise HTTPException(status_code=400, detail=why)
     now_naive = datetime.utcnow()
     gp.status = "COMPLETED"
     gp.incharge_id = current_user.id
@@ -611,6 +618,10 @@ def process_existing_gate_pass(
             finish_inward_link(db, gp, lk, current_user.id)
         elif gp.pass_type == "OUTWARD":
             finish_outward_link(db, gp, lk, current_user.id)
+    charge = None
+    if gp.pass_type == "INWARD":
+        from backend.services import handling
+        charge = handling.ensure_charge(db, gp, payload.handling_by, current_user)
 
     create_client_notification(
         db,
@@ -623,7 +634,9 @@ def process_existing_gate_pass(
     )
     db.commit()
     from backend.services.stock_rules import stock_now
-    return {"message": f"Gate pass GP-2083-{gp.id:04d} marked COMPLETED. {stock_now(db, gp)}".strip(), "status": gp.status}
+    return {"message": f"Gate pass GP-2083-{gp.id:04d} marked COMPLETED. {stock_now(db, gp)}".strip()
+            + (f" Take Rs. {charge.amount_npr:,.0f} for unloading before the truck leaves." if charge and charge.status == "DUE" else ""),
+            "status": gp.status, "handling_due_npr": charge.amount_npr if charge and charge.status == "DUE" else 0}
 
 
 @router.get("/my-logs")
@@ -871,6 +884,8 @@ def get_my_gate_passes(
     """Returns digital gate passes issued for the authenticated client with linked stock entries & status."""
     sweep_expired_sla_and_gate_passes(db)
     passes = db.query(GatePass).filter(GatePass.client_id == current_user.id).order_by(GatePass.created_at.desc()).limit(50).all()
+    from backend.services.handling import charges_for
+    charges = charges_for(db, passes)
     results = []
     for g in passes:
         linked = [
@@ -892,6 +907,7 @@ def get_my_gate_passes(
             "pass_type": g.pass_type,
             "status": (getattr(g, "status", "PENDING") or "PENDING").upper(),
             "arrived_at": g.arrived_at.strftime("%Y-%m-%d %H:%M") if getattr(g, "arrived_at", None) else None, "loaded": bool(getattr(g, "loaded_at", None)),
+            "handling_by": g.handling_by, "handling": charges.get(g.id),
             "batch_group_id": getattr(g, "batch_group_id", None),
             "vehicle_plate": g.vehicle_plate,
             "driver_name": g.driver_name,
@@ -919,6 +935,8 @@ def get_gate_passes(
         q = q.filter(GatePass.warehouse_id.in_(incharge_site_ids(db, current_user) or [-1]))
     passes = q.order_by(GatePass.created_at.desc()).limit(80).all()
     from backend.models import ArrivalDiscrepancy, DispatchOrder
+    from backend.services.handling import charges_for
+    charges = charges_for(db, passes)
     results = []
     for g in passes:
         wh_title = g.warehouse.title if getattr(g, 'warehouse', None) else f"Warehouse #{g.warehouse_id}"
@@ -958,6 +976,7 @@ def get_gate_passes(
             "pass_type": g.pass_type,
             "status": (getattr(g, "status", "PENDING") or "PENDING").upper(),
             "arrived_at": g.arrived_at.strftime("%Y-%m-%d %H:%M") if getattr(g, "arrived_at", None) else None, "loaded": bool(getattr(g, "loaded_at", None)),
+            "handling_by": g.handling_by, "handling": charges.get(g.id),
             "batch_group_id": getattr(g, "batch_group_id", None),
             "vehicle_plate": g.vehicle_plate,
             "driver_name": g.driver_name,

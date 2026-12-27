@@ -43,7 +43,7 @@ from backend.auth_utils import (
 from backend.config import settings
 from backend.database import get_db
 from backend.models import (
-    GatePass, GuardGateLog, GuardPersonnel, IncidentReport, IncidentSeverity, SecurityAgency, User, UserRole, Warehouse,
+    GatePass, GuardGateLog, GuardPersonnel, HandlingCharge, IncidentReport, IncidentSeverity, SecurityAgency, User, UserRole, Warehouse,
     WarehouseInchargeAssignment,
 )
 
@@ -179,6 +179,11 @@ def _pass_card(db: Session, gp: GatePass) -> dict:
         why = ready_to_leave(db, gp)
         b["loaded"] = why is None
         b["wait_reason"] = why
+    if not inward and b["loaded"]:
+        from backend.services.handling import unpaid_reason
+        unpaid = unpaid_reason(db, gp)
+        if unpaid:  # "loaded" off also stops the older Ops app from offering the slide
+            b["loaded"], b["wait_reason"] = False, unpaid
     if b.get("action"):
         if not inward and not b["loaded"]:
             b["action"] = None
@@ -209,6 +214,10 @@ def guard_gate(g: GuardPersonnel = Depends(require_guard), db: Session = Depends
         "coming_in": [c for c in cards if c["direction"] == "IN"],
         "going_out": [c for c in cards if c["direction"] == "OUT"],
         "done_today": [_log_json(db, r) for r in done],
+        # Unloaded trucks still inside whose unloading is not paid: do not let them leave
+        "hold": [{"pass_token": _token(c.gate_pass_id), "vehicle_plate": c.gate_pass.vehicle_plate, "amount_npr": c.amount_npr}
+                 for c in db.query(HandlingCharge).filter(HandlingCharge.warehouse_id == wh.id, HandlingCharge.status == "DUE",
+                                                          HandlingCharge.direction == "IN").order_by(HandlingCharge.id).limit(30).all()],
     }
 
 
@@ -321,6 +330,11 @@ def guard_decide(pass_id: int, payload: DecideIn, g: GuardPersonnel = Depends(re
         why = ready_to_leave(db, gp)
         if why:
             raise HTTPException(status_code=400, detail=why + " Do not let it out yet. Call the in-charge.")
+        from backend.services import handling
+        handling.ensure_charge(db, gp)
+        why = handling.unpaid_reason(db, gp)
+        if why:
+            raise HTTPException(status_code=400, detail=why + " Do not let it out yet.")
     res = process_existing_gate_pass(pass_id, GatePassProcessRequest(status="COMPLETED" if decision == "ALLOW" else "REJECTED",
                                                                      remarks=remarks),
                                      current_user=_actor_user(db, g, wh), db=db)

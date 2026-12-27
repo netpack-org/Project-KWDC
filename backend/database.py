@@ -271,6 +271,8 @@ def ensure_db_schema_extensions():
         add_col_if_missing("stock_items", "units_version", "INTEGER DEFAULT 0")
         add_col_if_missing("inventory_units", "quantity", "INTEGER DEFAULT 1")
         add_col_if_missing("gate_passes", "loaded_at", "TIMESTAMP")
+        add_col_if_missing("gate_passes", "handling_by", "VARCHAR(12)")
+        add_col_if_missing("gate_passes", "handling_rates_json", "TEXT")
         add_col_if_missing("stock_insurance_policies", "expiry_reminded_at", "TIMESTAMP")
         add_col_if_missing("inbound_assist_requests", "stock_item_ids_json", "TEXT")
         # Owner-set fares

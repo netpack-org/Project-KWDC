@@ -420,6 +420,9 @@ def scan_box_for_pass(db: Session, gp: GatePass, code: str, actor_id: Optional[i
     label = ("Pallet " if u.is_group else "Box ") + (u.serial_or_container_no or "")
     if st.warehouse_id != gp.warehouse_id:
         return {"ok": False, "reason": "OTHER_SITE", "code": label, "message": "This box belongs to another warehouse."}
+    if not inward:
+        from backend.services.handling import not_after_paid
+        not_after_paid(db, gp)
     links = {lk.stock_item_id: lk for lk in db.query(GatePassStockLink).filter(GatePassStockLink.gate_pass_id == gp.id).all()}
     if st.id not in links:
         owner_note = "another client" if st.client_id != gp.client_id else "a different stock entry"
@@ -559,6 +562,8 @@ def lot_count(db: Session, gp: GatePass, stock_item_id: int, counted: int, actor
         raise HTTPException(status_code=400, detail="The count cannot be below zero.")
     inward = (gp.pass_type or "").upper() == "INWARD"
     if not inward:
+        from backend.services.handling import not_after_paid
+        not_after_paid(db, gp)
         st = lk.stock_item
         if counted > int(lk.linked_quantity or 0):
             raise HTTPException(status_code=400, detail=f"The pass allows {int(lk.linked_quantity or 0)}. Take the extra off the truck.")
@@ -592,6 +597,8 @@ def finish_loading(db: Session, gp: GatePass, actor_id: Optional[int], short_rea
         raise HTTPException(status_code=400, detail="Only a going-out pass is loaded.")
     if (gp.status or "").upper() != "PENDING":
         raise HTTPException(status_code=400, detail=f"{token(gp.id)} is already {str(gp.status).lower()}.")
+    from backend.services.handling import not_after_paid
+    not_after_paid(db, gp)
     prog = pass_progress(db, gp)
     short = [r for r in prog["items"] if r["scanned"] < r["quantity"]]
     reason = (short_reason or "").strip()

@@ -838,6 +838,7 @@
               <div class="py-6 text-center text-slate-400">Loading…</div>
             </div>
           </div>
+          <div id="clientHandlingBox"></div>
           <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
             <div class="flex items-center justify-between mb-4">
               <div>
@@ -3879,7 +3880,7 @@
               </td>
               <td class="p-3.5 font-sans">${escapeHtml(p.vehicle_plate)}</td>
               <td class="p-3.5 font-sans">${escapeHtml(p.driver_name)}</td>
-              <td class="p-3.5 font-sans">${escapeHtml(p.remarks || 'Commercial Cargo')}${linkedText}</td>
+              <td class="p-3.5 font-sans">${escapeHtml(p.remarks || 'Commercial Cargo')}${linkedText}${KHandling.badge(p)}</td>
               <td class="p-3.5 uppercase font-bold ${(p.pass_type || '').toUpperCase().startsWith('IN') ? 'text-emerald-700' : 'text-blue-700'}">${escapeHtml(p.pass_type)}</td>
               <td class="p-3.5">
                 <div class="flex items-center gap-2">
@@ -4402,6 +4403,7 @@
     async function loadClientBills() {
       const box = document.getElementById('billsList');
       if (!box) return;
+      KHandling.mine(document.getElementById('clientHandlingBox'), true);
       try {
         const res = await fetch('/api/finance/my-bills', { headers: getAuthHeaders() });
         if (!res.ok) { box.innerHTML = '<div class="py-6 text-center text-slate-400">Sign in to see your bills.</div>'; return; }
@@ -6065,7 +6067,8 @@
       lucide.createIcons();
     });
   </script>
-  <script src="/static/js/kwdc_stock_flow.js?v=20261224a"></script>
+  <script src="/static/js/kwdc_handling.js?v=20261227a"></script>
+  <script src="/static/js/kwdc_stock_flow.js?v=20261227a"></script>
   <script src="/static/js/kwdc_portal_ui.js?v=20261205b"></script>
   <script src="/static/js/kwdc_notify.js?v=20261206a"></script>
   <script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script>

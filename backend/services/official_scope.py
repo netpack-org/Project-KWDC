@@ -42,6 +42,8 @@ _WRITES = {
         ("POST", rf"/api/warehouses/{_P}/media"),
         ("POST|PUT|PATCH|DELETE", r"/api/(incharge|inbound-assist|guard)/.*"),
         ("POST", r"/api/security/guards.*"),
+        ("PUT", rf"/api/handling/warehouses/{_P}/rates"),
+        ("POST", rf"/api/handling/passes/{_P}/(worker|pay|give-back)"),
     ],
     "FINANCE": [   # money in / out, tax invoices; stock problems, insurance and the 60-day lien
         ("POST", rf"/api/finance/(verify|run-billing|payouts/pay|partner-payouts/pay|refunds/{_P}/pay|leases/{_P}/close)"),

@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 from backend.auth_utils import get_password_hash, require_roles
 from backend.config import settings
 from backend.database import get_db
-from backend.models import (BookingStatus, Driver, EquipmentOperator, GatePassStockLink, GuardPersonnel, HeavyEquipment,
+from backend.models import (BookingStatus, Driver, EquipmentOperator, GatePassStockLink, GuardPersonnel, HandlingRate, HeavyEquipment,
                             InventoryUnit, InventoryUnitType, KycStatus, LeaseBill, PhysicalAuditStatus, SecurityAgency,
                             SpaceType, StockItem, StockMovementLog, User, UserKycProfile, UserRole, Vehicle, VehicleCategory,
                             Warehouse, WarehouseBay, WarehousePhoto, WarehousePlace, WarehouseRequest, WarehouseZone)
@@ -719,7 +719,7 @@ def _remove_test_places(db: Session):
     for w in db.query(Warehouse).filter(Warehouse.owner_id.in_(ids)).all():
         sp = db.begin_nested()
         try:
-            for _t in (WarehouseBay, WarehousePlace, WarehouseZone):
+            for _t in (WarehouseBay, WarehousePlace, WarehouseZone, HandlingRate):
                 db.query(_t).filter(_t.warehouse_id == w.id).delete(synchronize_session=False)
             db.query(WarehousePhoto).filter(WarehousePhoto.warehouse_id == w.id).delete(synchronize_session=False)
             db.query(GuardPersonnel).filter(GuardPersonnel.assigned_warehouse_id == w.id).update(

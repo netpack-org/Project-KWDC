@@ -342,6 +342,7 @@ class GatePassProcessRequest(BaseModel):
     status: str # COMPLETED, REJECTED, CANCELLED
     remarks: Optional[str] = None
     verified_links: Optional[List[GatePassStockLinkInput]] = None
+    handling_by: Optional[str] = None  # inbound: who really unloaded, WAREHOUSE or OWN
 
 class ScheduledSpaceRequestCreate(BaseModel):
     required_sqft: float = Field(0, ge=0)

@@ -44,6 +44,8 @@ app.include_router(incharge_tools.router)
 from backend.routers import warehouse_layout as warehouse_layout_router
 app.include_router(warehouse_layout_router.router)
 from backend.routers import partner as partner_router  # noqa: E402
+from backend.routers import handling as handling_router  # noqa: E402
+app.include_router(handling_router.router)
 app.include_router(partner_router.router)
 app.include_router(inbound_assist.router)
 app.include_router(app_home.router)
