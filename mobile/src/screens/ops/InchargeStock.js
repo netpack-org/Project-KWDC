@@ -1,23 +1,41 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Alert, Pressable, View } from 'react-native';
+import { Text } from '../../ui/text';
 import { del, get, post } from '../../api/client';
 import {
   Badge, Banner, Button, C, Card, Choice, Field, FormModal, H2, LoadState, Muted, P, Row, Screen, confirm, useLoad,
 } from '../../ui/kit';
-import QrScanner from '../../ui/QrScanner';
 import StockStatement from '../common/StockStatement';
 import { siteId } from './inchargeUtil';
+import { CountSheet, PutAway, RackCount, RackMap } from './InchargeRacks';
+
+const RACKED = 'RACKED_WAREHOUSE'; // the only type with bays and racks
 
 export default function InchargeStock({ site, picker }) {
   const [mode, setMode] = useState('dock');
+  const wid = siteId(site);
+  const racked = !!site && site.space_type === RACKED;
+  const lay = useLoad(() => (racked ? get(`/api/incharge/warehouses/${wid}/layout`) : Promise.resolve(null)), [wid, racked]);
+  const laidOut = !!(racked && lay.data && lay.data.has_layout);
+  const waitLayout = racked && !lay.data && (mode === 'put' || mode === 'map' || mode === 'count');
+  const m = (mode === 'put' && !laidOut && !waitLayout) || (mode === 'map' && !racked) ? 'dock' : mode;
+  const props = { wid, picker };
   return (
     <View style={{ flex: 1 }}>
       <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
-        <Choice value={mode} onChange={setMode} options={[
-          { value: 'dock', label: 'Check arrivals' }, { value: 'count', label: 'Count a bay' }, { value: 'map', label: 'Bay map' }, { value: 'statement', label: 'Stock statement' },
+        <Choice value={m} onChange={setMode} options={[
+          { value: 'dock', label: 'Check arrivals' },
+          ...(laidOut ? [{ value: 'put', label: 'Put away' }] : []),
+          { value: 'count', label: 'Stock count' },
+          ...(racked ? [{ value: 'map', label: laidOut ? 'Map' : 'Bay map' }] : []),
+          { value: 'statement', label: 'Stock statement' },
         ]} />
       </View>
-      {mode === 'statement' ? <StockStatement /> : mode === 'dock' ? <DockCheck /> : mode === 'count' ? <BayCount site={site} picker={picker} /> : <BayMap site={site} picker={picker} />}
+      {m === 'statement' ? <StockStatement /> : m === 'dock' ? <DockCheck />
+        : waitLayout ? <Screen onRefresh={lay.reload}>{picker}<LoadState q={lay} /></Screen>
+          : m === 'put' ? <PutAway key={wid} {...props} />
+            : m === 'map' ? (laidOut ? <RackMap key={wid} {...props} /> : <BayMap site={site} picker={picker} />)
+              : laidOut ? <RackCount key={wid} {...props} /> : <BayCount key={wid} {...props} site={site} racked={racked} />}
     </View>
   );
 }
@@ -50,7 +68,7 @@ function DockCheck() {
         title={item ? `Check ${item.item_name}` : ''}
         fields={[
           { key: 'qty', label: 'Quantity you counted', keyboardType: 'numeric', default: item ? String(item.expected_quantity) : '' },
-          { key: 'bay', label: 'Bay / rack', default: item ? item.bay_rack_location || '' : '', autoCapitalize: 'characters' },
+          ...(item && item.uses_bays ? [{ key: 'bay', label: 'Bay / rack (you can also use Put away later)', default: item.bay_rack_location || '', autoCapitalize: 'characters' }] : []),
           { key: 'notes', label: 'Notes (damage, shortage...)', multiline: true },
         ]}
         submitLabel="Confirm"
@@ -68,82 +86,32 @@ function DockCheck() {
   );
 }
 
-/* ---------------- 5. Count one bay by scanning every sticker ---------------- */
-function BayCount({ site, picker }) {
-  const wid = siteId(site);
+/* ---------------- 5. Stock count by scanning every sticker (warehouses without numbered places) ---------------- */
+function BayCount({ wid, site, racked, picker }) {
   const hist = useLoad(() => (wid ? get('/api/incharge/stock-count', { warehouse_id: wid }) : Promise.resolve([])), [wid]);
   const [bay, setBay] = useState('');
-  const [codes, setCodes] = useState([]);
-  const [scan, setScan] = useState(false);
-  const [expected, setExpected] = useState(null);
-  const [move, setMove] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState(null);
-
-  async function showExpected() {
-    if (!bay.trim()) return Alert.alert('Bay', 'Type the bay / rack name first, e.g. BAY-A.');
-    try { setExpected(await get(`/api/incharge/warehouses/${wid}/bay-units`, { bay: bay.trim() })); } catch (e) { Alert.alert('Could not load', e.message); }
-  }
-  function onScan(code) {
-    setCodes((cur) => (cur.includes(code) ? cur : [...cur, code]));
-  }
-  async function finish() {
-    if (!bay.trim()) return Alert.alert('Bay', 'Type the bay / rack name first.');
-    if (!codes.length && !(await confirm('Nothing scanned', 'Record that this bay is empty?'))) return;
-    setBusy(true);
-    try {
-      const r = await post('/api/incharge/stock-count', { warehouse_id: wid, bay: bay.trim(), codes, apply_moves: move });
-      setResult(r);
-      setCodes([]);
-      hist.reload();
-    } catch (e) { Alert.alert('Could not check', e.message); } finally { setBusy(false); }
-  }
-
   if (!site) return <Screen><Muted>You are not assigned to a warehouse yet.</Muted></Screen>;
   return (
     <Screen onRefresh={hist.reload} refreshing={hist.loading}>
       {picker}
-      <Card>
-        <H2>Count a bay</H2>
-        <Muted style={{ marginBottom: 10 }}>Stand in one bay and scan every box sticker. The app tells you what is missing or should not be there.</Muted>
-        <Field label="Bay / rack" value={bay} onChangeText={(v) => { setBay(v); setExpected(null); setResult(null); }} autoCapitalize="characters" placeholder="e.g. BAY-A" />
-        <Button small kind="ghost" title="What should be in this bay?" onPress={showExpected} />
-        {expected ? <Muted style={{ marginBottom: 8 }}>{expected.length} sticker(s) are recorded in {bay.toUpperCase()}.</Muted> : null}
-        <Row label="Scanned so far" value={codes.length} strong />
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Button kind="amber" title={codes.length ? 'Scan more' : 'Start scanning'} onPress={() => setScan(true)} style={{ flex: 1 }} />
-          {codes.length ? <Button kind="light" title="Clear" onPress={() => setCodes([])} style={{ flex: 1 }} /> : null}
-        </View>
-        <Choice label="Boxes from another bay found here" value={move} onChange={setMove} options={[
-          { value: true, label: 'Update their bay to this one' }, { value: false, label: 'Only report' },
-        ]} />
-        <Button title="Check count" onPress={finish} loading={busy} />
-      </Card>
-      {result ? (
-        <Card style={{ borderColor: result.missing.length || result.extra.length || result.unknown.length ? '#dc2626' : '#059669', borderWidth: 2 }}>
-          <H2>{result.bay}: {result.found} of {result.expected} found</H2>
-          <Banner kind={result.missing.length ? 'error' : 'ok'}>{result.message}</Banner>
-          {result.missing.length ? <P style={{ fontWeight: '800' }}>Missing ({result.missing.length})</P> : null}
-          {result.missing.slice(0, 30).map((u) => <Muted key={u.qr}>• {u.serial} – {u.item_name}</Muted>)}
-          {result.extra.length ? <P style={{ fontWeight: '800', marginTop: 8 }}>From another bay ({result.extra.length}){result.moved ? ' – moved here' : ''}</P> : null}
-          {result.extra.slice(0, 30).map((u) => <Muted key={u.qr}>• {u.serial} – recorded in {u.bay}</Muted>)}
-          {result.unknown.length ? <P style={{ fontWeight: '800', marginTop: 8 }}>Unknown codes ({result.unknown.length})</P> : null}
-          {result.unknown.slice(0, 20).map((c) => <Muted key={c}>• {c}</Muted>)}
-        </Card>
-      ) : null}
+      {racked ? <Field label="Bay / rack" value={bay} onChangeText={setBay} autoCapitalize="characters" placeholder="e.g. BAY-A" /> : null}
+      {racked && !bay.trim() ? <Muted style={{ marginBottom: 12 }}>Type the bay you want to count first.</Muted> : (
+        <CountSheet wid={wid} bay={racked ? bay.trim() : 'WHOLE SPACE'} exact={racked} emptyOk={racked} onDone={hist.reload}
+          title={racked ? `Count bay ${bay.trim().toUpperCase()}` : 'Count one client’s goods'}
+          note={racked ? undefined : 'Scan every box in the space of one client. The app tells you what is missing or should not be there.'} />
+      )}
       <H2>Past counts</H2>
-      <LoadState q={hist} empty={!(hist.data || []).length} emptyText="No bay counted yet." />
+      <LoadState q={hist} empty={!(hist.data || []).length} emptyText="Nothing counted yet." />
       {(hist.data || []).map((h) => (
         <Card key={h.id}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             <P style={{ fontWeight: '800' }}>{h.bay}</P>
             <Badge text={h.missing ? `${h.missing} MISSING` : 'OK'} />
           </View>
-          <Muted>{h.found}/{h.expected} found · {h.extra} other bay · {h.unknown} unknown · {h.created_at}</Muted>
+          <Muted>{h.found}/{h.expected} found · {h.extra} from elsewhere · {h.unknown} unknown · {h.created_at}</Muted>
         </Card>
       ))}
       <View style={{ height: 70 }} />
-      <QrScanner visible={scan} continuous count={codes.length} onScanned={onScan} onClose={() => setScan(false)} />
     </Screen>
   );
 }

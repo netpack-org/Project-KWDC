@@ -8,6 +8,10 @@ export function useApp() {
   return useContext(AppContext);
 }
 
+/** false while another page lies on top of this one. */
+export const ShowingContext = createContext(true);
+export function useShowing() { return useContext(ShowingContext); }
+
 export function useT() {
   const ctx = useContext(AppContext);
   const lang = ctx ? ctx.lang : 'en';

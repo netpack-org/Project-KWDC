@@ -1,11 +1,15 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Alert, Pressable, View } from 'react-native';
+import { Text } from '../../ui/text';
 import { get, post, put } from '../../api/client';
+import Menu from '../common/Menu';
 import { useApp } from '../../context';
+import { Facts } from '../../ui/brand';
 import {
   Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, P, Row, Screen, Tabs, Thumb, money, useLoad,
 } from '../../ui/kit';
 import { PhotoField, choosePhoto } from '../../ui/photo';
+import { n as count, spaceText } from '../../ui/space';
 
 export default function OwnerHome() {
   const { t } = useApp();
@@ -18,6 +22,7 @@ export default function OwnerHome() {
     ]} />
   );
 }
+OwnerHome.menuTab = 'more';
 
 function ListingsTab() {
   const { push, session } = useApp();
@@ -27,6 +32,7 @@ function ListingsTab() {
     <Screen onRefresh={q.reload} refreshing={q.loading}>
       {session.user.kyc_status !== 'VERIFIED' && <Banner kind="warn">Finish your KYC (citizenship + bank) so KTM-WDC can approve listings and pay you.</Banner>}
       <Button kind="amber" title="+ List a new space" onPress={() => push('NewListing', { title: 'List a new space', onCreated: q.reload })} style={{ marginBottom: 12 }} />
+      {list.some((w) => w.run_by_partner) ? <Button title="My staff & zones" onPress={() => push('PartnerHome', { title: 'My staff & zones' })} style={{ marginBottom: 12 }} /> : null}
       <LoadState q={q} empty={!list.length} emptyText="You have no listings yet." />
       {list.map((w) => (
         <Card key={w.id}>
@@ -37,7 +43,9 @@ function ListingsTab() {
           </View>
           <Muted>{[w.municipality, w.district].filter(Boolean).join(', ')}</Muted>
           <Row label="Occupied" value={`${Number(w.occupied_sqft || 0).toLocaleString('en-IN')} / ${Number(w.total_sqft || 0).toLocaleString('en-IN')} sq.ft (${Math.round(w.occupancy_percent || 0)}%)`} />
+          {w.places && w.places.places ? <Row label="Pallet places leased" value={`${count(w.places.places_leased)} / ${count(w.places.places)}`} /> : null}
           <Row label="Rate" value={`${money(w.monthly_rate_per_sqft)} / sq.ft`} />
+          {(w.unit_prices || []).map((o) => <Row key={o.unit} label="" value={o.price_text} />)}
           <Row label="Earning now" value={money(w.realized_monthly_yield_npr)} strong />
           {w.assigned_incharge_name ? <Row label="In-charge" value={w.assigned_incharge_name} /> : null}
           {w.admin_notes ? <Muted>KTM-WDC: {w.admin_notes}</Muted> : null}
@@ -74,10 +82,12 @@ function LeasesTab() {
             <Badge text={l.status} />
           </View>
           <Muted>{l.warehouse_title}</Muted>
-          <Row label="Space" value={`${Number(l.allocated_sqft || 0).toLocaleString('en-IN')} sq.ft`} />
-          <Row label="Period" value={`${l.lease_start_date || '-'} → ${l.lease_end_date || '-'}`} />
-          <Row label="Monthly rent" value={money(l.monthly_gross_rent)} />
-          <Row label="You receive" value={money(l.net_bank_deposit_npr || l.monthly_rent_disbursement)} strong />
+          <Facts pairs={[
+            ['Space', spaceText(l)],
+            ['You receive each month', money(l.net_bank_deposit_npr || l.monthly_rent_disbursement)],
+            ['Lease starts', l.lease_start_date || '-'],
+            ['Lease ends', l.lease_end_date || '-'],
+          ]} />
         </Card>
       ))}
     </Screen>
@@ -98,6 +108,7 @@ function PayoutsTab() {
             <Badge text={p.payout_status} />
           </View>
           <Row label="Lease" value={p.lease_number} />
+          {p.space_text ? <Row label="Space" value={p.space_text} /> : null}
           <Row label="Gross rent" value={money(p.monthly_gross_rent)} />
           <Row label="To your bank" value={money(p.net_bank_deposit_npr)} strong />
           <Row label="Via" value={p.settlement_channel} />
@@ -108,18 +119,16 @@ function PayoutsTab() {
 }
 
 function OwnerMore() {
-  const { push, t } = useApp();
+  const { push } = useApp();
   return (
-    <Screen>
-      <Button kind="light" title={t('kyc')} onPress={() => push('Kyc', { title: t('kyc') })} />
-      <Button kind="light" title="Facility health: repairs, in-charge shifts, checks" onPress={() => push('FacilityHealth', { title: 'Facility health' })} style={{ marginTop: 10 }} />
-      <Button kind="light" title={t('notifications')} onPress={() => push('Notifications', { title: t('notifications') })} style={{ marginTop: 10 }} />
-      <Button kind="light" title={t('profile')} onPress={() => push('Profile', { title: t('profile') })} style={{ marginTop: 10 }} />
-      <Muted style={{ textAlign: 'center', marginTop: 14 }}>Tap “Manage” on a listing to change rent, pause it, or read your contract.</Muted>
-    </Screen>
+    <Menu rows={[
+      { icon: 'users', title: 'My staff & zones', text: 'People who run your buildings', onPress: () => push('PartnerHome', { title: 'My staff & zones' }) },
+      { icon: 'tools', title: 'Facility health', text: 'Repairs, in-charge shifts, checks', onPress: () => push('FacilityHealth', { title: 'Facility health' }) },
+    ]} />
   );
 }
 
+// Used until the server's own list has loaded.
 const SPACE_TYPES = [
   { value: 'COVERED_GODOWN', label: 'Godown' },
   { value: 'COMMERCIAL_SHUTTER', label: 'Shutter / shop' },
@@ -133,7 +142,9 @@ const AMENITIES = [
 ];
 
 export function NewListing({ onCreated, listing }) {
-  const { pop } = useApp();
+  const { pop, lang } = useApp();
+  const types = useLoad(() => get('/api/warehouses/space-types'));
+  const typeOptions = types.data ? types.data.map((x) => ({ value: x.value, label: lang === 'ne' ? x.label_ne : x.label })) : SPACE_TYPES;
   const L = listing || {};
   const str = (v) => (v === undefined || v === null ? '' : String(v));
   const [f, setF] = useState({
@@ -182,7 +193,7 @@ export function NewListing({ onCreated, listing }) {
     <Screen>
       <Card>
         <Field label="Listing title *" value={f.title} onChangeText={set('title')} placeholder="e.g. Dry godown near Balaju chowk" autoCapitalize="sentences" />
-        <Choice label="Type of space" value={f.space_type} onChange={set('space_type')} options={SPACE_TYPES} />
+        <Choice label="Type of space" value={f.space_type} onChange={set('space_type')} options={typeOptions} />
         <Field label="Total size (sq.ft) *" value={f.total_sqft} onChangeText={set('total_sqft')} keyboardType="numeric" />
         <Field label="Rent per sq.ft per month (Rs.) *" value={f.monthly_rate_per_sqft} onChangeText={set('monthly_rate_per_sqft')} keyboardType="numeric" />
       </Card>

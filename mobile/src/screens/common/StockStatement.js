@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Alert, Linking, Text, View } from 'react-native';
+import { Alert, Linking, View } from 'react-native';
+import { Text } from '../../ui/text';
 import { absoluteUrl, get, post } from '../../api/client';
 import { Button, C, Card, Choice, LoadState, Muted, P, Row, Screen, money, tr, useLoad } from '../../ui/kit';
 

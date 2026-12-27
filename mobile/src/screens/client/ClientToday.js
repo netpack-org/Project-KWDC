@@ -1,15 +1,19 @@
 // Client "Today" home: the app tells the client what needs them now.
 // Also the live tracker (Track) and the warehouse map seen from above (SpaceMap).
 import React, { useEffect, useState } from 'react';
-import { Alert, Linking, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Linking, Pressable, Share, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '../../ui/text';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { get, post } from '../../api/client';
 import { useApp } from '../../context';
 import { Banner, C, LoadState, Muted, Screen, money, themed, tr, useLoad } from '../../ui/kit';
+import { ArrowCircle, Facts, Gradient } from '../../ui/brand';
+import { Icon } from '../../ui/icons';
 import { ActionCard, Ring, StepBar, StepTrack, Stat, buzz } from '../../ui/fx';
 import { PointMap } from '../../ui/map';
 import { BankPayModal } from '../../ui/pay';
 import { showTripProgress } from '../../notify';
+import { spaceText } from '../../ui/space';
 
 const FLOW_TAB = { INSURANCE: 'more', LEASE_ENDING: 'space', GATE_FROZEN: 'space', KYC: 'more' };
 
@@ -58,15 +62,17 @@ export function TodayTab() {
 
   return (
     <Screen onRefresh={q.reload} refreshing={q.loading} style={{ paddingTop: 18 }}>
-      <Muted>Namaste{d.name ? `, ${d.name}` : ''}</Muted>
-      <Text style={s.h1}>{tr('Today')}</Text>
-      <Muted style={{ marginBottom: 14 }}>{d.date || ''}</Muted>
-      <LoadState q={q} />
+      <LoadState q={q} kind="home" />
 
       {live.slice(0, 3).map((m) => <LiveCard key={`${m.kind}-${m.id}`} m={m} onPress={() => push('Track', { title: m.ref, kind: m.kind, id: m.id })} />)}
 
+      {(d.spaces || []).slice(0, 2).map((sp) => (
+        <SpaceCard key={sp.booking_id} sp={sp} onPress={() => push('SpaceMap', { title: sp.title, warehouseId: sp.warehouse_id })} />
+      ))}
+      {(d.spaces || []).length > 2 ? <MoreLink label="Show all my spaces" onPress={() => openTab('space')} /> : null}
+
       {q.data ? (
-        <View style={s.rowBetween}>
+        <View style={[s.rowBetween, { marginTop: 8, marginBottom: 12 }]}>
           <Text style={s.h2}>{tr('Needs you')}</Text>
           <Muted>{tr(warnings.length + (rent ? 1 : 0) ? `${warnings.length + (rent ? 1 : 0)} things` : 'All clear')}</Muted>
         </View>
@@ -83,35 +89,63 @@ export function TodayTab() {
       ) : null}
 
       {warnings.map((w) => (
-        <ActionCard key={`${w.kind}-${w.booking_id || ''}`} tone={w.tone} title={w.title} text={w.text} actions={warningActions(w)} />
+        <ActionCard key={`${w.kind}-${w.booking_id || ''}`} tone={w.tone} title={w.title} text={w.text} actions={warningActions(w)}
+          icon={{ KYC: 'user', INSURANCE: 'shield', LEASE_ENDING: 'clock' }[w.kind] || 'alert'} arrow={w.kind === 'KYC'} />
       ))}
 
       {q.data && !rent && !warnings.length && !live.length ? (
-        <ActionCard tone="ok" title="Nothing needs you right now" text="Your space, stock and bills are all in order." />
+        <ActionCard tone="ok" icon="check" title="Nothing needs you right now" text="Your space, stock and bills are all in order." />
       ) : null}
 
-      {(d.spaces || []).length ? <Text style={[s.h2, { marginTop: 6, marginBottom: 10 }]}>{tr('Your space')}</Text> : null}
-      {(d.spaces || []).map((sp) => (
-        <Pressable key={sp.booking_id} onPress={() => push('SpaceMap', { title: sp.title, warehouseId: sp.warehouse_id })} style={({ pressed }) => [s.card, pressed && { opacity: 0.85 }]}>
-          <View style={s.rowBetween}>
-            <Text style={s.cardTitle} numberOfLines={1}>{sp.title}</Text>
-            <Text style={s.link}>{tr('See map →')}</Text>
-          </View>
-          <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-            <Stat value={Number(sp.units_stored || 0).toLocaleString('en-IN')} label="units stored" />
-            <Stat value={`${Number(sp.sqft || 0).toLocaleString('en-IN')}`} label="sq ft leased" />
-            <Stat value={sp.days_left == null ? '-' : `${sp.days_left}`} label="days of lease left" />
-          </View>
-        </Pressable>
-      ))}
-
-      <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
-        <QuickBtn label="Book a truck" onPress={() => push('NewFreight', { title: 'New freight order', onCreated: q.reload })} />
-        <QuickBtn label="Goods coming in" onPress={() => push('Inbound', { title: 'Goods coming in', onDone: q.reload })} />
-        <QuickBtn label="Find space" onPress={() => openTab('storage')} />
+      {q.data || q.error ? <Text style={[s.h2, { marginTop: 10, marginBottom: 12 }]}>{tr('Services')}</Text> : null}
+      <View style={[s.tiles, !q.data && !q.error && { display: 'none' }]}>
+        <Tile icon="search" label="Find space" text="Warehouses near you" onPress={() => openTab('storage')} />
+        <Tile icon="truck" label="Book a truck" text="Pickup and delivery" onPress={() => push('NewFreight', { title: 'New freight order', onCreated: q.reload })} />
+        <Tile icon="box" label="Goods coming in" text="Tell the gate first" onPress={() => push('Inbound', { title: 'Goods coming in', onDone: q.reload })} />
+        <Tile icon="machine" label="Hire machinery" text="Forklifts and cranes" onPress={() => openTab('machinery')} />
       </View>
       <BankPayModal pay={pay} onClose={() => setPay(null)} onDone={q.reload} />
     </Screen>
+  );
+}
+
+/** The big blue card of one leased space. */
+function SpaceCard({ sp, onPress }) {
+  const l = leased(sp);
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [s.hero, pressed && { opacity: 0.9 }]}>
+      <Gradient />
+      <View style={s.rowBetween}>
+        <View style={{ flex: 1 }}>
+          <Text style={s.heroTitle} numberOfLines={2}>{sp.title}</Text>
+          <Text style={s.heroSmall}>{tr('Tap to see the map')}</Text>
+        </View>
+        <ArrowCircle light />
+      </View>
+      <Facts light pairs={[
+        ['Units stored', Number(sp.units_stored || 0).toLocaleString('en-IN')],
+        ['Your space', `${l.value} ${l.label.replace(/ leased$/, '')}`],
+        ['Lease days left', sp.days_left == null ? '-' : `${sp.days_left}`],
+      ]} />
+    </Pressable>
+  );
+}
+
+function MoreLink({ label, onPress }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 6, paddingVertical: 8 }}>
+      <Text style={{ fontSize: 15, color: C.text }}>{tr(label)}</Text><Icon name="right" size={16} width={2.2} />
+    </Pressable>
+  );
+}
+
+function Tile({ icon, label, text, onPress }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [s.tile, pressed && { opacity: 0.8 }]}>
+      <View style={s.tileIcon}><Icon name={icon} size={30} /></View>
+      <Text style={s.tileTitle}>{tr(label)}</Text>
+      <Text style={s.tileText}>{tr(text)}</Text>
+    </Pressable>
   );
 }
 
@@ -139,6 +173,7 @@ export function RentRing({ rent, size = 60 }) {
 function LiveCard({ m, onPress }) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [s.hero, pressed && { opacity: 0.9 }]}>
+      <Gradient />
       <View style={s.rowBetween}>
         <Text style={s.heroTag}>{m.done ? 'DONE' : 'LIVE'} · {m.ref}</Text>
         {m.live && m.live.seen ? <Text style={s.heroSmall}>seen {m.live.seen}</Text> : null}
@@ -153,6 +188,12 @@ function LiveCard({ m, onPress }) {
       </View>
     </Pressable>
   );
+}
+
+/** "5 pallet places" -> big number 5 with the words under it. */
+function leased(sp) {
+  const m = /^([\d,.]+) (.+)$/.exec(spaceText(sp));
+  return m ? { value: m[1], label: `${m[2]} leased` } : { value: '1', label: spaceText(sp).toLowerCase() };
 }
 
 /* ---------------- Live tracker ---------------- */
@@ -293,7 +334,7 @@ export function SpaceMap({ warehouseId }) {
         <Stat value={`${d.summary.old}`} label="bays over 3 months" />
       </View>
       {!d.has_bays ? (
-        <Banner kind="info">The in-charge has not drawn the bays of this warehouse yet. Your goods are listed below.</Banner>
+        <Banner kind="info">{d.uses_bays ? 'None of your goods are in a bay yet.' : 'You lease a whole space here, so there are no bays. Your goods are listed below.'}</Banner>
       ) : (
         <View style={s.card}>
           <View style={[s.rowBetween, { marginBottom: 10 }]}>
@@ -366,19 +407,24 @@ function Legend({ color, label }) {
 }
 
 const s = themed(() => StyleSheet.create({
-  h1: { fontSize: 32, fontWeight: '900', color: C.text, letterSpacing: -0.5 },
-  h2: { fontSize: 18, fontWeight: '900', color: C.text },
+  h1: { fontSize: 26, fontWeight: '600', color: C.text },
+  h2: { fontSize: 19, fontWeight: '600', color: C.text },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  hero: { backgroundColor: C.navy, borderRadius: 22, padding: 18, marginBottom: 14, borderWidth: C.bg === C.navy ? 1 : 0, borderColor: C.border },
+  hero: { borderRadius: 26, padding: 20, marginBottom: 14, overflow: 'hidden', backgroundColor: C.navy },
   heroTag: { color: '#fbbf24', fontSize: 11, fontWeight: '900', letterSpacing: 1 },
-  heroTitle: { color: '#fff', fontSize: 20, fontWeight: '800', marginTop: 8 },
+  heroTitle: { color: '#fff', fontSize: 20, fontWeight: '500' },
   heroSmall: { color: '#cbd5e1', fontSize: 13, marginTop: 2 },
   heroLink: { color: '#fbbf24', fontSize: 13, fontWeight: '800' },
-  card: { backgroundColor: C.card, borderRadius: 18, padding: 16, borderWidth: 1, borderColor: C.border, marginBottom: 12 },
+  card: { backgroundColor: C.card, borderRadius: 24, padding: 18, borderWidth: 1, borderColor: C.border, marginBottom: 14 },
   cardTitle: { fontSize: 15, fontWeight: '800', color: C.text, flex: 1 },
   link: { fontSize: 13, fontWeight: '800', color: C.text },
-  quick: { flex: 1, minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: C.border, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
-  quickText: { fontSize: 13, fontWeight: '800', color: C.text, textAlign: 'center' },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  tile: { flexBasis: '46%', flexGrow: 1, borderRadius: 24, backgroundColor: C.soft, padding: 18, minHeight: 150 },
+  tileIcon: { width: 58, height: 58, borderRadius: 29, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
+  tileTitle: { fontSize: 16.5, fontWeight: '500', color: C.text },
+  tileText: { fontSize: 13.5, color: C.muted, marginTop: 2 },
+  quick: { flex: 1, minHeight: 48, borderRadius: 24, borderWidth: 1, borderColor: C.border, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  quickText: { fontSize: 14, fontWeight: '500', color: C.text, textAlign: 'center' },
   tagAmber: { color: C.amberDark, fontSize: 11, fontWeight: '900', letterSpacing: 1, marginTop: 4 },
   routeBox: { backgroundColor: C.card, borderRadius: 18, padding: 10, borderWidth: 1, borderColor: C.border, marginBottom: 14 },
   routeLabel: { fontSize: 12, fontWeight: '700', color: C.text, flex: 1 },
@@ -389,7 +435,7 @@ const s = themed(() => StyleSheet.create({
   baySub: { fontSize: 10 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 12 },
   ageTag: { fontSize: 10, fontWeight: '900', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, overflow: 'hidden' },
-  amberBtn: { minHeight: 48, borderRadius: 14, backgroundColor: C.amber, alignItems: 'center', justifyContent: 'center' },
+  amberBtn: { minHeight: 50, borderRadius: 25, backgroundColor: C.amber, alignItems: 'center', justifyContent: 'center' },
   amberBtnText: { color: C.navy, fontWeight: '900', fontSize: 14 },
   star: { fontSize: 40 },
   stars: { fontSize: 28, color: C.amber, marginVertical: 4 },

@@ -1,5 +1,6 @@
 import React, { useRef } from 'react';
-import { Modal, Pressable, Text, View } from 'react-native';
+import { Modal, Pressable, View } from 'react-native';
+import { Text } from './text';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Button, C } from './kit';
 

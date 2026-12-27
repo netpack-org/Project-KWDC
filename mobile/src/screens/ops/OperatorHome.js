@@ -1,6 +1,7 @@
 import React from 'react';
 import { Alert, Image, Linking, ScrollView, View } from 'react-native';
 import { get, post } from '../../api/client';
+import Menu from '../common/Menu';
 import { useApp } from '../../context';
 import { Badge, Banner, Button, Card, H2, LoadState, Muted, P, Row, Screen, Tabs, confirm, money, useLoad } from '../../ui/kit';
 import { absoluteUrl } from '../../api/client';
@@ -15,6 +16,7 @@ export default function OperatorHome() {
     ]} />
   );
 }
+OperatorHome.menuTab = 'me';
 
 function JobsTab() {
   const q = useLoad(() => get('/api/equipment/operator/active-job'));
@@ -101,18 +103,7 @@ function JobsTab() {
 }
 
 function MeTab() {
-  const { push, t, session } = useApp();
+  const { session } = useApp();
   const u = session.user || {};
-  return (
-    <Screen>
-      <Card>
-        <H2>{u.full_name}</H2>
-        <Row label="Mobile" value={u.phone_number} />
-        <Row label="Machine" value={u.assigned_equipment} />
-        <Row label="Certificate" value={u.certification_no} />
-      </Card>
-      <Button kind="light" title={t('profile')} onPress={() => push('Profile', { title: t('profile') })} />
-      <Muted style={{ textAlign: 'center', marginTop: 12 }}>Your owner can reset your PIN from their app.</Muted>
-    </Screen>
-  );
+  return <Menu title="Profile" facts={[['Machine', u.assigned_equipment], ['Certificate', u.certification_no]]} />;
 }

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Modal, Text, View } from 'react-native';
+import { Alert, Modal, View } from 'react-native';
+import { Text } from './text';
 import { WebView } from 'react-native-webview';
 import { get, post } from '../api/client';
 import { Button, C, FormModal, Muted, money } from './kit';

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Alert, View } from 'react-native';
 import { get, post, put } from '../../api/client';
+import Menu from '../common/Menu';
 import { useApp } from '../../context';
 import {
   Badge, Banner, Button, Card, Choice, Field, FormModal, H2, LoadState, Muted, P, Row, Screen, Tabs, Thumb, confirm, money, useLoad,
@@ -21,6 +22,7 @@ export default function EquipmentHome() {
     ]} />
   );
 }
+EquipmentHome.menuTab = 'more';
 
 function JobsTab({ fleet }) {
   const [assign, setAssign] = useState(null);
@@ -183,15 +185,12 @@ function OperatorsTab({ fleet }) {
 }
 
 function EqMore() {
-  const { push, t } = useApp();
+  const { push } = useApp();
   return (
-    <Screen>
-      <Button kind="amber" title="My earnings" onPress={() => push('EquipmentEarnings', { title: 'My earnings' })} />
-      <Button kind="light" title="Business type (operators)" onPress={() => push('OperatorType', { title: 'Business type' })} style={{ marginTop: 10 }} />
-      <Button kind="light" title={t('kyc')} onPress={() => push('Kyc', { title: t('kyc') })} style={{ marginTop: 10 }} />
-      <Button kind="light" title={t('notifications')} onPress={() => push('Notifications', { title: t('notifications') })} style={{ marginTop: 10 }} />
-      <Button kind="light" title={t('profile')} onPress={() => push('Profile', { title: t('profile') })} style={{ marginTop: 10 }} />
-    </Screen>
+    <Menu rows={[
+      { icon: 'wallet', title: 'My earnings', text: 'What your machines earned', onPress: () => push('EquipmentEarnings', { title: 'My earnings' }) },
+      { icon: 'users', title: 'Business type', text: 'How your operators work', onPress: () => push('OperatorType', { title: 'Business type' }) },
+    ]} />
   );
 }
 

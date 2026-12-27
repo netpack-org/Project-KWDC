@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Linking, ScrollView, View } from 'react-native';
 import { get, post } from '../../api/client';
+import Menu from '../common/Menu';
 import { useApp } from '../../context';
 import {
   Badge, Banner, Button, Card, Field, H2, LoadState, Muted, P, Row, Screen, Section, Tabs, Thumb, money, shortDate, useAction, useLoad,
@@ -9,20 +10,41 @@ import { BankPayModal } from '../../ui/pay';
 import { StockTab } from './ClientStock';
 import { RentRing, TodayTab } from './ClientToday';
 import { daysUntil } from '../../ui/fx';
+import { ArrowCircle, Facts } from '../../ui/brand';
+import { freeText, spaceText } from '../../ui/space';
 
 export default function ClientHome() {
   const { t } = useApp();
   return (
     <Tabs tabs={[
       { key: 'today', label: t('today'), render: () => <TodayTab /> },
-      { key: 'storage', label: t('storage'), render: () => <StorageTab /> },
       { key: 'space', label: t('mySpace'), render: () => <MySpaceTab /> },
       { key: 'stock', label: t('stock'), render: () => <StockTab /> },
       { key: 'freight', label: t('freight'), render: () => <FreightTab /> },
-      { key: 'machinery', label: t('machinery'), render: () => <MachineryTab /> },
       { key: 'more', label: t('more'), render: () => <MoreTab /> },
+      { key: 'storage', label: 'Find space', hidden: true, render: () => <StorageTab /> },
+      { key: 'machinery', label: t('machinery'), hidden: true, render: () => <MachineryTab /> },
     ]} />
   );
+}
+
+ClientHome.menuTab = 'more';
+
+/** PAYMENT_SUBMITTED -> Payment submitted */
+const words = (x) => { const w = String(x || '-').replace(/_/g, ' ').toLowerCase(); return w.charAt(0).toUpperCase() + w.slice(1); };
+
+/** Free space and price. A Racked Warehouse shows one line for each way to lease it. */
+export function WaysToLease({ w }) {
+  if (!w.uses_bays) {
+    return (
+      <View>
+        <Row label="Available" value={`${Number(w.available_sqft || 0).toLocaleString('en-IN')} sq.ft`} />
+        <Row label="Rate" value={`${money(w.monthly_rate_per_sqft)} / sq.ft / month`} strong />
+      </View>
+    );
+  }
+  if (!(w.offers || []).length) return <Muted>Nothing free here right now</Muted>;
+  return <View>{w.offers.map((o) => <Row key={o.unit} label={freeText(o)} value={o.price_text} strong />)}</View>;
 }
 
 /* ---------------- Storage marketplace ---------------- */
@@ -36,7 +58,7 @@ function StorageTab() {
     <Screen onRefresh={q.reload} refreshing={q.loading}>
       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
         <Field style={{ flex: 1 }} placeholder="Area e.g. Balaju, Teku" value={area} onChangeText={setArea} returnKeyType="search" onSubmitEditing={() => setSearch(area.trim())} />
-        <Button small title="Search" onPress={() => setSearch(area.trim())} style={{ marginTop: 0, paddingVertical: 12 }} />
+        <Button small title="Search" onPress={() => setSearch(area.trim())} style={{ marginTop: 0, height: 52 }} />
       </View>
       <LoadState q={q} empty={!list.length} emptyText="No storage space found. Try another area." />
       {list.map((w) => (
@@ -45,11 +67,11 @@ function StorageTab() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <H2 style={{ flex: 1 }}>{w.title}</H2>
             {w.my_lease ? <Badge text="YOUR_LEASE" /> : null}
+            <ArrowCircle size={32} />
           </View>
           <Muted>{[w.neighborhood_landmark, w.municipality, w.district].filter(Boolean).join(', ')}</Muted>
           {w.my_lease ? <Row label="Your lease ends" value={w.my_lease.lease_end_date ? shortDate(w.my_lease.lease_end_date) : 'Date pending'} strong /> : null}
-          <Row label="Available" value={`${Number(w.available_sqft || 0).toLocaleString('en-IN')} sq.ft`} />
-          <Row label="Rate" value={`${money(w.monthly_rate_per_sqft)} / sq.ft / month`} strong />
+          <WaysToLease w={w} />
         </Card>
       ))}
     </Screen>
@@ -118,7 +140,7 @@ function MySpaceTab() {
       </Section>
 
       <Section title="My bookings">
-        <LoadState q={bookings} empty={!bList.length} emptyText="No bookings yet. Find space in the Storage tab." />
+        <LoadState q={bookings} empty={!bList.length} emptyText="No bookings yet. Tap Find space on the Today page." />
         {bList.map((b) => {
           const unpaid = !['PAID', 'VERIFIED', 'PAYMENT_SUBMITTED', 'SUBMITTED'].includes(String(b.payment_status || b.advance_payment_status || '').toUpperCase());
           return (
@@ -127,11 +149,16 @@ function MySpaceTab() {
                 <P style={{ fontWeight: '800', flex: 1 }}>{b.warehouse_title || b.name || `Booking #${b.id}`}</P>
                 <Badge text={b.booking_stage || b.status} />
               </View>
-              <Row label="Space" value={`${Number(b.allocated_billed_sqft || b.requested_sqft || 0).toLocaleString('en-IN')} sq.ft`} />
-              <Row label="Lease" value={b.lease_start_date ? `${b.lease_start_date} → ${b.lease_end_date || ''}` : 'Not started'} />
-              <Row label="Monthly bill" value={money(b.total_monthly_bill || b.monthly_base_rent)} />
-              <Row label="Payment" value={String(b.payment_status || b.advance_payment_status || '-').replace(/_/g, ' ')} />
-              {b.assigned_incharge_name ? <Row label="In-charge" value={`${b.assigned_incharge_name} ${b.assigned_incharge_phone || ''}`} /> : null}
+              <Facts pairs={[
+                ['Space', spaceText(b)],
+                ['Monthly bill', money(b.total_monthly_bill || b.monthly_base_rent)],
+                ['Lease starts', b.lease_start_date || 'Not started'],
+                ['Lease ends', b.lease_end_date || '-'],
+                ['Payment', words(b.payment_status || b.advance_payment_status)],
+                b.assigned_incharge_name && ['In-charge', b.assigned_incharge_name],
+              ]} />
+              {(b.place_codes || []).length ? <Muted style={{ marginTop: 10 }}>{b.place_codes.slice(0, 20).join(', ')}{b.place_codes.length > 20 ? ` +${b.place_codes.length - 20}` : ''}</Muted> : null}
+              {b.assigned_incharge_phone ? <Button small kind="light" title={`📞 Call ${b.assigned_incharge_name || 'in-charge'}`} onPress={() => Linking.openURL(`tel:${b.assigned_incharge_phone}`)} style={{ marginTop: 14 }} /> : null}
               {b.admin_confirmed && unpaid && Number(b.initial_payable_npr) > 0 && (
                 <Button small kind="green" title={`Pay first payment ${money(b.initial_payable_npr)}`} onPress={() => setPay({
                   title: 'Pay first rent + deposit', amount: b.initial_payable_npr, online: `/api/payments/booking/${b.id}/initiate`,
@@ -189,8 +216,7 @@ function FreightTab() {
             <Badge text={o.status} />
           </View>
           <Muted numberOfLines={1}>{o.pickup_address} → {o.destination_address}</Muted>
-          <Row label="Fare" value={money(o.agreed_fare_npr || o.total_fare_npr || o.client_offered_fare_npr)} strong />
-          <Row label="Payment" value={freightPayStatus(o)} />
+          <Facts pairs={[['Fare', money(o.agreed_fare_npr || o.total_fare_npr || o.client_offered_fare_npr)], ['Payment', freightPayStatus(o)]]} />
           {o.counter_offers_count ? <Banner kind="warn">{o.counter_offers_count} carrier offer(s) — tap to review</Banner> : null}
         </Card>
       ))}
@@ -258,22 +284,17 @@ function MachineryTab() {
 
 /* ---------------- More ---------------- */
 function MoreTab() {
-  const { push, t, session } = useApp();
+  const { push, openTab, t } = useApp();
   return (
-    <Screen>
-      {session.user.kyc_status !== 'VERIFIED' && (
-        <Banner kind="warn">Complete your KYC so KTM-WDC can approve your bookings.</Banner>
-      )}
-      <Button kind="light" title={t('kyc')} onPress={() => push('Kyc', { title: t('kyc') })} />
-      <Button kind="light" title={t('insurance')} onPress={() => push('Insurance', { title: t('insurance') })} style={{ marginTop: 10 }} />
-      <Button kind="light" title={t('invoices')} onPress={() => push('Invoices', { title: t('invoices') })} style={{ marginTop: 10 }} />
-      <Button kind="light" title="Ask us to find space" onPress={() => push('FindSpace', { title: 'Find me space' })} style={{ marginTop: 10 }} />
-      <Button kind="light" title="Saved addresses" onPress={() => push('SavedAddresses', { title: 'Saved addresses' })} style={{ marginTop: 10 }} />
-      <Button kind="light" title="Request a facility (CCTV, forklift…)" onPress={() => push('FeatureRequests', { title: 'Facility requests' })} style={{ marginTop: 10 }} />
-      <Button kind="light" title={t('notifications')} onPress={() => push('Notifications', { title: t('notifications') })} style={{ marginTop: 10 }} />
-      <Button kind="light" title={t('profile')} onPress={() => push('Profile', { title: t('profile') })} style={{ marginTop: 10 }} />
-      <Button kind="ghost" title="Open the full website" onPress={() => Linking.openURL('https://ktmwdc.vercel.app/login')} style={{ marginTop: 10 }} />
-    </Screen>
+    <Menu rows={[
+      { icon: 'search', title: 'Find space', text: 'Warehouses with free space', onPress: () => openTab('storage') },
+      { icon: 'machine', title: 'Hire machinery', text: 'Forklifts, cranes and more', onPress: () => openTab('machinery') },
+      { icon: 'shield', title: 'Insurance', text: 'Cover for your goods', onPress: () => push('Insurance', { title: t('insurance') }) },
+      { icon: 'receipt', title: 'Invoices', text: 'Your VAT bills', onPress: () => push('Invoices', { title: t('invoices') }) },
+      { icon: 'help', title: 'Ask us to find space', text: 'Tell us what you need, we look for you', onPress: () => push('FindSpace', { title: 'Find me space' }) },
+      { icon: 'tools', title: 'Request a facility', text: 'CCTV, forklift, racks', onPress: () => push('FeatureRequests', { title: 'Facility requests' }) },
+      { icon: 'pin', title: 'Saved addresses', text: 'Pickup and delivery places', onPress: () => push('SavedAddresses', { title: 'Saved addresses' }) },
+    ]} />
   );
 }
 

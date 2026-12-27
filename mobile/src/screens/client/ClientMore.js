@@ -6,6 +6,7 @@ import {
   Badge, Banner, Button, Card, Choice, Field, H2, LoadState, Muted, MultiChoice, P, Row, Screen, Section, money, useLoad,
 } from '../../ui/kit';
 import { PhotoField } from '../../ui/photo';
+import { UNIT_LABEL, UNIT_QUESTION, spaceText } from '../../ui/space';
 
 export const FACILITIES = [
   '24/7 Security', 'CCTV Surveillance', 'Loading Dock', 'Forklift', 'Pallet Jacks', 'Racking System', 'Fire Protection',
@@ -38,10 +39,11 @@ export function Contract({ bookingId }) {
 export function FindSpace() {
   const q = useLoad(() => get('/api/warehouses/schedule-requests'));
   const [open, setOpen] = useState(false);
-  const [f, setF] = useState({ required_sqft: '', location_preference: '', duration_type: 'MONTHLY', duration_value: '3', preferred_start_date: '', goods_type: '', special_needs: [], notes: '' });
+  const [f, setF] = useState({ lease_unit: 'AREA', required_sqft: '', location_preference: '', duration_type: 'MONTHLY', duration_value: '3', preferred_start_date: '', goods_type: '', special_needs: [], notes: '' });
   const [busy, setBusy] = useState(false);
   const set = (k) => (v) => setF((cur) => ({ ...cur, [k]: v }));
   const list = Array.isArray(q.data) ? q.data : (q.data && q.data.requests) || [];
+  const byArea = f.lease_unit === 'AREA';
 
   async function submit() {
     if (!num(f.required_sqft) || f.location_preference.trim().length < 2 || f.goods_type.trim().length < 2) {
@@ -50,7 +52,7 @@ export function FindSpace() {
     setBusy(true);
     try {
       const d = await post('/api/warehouses/schedule-requests', {
-        ...f, required_sqft: num(f.required_sqft), duration_value: parseInt(f.duration_value, 10) || 1,
+        ...f, required_sqft: byArea ? num(f.required_sqft) : undefined, unit_count: byArea ? undefined : parseInt(num(f.required_sqft), 10), duration_value: parseInt(f.duration_value, 10) || 1,
         preferred_start_date: f.preferred_start_date.trim() || undefined, notes: f.notes.trim() || undefined,
       });
       Alert.alert('Sent', d.message || 'KTM-WDC will look for space for you.');
@@ -64,7 +66,8 @@ export function FindSpace() {
       <Muted style={{ marginBottom: 10 }}>Can't find the right space? Tell us what you need and the KTM-WDC team will find it for you.</Muted>
       {!open ? <Button kind="amber" title="+ Ask KTM-WDC to find space" onPress={() => setOpen(true)} style={{ marginBottom: 12 }} /> : (
         <Card>
-          <Field label="Space needed (sq.ft) *" value={f.required_sqft} onChangeText={set('required_sqft')} keyboardType="numeric" />
+          <Choice label="What do you want to lease?" value={f.lease_unit} onChange={set('lease_unit')} options={['AREA', 'PLACE', 'BAY'].map((u) => ({ value: u, label: UNIT_LABEL[u] }))} />
+          <Field label={UNIT_QUESTION[f.lease_unit]} value={f.required_sqft} onChangeText={set('required_sqft')} keyboardType="numeric" />
           <Field label="Area you prefer *" value={f.location_preference} onChangeText={set('location_preference')} autoCapitalize="words" placeholder="e.g. Balaju, Bhaktapur" />
           <Field label="Type of goods *" value={f.goods_type} onChangeText={set('goods_type')} autoCapitalize="sentences" />
           <Choice label="Rent by" value={f.duration_type} onChange={set('duration_type')} options={[{ value: 'DAILY', label: 'Day' }, { value: 'WEEKLY', label: 'Week' }, { value: 'MONTHLY', label: 'Month' }]} />
@@ -82,7 +85,7 @@ export function FindSpace() {
       {list.map((r) => (
         <Card key={r.id}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <P style={{ fontWeight: '800' }}>{Number(r.required_sqft).toLocaleString('en-IN')} sq.ft · {r.location_preference}</P>
+            <P style={{ fontWeight: '800' }}>{spaceText(r)} · {r.location_preference}</P>
             <Badge text={r.status} />
           </View>
           <Muted>{r.goods_type} · {r.duration_value} × {String(r.duration_type).toLowerCase()}</Muted>
@@ -213,6 +216,8 @@ export function FeatureRequests({ bookingId }) {
 /* ---------------- C3: extend booking / add or reduce space ---------------- */
 export function ChangeBooking({ booking: b, onDone }) {
   const { pop } = useApp();
+  const unit = b.lease_unit || 'AREA';
+  const byArea = unit === 'AREA';
   const [action, setAction] = useState('RENEW');
   const [f, setF] = useState({ extra: '1', duration_type: 'MONTHLY', sqft: '' });
   const [busy, setBusy] = useState(false);
@@ -222,10 +227,10 @@ export function ChangeBooking({ booking: b, onDone }) {
     try {
       const body = action === 'RENEW'
         ? { action, extra_duration_value: parseInt(f.extra, 10) || 1, duration_type: f.duration_type }
-        : { action, delta_sqft: num(f.sqft) || 0 };
-      if (action !== 'RENEW' && !body.delta_sqft) throw new Error('Enter how many sq.ft.');
+        : byArea ? { action, delta_sqft: num(f.sqft) || 0 } : { action, delta_units: parseInt(num(f.sqft), 10) || 0 };
+      if (action !== 'RENEW' && !(body.delta_sqft > 0 || body.delta_units > 0)) throw new Error('Enter how many.');
       const d = await post(`/api/warehouses/bookings/${b.id}/modify`, body);
-      Alert.alert('Sent', d.message || 'KTM-WDC will confirm the change.');
+      Alert.alert('Done', d.message || 'Your lease was changed.');
       if (onDone) onDone();
       pop();
     } catch (e) { Alert.alert('Could not change', e.message); } finally { setBusy(false); }
@@ -235,12 +240,13 @@ export function ChangeBooking({ booking: b, onDone }) {
     <Screen>
       <Card>
         <H2>{b.warehouse_title || `Booking #${b.id}`}</H2>
-        <Row label="Space now" value={`${Number(b.allocated_billed_sqft || b.requested_sqft || 0).toLocaleString('en-IN')} sq.ft`} />
+        <Row label="Space now" value={spaceText(b)} />
         <Row label="Lease ends" value={b.lease_end_date || '-'} />
       </Card>
       <Card>
         <Choice label="What do you want?" value={action} onChange={setAction} options={[
-          { value: 'RENEW', label: 'Extend the lease' }, { value: 'EXPAND', label: 'Add more space' }, { value: 'DOWNSIZE', label: 'Use less space' },
+          { value: 'RENEW', label: 'Extend the lease' },
+          ...(unit === 'BUILDING' ? [] : [{ value: 'EXPAND', label: 'Add more space' }, { value: 'DOWNSIZE', label: 'Use less space' }]),
         ]} />
         {action === 'RENEW' ? (
           <View>
@@ -248,10 +254,10 @@ export function ChangeBooking({ booking: b, onDone }) {
             <Field label="How many?" value={f.extra} onChangeText={(v) => setF({ ...f, extra: v })} keyboardType="number-pad" />
           </View>
         ) : (
-          <Field label="How many sq.ft?" value={f.sqft} onChangeText={(v) => setF({ ...f, sqft: v })} keyboardType="numeric" />
+          <Field label={byArea ? 'How many sq.ft?' : UNIT_QUESTION[unit]} value={f.sqft} onChangeText={(v) => setF({ ...f, sqft: v })} keyboardType="numeric" />
         )}
-        <Muted style={{ marginBottom: 6 }}>Your monthly bill changes after KTM-WDC confirms.</Muted>
-        <Button title="Send request" onPress={submit} loading={busy} />
+        <Muted style={{ marginBottom: 6 }}>The lease changes at once. New space is added to your monthly bill.</Muted>
+        <Button title="Change my lease" onPress={submit} loading={busy} />
       </Card>
     </Screen>
   );

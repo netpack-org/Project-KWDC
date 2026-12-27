@@ -1,10 +1,12 @@
 // Security guard home (KTM-WDC Ops app): scan at the gate, let goods in / out, hold-to-send SOS.
 import React, { useEffect, useState } from 'react';
-import { Alert, Linking, Pressable, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, View } from 'react-native';
+import { Text } from '../../ui/text';
 import { get, post } from '../../api/client';
 import { useApp } from '../../context';
 import { Badge, Banner, Button, C, Card, Field, FormModal, H2, LoadState, Muted, P, Row, Screen, Section, Tabs, useLoad } from '../../ui/kit';
 import QrScanner from '../../ui/QrScanner';
+import { Icon } from '../../ui/icons';
 import { SlideToConfirm, Stat, buzz } from '../../ui/fx';
 import SosHold from './SosHold';
 
@@ -112,8 +114,11 @@ function GateTab({ me }) {
         </Card>
       ) : null}
 
-      <Pressable onPress={() => setScan(true)} style={({ pressed }) => [{ height: 92, borderRadius: 22, backgroundColor: C.amber, alignItems: 'center', justifyContent: 'center', marginBottom: 10 }, pressed && { opacity: 0.85 }]}>
-        <Text style={{ fontSize: 24, fontWeight: '900', color: '#0f172a' }}>📷 {t('scan')}</Text>
+      <Pressable onPress={() => setScan(true)} style={({ pressed }) => [{ height: 98, borderRadius: 28, backgroundColor: C.amber, alignItems: 'center', justifyContent: 'center', marginBottom: 10 }, pressed && { opacity: 0.85 }]}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <Icon name="scan" size={28} width={2} color="#0f172a" />
+          <Text style={{ fontSize: 23, fontWeight: '500', color: '#0f172a' }}>{t('scan')}</Text>
+        </View>
         <Text style={{ fontSize: 12, color: '#0f172a', marginTop: 2 }}>{t('scanHint')}</Text>
       </Pressable>
       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>

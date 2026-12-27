@@ -35,6 +35,7 @@ export async function setApiBaseUrl(url) {
   if (clean) await AsyncStorage.setItem(API_KEY, clean);
   else await AsyncStorage.removeItem(API_KEY);
   memo.base = clean || normalizeBaseUrl(DEFAULT_API_URL);
+  SAVED.clear();
   return memo.base;
 }
 
@@ -58,6 +59,7 @@ export async function loadSession() {
 
 export async function clearSession() {
   memo.token = null;
+  SAVED.clear();
   await AsyncStorage.removeItem(SESSION_KEY);
 }
 
@@ -131,7 +133,32 @@ export async function api(path, { method = 'GET', body, query, auth = true, time
   return data;
 }
 
-export const get = (path, query) => api(path, { query });
+// The last answer of every page that was read, kept in memory only, so a page opened again shows at once
+// while a fresh copy is fetched. Forgotten after 10 minutes and at sign-out.
+const SAVED = new Map();
+const KEEP_MS = 10 * 60 * 1000;
+let reading = null;
+
+export function get(path, query) {
+  const key = path + toQuery(query);
+  if (reading) reading.push(key);
+  const token = memo.token;
+  return api(path, { query }).then((d) => { if (token === memo.token) SAVED.set(key, { d, at: Date.now() }); return d; });
+}
+
+/** Runs fn and tells which addresses it read: { job, keys }. */
+export function watchReads(fn) {
+  const before = reading;
+  const keys = [];
+  reading = keys;
+  try { return { job: fn(), keys }; } finally { reading = before; }
+}
+
+export function lastAnswer(key) {
+  const s = SAVED.get(key);
+  return s && Date.now() - s.at < KEEP_MS ? s.d : undefined;
+}
+
 export const post = (path, body, query) => api(path, { method: 'POST', body: body === undefined ? {} : body, query });
 export const put = (path, body, query) => api(path, { method: 'PUT', body: body === undefined ? {} : body, query });
 export const del = (path, query) => api(path, { method: 'DELETE', query });

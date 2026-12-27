@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, View } from 'react-native';
 import { get, post, saveSession } from '../../api/client';
 import { useApp } from '../../context';
-import { Button, C, Choice, Field, Muted, Screen } from '../../ui/kit';
-import { BrandHeader, LangSwitch, Link, ServerSettings } from './shared';
+import { Choice } from '../../ui/kit';
+import { forgetBiometric, offerBiometric, readBiometric, savedBiometric } from '../../biometric';
+import { AuthButton, AuthField, AuthShell, Link, LinkLine } from './shared';
 
 const ROLES = ['commercial_client', 'property_owner', 'equipment_owner', 'fleet_partner'];
 
@@ -31,6 +32,9 @@ export default function ClientLogin() {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const [bio, setBio] = useState(null); // the account saved for fingerprint / face sign-in on this phone
+  useEffect(() => { savedBiometric().then(setBio); }, []);
+
   const cleanEmail = email.trim().toLowerCase();
 
   async function wrap(fn) {
@@ -52,7 +56,23 @@ export default function ClientLogin() {
   const doSignIn = () => wrap(async () => {
     if (!cleanEmail || !password) throw new Error('Enter your email and password.');
     const d = await post('/api/auth/login', { email: cleanEmail, password });
+    await offerBiometric(cleanEmail, d.full_name, { email: cleanEmail, password });
     await finish(d);
+  });
+
+  const doBiometric = () => wrap(async () => {
+    try {
+      const login = await readBiometric();
+      if (login) await finish(await post('/api/auth/login', login));
+    } catch (e) {
+      if (e.status === 401) { // the password was changed since
+        await forgetBiometric();
+        setBio(null);
+        throw new Error('Your password was changed. Please sign in once by typing it.');
+      }
+      setBio(await savedBiometric());
+      throw e;
+    }
   });
 
   const doRegister = () => wrap(async () => {
@@ -88,41 +108,46 @@ export default function ClientLogin() {
     setMode('signin');
   });
 
-  return (
-    <Screen style={{ paddingTop: 36, backgroundColor: C.card }}>
-      <BrandHeader tagline="Warehouses, trucks and machinery — one account." />
-      <LangSwitch />
+  const toSignIn = () => setMode('signin');
+  const [title, text] = {
+    signin: ['Let’s sign you in 👋', 'Please enter your email and password'],
+    register: ['Create your account', 'Warehouses, trucks and machinery — one account.'],
+    verify: ['Check your email', `Enter the 6-digit code we sent to ${cleanEmail}.`],
+    forgot: ['Forgot your password?', 'We send a 6-digit code to your email.'],
+    reset: ['Choose a new password', `Enter the 6-digit code we sent to ${cleanEmail}.`],
+  }[mode];
+  const emailField = <AuthField label={t('email')} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" />;
+  const codeField = <AuthField label={t('otpCode')} value={code} onChangeText={setCode} keyboardType="number-pad" maxLength={6} />;
 
+  return (
+    <AuthShell key={mode} title={title} text={text} onBack={mode === 'signin' ? undefined : toSignIn}>
       {mode === 'signin' && (
         <View>
-          <Field label={t('email')} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
-          <Field label={t('password')} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" />
-          <Button title={t('signIn')} onPress={doSignIn} loading={busy} />
-          <Link text={t('forgotPassword')} onPress={() => setMode('forgot')} />
-          <View style={{ height: 1, backgroundColor: C.border, marginVertical: 18 }} />
-          <Muted style={{ textAlign: 'center', marginBottom: 6 }}>New to KTM-WDC?</Muted>
-          <Button title={t('register')} kind="amber" onPress={() => setMode('register')} />
+          {emailField}
+          <AuthField label={t('password')} value={password} onChangeText={setPassword} secret autoCapitalize="none" autoComplete="password" />
+          <Link right text={t('forgotPassword')} onPress={() => setMode('forgot')} />
+          <AuthButton title={t('signIn')} onPress={doSignIn} loading={busy} bio={bio} onBiometric={doBiometric} />
+          <LinkLine text="Don’t have an account?" link="Register now" onPress={() => setMode('register')} />
         </View>
       )}
 
       {mode === 'register' && (
         <View>
           <Choice label={t('iAmA')} value={role} onChange={setRole} options={ROLES.map((r) => ({ value: r, label: t(`role_${r}`) }))} />
-          <Field label={t('fullName')} value={fullName} onChangeText={setFullName} autoCapitalize="words" />
-          <Field label={t('company')} value={company} onChangeText={setCompany} autoCapitalize="words" />
-          <Field label={t('email')} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
-          <Field label={t('phone')} value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="98XXXXXXXX" />
-          <Field label={t('password')} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" hint="At least 8 characters." />
-          <Button title={t('register')} onPress={doRegister} loading={busy} />
-          <Link text={`‹ ${t('back')}`} onPress={() => setMode('signin')} />
+          <AuthField label={t('fullName')} value={fullName} onChangeText={setFullName} autoCapitalize="words" />
+          <AuthField label={t('company')} value={company} onChangeText={setCompany} autoCapitalize="words" required={false} />
+          {emailField}
+          <AuthField label={t('phone')} value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+          <AuthField label={t('password')} value={password} onChangeText={setPassword} secret autoCapitalize="none" hint="At least 8 characters." />
+          <AuthButton title={t('register')} onPress={doRegister} loading={busy} />
+          <LinkLine text="Already have an account?" link={t('signIn')} onPress={toSignIn} />
         </View>
       )}
 
       {mode === 'verify' && (
         <View>
-          <Muted style={{ marginBottom: 12 }}>Enter the 6-digit code we sent to {cleanEmail}.</Muted>
-          <Field label={t('otpCode')} value={code} onChangeText={setCode} keyboardType="number-pad" maxLength={6} />
-          <Button title={t('verify')} onPress={doVerify} loading={busy} />
+          {codeField}
+          <AuthButton title={t('verify')} onPress={doVerify} loading={busy} />
           <Link text="Send the code again" onPress={() => wrap(async () => {
             const d = await post('/api/auth/resend-otp', { email: cleanEmail });
             Alert.alert('Sent', d.message || 'A new code was sent.');
@@ -132,23 +157,18 @@ export default function ClientLogin() {
 
       {mode === 'forgot' && (
         <View>
-          <Field label={t('email')} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
-          <Button title={t('sendCode')} onPress={doForgot} loading={busy} />
-          <Link text={`‹ ${t('back')}`} onPress={() => setMode('signin')} />
+          {emailField}
+          <AuthButton title={t('sendCode')} onPress={doForgot} loading={busy} />
         </View>
       )}
 
       {mode === 'reset' && (
         <View>
-          <Field label={t('otpCode')} value={code} onChangeText={setCode} keyboardType="number-pad" maxLength={6} />
-          <Field label={t('newPassword')} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" />
-          <Button title={t('resetPassword')} onPress={doReset} loading={busy} />
-          <Link text={`‹ ${t('back')}`} onPress={() => setMode('signin')} />
+          {codeField}
+          <AuthField label={t('newPassword')} value={password} onChangeText={setPassword} secret autoCapitalize="none" hint="At least 8 characters." />
+          <AuthButton title={t('resetPassword')} onPress={doReset} loading={busy} />
         </View>
       )}
-
-      <ServerSettings />
-    </Screen>
+    </AuthShell>
   );
 }
-

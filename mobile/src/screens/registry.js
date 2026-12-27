@@ -2,7 +2,7 @@ import { IS_OPS } from '../config';
 import { translate } from '../i18n';
 import ClientLogin from './auth/ClientLogin';
 import OpsLogin from './auth/OpsLogin';
-import Profile from './common/Profile';
+import Profile, { ChangePassword, ChangePin, DeleteAccount, MyDetails } from './common/Profile';
 import Kyc from './common/Kyc';
 import Notifications from './common/Notifications';
 import RateCards from './common/RateCards';
@@ -15,6 +15,7 @@ import { ChangeBooking, Contract, FeatureRequests, FindSpace, InsuranceClaim, Sa
 import { BookEquipment, FreightDetail, Insurance, Invoices, NewFreight, WarehouseDetail } from './client/ClientForms';
 import OwnerHome, { NewListing } from './owner/OwnerHome';
 import { FacilityHealth, ManageListing, OwnerContract } from './owner/OwnerExtras';
+import { PartnerHome, PartnerMap, PartnerReport } from './owner/OwnerPartner';
 import EquipmentHome, { NewMachine } from './equipment/EquipmentHome';
 import { EditMachine, EquipmentEarnings, OperatorType } from './equipment/EquipmentExtras';
 import FleetHome, { NewDriver, NewVehicle } from './fleet/FleetHome';
@@ -29,6 +30,10 @@ export const SCREENS = {
   ClientLogin,
   OpsLogin,
   Profile,
+  MyDetails,
+  ChangePassword,
+  ChangePin,
+  DeleteAccount,
   Kyc,
   Notifications,
   RateCards,
@@ -58,6 +63,9 @@ export const SCREENS = {
   ManageListing,
   OwnerContract,
   FacilityHealth,
+  PartnerHome,
+  PartnerMap,
+  PartnerReport,
   NewMachine,
   EditMachine,
   EquipmentEarnings,
@@ -89,10 +97,10 @@ export function homeFor(session) {
 
 export function roleLabel(session, lang) {
   const role = session.user && session.user.user_role;
-  if (session.kind === 'driver') return translate(lang, 'driver').toUpperCase();
-  if (session.kind === 'operator') return translate(lang, 'operator').toUpperCase();
-  if (session.kind === 'guard') return translate(lang, 'guard').toUpperCase();
-  if (role === 'warehouse_incharge') return translate(lang, 'incharge').toUpperCase();
-  const short = { commercial_client: 'CLIENT', property_owner: 'PROPERTY OWNER', equipment_owner: 'EQUIPMENT OWNER', fleet_partner: 'FLEET PARTNER' };
-  return short[role] || String(role || '').toUpperCase();
+  if (session.kind === 'driver') return translate(lang, 'driver');
+  if (session.kind === 'operator') return translate(lang, 'operator');
+  if (session.kind === 'guard') return translate(lang, 'guard');
+  if (role === 'warehouse_incharge') return translate(lang, 'incharge');
+  const short = { commercial_client: 'Client', property_owner: 'Property owner', equipment_owner: 'Equipment owner', fleet_partner: 'Fleet partner' };
+  return short[role] || String(role || '').replace(/_/g, ' ');
 }

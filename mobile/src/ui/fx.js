@@ -1,9 +1,12 @@
 // "Game-changer" UI pieces shared by both apps: progress rings, slide-to-confirm,
 // step trackers and the big action cards used on the Today screens.
 import React, { useRef, useState } from 'react';
-import { ActivityIndicator, Animated, PanResponder, Pressable, StyleSheet, Text, Vibration, View } from 'react-native';
+import { ActivityIndicator, Animated, PanResponder, Pressable, StyleSheet, Vibration, View } from 'react-native';
+import { Text } from './text';
 import Svg, { Circle } from 'react-native-svg';
 import { C, themed, tr } from './kit';
+import { Icon } from './icons';
+import { ArrowCircle } from './brand';
 
 /** One short buzz to confirm an action happened (works without extra permissions). */
 export function buzz(ms = 35) {
@@ -136,35 +139,37 @@ export function StepTrack({ steps = [], current = 1 }) {
   );
 }
 
-/** A "needs you" card with its action buttons right on it. tone: plain | warn | ok | info */
-export function ActionCard({ tone = 'plain', title, text, left, actions = [], onPress }) {
+/** A "needs you" card. tone: plain | warn | ok | info. arrow: one action, shown as a round arrow (the whole card opens it). */
+export function ActionCard({ tone = 'plain', title, text, left, icon, actions = [], arrow, onPress }) {
   const tones = {
-    plain: [C.card, C.border, C.text],
-    warn: [C.amberBg, darkSafe('#fcd34d'), C.amberDark],
-    ok: [C.greenBg, darkSafe('#a7f3d0'), C.green],
-    info: [C.blueBg, darkSafe('#bae6fd'), C.blue],
+    plain: [C.soft, C.border, C.icon],
+    warn: [C.amberBg, darkSafe('#fbe7b2'), C.amberDark],
+    ok: [C.greenBg, darkSafe('#c9f1de'), C.green],
+    info: [C.soft, C.border, C.blue],
   };
   const [bg, border, fg] = tones[tone] || tones.plain;
   const Body = (
-    <View style={[fx.actionCard, { backgroundColor: bg, borderColor: border }]}>
+    <View style={[fx.actionCard, { backgroundColor: bg }, tone === 'warn' && { borderWidth: 1, borderColor: border }]}>
       <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-        {left || null}
+        {left || (icon ? <View style={fx.actionIcon}><Icon name={icon} size={24} color={fg} /></View> : null)}
         <View style={{ flex: 1 }}>
-          <Text style={[fx.actionTitle, tone !== 'plain' && { color: fg }]}>{tr(title)}</Text>
+          <Text style={fx.actionTitle}>{tr(title)}</Text>
           {text ? <Text style={fx.actionText}>{tr(text)}</Text> : null}
         </View>
+        {arrow ? <ArrowCircle size={40} /> : null}
       </View>
-      {actions.length ? (
+      {actions.length && !arrow ? (
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
           {actions.map((a) => (
-            <Pressable key={a.label} onPress={a.onPress} style={({ pressed }) => [fx.actionBtn, a.primary ? { backgroundColor: tone === 'warn' ? C.amber : C.primary, flex: 1 } : { borderWidth: 1, borderColor: border }, pressed && { opacity: 0.8 }]}>
-              <Text style={[fx.actionBtnText, { color: a.primary ? (tone === 'warn' ? C.navy : C.primaryFg) : C.text }]}>{tr(a.label)}</Text>
+            <Pressable key={a.label} onPress={a.onPress} style={({ pressed }) => [fx.actionBtn, a.primary ? { backgroundColor: C.primary, flex: 1 } : { borderWidth: 1, borderColor: C.inputBorder, backgroundColor: C.card }, pressed && { opacity: 0.8 }]}>
+              <Text style={[fx.actionBtnText, { color: a.primary ? C.primaryFg : C.text }]}>{tr(a.label)}</Text>
             </Pressable>
           ))}
         </View>
       ) : null}
     </View>
   );
+  if (arrow && actions[0]) return <Pressable onPress={actions[0].onPress} accessibilityRole="button" style={({ pressed }) => pressed && { opacity: 0.85 }}>{Body}</Pressable>;
   if (onPress) return <Pressable onPress={onPress} style={({ pressed }) => pressed && { opacity: 0.9 }}>{Body}</Pressable>;
   return Body;
 }
@@ -202,14 +207,15 @@ const fx = themed(() => StyleSheet.create({
   stepTitle: { fontSize: 14, fontWeight: '700', color: C.text, flex: 1 },
   stepTime: { fontSize: 12, color: C.muted },
   stepDetail: { fontSize: 12, color: C.muted, marginTop: 2 },
-  actionCard: { borderRadius: 18, padding: 16, borderWidth: 1, marginBottom: 12 },
-  actionTitle: { fontSize: 15, fontWeight: '800', color: C.text },
-  actionText: { fontSize: 13, color: C.muted, marginTop: 2, lineHeight: 18 },
-  actionBtn: { minHeight: 44, borderRadius: 12, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
-  actionBtnText: { fontWeight: '800', fontSize: 13 },
-  stat: { flex: 1, backgroundColor: C.card, borderRadius: 14, padding: 12, borderWidth: 1, borderColor: C.border },
-  statValue: { fontSize: 20, fontWeight: '900', color: C.text },
-  statLabel: { fontSize: 11, color: C.muted, marginTop: 2 },
+  actionCard: { borderRadius: 24, padding: 18, marginBottom: 14 },
+  actionIcon: { width: 48, height: 48, borderRadius: 24, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' },
+  actionTitle: { fontSize: 17, fontWeight: '500', color: C.text },
+  actionText: { fontSize: 14, color: C.muted, marginTop: 3, lineHeight: 20 },
+  actionBtn: { minHeight: 46, borderRadius: 23, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
+  actionBtnText: { fontWeight: '500', fontSize: 15 },
+  stat: { flex: 1, backgroundColor: C.card, borderRadius: 18, padding: 14, borderWidth: 1, borderColor: C.border },
+  statValue: { fontSize: 21, fontWeight: '600', color: C.text },
+  statLabel: { fontSize: 12.5, color: C.muted, marginTop: 2 },
 }));
 
 /**

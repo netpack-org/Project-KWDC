@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Image, Linking, Pressable, Text, View } from 'react-native';
+import { Alert, Image, Linking, Pressable, View } from 'react-native';
+import { Text } from '../../ui/text';
 import * as Location from 'expo-location';
 import { get, post } from '../../api/client';
+import Menu from '../common/Menu';
 import { useApp } from '../../context';
 import {
   Badge, Banner, Button, C, Card, Field, FormModal, H2, LoadState, Muted, P, Row, Screen, Tabs, confirm, money, useLoad,
@@ -21,6 +23,7 @@ export default function DriverHome() {
   tabs.push({ key: 'me', label: t('profile'), render: () => <MeTab /> });
   return <Tabs dark tabs={tabs} />;
 }
+DriverHome.menuTab = 'me';
 
 /** Sends the phone's location while the trip is on the road and this screen is open. */
 function useTripGps(orderId, active) {
@@ -362,19 +365,13 @@ function EarningsTab() {
 }
 
 function MeTab() {
-  const { push, t, session } = useApp();
+  const { push, session } = useApp();
   const u = session.user || {};
   return (
-    <Screen>
-      <Card>
-        <H2>{u.full_name}</H2>
-        <Row label="Mobile" value={u.phone_number} />
-        <Row label="Licence" value={u.license_number} />
-        <Row label="Vehicle" value={u.assigned_vehicle_plate || 'Not assigned'} />
-        <Row label="Company" value={u.fleet_company_name} />
-      </Card>
-      {u.driver_mode !== 'COMMERCIAL_3PL' ? <Button kind="amber" title="My prices" onPress={() => push('RateCards', { title: 'My prices' })} style={{ marginBottom: 10 }} /> : null}
-      <Button kind="light" title={t('profile')} onPress={() => push('Profile', { title: t('profile') })} />
-    </Screen>
+    <Menu
+      title="Profile"
+      facts={[['Vehicle', u.assigned_vehicle_plate || 'Not assigned'], ['Licence', u.license_number], ['Company', u.fleet_company_name]]}
+      rows={[u.driver_mode !== 'COMMERCIAL_3PL' && { icon: 'tag', title: 'My prices', text: 'Your fares', onPress: () => push('RateCards', { title: 'My prices' }) }]}
+    />
   );
 }

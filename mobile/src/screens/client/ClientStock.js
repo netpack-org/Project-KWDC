@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Alert, Image, Linking, Modal, Pressable, Share, Text, View } from 'react-native';
+import { Alert, Image, Linking, Modal, Pressable, Share, View } from 'react-native';
+import { Text } from '../../ui/text';
 import { absoluteUrl, del, get, post } from '../../api/client';
 import { useApp } from '../../context';
 import { PhotoField } from '../../ui/photo';
@@ -111,7 +112,7 @@ function InsuranceBadge({ ins }) {
   const col = { green: [C.greenBg, C.green], amber: [C.amberBg, C.amberDark], red: [C.redBg, C.red], blue: [C.blueBg, C.blue] }[INS_COLOR[ins.state] || 'amber'];
   return (
     <Text style={{ alignSelf: 'flex-start', fontSize: 11, fontWeight: '800', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, overflow: 'hidden', backgroundColor: col[0], color: col[1] }}>
-      {`🛡 ${ins.label}`}
+      {ins.label}
     </Text>
   );
 }
@@ -130,7 +131,7 @@ function StepButton({ n, title, note, state, onPress }) {
   const col = state === 'todo' ? [C.amberBg, C.amber] : state === 'done' ? [C.greenBg, C.green] : [C.card, C.border];
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={tr(title)}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 14, borderWidth: 1.5, borderColor: col[1], backgroundColor: col[0], opacity: pressed ? 0.8 : 1 })}>
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, borderRadius: 22, borderWidth: 1, borderColor: col[1], backgroundColor: col[0], opacity: pressed ? 0.8 : 1 })}>
       <View style={{ width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: state === 'done' ? C.green : C.primary }}>
         <Text style={{ color: state === 'done' ? '#ffffff' : C.primaryFg, fontWeight: '900' }}>{state === 'done' ? '✓' : n}</Text>
       </View>
@@ -194,7 +195,7 @@ export function StockTab() {
       {!bookings.length && !inv.loading ? <Banner kind="info">Book warehouse space first. Then you can store stock here.</Banner> : null}
       <InboundSteps waiting={waiting.data && waiting.data.warehouses} bookings={bookings} reload={reload} />
       <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
-        <Button style={{ flex: 1 }} title="⬆ Send goods out" onPress={() => push('Dispatch', { title: 'Send goods out', onDone: reload })} />
+        <Button style={{ flex: 1 }} title="⬆ Send out" onPress={() => push('Dispatch', { title: 'Send goods out', onDone: reload })} />
         <Button style={{ flex: 1 }} kind="light" title="Stock statement" onPress={() => push('StockStatement', { title: 'Stock statement' })} />
       </View>
 

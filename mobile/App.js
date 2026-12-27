@@ -1,12 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, BackHandler, Image, Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
+import { BackHandler, Image, Pressable, StyleSheet, View } from 'react-native';
+import { Text, loadFonts } from './src/ui/text';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
-import { AppContext } from './src/context';
+import { AppContext, ShowingContext } from './src/context';
 import { translate } from './src/i18n';
 import { IS_OPS, APP_TITLE } from './src/config';
 import { clearSession, get, getLang, loadSession, saveSession, setLangStored, setUnauthorizedHandler, getApiBaseUrl } from './src/api/client';
-import { Avatar, Button, C, H2, Muted, applyScheme, setKitLang, tr, themed } from './src/ui/kit';
+import { Avatar, Button, C, H2, Muted, PageTop, applyScheme, setKitLang, tr, themed } from './src/ui/kit';
+import { Icon } from './src/ui/icons';
 import { SCREENS, homeFor, roleLabel } from './src/screens/registry';
 import { onNotificationTap, registerPush } from './src/notify';
 import { useAppUpdate } from './src/updates';
@@ -19,22 +22,34 @@ export default function App() {
   );
 }
 
+let layerNo = 0;
+const layer = (name, props) => { layerNo += 1; return { id: layerNo, name, props }; };
+
+/** One page. Pages under the top one stay as they were (same tab, same scroll) but are hidden and do not load. */
+function Layer({ on, children }) {
+  return (
+    <ShowingContext.Provider value={on}>
+      <View style={on ? { flex: 1 } : { display: 'none' }}>{children}</View>
+    </ShowingContext.Provider>
+  );
+}
+
 function Root() {
   const [booting, setBooting] = useState(true);
   const [session, setSession] = useState(null);
   const [lang, setLang] = useState('en');
   const [stack, setStack] = useState([]); // [{name, props}]
   const [tabRequest, setTabRequest] = useState(null); // {key, at}: a notification asks the home screen to show a tab
-  const phoneScheme = useColorScheme();
-  // Sign-in screens always use the brand look (Client app white, Ops app navy).
-  // After sign-in the app follows the phone's light / dark setting.
-  applyScheme(session ? phoneScheme === 'dark' : IS_OPS);
+  const [homeTab, setHomeTab] = useState(null); // the bottom tab now showing
+  const [dark, setDarkState] = useState(false); // Menu > Dark look (off unless the person turns it on)
+  applyScheme(session ? dark : false);
   setKitLang(lang);
 
   useEffect(() => {
     (async () => {
       await getApiBaseUrl();
-      const [s, l] = await Promise.all([loadSession(), getLang()]);
+      const [s, l, d] = await Promise.all([loadSession(), getLang(), AsyncStorage.getItem('kwdc_dark').catch(() => null), loadFonts()]);
+      setDarkState(d === '1');
       setSession(s);
       setLang(l);
       setBooting(false);
@@ -51,7 +66,7 @@ function Root() {
     setUnauthorizedHandler(() => { signOut(); });
   }, [signOut]);
 
-  const push = useCallback((name, props = {}) => setStack((st) => [...st, { name, props }]), []);
+  const push = useCallback((name, props = {}) => setStack((st) => [...st, layer(name, props)]), []);
   const appUpdate = useAppUpdate();
 
   // G3: unread notification count for the bell in the header (email accounts and in-charges).
@@ -76,12 +91,12 @@ function Root() {
     return onNotificationTap((data) => {
       if (!data) return;
       if (!IS_OPS && ['freight', 'assist', 'pass'].includes(data.kind) && data.id) {
-        setStack([{ name: 'Track', props: { title: data.ref || '', kind: data.kind, id: data.id } }]);
+        setStack([layer('Track', { title: data.ref || '', kind: data.kind, id: data.id })]);
       } else if (data.kind === 'rating') {
         setStack([]);
         setTabRequest({ key: 'trip', at: Date.now() });
       } else if (session.kind === 'user') {
-        setStack([{ name: 'Notifications', props: { title: translate(lang, 'notifications') } }]);
+        setStack([layer('Notifications', { title: translate(lang, 'notifications') })]);
       }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -109,48 +124,43 @@ function Root() {
         return next;
       });
     },
+    dark,
+    setDark: (on) => { setDarkState(!!on); AsyncStorage.setItem('kwdc_dark', on ? '1' : '0').catch(() => {}); },
+    setHomeTab,
     signOut,
     push,
     pop,
     tabRequest,
     openTab: (key) => setTabRequest({ key, at: Date.now() }),
-  }), [session, lang, signOut, push, pop, tabRequest]);
+  }), [session, lang, dark, signOut, push, pop, tabRequest]);
 
   if (booting) {
     return (
-      <View style={[styles.center, { backgroundColor: IS_OPS ? C.navy : '#fff' }]}>
-        <Image source={require('./assets/logo-mark.png')} style={{ width: 72, height: 72, marginBottom: 16 }} />
-        <ActivityIndicator color={C.amber} />
+      <View style={[styles.center, { backgroundColor: '#fff' }]}>
+        <Image source={require('./assets/logo-mark.png')} style={{ width: 84, height: 84 }} />
       </View>
     );
   }
 
+  const onMenu = homeTab === 'more' || homeTab === 'me';
   let body;
   if (!session) {
     const Login = SCREENS[IS_OPS ? 'OpsLogin' : 'ClientLogin'];
     body = <Login />;
-  } else if (stack.length) {
-    const top = stack[stack.length - 1];
-    const Comp = SCREENS[top.name];
-    body = (
-      <View style={{ flex: 1 }}>
-        <View style={styles.subHeader}>
-          <Pressable onPress={pop} hitSlop={12} style={styles.backBtn}><Text style={styles.backText}>‹ {translate(lang, 'back')}</Text></Pressable>
-          <Text style={styles.subTitle} numberOfLines={1}>{tr(top.props.title || '')}</Text>
-        </View>
-        {Comp ? <Comp {...top.props} /> : <Muted>Screen not found.</Muted>}
-      </View>
-    );
   } else {
     const Home = homeFor(session);
     const user = session.user || {};
+    const menuTab = Home && Home.menuTab;
     body = (
       <View style={{ flex: 1 }}>
-        <View style={styles.header}>
-          <Image source={require('./assets/logo-mark.png')} style={{ width: 30, height: 30, marginRight: 10 }} />
+        <Layer on={!stack.length}>
+        {onMenu ? null : <View style={styles.header}>
+          <Pressable onPress={() => (menuTab ? ctx.openTab(menuTab) : push('Profile'))} hitSlop={8} accessibilityRole="button" accessibilityLabel="Profile">
+            <Avatar url={user.profile_photo_url} name={user.full_name} size={50} />
+          </Pressable>
           <View style={{ flex: 1 }}>
-            <Text style={styles.headerName} numberOfLines={1}>{user.full_name || APP_TITLE}</Text>
-            <Text style={styles.headerRole} numberOfLines={1}>{roleLabel(session, lang)}</Text>
+            <Text style={styles.headerName} numberOfLines={1}>{`${lang === 'ne' ? 'नमस्ते' : 'Namaste'} ${String(user.full_name || '').split(' ')[0]} 👋`}</Text>
+            <Text style={styles.headerRole} numberOfLines={1}>{tr(roleLabel(session, lang))}</Text>
           </View>
           {IS_OPS ? (
             <Pressable
@@ -162,30 +172,41 @@ function Root() {
           ) : null}
           {session.kind === 'user' ? (
             <Pressable onPress={() => push('Notifications', { title: translate(lang, 'notifications') })} hitSlop={8} style={styles.bell}>
-              <Text style={{ fontSize: 20 }}>🔔</Text>
+              <Icon name="bell" size={23} />
               {unread > 0 ? <View style={styles.bellBadge}><Text style={styles.bellText}>{unread > 99 ? '99+' : unread}</Text></View> : null}
             </Pressable>
           ) : null}
-          <Pressable onPress={() => push('Profile', { title: translate(lang, 'profile') })} hitSlop={8}>
-            <Avatar url={user.profile_photo_url} name={user.full_name} size={38} />
-          </Pressable>
-        </View>
+        </View>}
         {Home ? <Home /> : <Unsupported />}
+        </Layer>
+        {stack.map((p, i) => {
+          const Comp = SCREENS[p.name];
+          return (
+            <Layer key={p.id} on={i === stack.length - 1}>
+              {Comp && Comp.ownHeader ? null : <PageTop title={p.props.title || ''} onBack={pop} />}
+              {Comp ? <Comp {...p.props} /> : <Muted>Screen not found.</Muted>}
+            </Layer>
+          );
+        })}
       </View>
     );
   }
 
+  const top = stack[stack.length - 1];
+  const navyTop = !session || (top ? !!(SCREENS[top.name] && SCREENS[top.name].ownHeader) : onMenu);
   return (
     <AppContext.Provider value={ctx}>
-      <SafeAreaView style={{ flex: 1, backgroundColor: C.navy }} edges={['top', 'bottom']}>
-        <StatusBar style="light" />
+      <SafeAreaView style={{ flex: 1, backgroundColor: navyTop ? C.navy : C.bg }} edges={['top']}>
+        <StatusBar style={navyTop || dark ? 'light' : 'dark'} />
         {appUpdate.ready ? (
           <Pressable onPress={appUpdate.restart} style={styles.updateBar} accessibilityRole="button">
             <Text style={styles.updateText}>{lang === 'ne' ? 'नयाँ संस्करण तयार छ' : 'New version ready'}</Text>
             <Text style={styles.updateBtn}>{lang === 'ne' ? 'रिस्टार्ट गर्नुहोस्' : 'Restart'}</Text>
           </Pressable>
         ) : null}
-        <View style={{ flex: 1, backgroundColor: C.bg }}>{body}</View>
+        <SafeAreaView style={{ flex: 1, backgroundColor: session ? C.card : '#fdecc8' }} edges={['bottom']}>
+          <View style={{ flex: 1, backgroundColor: C.bg }}>{body}</View>
+        </SafeAreaView>
       </SafeAreaView>
     </AppContext.Provider>
   );
@@ -210,18 +231,14 @@ function Unsupported() {
 const styles = themed(() => StyleSheet.create({
   updateBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#f59e0b', paddingHorizontal: 16, paddingVertical: 10 },
   updateText: { color: '#0f172a', fontWeight: '800', fontSize: 14 },
-  updateBtn: { color: '#fff', backgroundColor: '#0f172a', fontWeight: '800', fontSize: 13, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, overflow: 'hidden' },
+  updateBtn: { color: '#fff', backgroundColor: '#0f172a', fontWeight: '800', fontSize: 13, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, overflow: 'hidden' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  header: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.navy, paddingHorizontal: 14, paddingVertical: 10 },
-  headerName: { color: '#fff', fontSize: 16, fontWeight: '800' },
-  headerRole: { color: C.amber, fontSize: 11, fontWeight: '800', marginTop: 2, letterSpacing: 0.5 },
-  subHeader: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.navy, paddingHorizontal: 12, paddingVertical: 12 },
-  backBtn: { paddingRight: 12 },
-  backText: { color: C.amber, fontSize: 16, fontWeight: '800' },
-  subTitle: { color: '#fff', fontSize: 16, fontWeight: '800', flex: 1 },
-  bell: { marginRight: 14, padding: 2 },
-  langBtn: { marginRight: 12, borderWidth: 1, borderColor: C.amber, borderRadius: 10, paddingHorizontal: 10, minHeight: 34, justifyContent: 'center' },
-  langText: { color: C.amber, fontSize: 13, fontWeight: '900' },
-  bellBadge: { position: 'absolute', top: -4, right: -8, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: '#ef4444', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: C.bg, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 12 },
+  headerName: { color: C.text, fontSize: 20, fontWeight: '500' },
+  headerRole: { color: C.muted, fontSize: 14.5, marginTop: 1 },
+  bell: { width: 46, height: 46, borderRadius: 23, borderWidth: 1, borderColor: C.border, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' },
+  langBtn: { borderWidth: 1, borderColor: C.border, backgroundColor: C.card, borderRadius: 23, paddingHorizontal: 14, height: 46, justifyContent: 'center' },
+  langText: { color: C.text, fontSize: 14, fontWeight: '500' },
+  bellBadge: { position: 'absolute', top: -3, right: -3, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: '#ef4444', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   bellText: { color: '#fff', fontSize: 10, fontWeight: '900' },
 }));

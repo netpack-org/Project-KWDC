@@ -1,13 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Linking, Pressable, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, View } from 'react-native';
+import { Text } from '../../ui/text';
 import { absoluteUrl, get, post } from '../../api/client';
 import { cachedGet, doOrQueue, flushQueue, useQueueCount } from '../../api/offline';
 import { useApp } from '../../context';
 import {
-  Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, P, Row, Screen, Tabs, confirm, useLoad,
+  Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, P, Row, Screen, Tabs, confirm, tr, useLoad,
 } from '../../ui/kit';
 import { PhotoField } from '../../ui/photo';
 import QrScanner from '../../ui/QrScanner';
+import { Icon } from '../../ui/icons';
 import { SlideToConfirm, buzz } from '../../ui/fx';
 import InchargeReports from './InchargeReports';
 import InchargeShift, { ShiftStrip } from './InchargeShift';
@@ -263,15 +265,18 @@ function GateTab({ sites, site, picker }) {
           }} />
         </Card>
       ) : null}
-      <Pressable onPress={() => setScan(true)} style={({ pressed }) => [{ height: 92, borderRadius: 22, backgroundColor: C.amber, alignItems: 'center', justifyContent: 'center', marginBottom: 10 }, pressed && { opacity: 0.85 }]}>
-        <Text style={{ fontSize: 24, fontWeight: '900', color: C.navy }}>{t('scan')}</Text>
-        <Text style={{ fontSize: 12, fontWeight: '700', color: C.navy }}>{t('scanHint')}</Text>
+      <Pressable onPress={() => setScan(true)} style={({ pressed }) => [{ height: 98, borderRadius: 28, backgroundColor: C.amber, alignItems: 'center', justifyContent: 'center', marginBottom: 10 }, pressed && { opacity: 0.85 }]}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <Icon name="scan" size={28} width={2} color="#0f172a" />
+          <Text style={{ fontSize: 23, fontWeight: '500', color: '#0f172a' }}>{t('scan')}</Text>
+        </View>
+        <Text style={{ fontSize: 13, color: C.navy, marginTop: 2 }}>{t('scanHint')}</Text>
       </Pressable>
       <Button kind="light" title={t('walkIn')} onPress={() => setWalkIn(true)} style={{ marginBottom: 12 }} />
       {hit ? <ScanHit hit={hit} onClose={() => setHit(null)} onWalkIn={() => { setHit(null); setWalkIn(true); }} onDone={() => { setHit(null); reload(); }} /> : null}
       {walkIn ? <WalkInPass sites={sites} onClose={() => setWalkIn(false)} onDone={() => { setWalkIn(false); reload(); }} /> : null}
       {problem ? <ProblemForm pass={problem} onClose={() => setProblem(null)} onDone={() => { setProblem(null); setFound(null); reload(); }} /> : null}
-      {pickFor ? <PickList pass={pickFor} onClose={() => setPickFor(null)} /> : null}
+      {pickFor ? <PickList pass={pickFor} onClose={() => setPickFor(null)} onLoad={pickFor.loaded ? undefined : () => { setLoading(pickFor); setPickFor(null); }} /> : null}
       {checkIn ? <PassGoods dir="IN" pass={checkIn} onClose={() => setCheckIn(null)} onDone={() => { setCheckIn(null); reload(); }} /> : null}
       {loading ? <PassGoods dir="OUT" pass={loading} onClose={() => setLoading(null)} onDone={() => { setLoading(null); reload(); }} /> : null}
       {found ? renderPass(found, true) : null}
@@ -552,7 +557,7 @@ function PassGoods({ dir, pass, onClose, onDone }) {
       ) : null}
       {anyBoxes || items.some((i) => i.qr_mode === 'LOT') ? (
         <Pressable onPress={() => setScan(true)} style={({ pressed }) => [{ height: 64, borderRadius: 16, backgroundColor: C.amber, alignItems: 'center', justifyContent: 'center', marginBottom: 10 }, pressed && { opacity: 0.85 }]}>
-          <Text style={{ fontSize: 18, fontWeight: '900', color: C.navy }}>📷 Scan box / lot sticker</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Icon name="scan" size={24} width={2} color="#0f172a" /><Text style={{ fontSize: 17, fontWeight: '500', color: C.navy }}>{tr('Scan pallet, box or lot sticker')}</Text></View>
         </Pressable>
       ) : <Muted style={{ marginBottom: 8 }}>These goods have no stickers. Count them and type the number.</Muted>}
       {items.map((i) => (
@@ -585,28 +590,32 @@ function PassGoods({ dir, pass, onClose, onDone }) {
   );
 }
 
-/* 6: what to take from which bay for an outgoing pass */
-function PickList({ pass, onClose }) {
+/* 6: what to take from where for an outgoing pass, in walking order, oldest goods first */
+function PickList({ pass, onClose, onLoad }) {
   const q = useLoad(() => get(`/api/incharge/gate-passes/${pass.id}/pick-list`), [pass.id]);
   const d = q.data || {};
+  const steps = d.steps || [];
   return (
     <Card style={{ borderColor: C.amber, borderWidth: 2 }}>
       <H2>Pick list · {pass.pass_token}</H2>
       <LoadState q={q} />
       {d.note ? <Banner kind="warn">{d.note}</Banner> : null}
-      {(d.lines || []).map((l) => (
-        <View key={l.stock_item_id} style={{ borderBottomWidth: 1, borderBottomColor: C.border, paddingVertical: 8 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <P style={{ fontWeight: '800', flex: 1 }}>{l.item_name}</P>
-            <P style={{ fontWeight: '900' }}>{l.quantity} {String(l.unit_type || '').toLowerCase()}</P>
+      {d.total_units ? <Row label="Still to load" value={d.total_left ? `${d.total_left} of ${d.total_units}` : 'All loaded'} strong /> : null}
+      {steps.length ? <Muted>Walk in this order. The oldest goods go out first.</Muted> : null}
+      {steps.map((x, i) => (
+        <View key={`${x.place}-${x.stock_item_id}-${i}`} style={{ flexDirection: 'row', gap: 10, borderBottomWidth: 1, borderBottomColor: C.border, paddingVertical: 10 }}>
+          <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: C.primary, alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ color: C.primaryFg, fontWeight: '900' }}>{i + 1}</Text>
           </View>
-          <Muted>{l.sku_code} · take from: {l.location}</Muted>
-          {l.pick_units && l.pick_units.length ? (
-            <Muted>Boxes: {l.pick_units.slice(0, 12).map((u) => `${u.serial} (${u.bay})`).join(', ')}{l.pick_units.length > 12 ? ` +${l.pick_units.length - 12} more` : ''}</Muted>
-          ) : null}
+          <View style={{ flex: 1 }}>
+            <P style={{ fontWeight: '900', fontSize: 16 }}>{x.place}</P>
+            <P>Take {x.quantity} × {x.item_name}</P>
+            <Muted>{x.pallets.length ? `Whole pallet ${x.pallets.join(', ')}` : x.stickers.length
+              ? `Stickers: ${x.stickers.slice(0, 12).join(', ')}${x.stickers.length > 12 ? ` and ${x.stickers.length - 12} more` : ''}` : 'No sticker on each box'}</Muted>
+          </View>
         </View>
       ))}
-      {d.total_units ? <Row label="Total to load" value={d.total_units} strong /> : null}
+      {d.total_left && onLoad ? <Button kind="amber" title="Load the truck" onPress={onLoad} style={{ marginTop: 12 }} /> : null}
       <Button kind="light" title="Close" onPress={onClose} />
     </Card>
   );
@@ -697,7 +706,6 @@ function SitesTab({ sites }) {
           <Button small kind="light" title="Cancel" onPress={() => setPhotoFor(null)} />
         </Card>
       )}
-      <Button kind="light" title={t('profile')} onPress={() => push('Profile', { title: t('profile') })} />
       <View style={{ height: 70 }} />
     </Screen>
   );

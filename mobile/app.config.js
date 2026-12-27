@@ -46,6 +46,8 @@ const plugins = [
   ['expo-camera', {
     cameraPermission: 'KTM-WDC uses the camera to scan gate-pass QR codes and take photos.',
   }],
+  'expo-secure-store',
+  ['expo-local-authentication', { faceIDPermission: 'KTM-WDC uses Face ID so you can sign in without typing.' }],
   'expo-status-bar',
   'expo-updates',
   ['expo-notifications', { color: '#f59e0b' }],

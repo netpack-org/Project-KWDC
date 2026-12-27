@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
-import { Alert, Image, Modal, Text, View } from 'react-native';
+import { Alert, Image, Modal, View } from 'react-native';
+import { Text } from './text';
 import { WebView } from 'react-native-webview';
 import { absoluteUrl, uploadImageBase64 } from '../api/client';
 import { Button, C, Muted } from './kit';

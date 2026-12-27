@@ -40,7 +40,7 @@ function Checklist({ site }) {
   const [photo, setPhoto] = useState('');
   const [busy, setBusy] = useState(false);
   const items = (tpl.data && tpl.data.items) || [];
-  useEffect(() => { const a = {}; items.forEach((i) => { a[i.key] = true; }); setAns(a); }, [tpl.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const a = {}; items.forEach((i) => { a[i.key] = true; }); setAns((old) => ({ ...a, ...old })); }, [tpl.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function submit() {
     const bad = items.filter((i) => !ans[i.key]);

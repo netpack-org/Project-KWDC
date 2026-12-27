@@ -80,7 +80,7 @@ export default function Kyc() {
     }
   }
 
-  if (!info) return <Loading />;
+  if (!info) return <Screen><Loading /></Screen>;
   if (info.error) return <Screen><Banner kind="error">{info.error}</Banner></Screen>;
   const p = info.profile || {};
   const resub = p.resubmission_fields || [];

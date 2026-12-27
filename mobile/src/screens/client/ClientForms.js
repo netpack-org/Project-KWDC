@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Alert, Linking, Pressable, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, View } from 'react-native';
+import { Text } from '../../ui/text';
 import { get, post } from '../../api/client';
 import { useApp } from '../../context';
 import {
@@ -7,7 +8,8 @@ import {
 } from '../../ui/kit';
 import { BankPayModal } from '../../ui/pay';
 import { PointMap } from '../../ui/map';
-import { freightPayStatus } from './ClientHome';
+import { WaysToLease, freightPayStatus } from './ClientHome';
+import { UNIT_LABEL, UNIT_QUESTION, spaceText } from '../../ui/space';
 
 const VEHICLES = [
   { value: 'TWO_WHEELER', label: 'Bike' },
@@ -33,15 +35,23 @@ export function WarehouseDetail({ warehouse: w }) {
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
   const photos = (w.photos || []).map((p) => (typeof p === 'string' ? p : p.url)).filter(Boolean);
-  const est = (num(sqft) || 0) * Number(w.monthly_rate_per_sqft || 0);
+  // Racked warehouses: the ways to lease that are free now. Everywhere else: by the sq ft.
+  const ways = w.uses_bays ? w.offers || [] : [{ unit: 'AREA', price: Number(w.monthly_rate_per_sqft || 0), free: Number(w.available_sqft || 0) }];
+  const [unit, setUnit] = useState(((ways.find((o) => o.unit === 'PLACE') || ways[0]) || {}).unit);
+  const way = ways.find((o) => o.unit === unit);
+  const whole = unit === 'BUILDING';
+  const byArea = unit === 'AREA';
+  const amount = whole ? 1 : byArea ? num(sqft) : parseInt(num(sqft), 10);
+  const est = way && amount > 0 ? amount * way.price : 0;
 
   async function book() {
-    if (!num(sqft)) return Alert.alert('Space needed', 'Enter how many square feet you need.');
+    if (!(amount > 0)) return Alert.alert('Space needed', byArea ? 'Enter how many square feet you need.' : 'Enter how many you need.');
+    if (amount > way.free) return Alert.alert('Not enough space', `Only ${Number(way.free).toLocaleString('en-IN')} free here.`);
     if (!agree) return Alert.alert('Terms', 'Please accept the KTM-WDC storage terms.');
     setBusy(true);
     try {
       const d = await post('/api/warehouses/book', {
-        warehouse_id: w.id, requested_sqft: num(sqft), booking_duration_type: 'MONTHLY',
+        warehouse_id: w.id, requested_sqft: byArea ? amount : 0, lease_unit: unit, unit_count: byArea || whole ? undefined : amount, booking_duration_type: 'MONTHLY',
         duration_value: parseInt(months, 10) || 3, duration_months: parseInt(months, 10) || 3,
         client_intended_use: use.trim() || undefined, accepted_terms: true, terms_accepted: true,
       });
@@ -61,8 +71,7 @@ export function WarehouseDetail({ warehouse: w }) {
       <Muted>{[w.neighborhood_landmark, w.municipality, w.district].filter(Boolean).join(', ')}</Muted>
       <Card style={{ marginTop: 10 }}>
         <Row label="Type" value={String(w.space_type || '').replace(/_/g, ' ')} />
-        <Row label="Available" value={`${Number(w.available_sqft || 0).toLocaleString('en-IN')} sq.ft`} />
-        <Row label="Rate" value={`${money(w.monthly_rate_per_sqft)} / sq.ft / month`} strong />
+        <WaysToLease w={w} />
         <Row label="Ceiling" value={w.ceiling_height_ft ? `${w.ceiling_height_ft} ft` : '-'} />
         <Row label="Road access" value={w.road_access_ft || w.road_access_width_ft ? `${w.road_access_ft || w.road_access_width_ft} ft` : '-'} />
         <Row label="CCTV / 3-phase / Cold" value={[w.has_cctv ? 'CCTV' : null, w.has_three_phase_power ? '3-phase' : null, w.has_cold_storage ? 'Cold' : null].filter(Boolean).join(' · ') || '-'} />
@@ -74,19 +83,25 @@ export function WarehouseDetail({ warehouse: w }) {
         <Section title="Your lease here">
           <Card>
             <Badge text="LEASED_BY_YOU" />
-            <Row label="Space" value={`${Number(w.my_lease.sqft || 0).toLocaleString('en-IN')} sq.ft`} />
+            <Row label="Space" value={spaceText(w.my_lease)} />
             <Row label="Lease" value={`${w.my_lease.lease_start_date || '-'} → ${w.my_lease.lease_end_date || '-'}`} strong />
             <Muted>To add more space or renew, use My space → Extend / change space.</Muted>
             <Button title="Open my lease" onPress={() => { pop(); openTab('space'); }} />
           </Card>
         </Section>
+      ) : !way ? (
+        <Banner kind="warn">Nothing is free here right now. Try another warehouse, or use Menu → Ask us to find space.</Banner>
       ) : (
       <Section title="Request this space">
         <Card>
-          <Field label="Space needed (sq.ft)" value={sqft} onChangeText={setSqft} keyboardType="numeric" />
+          {ways.length > 1 ? (
+            <Choice label="What do you want to lease?" value={unit} onChange={(v) => { setUnit(v); setSqft(''); }} options={ways.map((o) => ({ value: o.unit, label: UNIT_LABEL[o.unit] }))} />
+          ) : null}
+          {whole ? null : <Field label={UNIT_QUESTION[unit]} value={sqft} onChangeText={setSqft} keyboardType={byArea ? 'numeric' : 'number-pad'} />}
+          {unit === 'PLACE' ? <Muted style={{ marginBottom: 12 }}>One pallet place holds one pallet on a rack or on the floor.</Muted> : null}
           <Choice label="For how many months?" value={months} onChange={setMonths} options={['1', '3', '6', '12', '24']} />
           <Field label="What will you store? (optional)" value={use} onChangeText={setUse} />
-          {est > 0 && <Banner kind="info">Approx. rent {money(est)} per month + VAT and deposit. KTM-WDC confirms the final amount.</Banner>}
+          {est > 0 && <Banner kind="info">{`About ${money(est)} per month, VAT included. The first payment also has one month’s deposit.`}</Banner>}
           <Pressable onPress={() => setAgree(!agree)} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
             <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: C.primary, backgroundColor: agree ? C.primary : C.inputBg, marginRight: 10 }} />
             <Text style={{ flex: 1, color: C.text }}>{tr('I accept the KTM-WDC storage terms and conditions.')}</Text>
