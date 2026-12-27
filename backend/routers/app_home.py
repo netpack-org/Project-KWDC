@@ -308,7 +308,22 @@ def client_space_map(warehouse_id: int, current_user: User = Depends(require_rol
         bays[_bay_key(b.code)] = {"code": b.code, "label": b.label, "capacity_units": b.capacity_units,
                                   "mine": [], "other_units": 0}
     whole_space = []
-    for s in db.query(StockItem).filter(StockItem.warehouse_id == warehouse_id).all():
+    from backend.services import layout
+    laid_out = bool(wh and wh.uses_bays) and layout.has_layout(db, warehouse_id)
+    if laid_out:    # numbered places: a client sees the bays that hold their own goods
+        bays, place_bay = {}, layout.bay_of(db, warehouse_id)
+        items = {s.id: s for s in db.query(StockItem).filter(StockItem.warehouse_id == warehouse_id, StockItem.client_id == current_user.id).all()}
+        for loc, lines in layout.goods_by_location(db, warehouse_id).items():
+            code = place_bay.get(loc, loc)
+            for g in lines:
+                s = items.get(g["item_id"])
+                if not s:
+                    continue
+                b = bays.setdefault(code, {"code": code if code != layout.key(layout.NOT_PLACED) else layout.NOT_PLACED, "label": None,
+                                           "capacity_units": None, "mine": [], "other_units": 0})
+                b["mine"].append({"item_name": s.item_name, "sku_code": s.sku_code, "quantity": g["units"], "unit_type": _v(s.unit_type),
+                                  "age_days": max(0, (now - (s.inward_date or now)).days), "inward_date": _d(s.inward_date)})
+    for s in ([] if laid_out else db.query(StockItem).filter(StockItem.warehouse_id == warehouse_id).all()):
         qty = int(s.total_quantity or 0) + int(s.reserved_quantity or 0)
         if qty <= 0:
             continue

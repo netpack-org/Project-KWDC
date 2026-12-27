@@ -1528,6 +1528,39 @@ class WarehouseBay(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
+class WarehouseZone(Base):
+    """A part of a Racked Warehouse: racks (RACK) or an open floor area (FLOOR). See services/layout.py."""
+    __tablename__ = "warehouse_zones"
+    __table_args__ = (UniqueConstraint("warehouse_id", "code", name="uq_warehouse_zone_code"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False, index=True)
+    code = Column(String(3), nullable=False)
+    name = Column(String(80), nullable=True)
+    kind = Column(String(10), nullable=False, default="RACK")
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class WarehousePlace(Base):
+    """One place for one pallet, e.g. A-03-12-2-1 (zone, aisle, bay, level, position) or F-07 (floor spot)."""
+    __tablename__ = "warehouse_places"
+    __table_args__ = (UniqueConstraint("warehouse_id", "code", name="uq_warehouse_place_code"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False, index=True)
+    zone_id = Column(Integer, ForeignKey("warehouse_zones.id"), nullable=False, index=True)
+    code = Column(String(30), nullable=False)
+    bay_code = Column(String(20), nullable=False)
+    aisle = Column(Integer, nullable=True)
+    bay = Column(Integer, nullable=True)
+    level = Column(Integer, nullable=False, default=1)
+    position = Column(Integer, nullable=False, default=1)
+    max_weight_kg = Column(Float, nullable=True)
+    is_blocked = Column(Boolean, nullable=False, default=False)
+    note = Column(String(200), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
 class StockCountSession(Base):
     """One bay counted by scanning stickers: what was missing, extra or unknown."""
     __tablename__ = "stock_count_sessions"

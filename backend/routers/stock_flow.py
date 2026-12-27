@@ -357,7 +357,7 @@ def send_goods_out(payload: SendOut, current_user: User = Depends(require_roles(
 KIND_TEXT = {
     "INWARD_LOGGED": "Expected", "INWARD_VERIFIED": "Checked in", "UNIT_CHECKED_IN": "Checked in", "LOT_COUNTED": "Counted",
     "OUTWARD_RESERVED": "On hold", "UNIT_LOADED": "Loaded", "LOADING_FINISHED": "Loading finished",
-    "OUTWARD_DISPATCHED": "Gone out", "OUTWARD_CANCELLED": "Hold released", "PROBLEM_APPROVED": "Problem fixed",
+    "OUTWARD_DISPATCHED": "Gone out", "OUTWARD_CANCELLED": "Hold released", "PROBLEM_APPROVED": "Problem fixed", "PUT_IN_PLACE": "Put in its place",
 }
 
 

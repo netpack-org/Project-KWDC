@@ -348,6 +348,110 @@ def _cell(v):
     return "'" + s if isinstance(v, str) and s[:1] in ("=", "+", "-", "@", "\t", "\r") else s
 
 
+# ------------------------------------------------------------------ stickers for the racks
+def _places_for(db: Session, warehouse_id: int, zone: Optional[str], aisle: Optional[int], bay: Optional[str]):
+    from backend.models import WarehousePlace, WarehouseZone
+    q = db.query(WarehousePlace).filter(WarehousePlace.warehouse_id == warehouse_id)
+    if zone:
+        q = q.join(WarehouseZone, WarehouseZone.id == WarehousePlace.zone_id).filter(WarehouseZone.code == zone.strip().upper())
+    if aisle:
+        q = q.filter(WarehousePlace.aisle == aisle)
+    if bay:
+        q = q.filter(WarehousePlace.bay_code == bay.strip().upper())
+    rows = q.order_by(WarehousePlace.zone_id, WarehousePlace.aisle, WarehousePlace.bay, WarehousePlace.level, WarehousePlace.position).all()
+    if not rows:
+        raise HTTPException(status_code=404, detail="No places to print.")
+    if len(rows) > MAX_STICKERS_PER_PDF:
+        raise HTTPException(status_code=400, detail=f"That is {len(rows)} stickers. Print at most {MAX_STICKERS_PER_PDF} at a time: choose one zone or aisle.")
+    return rows
+
+
+def _place_access(db: Session, warehouse_id: int, user: Optional[User]):
+    if not user or not (user.role == UserRole.SUPERADMIN or (user.role == UserRole.WAREHOUSE_INCHARGE and warehouse_id in _site_ids(db, user))):
+        raise HTTPException(status_code=403, detail="Only the in-charge of this warehouse or an admin can print these stickers.")
+
+
+class PlaceLinkIn(BaseModel):
+    size: str = "a4"
+    zone: Optional[str] = None
+    aisle: Optional[int] = None
+    bay: Optional[str] = None
+
+
+@router.post("/places/{warehouse_id}/link")
+def place_stickers_link(warehouse_id: int, payload: PlaceLinkIn, request: Request,
+                        user: Optional[User] = Depends(get_current_user), db: Session = Depends(get_db)):
+    from urllib.parse import urlencode
+    _place_access(db, warehouse_id, user)
+    if payload.size not in SIZES:
+        raise HTTPException(status_code=400, detail="size must be a4, r50 or r100.")
+    n = len(_places_for(db, warehouse_id, payload.zone, payload.aisle, payload.bay))
+    q = {k: v for k, v in payload.model_dump().items() if v}
+    q["t"] = _sign("places", warehouse_id, 15)
+    return {"url": f"{_base(request)}/api/labels/places/{warehouse_id}.pdf?{urlencode(q)}", "stickers": n, "valid_minutes": 15}
+
+
+@router.get("/places/{warehouse_id}.pdf")
+def place_stickers_pdf(warehouse_id: int, size: str = "a4", zone: Optional[str] = None, aisle: Optional[int] = None,
+                       bay: Optional[str] = None, t: Optional[str] = None,
+                       user: Optional[User] = Depends(get_current_user), db: Session = Depends(get_db)):
+    """One sticker per place: big code, QR, level and the most weight it may hold."""
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.units import mm
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+    from reportlab.pdfgen import canvas
+    from backend.services.layout import scan_text
+    if not _token_ok(t, "places", warehouse_id):
+        _place_access(db, warehouse_id, user)
+    if size not in SIZES:
+        raise HTTPException(status_code=400, detail="size must be a4, r50 or r100.")
+    places = _places_for(db, warehouse_id, zone, aisle, bay)
+    wh = db.query(Warehouse).filter(Warehouse.id == warehouse_id).first()
+
+    def draw(c, x, y, w, h, p):
+        pad = h * 0.06
+        side = h - 2 * pad
+        c.setLineWidth(0.3)
+        c.setDash(2, 2)
+        c.rect(x, y, w, h)
+        c.setDash()
+        c.drawImage(ImageReader(io.BytesIO(_qr_png(scan_text(warehouse_id, p.code)))), x + pad, y + pad, side, side)
+        tx, room = x + side + 2 * pad, w - side - 3 * pad
+        fs = min(h * 0.26, 10 * room / stringWidth(p.code, "Helvetica-Bold", 10))
+        c.setFont("Helvetica-Bold", fs)
+        c.drawString(tx, y + h * 0.56, p.code)
+        small = h * 0.1
+        c.setFont("Helvetica", small)
+        c.drawString(tx, y + h * 0.36, f"Level {p.level}" if p.aisle else "Floor spot")
+        if p.max_weight_kg:
+            c.setFont("Helvetica-Bold", small)
+            c.drawString(tx, y + h * 0.22, f"Max {p.max_weight_kg:,.0f} kg")
+        c.setFont("Helvetica", small * 0.8)
+        c.drawString(tx, y + h * 0.08, (wh.title or "")[: max(8, int(room / (small * 0.42)))])
+
+    buf = io.BytesIO()
+    if size == "a4":
+        c = canvas.Canvas(buf, pagesize=A4)
+        margin = 7 * mm
+        w, h = (A4[0] - 2 * margin) / 3, (A4[1] - 2 * margin) / 8
+        for i, p in enumerate(places):
+            if i and i % 24 == 0:
+                c.showPage()
+            k = i % 24
+            draw(c, margin + (k % 3) * w, A4[1] - margin - (k // 3 + 1) * h, w, h, p)
+        c.showPage()
+    else:
+        w, h = ((50 * mm, 25 * mm) if size == "r50" else (100 * mm, 50 * mm))
+        c = canvas.Canvas(buf, pagesize=(w, h))
+        for p in places:
+            draw(c, 0, 0, w, h, p)
+            c.showPage()
+    c.save()
+    return Response(content=buf.getvalue(), media_type="application/pdf",
+                    headers={"Content-Disposition": f'inline; filename="KTM-WDC-places-{warehouse_id}.pdf"', "Cache-Control": "no-store"})
+
+
 @router.post("/statement/link")
 def statement_link(payload: StatementLinkIn, request: Request, user: Optional[User] = Depends(get_current_user),
                    db: Session = Depends(get_db)):

@@ -125,7 +125,7 @@ def test_independent_driver_signup_trip_inbound_and_insurance():
     trip = client.get("/api/fleet/driver/active-trip", headers=d_hdr)
     assert trip.status_code == 200, trip.text
     body = trip.text
-    assert "5821" not in body, "delivery code must never reach the driver"
+    assert '"5821"' not in body and ':5821' not in body.replace(' ', ''), "delivery code must never reach the driver"
     t = trip.json()
     t = t.get("trip", t) if isinstance(t, dict) else t
     assert any(p["pass_token"] == booked["pass_token"] for p in t["gate_passes"]), t

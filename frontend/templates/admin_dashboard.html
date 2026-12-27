@@ -2969,6 +2969,7 @@
       const w = cachedAllAdminWarehouses.find(x => x.id === id);
       if (w) w.space_type = sel.value;
       showToast(d.message);
+      renderAdminWarehousesTable();   // shows or hides the Layout button
     }
 
     function renderAdminWarehousesTable() {
@@ -3036,6 +3037,7 @@
               <div class="flex flex-wrap items-center justify-end gap-1.5">
                 <button type="button" onclick="openAdminTariffModal(${w.id}, '${safeTitle}', ${w.owner_rate_per_sqft}, ${w.client_rate_per_sqft})" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold">Edit Tariff</button>
                 <button type="button" onclick="openAdminAssignInchargeModal(${w.id}, '${safeTitle}', ${w.assigned_incharge_id || 'null'})" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-[11px] font-bold">Assign Incharge</button>
+                ${w.space_type === 'RACKED_WAREHOUSE' ? `<button type="button" onclick="KLayout.open(${w.id})" class="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-[11px] font-bold">Layout &amp; map</button>` : ''}
                 <button type="button" onclick="adminToggleWarehouseHold(${w.id}, ${w.is_on_maintenance_hold})" class="px-2.5 py-1 rounded-lg ${w.is_on_maintenance_hold ? 'bg-slate-800 text-white' : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200'} text-[11px] font-bold">${w.is_on_maintenance_hold ? 'Release Hold' : 'Hold'}</button>
                 ${!w.is_approved ? `<button type="button" onclick="approveWarehouse(${w.id}, '${safeTitle}')" class="px-2.5 py-1 rounded-lg bg-navy hover:bg-slate-800 text-white text-[11px] font-bold">Approve</button>` : ''}
               </div>
@@ -6287,6 +6289,7 @@ Locks physical specs and dispatches contract.`)) return;
     });
   </script>
   <script src="/static/js/kwdc_stock_flow.js?v=20261224a"></script>
+  <script src="/static/js/kwdc_layout.js?v=20261228a"></script>
   <script src="/static/js/kwdc_portal_ui.js?v=20261205b"></script>
   <script src="/static/js/kwdc_notify.js?v=20261206a"></script>
   <script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script>

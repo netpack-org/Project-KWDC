@@ -779,7 +779,8 @@ def incharge_verify_scanned_unit(
         raise HTTPException(status_code=400, detail="This is a pallet QR and its boxes are already checked in.")
     unit.status = new_status
     if item:
-        item.put_in_bay(payload.bay_rack_location, unit)
+        from backend.services.layout import check_location
+        item.put_in_bay(check_location(db, item, payload.bay_rack_location), unit)
 
     if item:
         db.add(StockMovementLog(
@@ -815,7 +816,8 @@ def incharge_verify_stock_batch(
     if not s:
         raise HTTPException(status_code=404, detail="Stock item not found.")
 
-    s.put_in_bay(payload.bay_rack_location)   # other warehouse types have no bays
+    from backend.services.layout import check_location
+    s.put_in_bay(check_location(db, s, payload.bay_rack_location))   # other warehouse types have no bays
 
     if int(s.expected_quantity or 0) > 0 and (payload.verified_quantity is None or payload.verified_quantity >= 0):
         # The in-charge confirms the goods: their count, or (no count typed) the client's declared number.

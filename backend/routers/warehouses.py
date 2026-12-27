@@ -1580,8 +1580,12 @@ def log_client_inventory_stock(
         scope = "BAY_RACK"
     if not (wh_row and wh_row.uses_bays):   # only a racked warehouse has bays and racks
         scope = "WHOLE_SPACE"
+    from backend.services.layout import has_layout
+    laid_out = scope == "BAY_RACK" and has_layout(db, payload.warehouse_id)   # numbered places: the in-charge puts goods away
 
-    if scope == "WHOLE_SPACE":
+    if laid_out:
+        bay_c, rack_c, loc_str = None, None, NOT_PLACED
+    elif scope == "WHOLE_SPACE":
         bay_c = None
         rack_c = None
         loc_str = "WHOLE_SPACE"
@@ -1615,7 +1619,8 @@ def log_client_inventory_stock(
         existing.allocation_scope = scope
         existing.bay_code = bay_c
         existing.rack_code = rack_c
-        existing.bay_rack_location = loc_str
+        if not laid_out:
+            existing.bay_rack_location = loc_str
         item = existing
     else:
         item = StockItem(
@@ -1729,12 +1734,17 @@ def update_client_inventory_stock(
         scope = "BAY_RACK"
     if not (item.warehouse and item.warehouse.uses_bays):
         scope = "WHOLE_SPACE"
-    item.allocation_scope = scope
-    if scope == "WHOLE_SPACE":
+    from backend.services.layout import has_layout
+    laid_out = bool(item.warehouse and item.warehouse.uses_bays) and has_layout(db, item.warehouse_id)
+    if laid_out:
+        pass    # numbered places: only the in-charge says where goods are
+    elif scope == "WHOLE_SPACE":
+        item.allocation_scope = scope
         item.bay_code = None
         item.rack_code = None
         item.bay_rack_location = "WHOLE_SPACE"
     else:
+        item.allocation_scope = scope
         if payload.bay_code is not None:
             item.bay_code = payload.bay_code.strip() or None
         if payload.rack_code is not None:
@@ -1751,7 +1761,8 @@ def update_client_inventory_stock(
         set_expected(db, item, int(payload.quantity), payload.gross_weight_kg)
     for u in db.query(InventoryUnit).filter(InventoryUnit.stock_item_id == item.id).all():
         u.unit_type = item.unit_type
-        u.bay_rack_location = item.bay_rack_location or u.bay_rack_location
+        if not laid_out:
+            u.bay_rack_location = item.bay_rack_location or u.bay_rack_location
         if payload.gross_weight_kg is not None and not u.is_group:
             u.gross_weight_kg = float(payload.gross_weight_kg)
 

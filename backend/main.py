@@ -41,6 +41,8 @@ app.include_router(warehouses.router)
 app.include_router(admin.router)
 app.include_router(incharge.router)
 app.include_router(incharge_tools.router)
+from backend.routers import warehouse_layout as warehouse_layout_router
+app.include_router(warehouse_layout_router.router)
 app.include_router(inbound_assist.router)
 app.include_router(app_home.router)
 from backend.routers import guard as guard_router  # noqa: E402

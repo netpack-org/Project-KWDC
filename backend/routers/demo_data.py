@@ -28,7 +28,7 @@ from backend.database import get_db
 from backend.models import (BookingStatus, Driver, EquipmentOperator, GatePassStockLink, GuardPersonnel, HeavyEquipment,
                             InventoryUnit, InventoryUnitType, KycStatus, LeaseBill, PhysicalAuditStatus, SecurityAgency,
                             SpaceType, StockItem, StockMovementLog, User, UserKycProfile, UserRole, Vehicle, VehicleCategory,
-                            Warehouse, WarehouseBay, WarehousePhoto, WarehouseRequest)
+                            Warehouse, WarehouseBay, WarehousePhoto, WarehousePlace, WarehouseRequest, WarehouseZone)
 
 router = APIRouter(tags=["Test data (before go-live)"])
 
@@ -558,12 +558,15 @@ def build_more_test_data(db: Session) -> dict:
     db.add_all(whs)
     db.flush()
     extra = []
+    from backend.services.layout import make_places
     for w in whs:
         extra.append(WarehousePhoto(warehouse_id=w.id, photo_url=_thing("warehouse", w.title), caption="Front (test picture)",
                                     is_cover=True, sort_order=0))
         if w.is_approved and w.uses_bays:
-            for code in ("A1", "A2", "B1", "B2"):
-                extra.append(WarehouseBay(warehouse_id=w.id, code=code, label=f"Bay {code}", capacity_units=rnd.choice([200, 300, 500])))
+            z = WarehouseZone(warehouse_id=w.id, code="A", name="Main racks", kind="RACK")
+            db.add(z)
+            db.flush()
+            make_places(db, z, aisles=2, bays=4, levels=3, positions=2, max_weight_kg=2000)
     db.add_all(extra)
     counts["warehouses"] = len(whs)
     counts["warehouses approved"] = sum(1 for w in whs if w.is_approved)
@@ -617,14 +620,14 @@ def build_more_test_data(db: Session) -> dict:
         for k, iname in enumerate(names[:3]):
             waiting = k == 2
             qty = rnd.randint(10, 25) if waiting else rnd.randint(30, 80)
-            bay = ("A1", "A2", "B1")[k]
+            bay = ("A-01-01-1-1", "A-01-02-1-1", None)[k]   # goods still on the way have no place yet
             it = StockItem(client_id=c.id, warehouse_id=w.id, booking_id=bk.id, sku_code=f"TST-{c.id}-{w.id}-{k + 1}",
                            item_name=iname, category=cat, unit_type=InventoryUnitType.CARTOON,
                            total_quantity=0 if waiting else qty, expected_quantity=qty if waiting else 0,
                            unit_value_npr=float(rnd.choice([800, 1500, 2500, 4000, 12000])),
                            verification_status="PENDING_DOCK_VERIFICATION" if waiting else "VERIFIED_IN_STORAGE",
-                           bay_code=bay if w.uses_bays else None, allocation_scope="BAY_RACK" if w.uses_bays else "WHOLE_SPACE",
-                           bay_rack_location=f"Bay {bay}" if w.uses_bays else "WHOLE_SPACE", inward_date=now - timedelta(days=rnd.randint(1, 20)))
+                           allocation_scope="BAY_RACK" if w.uses_bays else "WHOLE_SPACE",
+                           bay_rack_location=(bay or "Not placed yet") if w.uses_bays else "WHOLE_SPACE", inward_date=now - timedelta(days=rnd.randint(1, 20)))
             db.add(it)
             db.flush()
             items += 1
@@ -716,7 +719,8 @@ def _remove_test_places(db: Session):
     for w in db.query(Warehouse).filter(Warehouse.owner_id.in_(ids)).all():
         sp = db.begin_nested()
         try:
-            db.query(WarehouseBay).filter(WarehouseBay.warehouse_id == w.id).delete(synchronize_session=False)
+            for _t in (WarehouseBay, WarehousePlace, WarehouseZone):
+                db.query(_t).filter(_t.warehouse_id == w.id).delete(synchronize_session=False)
             db.query(WarehousePhoto).filter(WarehousePhoto.warehouse_id == w.id).delete(synchronize_session=False)
             db.query(GuardPersonnel).filter(GuardPersonnel.assigned_warehouse_id == w.id).update(
                 {GuardPersonnel.assigned_warehouse_id: None}, synchronize_session=False)

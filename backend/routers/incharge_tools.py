@@ -358,8 +358,9 @@ def _units_here(db: Session, warehouse_id: int) -> list:
 
 
 def _units_in_bay(db: Session, warehouse_id: int, bay: str) -> list:
-    key = _bay_key(bay)
-    return [u for u in _units_here(db, warehouse_id) if _bay_key(u.place) == key]
+    from backend.services.layout import bay_of
+    key, bays = _bay_key(bay), bay_of(db, warehouse_id)    # a bay of the layout also covers its places
+    return [u for u in _units_here(db, warehouse_id) if key in (_bay_key(u.place), bays.get(_bay_key(u.place)))]
 
 
 @router.get("/warehouses/{warehouse_id}/bay-units")
@@ -373,6 +374,8 @@ def stock_count(payload: StockCountRequest, current_user: User = Depends(require
     wh = _site(db, current_user, payload.warehouse_id)
     bay = payload.bay.strip()
     if wh.uses_bays:
+        from backend.services.layout import check_code
+        bay = check_code(db, wh.id, bay)
         expected = _units_in_bay(db, wh.id, bay)
     else:
         # No bays here: a count covers the whole leased space of the client(s) whose boxes were scanned.
@@ -472,9 +475,29 @@ class BayUpsert(BaseModel):
     capacity_units: Optional[int] = Field(None, ge=1)
 
 
+def _bay_map_from_layout(o: dict) -> dict:
+    """The layout in the shape the Ops app's bay map already understands (how full = filled places)."""
+    out = []
+    for z in o["zones"]:
+        for b in z["bays"]:
+            usable = b["places"] - b["blocked"]
+            pct = round(b["filled"] * 100 / usable) if usable else 100
+            st = ("EMPTY" if not b["units"] and usable else "FULL" if b["filled"] >= usable
+                  else "ALMOST_FULL" if pct >= 80 else "PARTLY_FULL")
+            out.append({"id": None, "code": b["code"], "label": f"{b['filled']} of {b['places']} places filled", "capacity_units": None,
+                        "used_units": b["units"], "items": b["filled"], "defined": True, "fill_percent": pct, "status": st})
+    return {"warehouse_id": o["warehouse_id"], "title": o["title"], "uses_bays": True, "has_layout": True, "bays": out,
+            "whole_space_units": 0, "utilization": o["utilization"], "units_without_place": o["units_without_place"],
+            "summary": {s: sum(1 for b in out if b["status"] == s) for s in ("EMPTY", "PARTLY_FULL", "ALMOST_FULL", "FULL", "IN_USE")}}
+
+
 @router.get("/warehouses/{warehouse_id}/bay-map")
 def bay_map(warehouse_id: int, current_user: User = Depends(require_roles(INCHARGE)), db: Session = Depends(get_db)):
     wh = _site(db, current_user, warehouse_id)
+    if wh.uses_bays:
+        from backend.services import layout
+        if layout.has_layout(db, wh.id):
+            return _bay_map_from_layout(layout.overview(db, wh))
     bays = {}
     for b in (db.query(WarehouseBay).filter(WarehouseBay.warehouse_id == wh.id).all() if wh.uses_bays else []):
         bays[_bay_key(b.code)] = {"id": b.id, "code": b.code, "label": b.label, "capacity_units": b.capacity_units,
@@ -518,6 +541,9 @@ def upsert_bay(warehouse_id: int, payload: BayUpsert, current_user: User = Depen
     wh = _site(db, current_user, warehouse_id)
     if not wh.uses_bays:
         raise HTTPException(status_code=400, detail="Only a Racked Warehouse has bays and racks. Ask the admin to change the type if this one has racks.")
+    from backend.services.layout import has_layout
+    if has_layout(db, wh.id):
+        raise HTTPException(status_code=400, detail="This warehouse has a numbered layout. Add or change bays on the website: Layout & map.")
     code = " ".join(payload.code.split())
     existing = [b for b in db.query(WarehouseBay).filter(WarehouseBay.warehouse_id == wh.id).all() if _bay_key(b.code) == _bay_key(code)]
     b = existing[0] if existing else WarehouseBay(warehouse_id=wh.id, code=code)

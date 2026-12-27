@@ -775,6 +775,9 @@
             <button onclick="openInchargeMediaModal(${wid})" class="w-full h-9 rounded-xl bg-sky-600 text-white text-xs font-bold hover:bg-sky-700 transition">
               Add Photos, Video &amp; Details
             </button>
+            ${w.space_type === 'RACKED_WAREHOUSE' ? `<button onclick="KLayout.open(${wid})" class="w-full h-9 rounded-xl bg-emerald-700 text-white text-xs font-bold hover:bg-emerald-800 transition">
+              Layout &amp; map (racks)
+            </button>` : ''}
             <button onclick="openGatePassModal(${wid})" class="w-full h-9 rounded-xl bg-navy text-white text-xs font-bold hover:bg-slate-800 transition">
               Issue Gate Pass
             </button>
@@ -1411,6 +1414,7 @@
     });
   </script>
   <script src="/static/js/kwdc_stock_flow.js?v=20261224a"></script>
+  <script src="/static/js/kwdc_layout.js?v=20261228a"></script>
   <script src="/static/js/kwdc_portal_ui.js?v=20261205b"></script>
   <script src="/static/js/kwdc_notify.js?v=20261206a"></script>
   <script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script>
