@@ -142,7 +142,17 @@ def generate_client_storage_contract(booking, client, warehouse) -> dict:
     dtype = (getattr(booking, "booking_duration_type", "MONTHLY") or "MONTHLY").upper()
     dval = getattr(booking, "duration_value", 3) or 3
     ddays = getattr(booking, "duration_days", 90) or 90
-    sqft = getattr(booking, "allocated_billed_sqft", 1000.0)
+    space = getattr(booking, "space_text", None) or f"{getattr(booking, 'allocated_billed_sqft', 1000.0):,.0f} sq ft"
+    unit = getattr(booking, "lease_unit", None) or "AREA"
+    if unit == "AREA":
+        space_line = f"Continuous Area: {space}"
+        space_clause = "Tenant contracts exact continuous sq ft"
+    else:
+        from backend.services.lease_units import places_line
+        codes = places_line(booking)
+        space_line = f"Leased Space: {space} at {booking.price_text}" + (f"\nPlaces: {codes}" if codes else "")
+        space_clause = ("Tenant contracts the whole building" if unit == "BUILDING" else
+                        "Tenant contracts the places listed above, each for one pallet within the weight\n   marked on the rack,")
     bill = getattr(booking, "total_monthly_bill", 0.0)
     intended = getattr(booking, "client_intended_use", "Commercial Merchandise")
     wh_title = getattr(warehouse, "title", "KTM-WDC Commercial Facility") if warehouse else "KTM-WDC Commercial Facility"
@@ -174,7 +184,7 @@ def generate_client_storage_contract(booking, client, warehouse) -> dict:
             "If rent remains unpaid for 30 days (1 Month Overdue), KTM-WDC shall push formal overdue notices at "
             "15 Days, 7 Days, 5 Days (Outbound Gate Freeze), and 48 Hours (2 Days) remaining. "
             "If unsettled at Day 60 (2 Months Overdue), ownership of all stored inventory irrevocably transfers "
-            "to KTM-WDC for public auction liquidation, and the leased sq ft shall be reclaimed."
+            "to KTM-WDC for public auction liquidation, and the leased space shall be reclaimed."
         )
 
     text = f"""
@@ -183,7 +193,7 @@ KATHMANDU WAREHOUSING & DISTRIBUTION CENTER PVT. LTD. (KTM-WDC)
 {term_title}
 Agreement Reference: {contract_no}
 Tenant / Client: {getattr(client, 'full_name', 'Commercial Client')} (PAN: {getattr(client, 'kyc_pan_vat', 'N/A')})
-Facility: {wh_title} ({wh_loc}) | Continuous Area: {sqft:,.2f} sq ft
+Facility: {wh_title} ({wh_loc}) | {space_line}
 Authorized Cargo: {intended}
 ================================================================================
 
@@ -193,8 +203,8 @@ Authorized Cargo: {intended}
 2. STATUTORY WAREHOUSEMAN'S LIEN, DEFAULT NOTICES & AUCTION:
    {lien_clause}
 
-3. CONTINUOUS SQ FT FLEXIBILITY & PRIVACY SHIELD:
-   Tenant contracts exact continuous sq ft with 24/7 digital gate pass governance,
+3. SPACE FLEXIBILITY & PRIVACY SHIELD:
+   {space_clause} with 24/7 digital gate pass governance,
    live SKU inventory tracking, and corporate counterparty protection by KTM-WDC.
 ================================================================================
 """.strip()

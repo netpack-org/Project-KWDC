@@ -19,7 +19,7 @@ from backend.auth_utils import require_roles
 from backend.database import get_db
 from backend.models import InventoryUnit, StockItem, StockMovementLog, User, Warehouse, WarehousePlace, WarehouseZone
 from backend.routers.incharge_tools import INCHARGE, _site
-from backend.services import layout
+from backend.services import layout, lease_units
 from backend.services.stock_rules import IN_STORE, ensure_box_units
 
 router = APIRouter(prefix="/api/incharge/warehouses/{warehouse_id}/layout", tags=["Warehouse layout"])
@@ -103,7 +103,9 @@ def delete_zone(warehouse_id: int, zone_id: int, current_user: User = Depends(re
     if not zone:
         raise HTTPException(status_code=404, detail="Zone not found.")
     q = db.query(WarehousePlace).filter(WarehousePlace.zone_id == zone.id)
-    _refuse_if_used(db, wh.id, {c for p in q.all() for c in (p.code, p.bay_code)}, "Still used")
+    places = q.all()
+    _refuse_if_used(db, wh.id, {c for p in places for c in (p.code, p.bay_code)}, "Still used")
+    lease_units.refuse_if_leased(db, wh.id, [p.id for p in places])
     n = q.delete(synchronize_session=False)
     db.delete(zone)
     db.commit()
@@ -132,6 +134,7 @@ def change_places(warehouse_id: int, payload: PlacesIn, current_user: User = Dep
         if payload.action == "REMOVE":
             codes |= {p.bay_code for p in places}
         _refuse_if_used(db, wh.id, codes, "Still used")
+        lease_units.refuse_if_leased(db, wh.id, [p.id for p in places])
     for p in places:
         if payload.action == "WEIGHT":
             p.max_weight_kg = payload.max_weight_kg
@@ -161,7 +164,7 @@ def put_goods(warehouse_id: int, payload: PutIn, current_user: User = Depends(re
     item = db.query(StockItem).filter(StockItem.id == payload.stock_item_id, StockItem.warehouse_id == wh.id).first()
     if not item or not item.in_bays:
         raise HTTPException(status_code=404, detail="These goods are not in the bays of this warehouse.")
-    code = layout.check_code(db, wh.id, payload.to)
+    code = layout.check_code(db, wh.id, payload.to, item.client_id)
     if not db.query(WarehousePlace.id).filter(WarehousePlace.warehouse_id == wh.id, WarehousePlace.code == code).first():
         raise HTTPException(status_code=400, detail=f"{payload.to.strip()} is not one place. Type the full code on the rack, for example A-01-02-1-1.")
     if ensure_box_units(db, item):      # old stock gets its boxes first, so part of it can be moved

@@ -229,6 +229,11 @@ class Warehouse(Base):
     monthly_rate_per_sqft = Column(Float, nullable=False)
     client_rate_per_sqft = Column(Float, nullable=True)  # Admin-set client base tariff (falls back to monthly_rate_per_sqft if None)
     min_lease_months = Column(Integer, default=1)
+    # Racked warehouse only: client prices per month with VAT (empty = not offered), and the floor under the racks
+    price_per_place = Column(Float, nullable=True)
+    price_per_bay = Column(Float, nullable=True)
+    price_whole_building = Column(Float, nullable=True)
+    rack_area_sqft = Column(Float, nullable=True)
     
     # Location
     province = Column(String(100), default="Bagmati")
@@ -347,7 +352,9 @@ class WarehouseRequest(Base):
     warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False)
     
     requested_sqft = Column(Float, nullable=False)
-    allocated_billed_sqft = Column(Float, nullable=False)
+    allocated_billed_sqft = Column(Float, nullable=False)   # 0 for a lease by pallet place or bay
+    lease_unit = Column(String(10), default="AREA")         # AREA, PLACE, BAY, BUILDING (services/lease_units.py)
+    unit_count = Column(Integer, nullable=True)             # how many places or bays
     
     monthly_base_rent = Column(Float, nullable=False)
     kwdc_margin_amount = Column(Float, nullable=False)
@@ -397,6 +404,19 @@ class WarehouseRequest(Base):
     invoice = relationship("TaxInvoice", back_populates="storage_booking", uselist=False)
     lien_notifications = relationship("LienNotificationLog", back_populates="booking", cascade="all, delete-orphan")
     auction_items = relationship("StockAuctionItem", back_populates="booking", cascade="all, delete-orphan")
+
+    @property
+    def space_text(self) -> str:
+        from backend.services.space_types import space_text
+        return space_text(self.lease_unit, self.unit_count, self.allocated_billed_sqft)
+
+    @property
+    def price_text(self) -> str:
+        """The agreed monthly price of one unit, e.g. 'Rs. 900 / pallet place / month'."""
+        from backend.services.lease_units import price
+        from backend.services.space_types import AREA, unit_price_text
+        unit = self.lease_unit or AREA
+        return unit_price_text(unit, self.vat_inclusive_rate or (price(self.warehouse, unit) if self.warehouse else 0))
 
 
 # ---------------------------------------------------------------------------
@@ -1248,7 +1268,9 @@ class ScheduledSpaceRequest(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     client_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
-    required_sqft = Column(Float, nullable=False)
+    required_sqft = Column(Float, nullable=False)   # 0 when asked by pallet place or bay
+    lease_unit = Column(String(10), default="AREA")
+    unit_count = Column(Integer, nullable=True)
     location_preference = Column(String(255), nullable=False)
     duration_type = Column(String(20), default="MONTHLY") # DAILY, WEEKLY, MONTHLY
     duration_value = Column(Integer, default=3)
@@ -1265,6 +1287,11 @@ class ScheduledSpaceRequest(Base):
 
     client = relationship("User")
     matched_warehouse = relationship("Warehouse")
+
+    @property
+    def space_text(self) -> str:
+        from backend.services.space_types import space_text
+        return space_text(self.lease_unit, self.unit_count, self.required_sqft)
 
 
 class ClientFeatureRequest(Base):
@@ -1558,6 +1585,7 @@ class WarehousePlace(Base):
     max_weight_kg = Column(Float, nullable=True)
     is_blocked = Column(Boolean, nullable=False, default=False)
     note = Column(String(200), nullable=True)
+    booking_id = Column(Integer, nullable=True, index=True)   # the lease it was given to; counts only while that lease is alive
     created_at = Column(DateTime, default=datetime.utcnow)
 
 

@@ -67,7 +67,7 @@
       : b.filled >= usable ? 'bg-red-100 text-red-800 border-red-300'
         : b.filled / usable >= 0.85 ? 'bg-orange-100 text-orange-900 border-orange-300'
           : b.units ? 'bg-sky-100 text-sky-900 border-sky-300' : 'bg-emerald-50 text-emerald-800 border-emerald-300';
-    const word = !usable ? 'blocked' : `${b.filled}/${usable} filled`;
+    const word = !usable ? 'blocked' : `${b.filled}/${usable} filled${b.leased ? ` · ${b.leased} leased` : ''}`;
     return `<button type="button" data-bay="${esc(b.code)}" class="px-2 py-1.5 rounded-lg border text-left ${look} hover:ring-2 hover:ring-orange-300">
       <span class="block font-mono font-bold text-xs">${esc(b.code)}</span><span class="block text-[11px]">${word}${b.loose_units ? ` · ${n(b.loose_units)} loose` : ''}</span></button>`;
   }
@@ -78,7 +78,7 @@
     return `<section class="border border-slate-200 rounded-xl p-4 mb-3">
       <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div><b class="text-slate-900">Zone ${esc(z.code)}${z.name ? ` – ${esc(z.name)}` : ''}</b>
-          <span class="text-xs text-slate-500 ml-1">${z.kind === 'FLOOR' ? 'floor area' : 'racks'} · ${n(z.filled)} of ${n(z.places)} places filled${z.blocked ? ` · ${n(z.blocked)} blocked` : ''}</span></div>
+          <span class="text-xs text-slate-500 ml-1">${z.kind === 'FLOOR' ? 'floor area' : 'racks'} · ${n(z.filled)} of ${n(z.places)} places filled${z.leased ? ` · ${n(z.leased)} leased` : ''}${z.blocked ? ` · ${n(z.blocked)} blocked` : ''}</span></div>
         <button type="button" data-delzone="${z.id}" data-code="${esc(z.code)}" class="${btn} text-red-700 hover:bg-red-50">Remove zone</button></div>
       ${[...rows].map(([a, bays]) => `${a ? `<p class="text-[11px] font-bold text-slate-500 mb-1">Aisle ${a}</p>` : ''}<div class="flex flex-wrap gap-1.5 mb-3">${bays.map(tile).join('')}</div>`).join('') || '<p class="text-xs text-slate-500">No places in this zone.</p>'}
     </section>`;
@@ -89,9 +89,9 @@
     const card = (l, v, s) => `<div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><div class="text-[11px] text-slate-500">${l}</div><b class="text-lg text-slate-900">${v}</b><div class="text-[11px] text-slate-500">${s}</div></div>`;
     body().innerHTML = `
       ${data.has_layout ? `
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2">
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-2">
           ${card('Places filled', `${u.percent}%`, `${n(u.filled)} of ${n(u.places - u.blocked)} places`)}${card('Free places', n(u.free), u.blocked ? `${n(u.blocked)} blocked` : 'ready to use')}
-          ${card('Floor area leased', `${f.percent}%`, `${n(f.leased_sqft)} of ${n(f.total_sqft)} sq ft`)}${card('Goods without a place', n(data.units_without_place), 'units')}</div>
+          ${card('Places leased', n(u.leased), `of ${n(u.places)}, by clients`)}${card('Floor area leased', `${f.percent}%`, `${n(f.leased_sqft)} of ${n(f.total_sqft)} sq ft`)}${card('Goods without a place', n(data.units_without_place), 'units')}</div>
         <div class="relative h-3 bg-slate-200 rounded-full overflow-hidden mb-1"><div class="h-full ${u.warn ? 'bg-red-600' : 'bg-emerald-600'}" style="width:${Math.min(100, u.percent)}%"></div>
           <span class="absolute top-0 h-full w-0.5 bg-slate-700" style="left:${u.warn_percent}%"></span></div>
         <p class="text-[11px] text-slate-500 mb-3">The line marks ${u.warn_percent}%. Above it, there is little room left to move goods around.</p>
@@ -176,6 +176,7 @@
       ${levels.map((lv) => `<p class="text-[11px] font-bold text-slate-500 mb-1">Level ${lv}${lv === 1 ? ' (ground)' : ''}</p><div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 mb-3">
         ${d.places.filter((p) => p.level === lv).map((p) => `<div class="p-3 rounded-xl border ${p.too_heavy ? 'border-red-400 bg-red-50' : p.is_blocked ? 'border-slate-300 bg-slate-100' : p.goods.length ? 'border-sky-300 bg-sky-50' : 'border-emerald-300 bg-emerald-50'}">
           <label class="flex items-center gap-2 font-mono font-bold text-xs"><input type="checkbox" data-pick value="${esc(p.code)}"> ${esc(p.code)}</label>
+          ${p.leased_to ? `<div class="text-[11px] font-bold text-indigo-700 mt-1">Leased to ${esc(p.leased_to)}</div>` : ''}
           <div class="text-[11px] text-slate-600 mt-1">${p.is_blocked ? `Blocked${p.note ? `: ${esc(p.note)}` : ''}` : p.goods.length ? `${p.weight_kg ? `${n(p.weight_kg)} kg` : 'Weight not recorded'}${p.max_weight_kg ? ` · max ${n(p.max_weight_kg)} kg` : ''}${p.too_heavy ? ' – <b class="text-red-700">too heavy</b>' : ''}` : `Empty${p.max_weight_kg ? ` · max ${n(p.max_weight_kg)} kg` : ''}`}</div>
           ${p.goods.map((g) => goods(g, p.code)).join('')}</div>`).join('')}</div>`).join('')}
       <div class="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200"><span class="text-xs font-bold text-slate-600">Ticked places (none ticked = the whole bay):</span>

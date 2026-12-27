@@ -125,9 +125,14 @@ def space_group(free: float, wanted: float) -> Tuple[int, str]:
     return 4, "Too small"
 
 
-def rank_warehouses(req, warehouses, features_of) -> dict:
-    """req: ScheduledSpaceRequest. warehouses: approved Warehouse rows. features_of(w) -> list of feature names."""
-    wanted = float(req.required_sqft or 0)
+def rank_warehouses(req, warehouses, features_of, offers=None) -> dict:
+    """req: ScheduledSpaceRequest. warehouses: approved Warehouse rows. features_of(w) -> list of feature names.
+    offers: {warehouse id: lease_units.offers} of the racked ones; needed for a request by pallet place or bay."""
+    from backend.services.lease_units import area_free, price
+    from backend.services.space_types import AREA, space_text
+    offers = offers or {}
+    unit = getattr(req, "lease_unit", None) or AREA
+    wanted = float(req.required_sqft or 0) if unit == AREA else float(req.unit_count or 0)
     try:
         needs = [n for n in json.loads(req.special_needs_json or "[]") if str(n).strip()]
     except Exception:
@@ -138,10 +143,16 @@ def rank_warehouses(req, warehouses, features_of) -> dict:
 
     rows = []
     for w in warehouses:
-        free = float(w.available_sqft or 0)
+        ways = offers.get(w.id, [])
+        if unit == AREA:
+            free, rate = float(area_free(w)), price(w, AREA)
+            group, label = space_group(free, wanted)
+        else:       # any number of places can be leased, so all that matters is whether there are enough
+            way = next((o for o in ways if o["unit"] == unit), None)
+            free, rate = (float(way["free"]), way["price"]) if way else (0.0, 0.0)
+            group, label = (1, "Best match") if free >= wanted else (4, "Too small")
         if free <= 0:
             continue
-        group, label = space_group(free, wanted)
         have_keys = {_feature_key(f) for f in (features_of(w) or [])}
         have = [orig for k, orig in need_keys.items() if k in have_keys]
         missing = [orig for k, orig in need_keys.items() if k not in have_keys]
@@ -155,15 +166,19 @@ def rank_warehouses(req, warehouses, features_of) -> dict:
             words = set(_norm(f"{w.municipality} {w.district} {w.neighborhood_landmark}").split())
             near = 0.6 if words & set(loc_text.split()) else 0.0
         score = round(55 * near + 45 * feat_pct, 1)
-        rate = float(w.client_rate_per_sqft if getattr(w, "client_rate_per_sqft", None) is not None else w.monthly_rate_per_sqft)
         rows.append({
             "warehouse_id": w.id,
             "title": w.title,
             "place": ", ".join(x for x in [w.neighborhood_landmark, w.municipality or w.district] if x),
             "district": w.district,
-            "available_sqft": free,
-            "can_allocate_sqft": min(free, wanted) if wanted > 0 else free,
-            "rate_per_sqft": rate,
+            "available_sqft": area_free(w),
+            "can_allocate_sqft": min(area_free(w), wanted) if unit == AREA and wanted > 0 else area_free(w),
+            "rate_per_sqft": price(w, AREA),
+            "offers": ways,
+            "free": free,
+            "can_give": min(free, wanted) if wanted > 0 else free,
+            "free_text": space_text(unit, free, free),
+            "price": rate,
             "distance_km": km,
             "features_have": have,
             "features_missing": missing,
@@ -172,9 +187,12 @@ def rank_warehouses(req, warehouses, features_of) -> dict:
             "label": label,
             "score": score,
         })
-    rows.sort(key=lambda r: (r["group"], -r["score"], r["distance_km"] if r["distance_km"] is not None else 999, r["rate_per_sqft"]))
+    rows.sort(key=lambda r: (r["group"], -r["score"], r["distance_km"] if r["distance_km"] is not None else 999, r["price"]))
     return {
-        "requested_sqft": wanted,
+        "requested_sqft": wanted if unit == AREA else 0,
+        "lease_unit": unit,
+        "wanted": wanted,
+        "wanted_text": space_text(unit, wanted, wanted),
         "requested_features": needs,
         "place": place,
         "place_text": req.location_preference,

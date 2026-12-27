@@ -195,7 +195,7 @@ def execute_stock_forfeiture_and_auction(
         item_summary = "; ".join(summary_parts)
         est_valuation = sum(s.total_quantity * 2500.0 for s in stock_items)
     else:
-        item_summary = f"Unclaimed {booking.client_intended_use or 'Commercial Merchandise'} stored in {booking.allocated_billed_sqft:,.0f} sq ft block"
+        item_summary = f"Unclaimed {booking.client_intended_use or 'Commercial Merchandise'} stored in {booking.space_text}"
         est_valuation = round((booking.total_monthly_bill or 50000.0) * 4.0, 2)
 
     arrears_owed = round((booking.total_monthly_bill or 0.0) * 2.0, 2)
@@ -260,7 +260,7 @@ def push_lien_notification(
             <div style="background: #fef2f2; padding: 15px; border-radius: 6px; font-family: monospace; font-size: 12px; margin: 15px 0;">
                 <strong>Lease Reference:</strong> KWDC-LEASE-{booking.id:04d}<br>
                 <strong>Facility:</strong> {booking.warehouse.title if booking.warehouse else 'Kathmandu Warehouse'}<br>
-                <strong>Allocated Space:</strong> {booking.allocated_billed_sqft:,.0f} sq ft<br>
+                <strong>Allocated Space:</strong> {booking.space_text}<br>
                 <strong>Monthly / Installment Due:</strong> NPR {booking.total_monthly_bill:,.2f}<br>
                 <strong>Status:</strong> {stage}
             </div>

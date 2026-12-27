@@ -1,7 +1,7 @@
 """
 Pydantic Request & Response Validation Schemas for KTM-WDC
 """
-from typing import Optional, List, Any, Union
+from typing import Optional, List, Any, Union, Literal
 from datetime import datetime
 from pydantic import BaseModel, EmailStr, Field, model_validator
 from backend.models import (
@@ -187,7 +187,9 @@ class MaintenanceHoldRequest(BaseModel):
 
 class BookingRequestCreate(BaseModel):
     warehouse_id: int
-    requested_sqft: float = Field(..., gt=0)
+    requested_sqft: float = Field(0, ge=0)          # for a lease by floor area
+    lease_unit: Optional[str] = "AREA"              # AREA, PLACE, BAY, BUILDING (racked warehouse)
+    unit_count: Optional[int] = Field(None, ge=1, le=20000)
     booking_duration_type: Optional[str] = "MONTHLY" # DAILY, WEEKLY, MONTHLY
     duration_value: Optional[int] = None
     duration_months: Optional[int] = Field(default=3, ge=1)
@@ -200,6 +202,7 @@ class BookingRequestCreate(BaseModel):
 class BookingModifyRequest(BaseModel):
     action: str # EXPAND, DOWNSIZE, RENEW
     delta_sqft: Optional[float] = 0.0
+    delta_units: Optional[int] = Field(None, ge=1, le=20000)   # for a lease by pallet place or bay
     extra_duration_value: Optional[int] = 1
     duration_type: Optional[str] = "MONTHLY"
 
@@ -341,7 +344,9 @@ class GatePassProcessRequest(BaseModel):
     verified_links: Optional[List[GatePassStockLinkInput]] = None
 
 class ScheduledSpaceRequestCreate(BaseModel):
-    required_sqft: float = Field(..., gt=0)
+    required_sqft: float = Field(0, ge=0)
+    lease_unit: Literal["AREA", "PLACE", "BAY"] = "AREA"
+    unit_count: Optional[int] = Field(None, ge=1, le=20000)
     location_preference: str = Field(..., min_length=2)
     duration_type: str = "MONTHLY" # DAILY, WEEKLY, MONTHLY
     duration_value: int = Field(default=3, ge=1)

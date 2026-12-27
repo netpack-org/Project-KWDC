@@ -317,7 +317,7 @@ def lease_activated_client(booking, client, warehouse) -> bool:
         ("Contract No.", contract.get("contract_number")),
         ("Facility", warehouse.title if warehouse else "-"),
         ("Location", _location(warehouse) if warehouse else "-"),
-        ("Leased Area", f"{float(booking.allocated_billed_sqft or 0):,.0f} sq ft"),
+        ("Leased Area", f"{booking.space_text}"),
         ("Duration", _duration(booking)),
         ("Start Date", _d(booking.lease_start_date)),
         ("End Date", _d(booking.lease_end_date)),
@@ -341,17 +341,16 @@ def lease_activated_client(booking, client, warehouse) -> bool:
 @_safe
 def lease_activated_owner(booking, owner, warehouse) -> bool:
     """Owner notice. Deliberately contains NO client name, company, phone or goods details."""
-    sqft = float(booking.allocated_billed_sqft or 0)
     owner_rate = float(getattr(warehouse, "monthly_rate_per_sqft", 0) or 0)
     est_monthly = _owner_payout_amount(booking)
     is_monthly = (getattr(booking, "booking_duration_type", "MONTHLY") or "MONTHLY").upper() == "MONTHLY"
     body = (
         f"<p>Namaste <strong>{escape(owner.full_name or '')}</strong>,</p>"
-        f"<p>Good news! <strong>{sqft:,.0f} sq ft</strong> of your property <strong>“{escape(warehouse.title)}”</strong> "
+        f"<p>Good news! <strong>{escape(booking.space_text)}</strong> of your property <strong>“{escape(warehouse.title)}”</strong> "
         f"has been leased by <strong>KTM-WDC</strong> for <strong>{escape(_duration(booking))}</strong>.</p>"
         + _details_table([
             ("Lease Reference", f"KWDC-LEASE-{booking.id:04d}"),
-            ("Leased Area", f"{sqft:,.0f} sq ft"),
+            ("Leased Area", booking.space_text),
             ("Lease Period", f"{_d(booking.lease_start_date)} to {_d(booking.lease_end_date)}"),
             ("Payout Starts", _d(booking.lease_start_date) + " (today)"),
             ("Estimated Payout" + (" per Month" if is_monthly else " for the Period"),
@@ -739,7 +738,7 @@ def booking_received(db, booking, client, warehouse) -> bool:
     dep = float(getattr(booking, "security_deposit_npr", 0) or 0)
     total = round(float(booking.total_monthly_bill or 0) + dep, 2)
     rows = [("Booking", f"#{booking.id}"), ("Warehouse", warehouse.title), ("Location", _location(warehouse)),
-            ("Area", f"{float(booking.allocated_billed_sqft or 0):,.0f} sq ft"), ("Duration", _duration(booking)),
+            ("Area", f"{booking.space_text}"), ("Duration", _duration(booking)),
             ("Rent (VAT incl.)", f"Rs. {float(booking.total_monthly_bill or 0):,.2f}"),
             ("Refundable Deposit", f"Rs. {dep:,.2f}" if dep else ""),
             ("Total to Pay Now", f"Rs. {total:,.2f}"),
@@ -801,7 +800,7 @@ def lease_ending_soon(booking, client, owner, warehouse, days_left: int) -> int:
         sent += _send(owner.email, owner.full_name, f"KTM-WDC: A lease at “{warehouse.title}” ends in {days_left} days",
                       _layout("Lease ending soon",
                               f"<p>Namaste <strong>{escape(owner.full_name or '')}</strong>,</p>"
-                              f"<p>Lease KWDC-LEASE-{booking.id:04d} ({float(booking.allocated_billed_sqft or 0):,.0f} sq ft) at "
+                              f"<p>Lease KWDC-LEASE-{booking.id:04d} ({booking.space_text}) at "
                               f"<strong>{escape(warehouse.title)}</strong> ends on <strong>{_d(booking.lease_end_date)}</strong>. "
                               "If it is not renewed, the space will become available for new bookings.</p>",
                               ("Open Owner Portal", site_url("/owner"))))
@@ -827,7 +826,7 @@ def lease_ended(booking, client, owner, warehouse) -> int:
         sent += _send(owner.email, owner.full_name, f"KTM-WDC: Lease at “{warehouse.title}” has ended",
                       _layout("Lease ended",
                               f"<p>Namaste <strong>{escape(owner.full_name or '')}</strong>,</p>"
-                              f"<p>Lease KWDC-LEASE-{booking.id:04d} ({float(booking.allocated_billed_sqft or 0):,.0f} sq ft) at "
+                              f"<p>Lease KWDC-LEASE-{booking.id:04d} ({booking.space_text}) at "
                               f"<strong>{escape(warehouse.title)}</strong> ended on {_d(booking.lease_end_date)}. "
                               "Payout for this lease stops from this date.</p>",
                               ("Open Owner Portal", site_url("/owner"))))

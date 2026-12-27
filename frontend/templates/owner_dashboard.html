@@ -1943,6 +1943,8 @@
                   <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
                     <div class="h-full bg-emerald-600 rounded-full" style="width: ${Math.min(100, w.occupancy_percent || 0)}%;"></div>
                   </div>
+                  ${w.places?.places ? `<div class="flex justify-between text-navy"><span>Pallet places leased:</span><span class="font-bold">${Number(w.places.places_leased).toLocaleString('en-IN')} / ${Number(w.places.places).toLocaleString('en-IN')}</span></div>` : ''}
+                  ${(w.unit_prices || []).length ? `<p class="text-[10px] text-slate-500">Client prices: ${w.unit_prices.map(p => escapeHtml(p.price_text)).join(' &bull; ')}. To change them, send a rate request.</p>` : ''}
                   <div class="flex justify-between text-[10px] text-slate-500 pt-0.5">
                     <span>Realized: <strong class="text-emerald-700">Rs. ${Number(w.realized_monthly_yield_npr || 0).toLocaleString('en-IN')}/mo</strong></span>
                     <span>Potential: <strong>Rs. ${Number(w.potential_monthly_yield_npr || 0).toLocaleString('en-IN')}</strong></span>
@@ -2662,7 +2664,7 @@
                 <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-100 text-slate-700">${escapeHtml(l.booking_duration_type || 'MONTHLY')} (${l.duration_value || 3})</span>
               </div>
               <p class="text-xs text-slate-500 mt-1 font-mono">
-                Continuous Leased Space: <strong>${Number(l.allocated_sqft || 0).toLocaleString('en-IN')} sq ft</strong> • Base Tariff: Rs. ${l.rate_per_sqft || 45}/sq ft
+                Leased: <strong>${escapeHtml(l.space_text)}</strong> • ${l.lease_unit === 'AREA' ? `Base Tariff: Rs. ${l.rate_per_sqft || 45}/sq ft` : escapeHtml(l.price_text)}
               </p>
               <p class="text-[11px] text-slate-400 font-mono mt-0.5">
                 Contract Window: ${escapeHtml(l.lease_start_date || 'Pending')} to ${escapeHtml(l.lease_end_date || '-')}

@@ -422,8 +422,13 @@
             <form onsubmit="handleScheduleRequestSubmit(event)" class="space-y-4 text-xs">
               <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div>
-                  <label class="block font-bold text-navy mb-1">Required Area / Capacity (sq ft) *</label>
-                  <input type="number" id="schedReqSqft" required min="100" value="2500" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono bg-white">
+                  <label class="block font-bold text-navy mb-1" for="schedReqSqft">How much space? *</label>
+                  <div class="flex gap-2">
+                    <input type="number" id="schedReqSqft" required min="100" value="2500" class="w-full min-w-0 px-3 py-2 rounded-xl border border-slate-300 font-mono bg-white">
+                    <select id="schedReqUnit" aria-label="Space by" onchange="onSchedUnitChange()" class="px-2 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
+                      <option value="AREA">sq ft</option><option value="PLACE">pallet places</option><option value="BAY">bays of racks</option>
+                    </select>
+                  </div>
                 </div>
                 <div>
                   <label class="block font-bold text-navy mb-1">Preferred Location / Corridor *</label>
@@ -1179,7 +1184,7 @@
           <i data-lucide="check" class="w-5 h-5"></i>
         </span>
         <div>
-          <h3 class="font-bold text-base text-white" data-i18n="modal_book_title">Contract Continuous Floor Space</h3>
+          <h3 class="font-bold text-base text-white" data-i18n="modal_book_title">Contract Space</h3>
           <p class="text-xs text-slate-400" id="bookModalFacilityTitle">Warehouse Facility</p>
         </div>
       </div>
@@ -1192,7 +1197,18 @@
       <input type="hidden" id="bookWarehouseId">
       <input type="hidden" id="bookBaseRate">
 
-      <div>
+      <div id="bookUnitCol" class="hidden">
+        <label class="block text-xs font-bold text-navy mb-1" for="bookUnit" data-i18n="label_lease_unit">What do you want to lease? *</label>
+        <select id="bookUnit" onchange="onBookUnitChange()" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold"></select>
+      </div>
+      <div id="bookCountCol" class="hidden">
+        <label class="block text-xs font-bold text-navy mb-1" for="bookCount" id="bookCountLabel">How many? *</label>
+        <input type="number" id="bookCount" min="1" step="1" value="1" disabled oninput="recalcModalBooking()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono text-sm">
+        <p class="text-[11px] text-slate-500 mt-1" id="bookCountHelp"></p>
+      </div>
+      <p id="bookBuildingNote" class="hidden text-xs text-slate-600 p-3 rounded-xl bg-sky-50 border border-sky-200"></p>
+
+      <div id="bookSqftCol">
         <label class="block text-xs font-bold text-navy mb-1" data-i18n="label_required_sqft">Required Square Footage *</label>
         <div class="flex items-center gap-2">
           <input type="number" id="bookSqftInput" required min="100" oninput="recalcModalBooking()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono text-sm">
@@ -1961,7 +1977,7 @@
           <i data-lucide="maximize-2" class="w-5 h-5"></i>
         </span>
         <div>
-          <h3 class="font-bold text-base text-white">Modify Continuous Lease</h3>
+          <h3 class="font-bold text-base text-white">Change Lease</h3>
           <p class="text-xs text-slate-400" id="modLeaseTitle">Facility</p>
         </div>
       </div>
@@ -1974,8 +1990,8 @@
       <div>
         <label class="block font-bold text-navy mb-1">Lifecycle Action *</label>
         <select id="modAction" onchange="toggleModifyFields()" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold">
-          <option value="EXPAND">Expand Continuous Area (+Sq Ft)</option>
-          <option value="DOWNSIZE">Downsize Continuous Area (-Sq Ft)</option>
+          <option value="EXPAND">Add space</option>
+          <option value="DOWNSIZE">Give back space</option>
           <option value="RENEW">Renew / Extend Lease Tenure</option>
         </select>
       </div>
@@ -2236,8 +2252,9 @@
         mob_calc: "Calc",
         mob_gatepass: "Gatepass",
         mob_invoices: "Invoices",
-        modal_book_title: "Contract Continuous Floor Space",
+        modal_book_title: "Contract Space",
         label_required_sqft: "Required Square Footage *",
+        label_lease_unit: "What do you want to lease? *",
         label_lease_duration: "Lease Duration (Months) *",
         label_intended_cargo: "Intended Cargo Type *",
         label_client_pan: "Company PAN / VAT Number (Optional for Invoice)",
@@ -2367,8 +2384,9 @@
         mob_calc: "क्याल्क",
         mob_gatepass: "गेटपास",
         mob_invoices: "बिजक",
-        modal_book_title: "निरन्तर भण्डारण क्षेत्रफल सम्झौता",
+        modal_book_title: "भण्डारण ठाउँ सम्झौता",
         label_required_sqft: "आवश्यक वर्ग फिट *",
+        label_lease_unit: "के भाडामा लिने? *",
         label_lease_duration: "सम्झौता अवधि (महिना) *",
         label_intended_cargo: "भण्डारण गरिने सामानको प्रकार *",
         label_client_pan: "कम्पनी प्यान / भ्याट नम्बर (बिजकका लागि)",
@@ -2827,7 +2845,20 @@
       loadCatalog();
     }
 
+    // Racked warehouses are leased by pallet place, bay, floor area or as a whole (backend/services/lease_units.py)
+    const LEASE_UNIT_LABEL = { AREA: 'Floor area (sq ft)', PLACE: 'Pallet places', BAY: 'Whole bays', BUILDING: 'The whole building' };
+    let catalogOffers = {};
+
+    function offerChips(w) {
+      if (!w.uses_bays) return '';
+      const n = (v) => Number(v || 0).toLocaleString('en-IN');
+      const free = { AREA: (o) => `${n(o.free)} sq ft floor free`, PLACE: (o) => `${n(o.free)} pallet places free`, BAY: (o) => `${n(o.free)} whole bays free`, BUILDING: () => 'Whole building free' };
+      const chips = (w.offers || []).map(o => `<span class="px-2 py-0.5 rounded bg-sky-50 border border-sky-200 text-sky-900 text-[11px]"><b>${free[o.unit](o)}</b> &bull; ${escapeHtml(o.price_text)}</span>`).join('');
+      return `<div class="flex flex-wrap gap-1.5 mt-1.5">${chips || '<span class="text-[11px] text-slate-500">Nothing free here right now</span>'}</div>`;
+    }
+
     function renderCatalogCards(warehouses) {
+      catalogOffers = Object.fromEntries(warehouses.map(w => [w.id, w.uses_bays ? (w.offers || []) : null]));
       const grid = document.getElementById('catalogGrid');
       if (!grid) return;
       if (warehouses.length === 0) {
@@ -2859,7 +2890,7 @@
         if (myLease) {
           const until = myLease.lease_end_date ? fmtLeaseDate(myLease.lease_end_date) : 'date pending';
           actionBtnHtml = `<div class="flex flex-col items-end gap-1.5">
-            <span class="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-xs inline-flex items-center gap-1.5"><i data-lucide="badge-check" class="w-3.5 h-3.5"></i> Leased by you &bull; ${Number(myLease.sqft || 0).toLocaleString('en-IN')} sq ft</span>
+            <span class="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-xs inline-flex items-center gap-1.5"><i data-lucide="badge-check" class="w-3.5 h-3.5"></i> Leased by you &bull; ${escapeHtml(myLease.space_text || '')}</span>
             <span class="text-[11px] text-slate-500">Lease ends <strong class="text-navy">${escapeHtml(until)}</strong>${myLease.lease_count > 1 ? ` &bull; ${myLease.lease_count} leases` : ''}</span>
             <button type="button" onclick="switchTab('bookings')" class="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-navy font-bold text-xs inline-flex items-center gap-1.5 transition"><i data-lucide="file-text" class="w-3.5 h-3.5 text-indigo-600"></i> Manage Lease</button>
           </div>`;
@@ -2867,6 +2898,8 @@
           actionBtnHtml = `<button type="button" disabled class="px-3.5 py-2 rounded-xl bg-amber-100 text-amber-800 border border-amber-300 font-bold text-xs cursor-not-allowed">Booked (In Active Leases)</button>`;
         } else if (w.sla_hold_active) {
           actionBtnHtml = `<button type="button" disabled class="px-3.5 py-2 rounded-xl bg-slate-200 text-slate-600 border border-slate-300 font-bold text-xs cursor-not-allowed">Booking in Progress</button>`;
+        } else if (w.uses_bays && !(w.offers || []).length) {
+          actionBtnHtml = `<button type="button" disabled class="px-3.5 py-2 rounded-xl bg-slate-200 text-slate-600 border border-slate-300 font-bold text-xs cursor-not-allowed">Full</button>`;
         } else {
           actionBtnHtml = `<button type="button" onclick="openBookingModal(${w.id}, '${safeTitle}', '${safeLoc}', ${rate}, ${w.available_sqft})" class="px-4 py-2 rounded-xl bg-navy hover:bg-slate-800 text-white font-bold text-xs shadow transition inline-flex items-center gap-1.5"><i data-lucide="check" class="w-3.5 h-3.5 text-amber-400"></i> Contract Space</button>`;
         }
@@ -2889,6 +2922,7 @@
                     </div>
                     <h4 class="font-bold text-navy text-sm sm:text-base mt-1 truncate">${escapeHtml(w.title)}</h4>
                     <p class="text-xs text-slate-500">${escapeHtml(w.municipality || 'Kathmandu')}, ${escapeHtml(w.district || '')} &bull; ${escapeHtml(w.neighborhood_landmark || '')}</p>
+                    ${offerChips(w)}
                   </div>
                 </div>
 
@@ -2959,6 +2993,7 @@
 
               <div class="space-y-1.5 py-3 border-y border-slate-100 font-mono text-xs text-slate-600">
                 <div class="flex justify-between"><span class="text-slate-400">Available Continuous:</span><span class="font-bold text-emerald-700">${Number(w.available_sqft).toLocaleString('en-IN')} sq ft</span></div>
+                ${offerChips(w)}
                 <div class="flex justify-between"><span class="text-slate-400">Total Area:</span><span>${Number(w.total_sqft).toLocaleString('en-IN')} sq ft</span></div>
                 <div class="flex justify-between"><span class="text-slate-400">Ceiling Clearance:</span><span>${w.ceiling_height_ft || 14} ft clear height</span></div>
                 <div class="flex justify-between"><span class="text-slate-400">Road Width:</span><span>${w.road_access_width_ft || w.road_access_ft || 24} ft access</span></div>
@@ -2996,11 +3031,41 @@
       document.getElementById('bookMaxAvailable').textContent = Number(available).toLocaleString('en-IN');
       document.getElementById('bookSqftInput').max = available;
       document.getElementById('bookSqftInput').value = Math.min(2500, available);
+      const offers = catalogOffers[id] || [{ unit: 'AREA' }];
+      document.getElementById('bookUnit').innerHTML = offers.map(o => `<option value="${o.unit}">${LEASE_UNIT_LABEL[o.unit]}${o.price_text ? ` - ${escapeHtml(o.price_text)}` : ''}</option>`).join('');
+      document.getElementById('bookUnitCol').classList.toggle('hidden', !catalogOffers[id]);
+      document.getElementById('bookCount').value = 1;
+      onBookUnitChange();
       const chk = document.getElementById('bookAcceptTerms');
       if (chk) chk.checked = false;
       recalcModalBooking();
       document.getElementById('bookSpaceModal').showModal();
       lucide.createIcons();
+    }
+
+    function bookOffer() {
+      const id = document.getElementById('bookWarehouseId').value;
+      return (catalogOffers[id] || []).find(o => o.unit === document.getElementById('bookUnit').value) || null;
+    }
+
+    function onBookUnitChange() {
+      const unit = document.getElementById('bookUnit').value || 'AREA';
+      const o = bookOffer();
+      const show = (id, on) => document.getElementById(id).classList.toggle('hidden', !on);
+      show('bookSqftCol', unit === 'AREA');
+      show('bookCountCol', unit === 'PLACE' || unit === 'BAY');
+      show('bookBuildingNote', unit === 'BUILDING');
+      document.getElementById('bookSqftInput').disabled = unit !== 'AREA';   // hidden fields must not stop the form
+      const c = document.getElementById('bookCount');
+      c.disabled = !(unit === 'PLACE' || unit === 'BAY');
+      c.required = !c.disabled;
+      if (!c.disabled && o) {
+        c.max = o.free;
+        document.getElementById('bookCountLabel').textContent = unit === 'PLACE' ? 'How many pallet places? *' : 'How many bays? *';
+        document.getElementById('bookCountHelp').textContent = `${Number(o.free).toLocaleString('en-IN')} free. One place holds one pallet. We choose the places and write them in your contract.`;
+      }
+      if (unit === 'BUILDING') document.getElementById('bookBuildingNote').textContent = 'You get the whole building with all its racks and floor. No other client can store there.';
+      recalcModalBooking();
     }
 
     function setBookDurationType(type) {
@@ -3035,8 +3100,11 @@
     }
 
     function recalcModalBooking() {
-      const sqft = parseFloat(document.getElementById('bookSqftInput').value) || 0;
-      const rate = parseFloat(document.getElementById('bookBaseRate').value) || 45;
+      const offer = bookOffer();
+      const byCount = offer && offer.unit !== 'AREA';
+      const sqft = byCount ? (offer.unit === 'BUILDING' ? 1 : parseInt(document.getElementById('bookCount').value) || 0)   // how many of what is leased
+        : parseFloat(document.getElementById('bookSqftInput').value) || 0;
+      const rate = byCount ? offer.price : parseFloat(document.getElementById('bookBaseRate').value) || 45;
       const dtype = document.getElementById('bookDurationType')?.value || 'MONTHLY';
       const dval = Math.max(1, parseInt(document.getElementById('bookDurationInput')?.value) || 1);
 
@@ -3096,7 +3164,9 @@
 
       const payload = {
         warehouse_id: parseInt(document.getElementById('bookWarehouseId').value),
-        requested_sqft: parseFloat(document.getElementById('bookSqftInput').value),
+        lease_unit: document.getElementById('bookUnit').value || 'AREA',
+        requested_sqft: document.getElementById('bookSqftInput').disabled ? 0 : parseFloat(document.getElementById('bookSqftInput').value),
+        unit_count: document.getElementById('bookCount').disabled ? undefined : parseInt(document.getElementById('bookCount').value),
         booking_duration_type: dtype,
         duration_value: dval,
         duration_months: dtype === 'MONTHLY' ? dval : 1,
@@ -3636,7 +3706,7 @@
                 ${b.is_gate_frozen ? `<span class="px-2 py-0.5 rounded text-[10px] font-black bg-red-600 text-white animate-pulse">🔒 OUTBOUND GATE FROZEN</span>` : ''}
               </div>
               <p class="text-xs text-slate-500 font-mono mt-1">
-                Contracted Area: <strong>${Number(b.allocated_billed_sqft || 0).toLocaleString('en-IN')} sq ft</strong> &bull; Rate (VAT Inc.): Rs. ${b.monthly_rate_per_sqft || 45}/sq ft
+                Leased: <strong>${escapeHtml(b.space_text)}</strong> &bull; Rate (VAT Inc.): ${escapeHtml(b.price_text)}
               </p>
               <p class="text-[11px] text-slate-400 font-mono mt-0.5">
                 Cargo: ${escapeHtml(b.client_intended_use || 'Commercial Freight')} &bull; Term: ${b.lease_start_date || 'Pending Warehouse Assignment'} &rarr; ${b.lease_end_date || '-'}
@@ -3662,7 +3732,8 @@
                 <div class="space-y-1 font-mono text-slate-600">
                   <p class="text-[10px] font-sans font-bold uppercase text-slate-400">Facility Specifications</p>
                   <p>Total Facility: <strong>${Number(b.warehouse_total_sqft || 0).toLocaleString('en-IN')} sq ft</strong></p>
-                  <p>Your Space: <strong>${Number(b.allocated_billed_sqft || 0).toLocaleString('en-IN')} sq ft</strong></p>
+                  <p>Your Space: <strong>${escapeHtml(b.space_text)}</strong></p>
+                  ${(b.place_codes || []).length ? `<p class="break-words">Your ${b.lease_unit === 'BAY' ? 'bays' : 'places'}: <strong>${b.place_codes.slice(0, 40).map(escapeHtml).join(', ')}</strong>${b.place_codes.length > 40 ? ` and ${b.place_codes.length - 40} more` : ''}</p>` : ''}
                   <p>Ceiling Height: <strong>${b.ceiling_height_ft || 14} ft</strong> &bull; Road: <strong>${b.road_access_ft || 20} ft</strong></p>
                   <p>Location: <strong>${escapeHtml(b.municipality || 'Kathmandu')}, ${escapeHtml(b.district || '')}</strong></p>
                 </div>
@@ -3730,7 +3801,7 @@
                 </button>
               ` : ''}
               ${isAssigned ? `
-                <button type="button" onclick="openModifyLeaseModal(${b.id}, '${safeWhTitle}')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-navy font-bold text-xs flex items-center gap-1.5 transition">
+                <button type="button" onclick="openModifyLeaseModal(${b.id}, '${safeWhTitle}', '${b.lease_unit || 'AREA'}')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-navy font-bold text-xs flex items-center gap-1.5 transition">
                   <i data-lucide="maximize-2" class="w-3.5 h-3.5 text-indigo-600"></i> Expand / Downsize / Renew
                 </button>
                 <button type="button" onclick="openFeatureRequestModal(${b.id}, ${b.warehouse_id}, '${safeWhTitle}')" class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold text-xs flex items-center gap-1.5 transition">
@@ -4461,7 +4532,15 @@
     }
     document.addEventListener('DOMContentLoaded', showPaymentReturnMessage);
 
-    function openModifyLeaseModal(bookingId, title) {
+    let modUnit = 'AREA';
+    function openModifyLeaseModal(bookingId, title, unit) {
+      modUnit = unit || 'AREA';
+      const act = document.getElementById('modAction');
+      [...act.options].forEach(o => { o.hidden = o.disabled = modUnit === 'BUILDING' && o.value !== 'RENEW'; });   // a whole building can only be extended
+      act.value = modUnit === 'BUILDING' ? 'RENEW' : 'EXPAND';
+      const d = document.getElementById('modDeltaSqft');
+      d.min = modUnit === 'AREA' ? 50 : 1;
+      d.value = modUnit === 'AREA' ? 500 : 1;
       document.getElementById('modBookingId').value = bookingId;
       document.getElementById('modLeaseTitle').textContent = title;
       toggleModifyFields();
@@ -4475,11 +4554,14 @@
       const renG = document.getElementById('modRenewGroup');
       if (act === 'RENEW') {
         sqftG.classList.add('hidden');
+        document.getElementById('modDeltaSqft').disabled = true;
         renG.classList.remove('hidden');
       } else {
         sqftG.classList.remove('hidden');
+        document.getElementById('modDeltaSqft').disabled = false;
         renG.classList.add('hidden');
-        document.getElementById('modSqftLabel').textContent = act === 'EXPAND' ? 'Additional Continuous Area (sq ft) *' : 'Area to Release (sq ft) *';
+        document.getElementById('modSqftLabel').textContent =
+          (act === 'EXPAND' ? 'How much to add' : 'How much to give back') + ({ PLACE: ' (pallet places) *', BAY: ' (bays) *' }[modUnit] || ' (sq ft) *');
       }
     }
 
@@ -4489,7 +4571,8 @@
       const act = document.getElementById('modAction').value;
       const payload = {
         action: act,
-        delta_sqft: parseFloat(document.getElementById('modDeltaSqft').value) || 0,
+        delta_sqft: modUnit === 'AREA' ? parseFloat(document.getElementById('modDeltaSqft').value) || 0 : 0,
+        delta_units: modUnit !== 'AREA' && act !== 'RENEW' ? parseInt(document.getElementById('modDeltaSqft').value) || 1 : undefined,
         duration_type: document.getElementById('modDurationType').value,
         extra_duration_value: parseInt(document.getElementById('modExtraVal').value) || 1
       };
@@ -5630,7 +5713,7 @@
           <div class="p-4 rounded-xl border border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <div class="flex items-center gap-2">
-                <strong class="text-navy">REQ #${r.id} &bull; ${Number(r.required_sqft).toLocaleString('en-IN')} sq ft in ${escapeHtml(r.location_preference)}</strong>
+                <strong class="text-navy">REQ #${r.id} &bull; ${escapeHtml(r.space_text)} in ${escapeHtml(r.location_preference)}</strong>
                 <span class="px-2 py-0.5 rounded text-[10px] font-bold ${r.status === 'APPROVED' || r.status === 'MATCHED' ? 'bg-emerald-100 text-emerald-800' : (r.status === 'REJECTED' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800')}">${escapeHtml(r.status)}</span>
               </div>
               <p class="text-slate-600 mt-1">Goods: ${escapeHtml(r.goods_type)} &bull; Tenure: ${r.duration_value} ${escapeHtml(r.duration_type)} &bull; Start: ${escapeHtml(r.preferred_start_date || 'Flexible')}</p>
@@ -5645,12 +5728,21 @@
       }
     }
 
+    function onSchedUnitChange() {
+      const area = document.getElementById('schedReqUnit').value === 'AREA';
+      const i = document.getElementById('schedReqSqft');
+      i.min = area ? 100 : 1;
+      i.value = area ? 2500 : 10;
+    }
+
     async function handleScheduleRequestSubmit(e) {
       e.preventDefault();
       const btn = document.getElementById('btnSubmitSchedReq');
       btn.disabled = true;
       const payload = {
-        required_sqft: parseFloat(document.getElementById('schedReqSqft').value),
+        lease_unit: document.getElementById('schedReqUnit').value,
+        required_sqft: document.getElementById('schedReqUnit').value === 'AREA' ? parseFloat(document.getElementById('schedReqSqft').value) : 0,
+        unit_count: document.getElementById('schedReqUnit').value === 'AREA' ? undefined : parseInt(document.getElementById('schedReqSqft').value),
         location_preference: document.getElementById('schedReqLocation').value.trim(),
         preferred_start_date: document.getElementById('schedReqStartDate').value || undefined,
         duration_type: document.getElementById('schedReqDurType').value,

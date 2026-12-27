@@ -225,7 +225,7 @@ def client_today(current_user: User = Depends(require_roles(CLIENT)), db: Sessio
         units = sum(int(s.total_quantity or 0) + int(s.reserved_quantity or 0) for s in items)
         left = _days_left(bk.lease_end_date)
         spaces.append({
-            "booking_id": bk.id, "warehouse_id": wh.id, "title": wh.title, "sqft": bk.allocated_billed_sqft,
+            "booking_id": bk.id, "warehouse_id": wh.id, "title": wh.title, "sqft": bk.allocated_billed_sqft, "space_text": bk.space_text,
             "units_stored": units, "lines": len(items), "lease_end_date": _d(bk.lease_end_date), "days_left": left,
             "status": _v(bk.status), "gate_frozen": bool(bk.is_gate_frozen),
             "incharge_name": None,
@@ -237,7 +237,7 @@ def client_today(current_user: User = Depends(require_roles(CLIENT)), db: Sessio
         if left is not None and 0 <= left <= 30 and _v(bk.status) == "ACTIVE_LEASED":
             warnings.append({"kind": "LEASE_ENDING", "tone": "info", "booking_id": bk.id, "warehouse_id": wh.id,
                              "title": f"Lease ends in {left} day{'s' if left != 1 else ''}",
-                             "text": f"{wh.title} · {int(bk.allocated_billed_sqft or 0):,} sq ft · until {_d(bk.lease_end_date)}"})
+                             "text": f"{wh.title} · {bk.space_text} · until {_d(bk.lease_end_date)}"})
         if wh.id not in seen_wh:
             seen_wh.add(wh.id)
             cs = cover_status(db, uid, wh.id)
@@ -358,7 +358,7 @@ def client_space_map(warehouse_id: int, current_user: User = Depends(require_rol
     out.sort(key=lambda b: _bay_key(b["code"]))
     mine_units = sum(b["units"] for b in out) + sum(x["quantity"] for x in whole_space)
     return {
-        "warehouse_id": warehouse_id, "title": wh.title if wh else "", "sqft": lease.allocated_billed_sqft,
+        "warehouse_id": warehouse_id, "title": wh.title if wh else "", "sqft": lease.allocated_billed_sqft, "space_text": lease.space_text,
         "bays": out, "whole_space": whole_space, "units": mine_units,
         "summary": {"mine": sum(1 for b in out if b["state"] == "MINE"), "free": sum(1 for b in out if b["state"] == "FREE"),
                     "old": sum(1 for b in out if b["age_band"] == "OLD")},

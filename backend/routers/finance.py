@@ -489,7 +489,7 @@ def close_lease(booking_id: int, payload: Optional[CloseLeaseRequest] = None, cu
     if b.warehouse and b.warehouse.owner_id:
         create_client_notification(db, user_id=b.warehouse.owner_id, event_type="OWNER_LEASE_CLOSED",
                                    title=f"Lease ended at {b.warehouse.title}",
-                                   message=f"{float(b.allocated_billed_sqft or 0):,.0f} sq ft is available again.",
+                                   message=f"{b.space_text} is available again.",
                                    related_type="BOOKING", related_id=b.id)
     db.commit()
     c = db.query(User).filter(User.id == b.client_id).first()

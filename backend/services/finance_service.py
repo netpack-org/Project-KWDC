@@ -141,7 +141,7 @@ def tax_invoice_pdf(db: Session, inv: TaxInvoice) -> bytes:
     if inv.storage_booking_id and inv.storage_booking:
         b = inv.storage_booking
         desc = (f"Warehouse storage — {getattr(b.warehouse, 'title', 'KTM-WDC facility')} "
-                f"({float(b.allocated_billed_sqft or 0):,.0f} sq ft), lease KWDC-LEASE-{b.id:04d}, first payment")
+                f"({b.space_text}), lease KWDC-LEASE-{b.id:04d}, first payment")
     elif inv.lease_bill_id:
         bill = db.query(LeaseBill).filter(LeaseBill.id == inv.lease_bill_id).first()
         if bill:
@@ -180,7 +180,7 @@ def bill_pdf(bill: LeaseBill, client: User) -> bytes:
         "RENT BILL", bill.bill_number, bill.created_at or utcnow(), client.full_name,
         getattr(client, "kyc_pan_vat", None),
         [(f"Storage rent {bill.period_start.strftime('%d %b %Y')} – {bill.period_end.strftime('%d %b %Y')} — "
-          f"{getattr(wh, 'title', 'KTM-WDC facility')} ({float(getattr(bill.booking, 'allocated_billed_sqft', 0) or 0):,.0f} sq ft)", total)],
+          f"{getattr(wh, 'title', 'KTM-WDC facility')} ({getattr(bill.booking, 'space_text', '')})", total)],
         taxable, round(total - taxable, 2), total, f"DUE {bill.due_date.strftime('%d %b %Y')}", note=note,
         seller_name=p["name"], seller_pan=p["pan"],
     )

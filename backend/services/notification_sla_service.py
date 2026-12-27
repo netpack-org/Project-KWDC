@@ -133,7 +133,7 @@ def try_activate_booking_option_a(db: Session, booking: WarehouseRequest) -> boo
         event_type="LEASE_ACTIVATED",
         title=f"Lease Activated & Warehouse Assigned: {wh_title}",
         message=(
-            f"Your booking #{booking.id} for {booking.allocated_billed_sqft:,.0f} sq ft at {wh_title} "
+            f"Your booking #{booking.id} for {booking.space_text} at {wh_title} "
             f"is now ACTIVE in My Active Leases. Digital contract and gate pass clearance are ready."
         ),
         related_type="BOOKING",
@@ -155,7 +155,7 @@ def try_activate_booking_option_a(db: Session, booking: WarehouseRequest) -> boo
             event_type="OWNER_NEW_LEASE",
             title=f"New Active Lease at {wh_title}",
             message=(
-                f"{booking.allocated_billed_sqft:,.0f} sq ft allocated on Lease #KWDC-LEASE-{booking.id:04d} "
+                f"{booking.space_text} allocated on Lease #KWDC-LEASE-{booking.id:04d} "
                 f"from {booking.lease_start_date.strftime('%Y-%m-%d')} to {booking.lease_end_date.strftime('%Y-%m-%d')}."
             ),
             related_type="BOOKING",
@@ -216,7 +216,7 @@ def sweep_expired_sla_and_gate_passes(db: Session) -> dict:
                 event_type="SLA_EXPIRED",
                 title=f"2-Hour SLA Expired: {wh_title}",
                 message=(
-                    f"Booking #{b.id} ({b.allocated_billed_sqft:,.0f} sq ft at {wh_title}) was not confirmed "
+                    f"Booking #{b.id} ({b.space_text} at {wh_title}) was not confirmed "
                     f"within the 2-hour SLA window. The space hold has been released back to the catalog."
                 ),
                 related_type="BOOKING",

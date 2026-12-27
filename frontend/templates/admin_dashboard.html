@@ -2336,10 +2336,14 @@
         <label class="block font-bold text-navy mb-1">Selected warehouse * <span class="font-normal text-slate-500">(or pick any approved warehouse)</span></label>
         <select id="matchBookWhSelect" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white" onchange="highlightMatchBookCard()"></select>
       </div>
+      <div>
+        <label class="block font-bold text-navy mb-1" for="matchBookUnit">Lease by *</label>
+        <select id="matchBookUnit" onchange="onMatchBookUnit()" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"></select>
+      </div>
       <div class="grid grid-cols-3 gap-3">
         <div>
-          <label class="block font-bold text-navy mb-1">Allocated Sq Ft *</label>
-          <input type="number" id="matchBookSqft" min="50" step="10" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono">
+          <label class="block font-bold text-navy mb-1" for="matchBookSqft">How much *</label>
+          <input type="number" id="matchBookSqft" min="50" step="any" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono">
         </div>
         <div>
           <label class="block font-bold text-navy mb-1">Term Type</label>
@@ -2423,6 +2427,19 @@
         <label class="block text-xs font-bold text-navy mb-1">Client Catalog Base Tariff (Rs. / sq ft / month) *</label>
         <input type="number" id="tariffModalClientRateInput" required min="5" step="0.5" class="w-full px-3.5 py-2.5 rounded-xl border border-emerald-300 bg-emerald-50/40 font-mono font-bold text-emerald-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/30">
         <p class="text-[11px] text-slate-500 mt-1">Clients see and get billed at this Client Base Tariff, independent from Owner Payout Rate.</p>
+      </div>
+      <div id="tariffRacked" class="hidden p-3 rounded-xl bg-sky-50 border border-sky-200 space-y-3">
+        <p class="text-[11px] text-slate-600"><strong class="text-navy">Racked Warehouse.</strong> Client prices per month, VAT included. Leave a price empty if you do not offer it.</p>
+        <div class="grid grid-cols-3 gap-2">
+          <div><label class="block text-[11px] font-bold text-navy mb-1" for="tariffPlace">1 pallet place (Rs.)</label><input type="number" id="tariffPlace" min="0" step="any" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white font-mono"></div>
+          <div><label class="block text-[11px] font-bold text-navy mb-1" for="tariffBay">1 whole bay (Rs.)</label><input type="number" id="tariffBay" min="0" step="any" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white font-mono"></div>
+          <div><label class="block text-[11px] font-bold text-navy mb-1" for="tariffBuilding">Whole building (Rs.)</label><input type="number" id="tariffBuilding" min="0" step="any" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white font-mono"></div>
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-navy mb-1" for="tariffRackArea">Floor used by racks, aisles and floor spots (sq ft)</label>
+          <input type="number" id="tariffRackArea" min="0" step="any" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white font-mono">
+          <p class="text-[11px] text-slate-500 mt-1">This part is not leased by the sq ft, so the same floor is never sold twice.</p>
+        </div>
       </div>
       <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">
         <button type="button" onclick="document.getElementById('adminTariffModal').close()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold text-xs">Cancel</button>
@@ -3025,17 +3042,19 @@
                 <div class="h-full bg-emerald-600" style="width: ${Math.min(100, w.occupancy_percent || 0)}%"></div>
               </div>
               <p class="text-[10px] text-slate-500 mt-0.5">${w.occupancy_percent}% leased</p>
+              ${w.places?.places ? `<p class="text-[10px] text-slate-500">Pallet places: ${Number(w.places.places_leased).toLocaleString('en-IN')} of ${Number(w.places.places).toLocaleString('en-IN')} leased</p>` : ''}
             </td>
             <td class="px-5 py-3 font-mono">
               <p class="text-[11px] text-slate-600">Owner: <strong>Rs. ${w.owner_rate_per_sqft}</strong>/sqft</p>
               <p class="text-xs text-emerald-700 font-bold">Client Tariff: Rs. ${w.client_rate_per_sqft}/sqft</p>
+              ${w.uses_bays ? `<p class="text-[11px] text-slate-600">${[['place', w.price_per_place], ['bay', w.price_per_bay], ['building', w.price_whole_building]].filter(x => x[1]).map(x => `Rs. ${Number(x[1]).toLocaleString('en-IN')}/${x[0]}`).join(' &bull; ') || '<span class="text-orange-700 font-bold">No pallet place price yet</span>'}</p>` : ''}
             </td>
             <td class="px-5 py-3">
               <div class="flex flex-wrap gap-1">${tags}</div>
             </td>
             <td class="px-5 py-3 text-right">
               <div class="flex flex-wrap items-center justify-end gap-1.5">
-                <button type="button" onclick="openAdminTariffModal(${w.id}, '${safeTitle}', ${w.owner_rate_per_sqft}, ${w.client_rate_per_sqft})" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold">Edit Tariff</button>
+                <button type="button" onclick="openAdminTariffModal(${w.id}, '${safeTitle}', ${w.owner_rate_per_sqft}, ${w.client_rate_per_sqft}, ${w.uses_bays ? `{place: ${w.price_per_place}, bay: ${w.price_per_bay}, building: ${w.price_whole_building}, area: ${w.rack_area_sqft}}` : 'null'})" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold">Edit Tariff</button>
                 <button type="button" onclick="openAdminAssignInchargeModal(${w.id}, '${safeTitle}', ${w.assigned_incharge_id || 'null'})" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-[11px] font-bold">Assign Incharge</button>
                 ${w.space_type === 'RACKED_WAREHOUSE' ? `<button type="button" onclick="KLayout.open(${w.id})" class="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-[11px] font-bold">Layout &amp; map</button>` : ''}
                 <button type="button" onclick="adminToggleWarehouseHold(${w.id}, ${w.is_on_maintenance_hold})" class="px-2.5 py-1 rounded-lg ${w.is_on_maintenance_hold ? 'bg-slate-800 text-white' : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200'} text-[11px] font-bold">${w.is_on_maintenance_hold ? 'Release Hold' : 'Hold'}</button>
@@ -3103,7 +3122,10 @@
       }
     }
 
-    function openAdminTariffModal(warehouseId, title, ownerRate, clientRate) {
+    const TARIFF_RACKED = { place: 'tariffPlace', bay: 'tariffBay', building: 'tariffBuilding', area: 'tariffRackArea' };
+    function openAdminTariffModal(warehouseId, title, ownerRate, clientRate, racked) {
+      document.getElementById('tariffRacked').classList.toggle('hidden', !racked);
+      Object.entries(TARIFF_RACKED).forEach(([k, id]) => { document.getElementById(id).value = racked?.[k] ?? ''; });
       document.getElementById('tariffModalWhId').value = warehouseId;
       document.getElementById('tariffModalWhTitle').textContent = title;
       document.getElementById('tariffModalOwnerRateLabel').textContent = `Rs. ${ownerRate} / sq ft`;
@@ -3118,6 +3140,9 @@
       const whId = document.getElementById('tariffModalWhId').value;
       const clientRate = parseFloat(document.getElementById('tariffModalClientRateInput').value);
       const ownerRate = parseFloat(document.getElementById('tariffModalOwnerRateInput').value);
+      const num = (k) => parseFloat(document.getElementById(TARIFF_RACKED[k]).value) || 0;
+      const racked = document.getElementById('tariffRacked').classList.contains('hidden') ? {} : {
+        price_per_place: num('place'), price_per_bay: num('bay'), price_whole_building: num('building'), rack_area_sqft: num('area') };
       const btn = document.getElementById('btnSubmitAdminTariff');
       btn.disabled = true;
       try {
@@ -3125,6 +3150,7 @@
           method: 'POST',
           headers: getAuthHeaders(),
           body: JSON.stringify({
+            ...racked,
             client_rate_per_sqft: clientRate,
             owner_rate_per_sqft: Number.isFinite(ownerRate) ? ownerRate : null
           })
@@ -3431,7 +3457,7 @@ Locks physical specs and dispatches contract.`)) return;
               <p class="text-[11px] text-slate-500 font-mono">${escapeHtml(b.client_phone || b.client_email)}</p>
             </td>
             <td class="px-5 py-3 font-medium text-navy">${escapeHtml(b.warehouse_title)}</td>
-            <td class="px-5 py-3 font-mono font-bold text-navy">${Number(b.allocated_billed_sqft || b.requested_sqft).toLocaleString('en-IN')} sq ft</td>
+            <td class="px-5 py-3 font-mono font-bold text-navy">${escapeHtml(b.space_text)}</td>
             <td class="px-5 py-3 font-mono text-emerald-700 font-bold">
               Rs. ${Number(b.total_monthly_bill).toLocaleString('en-IN')}
               ${b.security_deposit_npr > 0 ? `<span class="block text-[10px] text-sky-700 font-normal">+ Deposit: Rs. ${Number(b.security_deposit_npr).toLocaleString('en-IN')} (${escapeHtml(b.deposit_status)})</span>` : ''}
@@ -3553,7 +3579,7 @@ Locks physical specs and dispatches contract.`)) return;
             </td>
             <td class="px-5 py-3"><p class="font-medium text-slate-800">${escapeHtml(r.client_name)}</p><p class="text-[11px] font-mono text-slate-500">${escapeHtml(r.client_phone)}</p></td>
             <td class="px-5 py-3">
-              <p class="font-bold text-navy">${Number(r.required_sqft).toLocaleString('en-IN')} sq ft &bull; ${escapeHtml(r.location_preference)}</p>
+              <p class="font-bold text-navy">${escapeHtml(r.space_text)} &bull; ${escapeHtml(r.location_preference)}</p>
               <p class="text-[11px] text-slate-500">Term: ${r.duration_value} ${escapeHtml(r.duration_type)} &bull; Start: ${escapeHtml(r.preferred_start_date || 'Flexible')}</p>
               ${r.matched_warehouse_title ? `<p class="text-[11px] text-emerald-700 font-semibold mt-0.5">Matched: ${escapeHtml(r.matched_warehouse_title)}</p>` : ''}
             </td>
@@ -3568,7 +3594,7 @@ Locks physical specs and dispatches contract.`)) return;
             <td class="px-5 py-3 text-right">
               <div class="inline-flex flex-wrap gap-1.5 justify-end">
                 ${!['BOOKED', 'CLOSED', 'REJECTED'].includes(stUpper) ? `
-                  <button type="button" onclick="openMatchBookModal(${r.id}, ${Number(r.required_sqft || 500)}, '${escapeHtml(r.duration_type || 'MONTHLY')}', ${Number(r.duration_value || 3)}, '${escapeHtml(r.location_preference || '')}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold shadow-sm">Match &amp; Book</button>
+                  <button type="button" onclick="openMatchBookModal(${r.id}, '${escapeHtml(r.space_text)}', '${escapeHtml(r.duration_type || 'MONTHLY')}', ${Number(r.duration_value || 3)}, '${escapeHtml(r.location_preference || '')}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold shadow-sm">Match &amp; Book</button>
                 ` : ''}
                 <select onchange="if(this.value) processAdminScheduleReq(${r.id}, this.value); this.value='';" class="px-2 py-1 rounded border border-slate-300 bg-white text-[10px] font-semibold">
                   <option value="">Set Status...</option>
@@ -3600,13 +3626,13 @@ Locks physical specs and dispatches contract.`)) return;
       else showToast(d.detail || 'Update failed.', true);
     }
 
-    async function openMatchBookModal(reqId, sqft, durType, durVal, locPref) {
+    async function openMatchBookModal(reqId, spaceText, durType, durVal, locPref) {
       document.getElementById('matchBookReqId').value = reqId;
-      document.getElementById('matchBookSqft').value = sqft || 500;
+      document.getElementById('matchBookSqft').value = '';
       document.getElementById('matchBookDurType').value = ['DAILY', 'WEEKLY', 'MONTHLY'].includes(durType) ? durType : 'MONTHLY';
       document.getElementById('matchBookDurVal').value = durVal || 3;
       document.getElementById('matchBookNotes').value = `Matched per request (${locPref || 'Kathmandu'})`;
-      document.getElementById('matchBookSub').textContent = `Request #SR-${reqId} • Target: ${Number(sqft).toLocaleString('en-IN')} sq ft in ${locPref || 'Kathmandu'}`;
+      document.getElementById('matchBookSub').textContent = `Request #SR-${reqId} • Target: ${spaceText} in ${locPref || 'Kathmandu'}`;
       const sel = document.getElementById('matchBookWhSelect');
       const box = document.getElementById('matchBookRanked');
       const placeEl = document.getElementById('matchBookPlace');
@@ -3620,12 +3646,13 @@ Locks physical specs and dispatches contract.`)) return;
         if (!res.ok) throw new Error(formatToastMessage(d.detail) || 'Could not load matches');
         const rows = d.matches || [];
         window._matchBookRows = rows;
+        window._matchBookAsk = { unit: d.lease_unit, wanted: d.wanted };
         const fmt = (n) => Number(n || 0).toLocaleString('en-IN');
         placeEl.innerHTML = d.place
-          ? `📍 Distances from <b>${escapeHtml(d.place.name)}</b> · best space ${fmt(d.best_range[0])}–${fmt(d.best_range[1])} sq ft`
+          ? `📍 Distances from <b>${escapeHtml(d.place.name)}</b> ${d.lease_unit === 'AREA' ? ` · best space ${fmt(d.best_range[0])}–${fmt(d.best_range[1])} sq ft` : ''}`
           : `📍 Place "${escapeHtml(d.place_text || '')}" not recognised: same-area warehouses first`;
         sel.innerHTML = rows.length
-          ? rows.map(w => `<option value="${w.warehouse_id}">${escapeHtml(w.label)}: ${escapeHtml(w.title)} (${escapeHtml(w.place || '')} • Avail: ${fmt(w.available_sqft)} sq ft • Rs.${w.rate_per_sqft}/sqft)</option>`).join('')
+          ? rows.map(w => `<option value="${w.warehouse_id}">${escapeHtml(w.label)}: ${escapeHtml(w.title)} (${escapeHtml(w.place || '')} • Free: ${escapeHtml(w.free_text)} • Rs.${w.price})</option>`).join('')
           : '<option value="">No approved warehouses with available capacity</option>';
         const badge = { 1: 'bg-emerald-600 text-white', 2: 'bg-sky-600 text-white', 3: 'bg-slate-200 text-slate-700', 4: 'bg-red-100 text-red-700' };
         const top = rows.filter(r => r.group <= 3).slice(0, 8);
@@ -3638,7 +3665,7 @@ Locks physical specs and dispatches contract.`)) return;
                 <b class="text-navy text-[13px]">${escapeHtml(w.title)}</b>
               </div>
               <div class="text-slate-500 mt-0.5">${escapeHtml(w.place || '')}${w.distance_km !== null && w.distance_km !== undefined ? ` · <b class="text-slate-700">${w.distance_km} km away</b>` : ''}</div>
-              <div class="mt-1 text-slate-700">Free <b>${fmt(w.available_sqft)} sq ft</b> · Rs.${w.rate_per_sqft}/sq ft${w.group === 4 ? ` · <span class="text-red-600 font-bold">can give only ${fmt(w.can_allocate_sqft)}</span>` : ''}</div>
+              <div class="mt-1 text-slate-700">Free <b>${escapeHtml(w.free_text)}</b> · Rs.${w.price}${({ PLACE: '/pallet place', BAY: '/bay' })[d.lease_unit] || '/sq ft'}${w.group === 4 ? ` · <span class="text-red-600 font-bold">can give only ${fmt(w.can_give)}</span>` : ''}</div>
               ${(d.requested_features || []).length ? `<div class="mt-1"><span class="font-bold ${w.feature_pct >= 100 ? 'text-emerald-700' : w.feature_pct >= 60 ? 'text-orange-700' : 'text-red-600'}">${w.features_have.length} of ${d.requested_features.length} features ✓</span>${w.features_missing.length ? ` <span class="text-slate-500">· missing: ${w.features_missing.map(escapeHtml).join(', ')}</span>` : ''}</div>` : ''}
             </div>
             <button type="button" onclick="pickMatchBookWarehouse(${w.warehouse_id})" class="shrink-0 px-3 py-1.5 rounded-lg bg-navy hover:bg-slate-800 text-white font-bold">Select</button>
@@ -3653,15 +3680,20 @@ Locks physical specs and dispatches contract.`)) return;
     function pickMatchBookWarehouse(whId) {
       const sel = document.getElementById('matchBookWhSelect');
       sel.value = String(whId);
-      const row = (window._matchBookRows || []).find(r => r.warehouse_id === whId);
-      if (row) document.getElementById('matchBookSqft').value = Math.round(row.can_allocate_sqft);
       highlightMatchBookCard();
     }
 
     function highlightMatchBookCard() {
       const v = document.getElementById('matchBookWhSelect').value;
       const row = (window._matchBookRows || []).find(r => String(r.warehouse_id) === v);
-      if (row) document.getElementById('matchBookSqft').value = Math.round(row.can_allocate_sqft);
+      if (row) {
+        const units = row.offers.length ? row.offers : [{ unit: 'AREA', price_text: `Rs. ${row.rate_per_sqft} / sq ft / month` }];
+        const names = { AREA: 'Sq ft', PLACE: 'Pallet places', BAY: 'Bays', BUILDING: 'Whole building' };
+        const sel = document.getElementById('matchBookUnit');
+        sel.innerHTML = units.map(o => `<option value="${o.unit}">${names[o.unit]} (${escapeHtml(o.price_text)})</option>`).join('');
+        if (units.some(o => o.unit === window._matchBookAsk.unit)) sel.value = window._matchBookAsk.unit;
+        onMatchBookUnit();
+      }
       document.querySelectorAll('[data-mb-card]').forEach(c => {
         const on = c.dataset.mbCard === v;
         c.classList.toggle('ring-2', on);
@@ -3670,6 +3702,16 @@ Locks physical specs and dispatches contract.`)) return;
         const b = c.querySelector('button');
         if (b) b.textContent = on ? 'Selected ✓' : 'Select';
       });
+    }
+
+    function onMatchBookUnit() {
+      const row = (window._matchBookRows || []).find(r => String(r.warehouse_id) === document.getElementById('matchBookWhSelect').value);
+      const unit = document.getElementById('matchBookUnit').value;
+      const i = document.getElementById('matchBookSqft');
+      i.disabled = unit === 'BUILDING';
+      i.min = unit === 'AREA' ? 50 : 1;
+      i.step = unit === 'AREA' ? 'any' : 1;
+      i.value = unit === 'BUILDING' ? 1 : unit === window._matchBookAsk.unit ? Math.floor(row.can_give) : unit === 'AREA' ? Math.floor(row.available_sqft) : 1;
     }
 
     async function submitAdminMatchBook(e) {
@@ -3685,7 +3727,9 @@ Locks physical specs and dispatches contract.`)) return;
           headers: getAuthHeaders(),
           body: JSON.stringify({
             warehouse_id: whId,
-            requested_sqft: parseFloat(document.getElementById('matchBookSqft').value || '500'),
+            lease_unit: document.getElementById('matchBookUnit').value || 'AREA',
+            requested_sqft: document.getElementById('matchBookUnit').value === 'AREA' ? parseFloat(document.getElementById('matchBookSqft').value || '0') : 0,
+            unit_count: document.getElementById('matchBookUnit').value === 'AREA' ? null : parseInt(document.getElementById('matchBookSqft').value || '1', 10),
             booking_duration_type: document.getElementById('matchBookDurType').value,
             duration_value: parseInt(document.getElementById('matchBookDurVal').value || '3', 10),
             admin_notes: document.getElementById('matchBookNotes').value.trim()
@@ -3759,7 +3803,7 @@ Locks physical specs and dispatches contract.`)) return;
               <td class="px-5 py-3 font-bold text-navy">${escapeHtml(r.warehouse_title)}<span class="block text-[10px] font-mono text-slate-400">Lease #KW-${r.booking_id}</span></td>
               <td class="px-5 py-3"><p class="font-medium text-slate-800">${escapeHtml(r.client_name)}</p><p class="text-[11px] font-mono text-slate-500">${escapeHtml(r.client_phone)}</p></td>
               <td class="px-5 py-3 text-slate-600">${escapeHtml(r.location)}</td>
-              <td class="px-5 py-3 font-mono font-bold text-navy">${Number(r.allocated_sqft).toLocaleString('en-IN')} sq ft</td>
+              <td class="px-5 py-3 font-mono font-bold text-navy">${escapeHtml(r.space_text)}</td>
               <td class="px-5 py-3 font-mono font-bold text-rose-700">${escapeHtml(r.lease_end_date)}</td>
               <td class="px-5 py-3"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${dayBadge}">${r.days_remaining}d left</span></td>
               <td class="px-5 py-3 text-right">
@@ -3897,7 +3941,7 @@ Locks physical specs and dispatches contract.`)) return;
         const leasesHtml = (d.leases || []).length ? `
           <div class="space-y-1.5">
             <h5 class="font-bold text-navy uppercase text-[11px]">Client Leases (${d.leases.length})</h5>
-            ${d.leases.map(l => `<div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 flex justify-between"><span><strong>#${l.id} ${escapeHtml(l.warehouse_title)}</strong> &bull; ${Number(l.allocated_billed_sqft).toLocaleString('en-IN')} sq ft</span><span class="font-mono font-bold text-navy">${escapeHtml(l.status)} (${escapeHtml(l.advance_payment_status)})</span></div>`).join('')}
+            ${d.leases.map(l => `<div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200 flex justify-between"><span><strong>#${l.id} ${escapeHtml(l.warehouse_title)}</strong> &bull; ${escapeHtml(l.space_text)}</span><span class="font-mono font-bold text-navy">${escapeHtml(l.status)} (${escapeHtml(l.advance_payment_status)})</span></div>`).join('')}
           </div>
         ` : '';
         body.innerHTML = `
@@ -4656,7 +4700,7 @@ Locks physical specs and dispatches contract.`)) return;
               <p class="font-medium text-slate-700">${p.owner_name}</p>
               <p class="text-[11px] text-slate-500 font-mono">${p.owner_phone}</p>
             </td>
-            <td class="px-5 py-3 font-mono font-bold text-navy">${Number(p.allocated_sqft).toLocaleString('en-IN')} sq ft</td>
+            <td class="px-5 py-3 font-mono font-bold text-navy">${escapeHtml(p.space_text)}</td>
             <td class="px-5 py-3 font-mono text-slate-600">Rs. ${Number(p.monthly_gross_rent).toLocaleString('en-IN')}</td>
             <td class="px-5 py-3 font-mono font-bold text-emerald-700">Rs. ${Number(p.net_owner_payout_90pct).toLocaleString('en-IN')}</td>
             <td class="px-5 py-3">
@@ -5964,7 +6008,7 @@ Locks physical specs and dispatches contract.`)) return;
               </td>
               <td class="px-4 py-3">
                 <p class="font-semibold text-navy">${escapeHtml(l.warehouse_title)}</p>
-                <span class="text-[10px] font-mono text-slate-500">${escapeHtml(l.booking_duration_type)} • ${Number(l.allocated_billed_sqft).toLocaleString('en-IN')} sq ft</span>
+                <span class="text-[10px] font-mono text-slate-500">${escapeHtml(l.booking_duration_type)} • ${escapeHtml(l.space_text)}</span>
               </td>
               <td class="px-4 py-3">
                 <span class="px-2 py-0.5 rounded text-[10px] font-bold font-mono ${l.advance_payment_status === 'PAID' ? 'bg-emerald-100 text-emerald-800' : (l.is_forfeited ? 'bg-purple-100 text-purple-800' : 'bg-amber-100 text-amber-800')}">
@@ -6289,7 +6333,7 @@ Locks physical specs and dispatches contract.`)) return;
     });
   </script>
   <script src="/static/js/kwdc_stock_flow.js?v=20261224a"></script>
-  <script src="/static/js/kwdc_layout.js?v=20261228a"></script>
+  <script src="/static/js/kwdc_layout.js?v=20261228b"></script>
   <script src="/static/js/kwdc_portal_ui.js?v=20261205b"></script>
   <script src="/static/js/kwdc_notify.js?v=20261206a"></script>
   <script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script>

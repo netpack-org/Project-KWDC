@@ -140,6 +140,12 @@ def ensure_db_schema_extensions():
         add_col_if_missing("warehouse_requests", "last_reminder_sent_at", "TIMESTAMP")
         add_col_if_missing("warehouse_requests", "last_reminder_stage", "VARCHAR(50)")
         add_col_if_missing("warehouses", "client_rate_per_sqft", "FLOAT")
+        for col in ("price_per_place", "price_per_bay", "price_whole_building", "rack_area_sqft"):
+            add_col_if_missing("warehouses", col, "FLOAT")
+        for tbl in ("warehouse_requests", "scheduled_space_requests"):
+            add_col_if_missing(tbl, "lease_unit", "VARCHAR(10) DEFAULT 'AREA'")
+            add_col_if_missing(tbl, "unit_count", "INTEGER")
+        add_col_if_missing("warehouse_places", "booking_id", "INTEGER")
 
         add_col_if_missing("heavy_equipments", "registration_no", "VARCHAR(100)")
         add_col_if_missing("heavy_equipments", "hourly_rate_npr", "FLOAT DEFAULT 1500.0")

@@ -43,6 +43,7 @@ from backend.services.notification_sla_service import (
 from backend.services.qr_inventory_service import build_stock_qr_hash, generate_unit_sticker_data
 from backend.services.fare_service import calculate_freight_benchmark, get_platform_config
 from backend.services.contract_service import generate_client_storage_contract, generate_master_lease_contract
+from backend.services import lease_units
 from backend.config import settings
 
 router = APIRouter(prefix="/api/warehouses", tags=["Warehouses & Storage"])
@@ -573,6 +574,13 @@ def get_my_listings(
         .all()
     )
     incharge_map = resolve_warehouses_incharges_map(db, warehouses)
+    racked_ids = [w.id for w in warehouses if w.uses_bays]
+    place_counts = lease_units.counts(db, racked_ids)
+    racked_rent = {i: 0.0 for i in racked_ids}      # leases by place or bay have no sq ft, so their real rent is added up
+    for wid, rent in db.query(WarehouseRequest.warehouse_id, WarehouseRequest.monthly_base_rent).filter(
+            WarehouseRequest.warehouse_id.in_(racked_ids or [-1]), WarehouseRequest.status == BookingStatus.ACTIVE_LEASED,
+            WarehouseRequest.booking_duration_type == "MONTHLY").all():
+        racked_rent[wid] += float(rent or 0)
     results = []
     for w in warehouses:
         units = from_sqft_to_all(w.total_sqft, w.clear_ceiling_height_ft)
@@ -582,7 +590,7 @@ def get_my_listings(
         occ_pct = round((occupied / tot) * 100.0, 1) if tot > 0 else 0.0
         rate = float(w.monthly_rate_per_sqft or 45.0)
         potential_yield = round(tot * rate * 0.90, 2)
-        realized_yield = round(occupied * rate * 0.90, 2)
+        realized_yield = round((racked_rent[w.id] if w.uses_bays else occupied * rate) * 0.90, 2)
 
         photos_list = [
             {
@@ -616,6 +624,9 @@ def get_my_listings(
             "available_sqft": avail,
             "occupied_sqft": occupied,
             "occupancy_percent": occ_pct,
+            "places": place_counts.get(w.id),       # racked warehouse: places and bays, leased and free
+            "unit_prices": [o for o in ({"unit": u, "price_text": lease_units.unit_price_text(u, lease_units.price(w, u))}
+                                        for u in ("PLACE", "BAY", "BUILDING") if w.uses_bays and lease_units.price(w, u) > 0)],
             "potential_monthly_yield_npr": potential_yield,
             "realized_monthly_yield_npr": realized_yield,
             "monthly_rate_per_sqft": rate,
@@ -754,8 +765,12 @@ def get_public_catalog(
         )
         .all()
     )
+    offers_by_wh = lease_units.offers_for(db, warehouses)   # racked warehouses: places, bays, floor area, whole building
     hold_by_wh = {}
     for h in active_holds:
+        ways = offers_by_wh.get(h.warehouse_id)
+        if ways and h.lease_unit != "BUILDING" and any(o["unit"] in ("PLACE", "BAY") for o in ways):
+            continue   # places are held one by one, so other clients can still book here
         hold_by_wh[h.warehouse_id] = h
 
     # The signed-in client's own confirmed leases, so the catalog can show
@@ -778,12 +793,14 @@ def get_public_catalog(
                     "booking_id": ml.id,
                     "status": ml.status.value,
                     "sqft": float(ml.allocated_billed_sqft or ml.requested_sqft or 0),
+                    "space_text": ml.space_text,
                     "lease_start_date": ml.lease_start_date.strftime("%Y-%m-%d") if ml.lease_start_date else None,
                     "lease_end_date": ml.lease_end_date.strftime("%Y-%m-%d") if ml.lease_end_date else None,
                     "lease_count": 1,
                 }
             else:
                 prev["sqft"] += float(ml.allocated_billed_sqft or ml.requested_sqft or 0)
+                prev["space_text"] += f" + {ml.space_text}"
                 prev["lease_count"] += 1
 
     req_features = [f.strip().lower() for f in (features or "").split(",") if f.strip()]
@@ -814,6 +831,11 @@ def get_public_catalog(
             if not all(rf in searchable for rf in req_features):
                 continue
 
+        ways = offers_by_wh.get(w.id, [])
+        free_sqft = lease_units.area_free(w)
+        if min_sqft and free_sqft < min_sqft and not any(o["unit"] == "BUILDING" for o in ways):
+            continue
+
         active_hold = hold_by_wh.get(w.id)
         sla_hold_active = active_hold is not None
         sla_hold_by_me = bool(active_hold and current_user and active_hold.client_id == current_user.id)
@@ -833,7 +855,9 @@ def get_public_catalog(
             "title": w.title,
             "space_type": w.space_type.value,
             "total_sqft": w.total_sqft,
-            "available_sqft": w.available_sqft,
+            "available_sqft": free_sqft,
+            "uses_bays": w.uses_bays,
+            "offers": ways,
             "monthly_rate_per_sqft": client_rate,
             "base_rate_per_sqft": client_rate,
             "vat_inclusive": True,
@@ -925,27 +949,22 @@ def book_warehouse_space(
     if not warehouse:
         raise HTTPException(status_code=404, detail="Warehouse not found or currently unavailable.")
 
-    existing_hold = db.query(WarehouseRequest).filter(
-        WarehouseRequest.warehouse_id == warehouse.id,
-        WarehouseRequest.status == BookingStatus.PENDING_REVIEW,
-        WarehouseRequest.sla_status == "HOLD_ACTIVE"
-    ).first()
-    if existing_hold:
+    lease_units.lock(db, warehouse)
+    unit = lease_units.clean_unit(warehouse, payload.lease_unit)
+    if lease_units.blocking_hold(db, warehouse, unit):
         raise HTTPException(
             status_code=409,
             detail="Booking in progress: a 2-hour SLA hold is already active on this warehouse."
         )
 
-    if payload.requested_sqft > warehouse.available_sqft:
-        raise HTTPException(status_code=400, detail=f"Requested space exceeds available capacity of {warehouse.available_sqft:,.2f} sq ft.")
-
-    allocated_sqft = payload.requested_sqft
+    space = lease_units.quote(db, warehouse, unit, payload.unit_count, payload.requested_sqft, current_user.id)
+    allocated_sqft = space["sqft"]
     dtype = (payload.booking_duration_type or "MONTHLY").upper()
     dval = payload.duration_value if payload.duration_value is not None else (payload.duration_months or 3)
-    client_rate = get_client_rate(warehouse)
+    client_rate = space["rate"]
 
     calc = calculate_flexible_storage_cost(
-        allocated_sqft=allocated_sqft,
+        allocated_sqft=space["quantity"],
         monthly_rate_per_sqft=client_rate,
         booking_duration_type=dtype,
         duration_value=dval
@@ -957,8 +976,10 @@ def book_warehouse_space(
     booking = WarehouseRequest(
         client_id=current_user.id,
         warehouse_id=warehouse.id,
-        requested_sqft=payload.requested_sqft,
+        requested_sqft=allocated_sqft,
         allocated_billed_sqft=allocated_sqft,
+        lease_unit=unit,
+        unit_count=space["count"],
         monthly_base_rent=calc["base_rent"],
         kwdc_margin_amount=0.0,
         vat_13_percent=calc["vat_13_percent"],
@@ -980,6 +1001,8 @@ def book_warehouse_space(
         status=BookingStatus.PENDING_REVIEW
     )
     db.add(booking)
+    db.flush()
+    lease_units.give_places(db, booking.id, space["place_ids"])
     db.commit()
     db.refresh(booking)
 
@@ -1016,7 +1039,7 @@ def book_warehouse_space(
         event_type="CONTRACT_READY",
         title=f"2-Hour SLA Hold Started: {warehouse.title}",
         message=(
-            f"Booking #{booking.id} ({allocated_sqft:,.0f} sq ft) is held for 2 hours. "
+            f"Booking #{booking.id} ({booking.space_text}) is held for 2 hours. "
             f"Pay Rs. {calc['initial_payable_npr']:,.2f} and await SuperAdmin confirmation to activate."
         ),
         related_type="BOOKING",
@@ -1027,7 +1050,7 @@ def book_warehouse_space(
         event_type="CLIENT_SLA_BOOKING",
         title=f"Prior SLA Booking #{booking.id}: {warehouse.title}",
         message=(
-            f"Client {current_user.full_name} booked {allocated_sqft:,.0f} sq ft at {warehouse.title}. "
+            f"Client {current_user.full_name} booked {booking.space_text} at {warehouse.title}. "
             f"2-Hour SLA confirmation required."
         ),
         related_type="BOOKING",
@@ -1042,8 +1065,12 @@ def book_warehouse_space(
     return {
         "message": f"Storage booking ({calc['billing_label']}) placed on 2-Hour SLA hold! Total initial payable: Rs. {calc['initial_payable_npr']:,.2f}.",
         "booking_id": booking.id,
-        "requested_sqft": payload.requested_sqft,
+        "requested_sqft": allocated_sqft,
         "allocated_billed_sqft": allocated_sqft,
+        "lease_unit": unit,
+        "unit_count": space["count"],
+        "space_text": booking.space_text,
+        "place_codes": lease_units.place_codes(db, [booking]).get(booking.id, []),
         "booking_duration_type": calc["booking_duration_type"],
         "duration_value": calc["duration_value"],
         "duration_days": calc["duration_days"],
@@ -1087,6 +1114,7 @@ def get_client_bookings(
         .all()
     )
     incharge_map = resolve_warehouses_incharges_map(db, [b.warehouse for b in bookings if b.warehouse])
+    codes_by_booking = lease_units.place_codes(db, bookings)
     now = datetime.now(timezone.utc)
     results = []
     for b in bookings:
@@ -1146,6 +1174,11 @@ def get_client_bookings(
             "vat_inclusive": True,
             "requested_sqft": b.requested_sqft,
             "allocated_billed_sqft": b.allocated_billed_sqft,
+            "lease_unit": b.lease_unit or "AREA",
+            "unit_count": b.unit_count,
+            "space_text": b.space_text,
+            "price_text": b.price_text,
+            "place_codes": codes_by_booking.get(b.id, []),
             "booking_duration_type": getattr(b, "booking_duration_type", "MONTHLY") or "MONTHLY",
             "duration_value": getattr(b, "duration_value", 3) or 3,
             "duration_days": getattr(b, "duration_days", 90) or 90,
@@ -1325,13 +1358,22 @@ def modify_booking_lifecycle(
     wh = booking.warehouse
     action = payload.action.upper()
     msg = ""
+    unit = booking.lease_unit or "AREA"
 
-    if action == "EXPAND":
+    if action in ("EXPAND", "DOWNSIZE") and unit == "BUILDING":
+        raise HTTPException(status_code=400, detail="This lease is for the whole building, so it can only be extended in time.")
+    if action in ("EXPAND", "DOWNSIZE") and unit in ("PLACE", "BAY"):
+        n = int(payload.delta_units or 0)
+        if n < 1:
+            raise HTTPException(status_code=400, detail=f"This lease is by {'pallet place' if unit == 'PLACE' else 'bay'}. Enter how many to add or give back.")
+        lease_units.change_count(db, booking, n if action == "EXPAND" else -n)
+        msg = f"{'Added' if action == 'EXPAND' else 'Given back'}: {n}. Your lease is now {booking.space_text}."
+    elif action == "EXPAND":
         delta = float(payload.delta_sqft or 0.0)
         if delta <= 0:
             raise HTTPException(status_code=400, detail="Expansion sq ft must be positive.")
-        if wh.available_sqft < delta:
-            raise HTTPException(status_code=400, detail=f"Only {wh.available_sqft:,.0f} sq ft available to expand.")
+        if lease_units.area_free(wh) < delta:
+            raise HTTPException(status_code=400, detail=f"Only {lease_units.area_free(wh):,.0f} sq ft available to expand.")
         wh.available_sqft = max(0.0, wh.available_sqft - delta)
         booking.requested_sqft += delta
         booking.allocated_billed_sqft += delta
@@ -1357,10 +1399,13 @@ def modify_booking_lifecycle(
     else:
         raise HTTPException(status_code=400, detail="Action must be EXPAND, DOWNSIZE, or RENEW.")
 
-    # Recalculate billing for updated sq ft
+    # Recalculate billing for the updated space
+    rate = lease_units.price(wh, unit) if wh else 45.0
+    if unit != "AREA" and (action == "RENEW" or rate <= 0):
+        rate = float(booking.vat_inclusive_rate or rate)    # extending a lease keeps its agreed price
     calc = calculate_flexible_storage_cost(
-        allocated_sqft=booking.allocated_billed_sqft,
-        monthly_rate_per_sqft=get_client_rate(wh) if wh else 45.0,
+        allocated_sqft=booking.allocated_billed_sqft if unit == "AREA" else (booking.unit_count or 1),
+        monthly_rate_per_sqft=rate,
         booking_duration_type=booking.booking_duration_type or "MONTHLY",
         duration_value=booking.duration_value or 3
     )
@@ -1368,11 +1413,13 @@ def modify_booking_lifecycle(
     booking.kwdc_margin_amount = calc["kwdc_margin_amount"]
     booking.vat_13_percent = calc["vat_13_percent"]
     booking.total_monthly_bill = calc["total_bill"]
+    booking.vat_inclusive_rate = rate
     db.commit()
 
     return {
         "message": msg,
         "allocated_billed_sqft": booking.allocated_billed_sqft,
+        "space_text": booking.space_text,
         "total_monthly_bill": booking.total_monthly_bill,
         "lease_end_date": booking.lease_end_date.strftime("%Y-%m-%d") if booking.lease_end_date else None
     }
@@ -1416,6 +1463,7 @@ def get_client_stored_inventory(
             "warehouse_id": b.warehouse_id,
             "warehouse_title": b.warehouse.title if b.warehouse else f"Warehouse #{b.warehouse_id}",
             "allocated_billed_sqft": b.allocated_billed_sqft,
+            "space_text": b.space_text,
             "status": b.status.value if hasattr(b.status, "value") else str(b.status),
             "lease_start_date": b.lease_start_date.strftime("%Y-%m-%d") if b.lease_start_date else None,
             "lease_end_date": b.lease_end_date.strftime("%Y-%m-%d") if b.lease_end_date else None,
@@ -2307,6 +2355,9 @@ def get_owner_active_leases(
             "assigned_incharge_name": inc_info["name"],
             "assigned_incharge_phone": inc_info["phone"],
             "allocated_sqft": l.allocated_billed_sqft,
+            "lease_unit": l.lease_unit or "AREA",
+            "space_text": l.space_text,
+            "price_text": l.price_text,
             "rate_per_sqft": l.warehouse.monthly_rate_per_sqft if l.warehouse else 45.0,
             "booking_duration_type": getattr(l, "booking_duration_type", "MONTHLY") or "MONTHLY",
             "duration_value": getattr(l, "duration_value", 3) or 3,
@@ -2352,6 +2403,9 @@ def get_owner_payout_statements(
             "warehouse_title": l.warehouse.title if l.warehouse else "Storage Facility",
             "booking_duration_type": getattr(l, "booking_duration_type", "MONTHLY") or "MONTHLY",
             "allocated_sqft": l.allocated_billed_sqft,
+            "lease_unit": l.lease_unit or "AREA",
+            "space_text": l.space_text,
+            "price_text": l.price_text,
             "monthly_gross_rent": gross_rent,
             "platform_fee_10pct": margin_fee,
             "net_payout_90pct": owner_share_90pct,
@@ -2470,7 +2524,8 @@ def submit_owner_change_request(
     if rtype not in ("DELISTING_15_DAYS", "RATE_REVISION"):
         raise HTTPException(status_code=400, detail="request_type must be 'DELISTING_15_DAYS' or 'RATE_REVISION'.")
 
-    if rtype == "DELISTING_15_DAYS" and (warehouse.total_sqft - warehouse.available_sqft) > 0:
+    if rtype == "DELISTING_15_DAYS" and ((warehouse.total_sqft - warehouse.available_sqft) > 0
+                                         or lease_units.busy_warehouses(db, [warehouse.id])):
         raise HTTPException(status_code=400, detail="Cannot delist facility while commercial tenant leases are active.")
 
     req = WarehouseChangeRequest(
@@ -2919,6 +2974,9 @@ def get_my_scheduled_space_requests(
         results.append({
             "id": r.id,
             "required_sqft": r.required_sqft,
+            "lease_unit": r.lease_unit or "AREA",
+            "unit_count": r.unit_count,
+            "space_text": r.space_text,
             "location_preference": r.location_preference,
             "duration_type": r.duration_type,
             "duration_value": r.duration_value,
@@ -2945,9 +3003,17 @@ def submit_scheduled_space_request(
     if current_user.role not in (UserRole.COMMERCIAL_CLIENT, UserRole.SUPERADMIN):
         raise HTTPException(status_code=403, detail="Only Commercial Clients can submit warehouse schedule requests.")
 
+    by_area = payload.lease_unit == "AREA"
+    if by_area and payload.required_sqft <= 0:
+        raise HTTPException(status_code=400, detail="Enter how many sq ft you need.")
+    if not by_area and not payload.unit_count:
+        raise HTTPException(status_code=400, detail="Enter how many you need.")
+
     req = ScheduledSpaceRequest(
         client_id=current_user.id,
-        required_sqft=float(payload.required_sqft),
+        required_sqft=float(payload.required_sqft) if by_area else 0.0,
+        lease_unit=payload.lease_unit,
+        unit_count=None if by_area else payload.unit_count,
         location_preference=payload.location_preference.strip(),
         duration_type=(payload.duration_type or "MONTHLY").upper(),
         duration_value=max(1, int(payload.duration_value or 1)),
@@ -2967,7 +3033,7 @@ def submit_scheduled_space_request(
         event_type="SCHEDULE_REQUEST_SUBMITTED",
         title=f"Warehouse Request #{req.id} Submitted",
         message=(
-            f"Requested {req.required_sqft:,.0f} sq ft in {req.location_preference} "
+            f"Requested {req.space_text} in {req.location_preference} "
             f"({req.duration_value} {req.duration_type.lower()}). Sent to KTM-WDC Admin team."
         ),
         related_type="SCHEDULE_REQUEST",
@@ -2979,7 +3045,7 @@ def submit_scheduled_space_request(
         event_type="ADMIN_SCHEDULE_REQUEST",
         title=f"Prior Client Space Request #SR-{req.id}",
         message=(
-            f"{current_user.full_name} requested {req.required_sqft:,.0f} sq ft in {req.location_preference} "
+            f"{current_user.full_name} requested {req.space_text} in {req.location_preference} "
             f"for {req.goods_type} ({req.duration_value} {req.duration_type.lower()})."
         ),
         related_type="SCHEDULE_REQUEST",
@@ -3153,6 +3219,7 @@ def get_my_tax_invoices(
             "invoice_number": inv.invoice_number,
             "service_title": wh_title,
             "allocated_sqft": booking.allocated_billed_sqft if booking else None,
+            "space_text": booking.space_text if booking else None,
             "security_deposit_npr": float(getattr(booking, "security_deposit_npr", 0.0) or 0.0) if booking else 0.0,
             "buyer_name": inv.buyer_name,
             "buyer_pan_vat": inv.buyer_pan_vat or "N/A",
