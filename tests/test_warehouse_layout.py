@@ -103,7 +103,9 @@ def test_goods_in_places_and_real_utilization():
     before = _get(inc, wh)["units_without_place"]
     assert _put(inc, wh, lost["item_id"], "A-02-01-1-1", quantity=2).json()["moved"] == 2
     assert _get(inc, wh)["units_without_place"] == before - 2
-    assert _put(inc, wh, lost["item_id"], "A-02-01-1-1").status_code == 200
+    r = _put(inc, wh, lost["item_id"], "A-02-01-1-1")         # 25 kg a box is recorded: too much for one place
+    assert r.status_code == 400 and "Too heavy" in r.json()["detail"]
+    assert _put(inc, wh, lost["item_id"], "A-02-01-1-1", weight_kg=400).status_code == 200    # the real weight
     o = _get(inc, wh)
     assert all(g["item_id"] != lost["item_id"] for g in o["without_place"]) and o["utilization"]["filled"] == 3
 

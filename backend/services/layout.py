@@ -198,7 +198,11 @@ def check_location(db: Session, item: StockItem, text: Optional[str]) -> Optiona
     t = (text or "").strip()
     if not t or not item.warehouse or not item.warehouse.uses_bays or key(t) == key(item.place):
         return text
-    return check_code(db, item.warehouse_id, t, item.client_id)
+    code = check_code(db, item.warehouse_id, t, item.client_id)
+    if has_layout(db, item.warehouse_id):
+        from backend.services.put_away import check_typed_place
+        check_typed_place(db, item, code)
+    return code
 
 
 def check_code(db: Session, warehouse_id: int, text: str, client_id: Optional[int] = None) -> str:

@@ -354,7 +354,8 @@ def _unit_json(u: InventoryUnit) -> dict:
 
 def _units_here(db: Session, warehouse_id: int) -> list:
     return (db.query(InventoryUnit).join(StockItem, InventoryUnit.stock_item_id == StockItem.id)
-            .filter(StockItem.warehouse_id == warehouse_id, InventoryUnit.status.in_(IN_STORE)).all())
+            .filter(StockItem.warehouse_id == warehouse_id, InventoryUnit.status.in_(IN_STORE),
+                    InventoryUnit.is_group.isnot(True)).all())      # a pallet sticker stands for its boxes, it is not one more box
 
 
 def _units_in_bay(db: Session, warehouse_id: int, bay: str) -> list:
@@ -395,10 +396,13 @@ def stock_count(payload: StockCountRequest, current_user: User = Depends(require
         u = _find_unit(db, code)
         if not u or not u.stock_item or u.stock_item.warehouse_id != wh.id:
             unknown.append(code)
-        elif u.id in expected_ids:
-            found.add(u.id)
         else:
-            extra.append(u)
+            for b in (db.query(InventoryUnit).filter(InventoryUnit.parent_unit_id == u.id, InventoryUnit.status.in_(IN_STORE)).all()
+                      if u.is_group else [u]):
+                if b.id in expected_ids:
+                    found.add(b.id)
+                elif b not in extra:
+                    extra.append(b)
     missing = [u for u in expected if u.id not in found]
     moved = 0
     if payload.apply_moves and wh.uses_bays:
@@ -406,6 +410,11 @@ def stock_count(payload: StockCountRequest, current_user: User = Depends(require
             if u.status in IN_STORE:
                 u.bay_rack_location = bay
                 moved += 1
+        db.flush()
+        for p in db.query(InventoryUnit).filter(InventoryUnit.is_group.is_(True), InventoryUnit.id.in_({u.parent_unit_id for u in extra if u.parent_unit_id} or [-1])).all():
+            kids = db.query(InventoryUnit).filter(InventoryUnit.parent_unit_id == p.id, InventoryUnit.status.in_(IN_STORE)).all()
+            if all(k.bay_rack_location == bay for k in kids):
+                p.bay_rack_location = bay
     rec = StockCountSession(
         warehouse_id=wh.id, incharge_id=current_user.id, bay=bay, expected_count=len(expected),
         found_count=len(found), missing_json=json.dumps([_unit_json(u) for u in missing]),
@@ -443,24 +452,28 @@ def stock_count_history(warehouse_id: int, current_user: User = Depends(require_
 # =====================================================================
 @router.get("/gate-passes/{pass_id}/pick-list")
 def pick_list(pass_id: int, current_user: User = Depends(require_roles(INCHARGE)), db: Session = Depends(get_db)):
+    from backend.services.put_away import pick_line, walk_key
     gp = _pass_for_incharge(db, current_user, pass_id)
-    lines = []
+    lines, steps = [], []
     for lk in gp.stock_links or []:
         s = lk.stock_item
         if not s:
             continue
-        units = sorted([u for u in (s.units or []) if u.status in IN_STORE],
-                       key=lambda u: (_bay_key(u.place), u.serial_or_container_no))
         qty = int(lk.linked_quantity or 0)
+        p = pick_line(db, gp, s, qty)        # the oldest goods first
+        steps += p["steps"]
         lines.append({
             "stock_item_id": s.id, "item_name": s.item_name, "sku_code": s.sku_code, "quantity": qty,
+            "loaded": p["loaded"], "left": p["left"],
             "unit_type": getattr(s.unit_type, "value", str(s.unit_type)),
-            "location": s.place,
-            "pick_units": [{"serial": u.serial_or_container_no, "bay": u.place} for u in units[:qty or 50][:200]],
+            "location": ", ".join(st["place"] for st in p["steps"][:4]) + (" ..." if len(p["steps"]) > 4 else "") or s.place,
+            "pick_units": [{"serial": u.serial_or_container_no, "bay": u.place} for u, _n in p["chosen"][:200]],
         })
-    lines.sort(key=lambda x: _bay_key(x["location"]))
+    lines.sort(key=lambda x: walk_key(_bay_key(x["location"].split(",")[0])))
+    steps.sort(key=lambda x: walk_key(_bay_key(x["place"])))
     return {
         "pass_token": _pass_token(gp.id), "pass_type": gp.pass_type, "vehicle_plate": gp.vehicle_plate,
+        "steps": steps, "total_left": sum(x["left"] for x in lines),
         "lines": lines, "total_units": sum(x["quantity"] for x in lines),
         "note": None if lines else "No stock entries are linked to this pass. Ask the client which goods to load.",
     }

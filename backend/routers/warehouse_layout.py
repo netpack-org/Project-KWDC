@@ -7,6 +7,10 @@ POST   /api/incharge/warehouses/{id}/layout/zones         add a zone, or more pl
 DELETE /api/incharge/warehouses/{id}/layout/zones/{zid}   remove an empty zone
 POST   /api/incharge/warehouses/{id}/layout/places        change max weight / block / unblock / remove places
 POST   /api/incharge/warehouses/{id}/layout/put           put goods in a place (or move them to another place)
+GET    /api/incharge/warehouses/{id}/layout/waiting       checked-in goods without a place, each with a suggestion
+POST   /api/incharge/warehouses/{id}/layout/scan          what was scanned, and the best places for it
+POST   /api/incharge/warehouses/{id}/layout/scan-put      scanned pallet / boxes / place -> into the scanned place
+GET    /api/incharge/warehouses/{id}/layout/count-plan    bays by the date they were last counted
 Stickers for the racks: /api/labels/places/{id}.pdf (stock_labels.py)
 """
 from typing import List, Literal, Optional
@@ -17,10 +21,9 @@ from sqlalchemy.orm import Session
 
 from backend.auth_utils import require_roles
 from backend.database import get_db
-from backend.models import InventoryUnit, StockItem, StockMovementLog, User, Warehouse, WarehousePlace, WarehouseZone
+from backend.models import StockItem, User, Warehouse, WarehousePlace, WarehouseZone
 from backend.routers.incharge_tools import INCHARGE, _site
-from backend.services import layout, lease_units
-from backend.services.stock_rules import IN_STORE, ensure_box_units
+from backend.services import layout, lease_units, put_away
 
 router = APIRouter(prefix="/api/incharge/warehouses/{warehouse_id}/layout", tags=["Warehouse layout"])
 
@@ -153,55 +156,66 @@ class PutIn(BaseModel):
     to: str = Field(..., min_length=1, max_length=60)      # place code, or the text of its QR sticker
     from_place: Optional[str] = None                       # where they are now (empty = goods without a place)
     quantity: Optional[int] = Field(None, ge=1)            # empty = all of them
+    weight_kg: Optional[float] = Field(None, gt=0, le=100000)   # the real weight of all of it, when the recorded one is wrong
 
 
 @router.post("/put")
 def put_goods(warehouse_id: int, payload: PutIn, current_user: User = Depends(require_roles(INCHARGE)), db: Session = Depends(get_db)):
     """Only goods that are checked in can be put away. The count of the goods does not change."""
     wh = _racked(db, current_user, warehouse_id)
-    if not layout.has_layout(db, wh.id):
-        raise HTTPException(status_code=400, detail="Build the layout first (add a zone).")
+    _needs_layout(db, wh)
     item = db.query(StockItem).filter(StockItem.id == payload.stock_item_id, StockItem.warehouse_id == wh.id).first()
     if not item or not item.in_bays:
         raise HTTPException(status_code=404, detail="These goods are not in the bays of this warehouse.")
-    code = layout.check_code(db, wh.id, payload.to, item.client_id)
-    if not db.query(WarehousePlace.id).filter(WarehousePlace.warehouse_id == wh.id, WarehousePlace.code == code).first():
-        raise HTTPException(status_code=400, detail=f"{payload.to.strip()} is not one place. Type the full code on the rack, for example A-01-02-1-1.")
-    if ensure_box_units(db, item):      # old stock gets its boxes first, so part of it can be moved
-        db.flush()
-    known = layout.bay_of(db, wh.id)
-    src = layout.key(payload.from_place)
-    boxes = (db.query(InventoryUnit).filter(InventoryUnit.stock_item_id == item.id, InventoryUnit.status.in_(IN_STORE),
-                                            InventoryUnit.is_group.isnot(True))
-             .order_by(InventoryUnit.box_index, InventoryUnit.id).all())
-    here = [u for u in boxes if (layout.key(u.place) == src if src else layout.key(u.place) not in known)]
-    if boxes and not here:
-        raise HTTPException(status_code=400, detail="These goods are no longer there. Refresh the map.")
-    if boxes:
-        want, moved, take = payload.quantity, 0, []
-        for u in here:
-            if want is not None and moved >= want:
-                break
-            take.append(u)
-            moved += int(u.quantity if u.quantity is not None else 1)
-        if want is not None and moved != want:
-            raise HTTPException(status_code=400, detail=(f"Only {moved} are there." if moved < want else
-                                                         "One sticker stands for the whole lot, so the lot must stay together."))
-        for u in take:
-            u.bay_rack_location = code
-        pallets = {u.parent_unit_id for u in take if u.parent_unit_id}
-        if pallets:
-            db.query(InventoryUnit).filter(InventoryUnit.id.in_(pallets)).update({InventoryUnit.bay_rack_location: code}, synchronize_session=False)
-    else:
-        moved = int(item.total_quantity or 0) + int(item.reserved_quantity or 0)
-        if moved <= 0:
-            raise HTTPException(status_code=400, detail="These goods are not checked in yet.")
-        if payload.quantity is not None and payload.quantity != moved:
-            raise HTTPException(status_code=400, detail=f"These {moved} have no stickers yet, so they must stay together.")
-    item.bay_rack_location, item.bay_code, item.rack_code = code, None, None
-    db.add(StockMovementLog(stock_item_id=item.id, booking_id=item.booking_id, warehouse_id=wh.id, client_id=item.client_id,
-                            actor_user_id=current_user.id, movement_type="PUT_IN_PLACE", quantity_delta=0,
-                            balance_after=int(item.total_quantity or 0),
-                            remarks=f"{moved} moved to {code}" + (f" from {src}." if src else ".")))
+    load = put_away.item_load(db, item, payload.from_place, payload.quantity)
+    load.weigh(payload.weight_kg)
+    res = put_away.put(db, wh, load, payload.to, current_user.id)
     db.commit()
-    return {"message": f"{moved} {item.item_name} put in {code}.", "moved": moved, "place": code}
+    return res
+
+
+class ScanIn(BaseModel):
+    codes: List[str] = Field(..., min_length=1, max_length=500)      # pallet / box / lot stickers, or one place = all in it
+
+
+class ScanPutIn(ScanIn):
+    to: str = Field(..., min_length=1, max_length=60)
+    weight_kg: Optional[float] = Field(None, gt=0, le=100000)
+
+
+def _needs_layout(db: Session, wh: Warehouse):
+    if not layout.has_layout(db, wh.id):
+        raise HTTPException(status_code=400, detail="Build the layout first (add a zone).")
+
+
+@router.get("/waiting")
+def goods_waiting(warehouse_id: int, current_user: User = Depends(require_roles(INCHARGE)), db: Session = Depends(get_db)):
+    wh = _racked(db, current_user, warehouse_id)
+    _needs_layout(db, wh)
+    return put_away.waiting(db, wh)
+
+
+@router.post("/scan")
+def scan_goods(warehouse_id: int, payload: ScanIn, current_user: User = Depends(require_roles(INCHARGE)), db: Session = Depends(get_db)):
+    wh = _racked(db, current_user, warehouse_id)
+    _needs_layout(db, wh)
+    load = put_away.read_scans(db, wh, payload.codes)
+    return {**put_away.describe(db, load), "suggestions": put_away.Site(db, wh, load).suggest(load)}
+
+
+@router.post("/scan-put")
+def scan_and_put(warehouse_id: int, payload: ScanPutIn, current_user: User = Depends(require_roles(INCHARGE)), db: Session = Depends(get_db)):
+    wh = _racked(db, current_user, warehouse_id)
+    _needs_layout(db, wh)
+    load = put_away.read_scans(db, wh, payload.codes)
+    load.weigh(payload.weight_kg)
+    res = put_away.put(db, wh, load, payload.to, current_user.id)
+    db.commit()
+    return res
+
+
+@router.get("/count-plan")
+def count_plan(warehouse_id: int, current_user: User = Depends(require_roles(INCHARGE)), db: Session = Depends(get_db)):
+    wh = _racked(db, current_user, warehouse_id)
+    _needs_layout(db, wh)
+    return put_away.count_plan(db, wh)
