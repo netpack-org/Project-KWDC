@@ -214,9 +214,11 @@ def add_incharge_warehouse_media_and_details(
             videos_added += 1
     warehouse.video_urls = ",".join(existing_videos) if existing_videos else None
 
-    if payload.audit_notes is not None and payload.audit_notes.strip():
+    # A partner's staff may add photos and facts, but never the result of the KTM-WDC inspection of their own building
+    inspects = not current_user.employer_id
+    if inspects and payload.audit_notes is not None and payload.audit_notes.strip():
         warehouse.physical_audit_notes = payload.audit_notes.strip()
-    if payload.physical_audit_status is not None:
+    if inspects and payload.physical_audit_status is not None:
         warehouse.physical_audit_status = payload.physical_audit_status
     if payload.clear_ceiling_height_ft is not None:
         warehouse.clear_ceiling_height_ft = float(payload.clear_ceiling_height_ft)
@@ -231,8 +233,9 @@ def add_incharge_warehouse_media_and_details(
     if payload.has_cold_storage is not None:
         warehouse.has_cold_storage = bool(payload.has_cold_storage)
 
-    warehouse.audited_by_incharge_id = warehouse.audited_by_incharge_id or current_user.id
-    warehouse.audited_at = datetime.now(timezone.utc)
+    if inspects:
+        warehouse.audited_by_incharge_id = warehouse.audited_by_incharge_id or current_user.id
+        warehouse.audited_at = datetime.now(timezone.utc)
 
     db.add(WarehouseActivityLog(
         warehouse_id=warehouse.id,

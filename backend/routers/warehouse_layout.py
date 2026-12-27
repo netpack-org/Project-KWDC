@@ -21,9 +21,9 @@ from sqlalchemy.orm import Session
 
 from backend.auth_utils import require_roles
 from backend.database import get_db
-from backend.models import StockItem, User, Warehouse, WarehousePlace, WarehouseZone
+from backend.models import StockItem, User, UserRole, Warehouse, WarehousePlace, WarehouseZone
 from backend.routers.incharge_tools import INCHARGE, _site
-from backend.services import layout, lease_units, put_away
+from backend.services import layout, lease_units, partner, put_away
 
 router = APIRouter(prefix="/api/incharge/warehouses/{warehouse_id}/layout", tags=["Warehouse layout"])
 
@@ -39,6 +39,7 @@ class ZoneIn(BaseModel):
     positions: int = Field(1, ge=1, le=9)
     spots: int = Field(0, ge=0, le=999)
     max_weight_kg: Optional[float] = Field(None, gt=0, le=50000)
+    shared: bool = False                      # partner warehouse: a new zone of the partner stays private until shared
 
 
 class PlacesIn(BaseModel):
@@ -51,8 +52,16 @@ class PlacesIn(BaseModel):
     note: Optional[str] = Field(None, max_length=200)
 
 
+BUILDER = INCHARGE + [UserRole.PROPERTY_OWNER]      # a partner builds the layout of their own warehouse; goods are moved by staff
+
+
 def _racked(db: Session, user: User, warehouse_id: int) -> Warehouse:
-    wh = _site(db, user, warehouse_id)
+    if user.role == UserRole.PROPERTY_OWNER:
+        wh = db.query(Warehouse).filter(Warehouse.id == warehouse_id).first()
+        if not wh or not partner.is_partner_of(user, wh):
+            raise HTTPException(status_code=403, detail="This is not one of the warehouses you run.")
+    else:
+        wh = _site(db, user, warehouse_id)
     if not wh.uses_bays:
         raise HTTPException(status_code=400, detail="Only a Racked Warehouse has a layout. Ask the admin to change the type if this one has racks.")
     return wh
@@ -65,17 +74,20 @@ def _refuse_if_used(db: Session, wh_id: int, codes: set, what: str):
 
 
 @router.get("")
-def get_layout(warehouse_id: int, current_user: User = Depends(require_roles(INCHARGE)), db: Session = Depends(get_db)):
-    return layout.overview(db, _racked(db, current_user, warehouse_id))
+def get_layout(warehouse_id: int, current_user: User = Depends(require_roles(BUILDER)), db: Session = Depends(get_db)):
+    wh = _racked(db, current_user, warehouse_id)
+    return {**layout.overview(db, wh, partner.sees_private(current_user, wh)), "run_by_partner": bool(wh.run_by_partner),
+            "owner_view": current_user.role == UserRole.PROPERTY_OWNER}
 
 
 @router.get("/bay")
-def get_bay(warehouse_id: int, code: str, current_user: User = Depends(require_roles(INCHARGE)), db: Session = Depends(get_db)):
-    return layout.bay_detail(db, _racked(db, current_user, warehouse_id), code)
+def get_bay(warehouse_id: int, code: str, current_user: User = Depends(require_roles(BUILDER)), db: Session = Depends(get_db)):
+    wh = _racked(db, current_user, warehouse_id)
+    return layout.bay_detail(db, wh, code, partner.sees_private(current_user, wh), current_user.role != UserRole.PROPERTY_OWNER)
 
 
 @router.post("/zones")
-def add_zone(warehouse_id: int, payload: ZoneIn, current_user: User = Depends(require_roles(INCHARGE)), db: Session = Depends(get_db)):
+def add_zone(warehouse_id: int, payload: ZoneIn, current_user: User = Depends(require_roles(BUILDER)), db: Session = Depends(get_db)):
     wh = _racked(db, current_user, warehouse_id)
     code = payload.code.strip().upper()
     if payload.kind == "FLOOR" and payload.spots < 1:
@@ -83,10 +95,16 @@ def add_zone(warehouse_id: int, payload: ZoneIn, current_user: User = Depends(re
     if payload.kind == "RACK" and payload.aisle_from + payload.aisles - 1 > 99:
         raise HTTPException(status_code=400, detail="Aisle numbers go up to 99.")
     zone = db.query(WarehouseZone).filter(WarehouseZone.warehouse_id == wh.id, WarehouseZone.code == code).first()
+    sees = partner.sees_private(current_user, wh)
+    if zone and zone.is_private and not sees:
+        raise HTTPException(status_code=409, detail=f"Zone {code} is used by the partner. Use another letter.")
     if zone and zone.kind != payload.kind:
         raise HTTPException(status_code=400, detail=f"Zone {code} is a {'rack' if zone.kind == 'RACK' else 'floor'} zone. Use another letter.")
     if not zone:
-        zone = WarehouseZone(warehouse_id=wh.id, code=code, kind=payload.kind)
+        private = sees and not payload.shared
+        if private and lease_units.building_lease(db, wh.id):
+            raise HTTPException(status_code=409, detail="A client has the whole building now, so a new zone cannot be private.")
+        zone = WarehouseZone(warehouse_id=wh.id, code=code, kind=payload.kind, is_private=private)
         db.add(zone)
         db.flush()
     if (payload.name or "").strip():
@@ -96,14 +114,14 @@ def add_zone(warehouse_id: int, payload: ZoneIn, current_user: User = Depends(re
                                       max_weight_kg=payload.max_weight_kg)
     db.commit()
     return {"message": f"Zone {code}: {added} places added." + (f" {there} were already there and were not changed." if there else ""),
-            "zone_id": zone.id, "added": added, "already_there": there}
+            "zone_id": zone.id, "is_private": bool(zone.is_private), "added": added, "already_there": there}
 
 
 @router.delete("/zones/{zone_id}")
-def delete_zone(warehouse_id: int, zone_id: int, current_user: User = Depends(require_roles(INCHARGE)), db: Session = Depends(get_db)):
+def delete_zone(warehouse_id: int, zone_id: int, current_user: User = Depends(require_roles(BUILDER)), db: Session = Depends(get_db)):
     wh = _racked(db, current_user, warehouse_id)
     zone = db.query(WarehouseZone).filter(WarehouseZone.id == zone_id, WarehouseZone.warehouse_id == wh.id).first()
-    if not zone:
+    if not zone or (zone.is_private and not partner.sees_private(current_user, wh)):
         raise HTTPException(status_code=404, detail="Zone not found.")
     q = db.query(WarehousePlace).filter(WarehousePlace.zone_id == zone.id)
     places = q.all()
@@ -116,9 +134,11 @@ def delete_zone(warehouse_id: int, zone_id: int, current_user: User = Depends(re
 
 
 @router.post("/places")
-def change_places(warehouse_id: int, payload: PlacesIn, current_user: User = Depends(require_roles(INCHARGE)), db: Session = Depends(get_db)):
+def change_places(warehouse_id: int, payload: PlacesIn, current_user: User = Depends(require_roles(BUILDER)), db: Session = Depends(get_db)):
     wh = _racked(db, current_user, warehouse_id)
     q = db.query(WarehousePlace).filter(WarehousePlace.warehouse_id == wh.id)
+    if not partner.sees_private(current_user, wh):
+        q = q.filter(WarehousePlace.zone_id.notin_(layout.private_zones(db, wh.id)))
     if payload.codes:
         q = q.filter(WarehousePlace.code.in_([layout.key(c) for c in payload.codes]))
     elif payload.bay:

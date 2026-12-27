@@ -349,9 +349,12 @@ def _cell(v):
 
 
 # ------------------------------------------------------------------ stickers for the racks
-def _places_for(db: Session, warehouse_id: int, zone: Optional[str], aisle: Optional[int], bay: Optional[str]):
+def _places_for(db: Session, warehouse_id: int, zone: Optional[str], aisle: Optional[int], bay: Optional[str], private: bool):
     from backend.models import WarehousePlace, WarehouseZone
+    from backend.services.layout import private_zones
     q = db.query(WarehousePlace).filter(WarehousePlace.warehouse_id == warehouse_id)
+    if not private:
+        q = q.filter(WarehousePlace.zone_id.notin_(private_zones(db, warehouse_id)))
     if zone:
         q = q.join(WarehouseZone, WarehouseZone.id == WarehousePlace.zone_id).filter(WarehouseZone.code == zone.strip().upper())
     if aisle:
@@ -366,9 +369,15 @@ def _places_for(db: Session, warehouse_id: int, zone: Optional[str], aisle: Opti
     return rows
 
 
-def _place_access(db: Session, warehouse_id: int, user: Optional[User]):
+def _place_access(db: Session, warehouse_id: int, user: Optional[User]) -> bool:
+    """Who may print. True: also the places of a partner's private zones."""
+    from backend.services import partner
+    wh = db.query(Warehouse).filter(Warehouse.id == warehouse_id).first()
+    if user and wh and partner.is_partner_of(user, wh):
+        return True
     if not user or not (user.role == UserRole.SUPERADMIN or (user.role == UserRole.WAREHOUSE_INCHARGE and warehouse_id in _site_ids(db, user))):
         raise HTTPException(status_code=403, detail="Only the in-charge of this warehouse or an admin can print these stickers.")
+    return bool(wh and partner.sees_private(user, wh))
 
 
 class PlaceLinkIn(BaseModel):
@@ -382,12 +391,12 @@ class PlaceLinkIn(BaseModel):
 def place_stickers_link(warehouse_id: int, payload: PlaceLinkIn, request: Request,
                         user: Optional[User] = Depends(get_current_user), db: Session = Depends(get_db)):
     from urllib.parse import urlencode
-    _place_access(db, warehouse_id, user)
+    private = _place_access(db, warehouse_id, user)
     if payload.size not in SIZES:
         raise HTTPException(status_code=400, detail="size must be a4, r50 or r100.")
-    n = len(_places_for(db, warehouse_id, payload.zone, payload.aisle, payload.bay))
+    n = len(_places_for(db, warehouse_id, payload.zone, payload.aisle, payload.bay, private))
     q = {k: v for k, v in payload.model_dump().items() if v}
-    q["t"] = _sign("places", warehouse_id, 15)
+    q["t"] = _sign("places_all" if private else "places", warehouse_id, 15)
     return {"url": f"{_base(request)}/api/labels/places/{warehouse_id}.pdf?{urlencode(q)}", "stickers": n, "valid_minutes": 15}
 
 
@@ -402,11 +411,12 @@ def place_stickers_pdf(warehouse_id: int, size: str = "a4", zone: Optional[str] 
     from reportlab.pdfbase.pdfmetrics import stringWidth
     from reportlab.pdfgen import canvas
     from backend.services.layout import scan_text
-    if not _token_ok(t, "places", warehouse_id):
-        _place_access(db, warehouse_id, user)
+    private = _token_ok(t, "places_all", warehouse_id)
+    if not private and not _token_ok(t, "places", warehouse_id):
+        private = _place_access(db, warehouse_id, user)
     if size not in SIZES:
         raise HTTPException(status_code=400, detail="size must be a4, r50 or r100.")
-    places = _places_for(db, warehouse_id, zone, aisle, bay)
+    places = _places_for(db, warehouse_id, zone, aisle, bay, bool(private))
     wh = db.query(Warehouse).filter(Warehouse.id == warehouse_id).first()
 
     def draw(c, x, y, w, h, p):

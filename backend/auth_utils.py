@@ -317,6 +317,14 @@ def resolve_warehouses_incharges_map(db: Session, warehouses: list) -> dict:
                     "name": a.incharge.full_name,
                     "phone": a.incharge.phone_number,
                 }
+    # A building run by a partner: the person on site is the partner's own staff, not the KTM-WDC inspector
+    own = [w.id for w in valid if getattr(w, "run_by_partner", False)]
+    if own:
+        for a in (db.query(WarehouseInchargeAssignment).join(User, User.id == WarehouseInchargeAssignment.incharge_id)
+                  .filter(WarehouseInchargeAssignment.warehouse_id.in_(own), WarehouseInchargeAssignment.is_active == True,  # noqa: E712
+                          User.employer_id.isnot(None), User.is_active == True)  # noqa: E712
+                  .order_by(WarehouseInchargeAssignment.id.desc())):
+            out[a.warehouse_id] = {"id": a.incharge.id, "name": a.incharge.full_name, "phone": a.incharge.phone_number}
     return out
 
 

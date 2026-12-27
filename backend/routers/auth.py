@@ -501,6 +501,8 @@ def close_account(db: Session, user: User) -> None:
             d.login_pin = secrets.token_hex(8)
             d.phone_number = f"{tag}-d{d.id}"
             d.profile_photo_url = None
+    if user.role == UserRole.PROPERTY_OWNER:        # a partner's own staff lose access together with the partner
+        db.query(User).filter(User.employer_id == user.id).update({User.is_active: False}, synchronize_session=False)
     user.is_active = False
     user.email = f"{tag}@deleted.ktmwdc.invalid"
     user.phone_number = tag

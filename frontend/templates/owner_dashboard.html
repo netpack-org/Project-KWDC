@@ -76,6 +76,10 @@
           <i data-lucide="plus-circle" class="w-4 h-4"></i> <span data-i18n="nav_register">List New Storage Space</span>
         </button>
 
+        <button type="button" onclick="switchTab('partner')" id="nav-partner" class="hidden w-full px-3 py-2 rounded-lg font-medium transition text-slate-600 text-left">
+          <span class="flex items-center gap-2.5"><i data-lucide="users" class="w-4 h-4"></i> <span>My Staff &amp; Zones</span></span>
+        </button>
+
         <button type="button" onclick="switchTab('leases')" id="nav-leases" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
           <span class="flex items-center gap-2.5"><i data-lucide="calendar" class="w-4 h-4"></i> <span data-i18n="nav_leases">Active Tenant Leases</span></span>
           <span id="badgeLeaseCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
@@ -350,6 +354,9 @@
         </section>
 
         <!-- View 4B: Anonymized Facility Health & Incharge Audit Feed (Privacy Shield) -->
+        <!-- PARTNER: buildings run by the owner's own staff (kwdc_partner.js) -->
+        <section id="view-partner" class="hidden space-y-6"></section>
+
         <section id="view-health" class="hidden space-y-6">
           <div class="flex items-center justify-between">
             <div>
@@ -1325,7 +1332,7 @@
     }
 
     function switchTab(tabId) {
-      ['properties', 'leases', 'payouts', 'maintenance', 'health', 'governance', 'kyc', 'notifications'].forEach(id => {
+      ['properties', 'partner', 'leases', 'payouts', 'maintenance', 'health', 'governance', 'kyc', 'notifications'].forEach(id => {
         const view = document.getElementById('view-' + id);
         const nav = document.getElementById('nav-' + id);
         if (view) view.classList.toggle('hidden', id !== tabId);
@@ -1341,6 +1348,7 @@
       });
       if (window.innerWidth < 1024) toggleDrawer(false);
 
+      if (tabId === 'partner') KPartner.show(document.getElementById('view-partner'));
       if (tabId === 'payouts') loadOwnerPayouts();
       if (tabId === 'maintenance') loadMaintenanceListings();
       if (tabId === 'health') loadOwnerFacilityHealth();
@@ -1867,6 +1875,7 @@
 
         const data = await res.json();
         document.getElementById('badgePropertyCount').textContent = data.length;
+        document.getElementById('nav-partner').classList.toggle('hidden', !data.some(w => w.run_by_partner));
 
         if (data.length === 0) {
           grid.innerHTML = `
@@ -3184,6 +3193,8 @@
       lucide.createIcons();
     });
   </script>
+  <script src="/static/js/kwdc_layout.js?v=20261228d"></script>
+  <script src="/static/js/kwdc_partner.js?v=20261227a"></script>
   <script src="/static/js/kwdc_portal_ui.js?v=20261205b"></script>
   <script src="/static/js/kwdc_notify.js?v=20261206a"></script>
   <script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script>

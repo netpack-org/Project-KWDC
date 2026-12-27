@@ -115,14 +115,21 @@ def _floor_area(wh: Warehouse) -> dict:
     return {"total_sqft": total, "leased_sqft": leased, "percent": round(leased * 100 / total, 1) if total else 0.0}
 
 
-def overview(db: Session, wh: Warehouse) -> dict:
-    """Zones > bays with places / filled / blocked, and the real utilization of the warehouse."""
+def private_zones(db: Session, warehouse_id: int) -> set:
+    """Zone ids that a partner keeps private (services/partner.py)."""
+    return {i for (i,) in db.query(WarehouseZone.id).filter(WarehouseZone.warehouse_id == warehouse_id, WarehouseZone.is_private.is_(True))}
+
+
+def overview(db: Session, wh: Warehouse, private: bool = False) -> dict:
+    """Zones > bays with places / filled / blocked, and the real utilization of the warehouse.
+    `private`: the viewer may see a partner's private zones. They never count in the utilization."""
+    hidden = private_zones(db, wh.id)
     zones = db.query(WarehouseZone).filter(WarehouseZone.warehouse_id == wh.id).order_by(WarehouseZone.code).all()
     from backend.services.lease_units import taken_places
     goods = goods_by_location(db, wh.id)
     taken = taken_places(db, wh.id)
     zmap = {z.id: {"id": z.id, "code": z.code, "name": z.name, "kind": z.kind, "places": 0, "filled": 0, "blocked": 0,
-                   "leased": 0, "bays": {}} for z in zones}
+                   "leased": 0, "is_private": z.id in hidden, "bays": {}} for z in zones if private or z.id not in hidden}
     known = set()
     rows = (db.query(WarehousePlace.id, WarehousePlace.zone_id, WarehousePlace.code, WarehousePlace.bay_code, WarehousePlace.aisle, WarehousePlace.bay,
                      WarehousePlace.max_weight_kg, WarehousePlace.is_blocked)
@@ -130,6 +137,8 @@ def overview(db: Session, wh: Warehouse) -> dict:
             .order_by(WarehousePlace.aisle, WarehousePlace.bay, WarehousePlace.level, WarehousePlace.position).all())
     too_heavy = []
     for pid, zid, code, bay_code, aisle, bay, max_kg, blocked in rows:
+        if zid not in zmap:
+            continue
         z = zmap[zid]
         b = z["bays"].setdefault(bay_code, {"code": bay_code, "aisle": aisle, "bay": bay, "places": 0, "filled": 0,
                                             "blocked": 0, "leased": 0, "units": 0, "loose_units": 0})
@@ -157,7 +166,7 @@ def overview(db: Session, wh: Warehouse) -> dict:
         unplaced += [{"where": loc if loc != key(NOT_PLACED) else NOT_PLACED, **{k: g[k] for k in ("item_id", "item_name", "sku_code", "units")}}
                      for g in lines]
     out_zones = [{**z, "bays": list(z["bays"].values())} for z in zmap.values()]
-    places, filled, blocked, leased = (sum(z[k] for z in out_zones) for k in ("places", "filled", "blocked", "leased"))
+    places, filled, blocked, leased = (sum(z[k] for z in out_zones if not z["is_private"]) for k in ("places", "filled", "blocked", "leased"))
     usable = places - blocked
     pct = round(filled * 100 / usable, 1) if usable else 0.0
     return {
@@ -168,15 +177,16 @@ def overview(db: Session, wh: Warehouse) -> dict:
     }
 
 
-def bay_detail(db: Session, wh: Warehouse, bay_code: str) -> dict:
+def bay_detail(db: Session, wh: Warehouse, bay_code: str, private: bool = False, names_ok: bool = True) -> dict:
+    """`names_ok` False: the client's name is not shown (a property owner never learns who the clients are)."""
     rows = (db.query(WarehousePlace).filter(WarehousePlace.warehouse_id == wh.id, WarehousePlace.bay_code == key(bay_code))
             .order_by(WarehousePlace.level.desc(), WarehousePlace.position).all())
-    if not rows:
+    if not rows or (not private and rows[0].zone_id in private_zones(db, wh.id)):
         raise HTTPException(status_code=404, detail="This bay is not in the layout.")
     from backend.services.lease_units import taken_places
     goods, taken = goods_by_location(db, wh.id), taken_places(db, wh.id)
     ids = {taken[p.id][1] for p in rows if p.id in taken} | {g["client_id"] for p in rows for g in goods.get(p.code, [])} | {g["client_id"] for g in goods.get(key(bay_code), [])}
-    names = {u.id: (u.company_name or u.full_name) for u in db.query(User).filter(User.id.in_(ids or [-1])).all()}
+    names = {u.id: (u.company_name or u.full_name) if names_ok else "KTM-WDC client" for u in db.query(User).filter(User.id.in_(ids or [-1])).all()}
 
     def lines(code):
         return [{**g, "client_name": names.get(g["client_id"], "")} for g in goods.get(code, [])]
@@ -217,6 +227,8 @@ def check_code(db: Session, warehouse_id: int, text: str, client_id: Optional[in
     rows = [p] if p else q.filter(WarehousePlace.bay_code == code).all()
     if not rows:
         raise HTTPException(status_code=400, detail=f"There is no place {code} in this warehouse. Check the sticker on the rack.")
+    if rows[0].zone_id in private_zones(db, warehouse_id):
+        raise HTTPException(status_code=400, detail=f"{code} is in a private zone that is not shared with KTM-WDC. Choose another place.")
     if client_id is not None:
         from backend.services.lease_units import taken_places
         taken = taken_places(db, warehouse_id)

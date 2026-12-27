@@ -2989,6 +2989,19 @@
       renderAdminWarehousesTable();   // shows or hides the Layout button
     }
 
+    async function setWarehousePartner(id, box) {
+      const on = box.checked;
+      if (!confirm(on ? "Let the owner's own staff run this building? The owner can then add staff and keep zones private. KTM-WDC keeps the clients and the billing."
+                      : "KTM-WDC runs this building again? The owner's staff lose access at once.")) { box.checked = !on; return; }
+      const res = await fetch(`/api/admin/warehouses/${id}/partner`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify({ run_by_partner: on }) });
+      const d = await res.json();
+      if (!res.ok) { box.checked = !on; return showToast(formatToastMessage(d.detail), true); }
+      const w = cachedAllAdminWarehouses.find(x => x.id === id);
+      if (w) w.run_by_partner = d.run_by_partner;
+      showToast(d.message);
+      renderAdminWarehousesTable();
+    }
+
     function renderAdminWarehousesTable() {
       const tbody = document.getElementById('allWarehousesTableBody');
       if (!tbody) return;
@@ -3034,7 +3047,9 @@
             </td>
             <td class="px-5 py-3">
               <p class="font-medium text-slate-800">${escapeHtml(w.owner_name)}</p>
-              <p class="text-[11px] text-slate-500">${w.assigned_incharge_name ? 'Inspector: ' + escapeHtml(w.assigned_incharge_name) + (w.assigned_incharge_phone ? ' (' + escapeHtml(w.assigned_incharge_phone) + ')' : '') : 'No Incharge Assigned'}</p>
+              <label class="flex items-center gap-1.5 text-[11px] text-slate-700 my-1"><input type="checkbox" ${w.run_by_partner ? 'checked' : ''} onchange="setWarehousePartner(${w.id}, this)"> Owner's staff run it (partner)</label>
+              ${w.run_by_partner ? `<button type="button" onclick="KPartner.report(${w.id}, cachedAllAdminWarehouses.find(x => x.id === ${w.id}).title)" class="text-[11px] font-bold text-sky-700 underline">Monthly report</button>` : ''}
+              <p class="text-[11px] text-slate-500">${w.assigned_incharge_name ? (w.run_by_partner ? 'On site: ' : 'Inspector: ') + escapeHtml(w.assigned_incharge_name) + (w.assigned_incharge_phone ? ' (' + escapeHtml(w.assigned_incharge_phone) + ')' : '') : 'No Incharge Assigned'}</p>
             </td>
             <td class="px-5 py-3 font-mono">
               <p class="font-bold text-navy">${Number(w.occupied_sqft).toLocaleString('en-IN')} / ${Number(w.total_sqft).toLocaleString('en-IN')} sq ft</p>
@@ -4161,17 +4176,18 @@ Locks physical specs and dispatches contract.`)) return;
             <td class="px-5 py-3">
               <div class="flex items-center gap-2.5">
                 <span class="w-8 h-8 rounded-full bg-indigo-100 text-indigo-700 grid place-items-center font-bold text-xs shrink-0">
-                  ${inc.full_name.slice(0, 2).toUpperCase()}
+                  ${escapeHtml(inc.full_name.slice(0, 2).toUpperCase())}
                 </span>
                 <div>
-                  <p class="font-bold text-navy">${inc.full_name}</p>
+                  <p class="font-bold text-navy">${escapeHtml(inc.full_name)}</p>
+                  ${inc.partner_name ? `<p class="text-[11px] font-bold text-indigo-700">Staff of partner ${escapeHtml(inc.partner_name)}</p>` : ''}
                   <p class="text-[11px] text-slate-400">ID: #INC-${inc.id}</p>
                 </div>
               </div>
             </td>
             <td class="px-5 py-3 text-slate-700">
-              <p class="font-medium">${inc.email}</p>
-              <p class="text-[11px] text-slate-500 font-mono">${inc.phone_number}</p>
+              <p class="font-medium">${escapeHtml(inc.email)}</p>
+              <p class="text-[11px] text-slate-500 font-mono">${escapeHtml(inc.phone_number)}</p>
             </td>
             <td class="px-5 py-3">
               <div class="flex flex-wrap gap-1 max-w-xs">
@@ -4194,7 +4210,7 @@ Locks physical specs and dispatches contract.`)) return;
                 <button onclick="openInchargeWarehouses(${inc.id})" title="Change warehouses" class="px-2 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 text-[11px] font-bold transition inline-flex items-center gap-1">
                   <i data-lucide="building-2" class="w-3.5 h-3.5"></i> Warehouses
                 </button>
-                <button onclick="setInchargePin(${inc.id}, '${escapeHtml(inc.full_name).replace(/'/g, '')}')" title="Set Ops app PIN" class="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 transition">
+                <button onclick="setInchargePin(${inc.id}, '${escapeHtml(inc.full_name.replace(/['\\]/g, ''))}')" title="Set Ops app PIN" class="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 transition">
                   <i data-lucide="key-round" class="w-3.5 h-3.5"></i>
                 </button>
                 <button onclick="toggleInchargeStatus(${inc.id})" title="Toggle Active/Suspended" class="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 transition">
@@ -6333,7 +6349,8 @@ Locks physical specs and dispatches contract.`)) return;
     });
   </script>
   <script src="/static/js/kwdc_stock_flow.js?v=20261224a"></script>
-  <script src="/static/js/kwdc_layout.js?v=20261228c"></script>
+  <script src="/static/js/kwdc_layout.js?v=20261228d"></script>
+  <script src="/static/js/kwdc_partner.js?v=20261227a"></script>
   <script src="/static/js/kwdc_portal_ui.js?v=20261205b"></script>
   <script src="/static/js/kwdc_notify.js?v=20261206a"></script>
   <script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script>

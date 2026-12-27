@@ -624,6 +624,7 @@ def get_my_listings(
             "available_sqft": avail,
             "occupied_sqft": occupied,
             "occupancy_percent": occ_pct,
+            "run_by_partner": bool(w.run_by_partner),
             "places": place_counts.get(w.id),       # racked warehouse: places and bays, leased and free
             "unit_prices": [o for o in ({"unit": u, "price_text": lease_units.unit_price_text(u, lease_units.price(w, u))}
                                         for u in ("PLACE", "BAY", "BUILDING") if w.uses_bays and lease_units.price(w, u) > 0)],

@@ -69,7 +69,7 @@ def building_lease(db: Session, warehouse_id: int) -> Optional[WarehouseRequest]
 
 def counts(db: Session, warehouse_ids) -> dict:
     """{warehouse id: {places, places_free, places_leased, bays, bays_free}}, worked out by the database in one go."""
-    out = {i: {"places": 0, "places_free": 0, "places_leased": 0, "bays": 0, "bays_free": 0} for i in warehouse_ids}
+    out = {i: {"places": 0, "places_free": 0, "places_leased": 0, "bays": 0, "bays_free": 0, "private": 0} for i in warehouse_ids}
     if not out:
         return out
     ids = list(out)
@@ -81,12 +81,15 @@ def counts(db: Session, warehouse_ids) -> dict:
         WarehouseRequest.warehouse_id.in_(ids), ALIVE).subquery()
     leased = case((alive.c.id.isnot(None), 1), else_=0)
     free = case((and_(alive.c.id.is_(None), goods.c.loc.is_(None), WarehousePlace.is_blocked.isnot(True)), 1), else_=0)
+    for wid, n in db.query(WarehouseZone.warehouse_id, func.count(WarehouseZone.id)).filter(
+            WarehouseZone.warehouse_id.in_(ids), WarehouseZone.is_private.is_(True)).group_by(WarehouseZone.warehouse_id):
+        out[wid]["private"] = int(n)         # a partner's private zones: never offered, and then not the whole building either
     rows = (db.query(WarehousePlace.warehouse_id, WarehouseZone.kind, WarehousePlace.bay_code, func.count(WarehousePlace.id),
                      func.sum(free), func.sum(leased))
             .join(WarehouseZone, WarehouseZone.id == WarehousePlace.zone_id)
             .outerjoin(alive, and_(alive.c.id == WarehousePlace.booking_id, alive.c.wid == WarehousePlace.warehouse_id))
             .outerjoin(goods, and_(goods.c.wid == WarehousePlace.warehouse_id, goods.c.loc == WarehousePlace.code))
-            .filter(WarehousePlace.warehouse_id.in_(ids))
+            .filter(WarehousePlace.warehouse_id.in_(ids), WarehouseZone.is_private.isnot(True))
             .group_by(WarehousePlace.warehouse_id, WarehouseZone.kind, WarehousePlace.bay_code).all())
     for wid, kind, _bay, n, n_free, n_leased in rows:
         c = out[wid]
@@ -103,7 +106,7 @@ def offers(wh: Warehouse, c: Optional[dict], busy: bool = False) -> List[dict]:
     """The ways to lease this racked warehouse now. `busy`: some lease or hold is alive in it (no whole building)."""
     c = c or {"places": 0, "places_free": 0, "places_leased": 0, "bays": 0, "bays_free": 0}
     free = {AREA: area_free(wh), PLACE: c["places_free"], BAY: c["bays_free"],
-            BUILDING: 0 if busy or float(wh.available_sqft or 0) < float(wh.total_sqft or 0) - 1 else 1}
+            BUILDING: 0 if busy or c.get("private") or float(wh.available_sqft or 0) < float(wh.total_sqft or 0) - 1 else 1}
     total = {AREA: float(wh.total_sqft or 0), PLACE: c["places"], BAY: c["bays"], BUILDING: 1}
     out = []
     for u in (LEASE_UNITS if wh.uses_bays else (AREA,)):
@@ -152,7 +155,7 @@ def _free_places(db: Session, wh: Warehouse, client_id: int):
     taken = taken_places(db, wh.id)
     rows = (db.query(WarehousePlace.id, WarehousePlace.code, WarehousePlace.bay_code, WarehousePlace.is_blocked, WarehouseZone.kind)
             .join(WarehouseZone, WarehouseZone.id == WarehousePlace.zone_id)
-            .filter(WarehousePlace.warehouse_id == wh.id)
+            .filter(WarehousePlace.warehouse_id == wh.id, WarehouseZone.is_private.isnot(True))
             .order_by(WarehouseZone.code, WarehousePlace.aisle, WarehousePlace.bay, WarehousePlace.level, WarehousePlace.position).all())
     per_bay = Counter(r.bay_code for r in rows)
     free = [r for r in rows if not r.is_blocked and r.id not in taken and r.code not in others and r.bay_code not in others]
@@ -191,6 +194,8 @@ def quote(db: Session, wh: Warehouse, unit: Optional[str], count: Optional[int],
             raise HTTPException(status_code=400, detail=f"Requested space exceeds available capacity of {free:,.2f} sq ft.")
         return {"unit": unit, "count": None, "sqft": sqft, "quantity": sqft, "rate": rate, "place_ids": []}
     if unit == BUILDING:
+        if layout.private_zones(db, wh.id):
+            raise HTTPException(status_code=400, detail="The owner uses part of this building, so the whole building cannot be leased.")
         if busy_warehouses(db, [wh.id]) or float(wh.available_sqft or 0) < float(wh.total_sqft or 0) - 1:
             raise HTTPException(status_code=400, detail="Part of this building is leased already, so the whole building is not free.")
         if any(g["client_id"] != client_id for lines in layout.goods_by_location(db, wh.id).values() for g in lines):

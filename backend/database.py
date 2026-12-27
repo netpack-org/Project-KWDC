@@ -146,6 +146,11 @@ def ensure_db_schema_extensions():
             add_col_if_missing(tbl, "lease_unit", "VARCHAR(10) DEFAULT 'AREA'")
             add_col_if_missing(tbl, "unit_count", "INTEGER")
         add_col_if_missing("warehouse_places", "booking_id", "INTEGER")
+        # Partner warehouses (2026-12-27)
+        _no = "BOOLEAN DEFAULT 0" if is_sqlite else "BOOLEAN DEFAULT FALSE"
+        add_col_if_missing("warehouses", "run_by_partner", _no)
+        add_col_if_missing("warehouse_zones", "is_private", _no)
+        add_col_if_missing("users", "employer_id", "INTEGER")
 
         add_col_if_missing("heavy_equipments", "registration_no", "VARCHAR(100)")
         add_col_if_missing("heavy_equipments", "hourly_rate_npr", "FLOAT DEFAULT 1500.0")

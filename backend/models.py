@@ -141,6 +141,8 @@ class User(Base):
     # Admin officials: a SUPERADMIN with a job (LEASING / OPERATIONS / FINANCE) may change only that job's things.
     # None = the full Super Admin. See backend/services/official_scope.py.
     admin_scope = Column(String(20), nullable=True)
+    # A partner's own warehouse staff: the property owner they work for (services/partner.py). None = KTM-WDC's staff.
+    employer_id = Column(Integer, nullable=True, index=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     # Relationships
@@ -234,6 +236,7 @@ class Warehouse(Base):
     price_per_bay = Column(Float, nullable=True)
     price_whole_building = Column(Float, nullable=True)
     rack_area_sqft = Column(Float, nullable=True)
+    run_by_partner = Column(Boolean, default=False)   # the owner's own staff run the building (services/partner.py)
     
     # Location
     province = Column(String(100), default="Bagmati")
@@ -1565,6 +1568,7 @@ class WarehouseZone(Base):
     code = Column(String(3), nullable=False)
     name = Column(String(80), nullable=True)
     kind = Column(String(10), nullable=False, default="RACK")
+    is_private = Column(Boolean, nullable=False, default=False)   # a partner's zone that is not shared with KTM-WDC
     created_at = Column(DateTime, default=datetime.utcnow)
 
 

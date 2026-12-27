@@ -11,7 +11,7 @@
   const inp = 'w-full px-3 py-2 rounded-lg border border-slate-300 focus:border-orange-500 outline-none text-sm';
   const btn = 'px-3 py-2 rounded-lg text-xs font-bold transition';
   const NOT_PLACED = 'Not placed yet';
-  let wid = null, box = null, data = null, stopCamera = null;
+  let wid = null, box = null, data = null, stopCamera = null, onClose = null;
 
   async function api(method, url, body) {
     const t = localStorage.getItem('kwdc_token') || sessionStorage.getItem('kwdc_token');
@@ -36,10 +36,11 @@
   const on = (sel, fn, ev = 'click') => body().querySelectorAll(sel).forEach((el) => el.addEventListener(ev, () => run(el, () => fn(el))));
 
   const toasts = (z) => { const t = document.getElementById('toastContainer'); if (t) t.style.zIndex = z; };   // messages stay on top
-  function close() { stopCamera?.(); if (box) { box.remove(); box = null; toasts(''); } }
+  function close() { stopCamera?.(); if (box) { box.remove(); box = null; toasts(''); } const f = onClose; onClose = null; f?.(); }
 
-  function open(warehouseId) {
+  function open(warehouseId, whenClosed) {
     close();
+    onClose = whenClosed || null;
     wid = warehouseId;
     box = document.createElement('div');
     box.className = 'fixed inset-0 z-[60] bg-slate-900/60 overflow-y-auto p-2 sm:p-6';
@@ -69,7 +70,7 @@
     try { data = await api('GET', base()); } catch (e) { if (box) body().innerHTML = `<p class="text-red-600">${esc(e.message)}</p>`; return; }
     if (!box) return;
     box.querySelector('[data-title]').textContent = `Layout & map: ${data.title}`;
-    box.querySelector('[data-tabs]').hidden = !data.has_layout;
+    box.querySelector('[data-tabs]').hidden = !data.has_layout || data.owner_view;      // a partner sees the map; the goods are moved by staff
     tab('map');
     render();
   }
@@ -91,7 +92,7 @@
     z.bays.forEach((b) => { const k = b.aisle || 0; if (!rows.has(k)) rows.set(k, []); rows.get(k).push(b); });
     return `<section class="border border-slate-200 rounded-xl p-4 mb-3">
       <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-        <div><b class="text-slate-900">Zone ${esc(z.code)}${z.name ? ` – ${esc(z.name)}` : ''}</b>
+        <div><b class="text-slate-900">Zone ${esc(z.code)}${z.name ? ` – ${esc(z.name)}` : ''}</b>${data.run_by_partner ? ` <span class="px-2 py-0.5 rounded text-[11px] font-bold border ${z.is_private ? 'bg-slate-100 text-slate-700 border-slate-300' : 'bg-emerald-50 text-emerald-800 border-emerald-200'}">${z.is_private ? 'Private' : 'Shared'}</span>` : ''}
           <span class="text-xs text-slate-500 ml-1">${z.kind === 'FLOOR' ? 'floor area' : 'racks'} · ${n(z.filled)} of ${n(z.places)} places filled${z.leased ? ` · ${n(z.leased)} leased` : ''}${z.blocked ? ` · ${n(z.blocked)} blocked` : ''}</span></div>
         <button type="button" data-delzone="${z.id}" data-code="${esc(z.code)}" class="${btn} text-red-700 hover:bg-red-50">Remove zone</button></div>
       ${[...rows].map(([a, bays]) => `${a ? `<p class="text-[11px] font-bold text-slate-500 mb-1">Aisle ${a}</p>` : ''}<div class="flex flex-wrap gap-1.5 mb-3">${bays.map(tile).join('')}</div>`).join('') || '<p class="text-xs text-slate-500">No places in this zone.</p>'}
@@ -113,7 +114,7 @@
         ${data.too_heavy.length ? `<p class="p-3 mb-3 rounded-xl bg-red-50 text-red-800">Too heavy for the rack: <b>${data.too_heavy.map(esc).join(', ')}</b>. Move some goods.</p>` : ''}
         ${data.without_place.length ? `<div class="p-3 mb-3 rounded-xl bg-orange-50 border border-orange-200"><b class="text-orange-900">Goods without a place</b>
           ${data.without_place.map((g, i) => `<div class="flex flex-wrap items-center justify-between gap-2 py-1.5 border-t border-orange-100 mt-1"><span>${esc(g.item_name)} <span class="text-xs text-slate-500">${esc(g.sku_code)} · ${n(g.units)} units${g.where !== NOT_PLACED ? ` · was "${esc(g.where)}"` : ''}</span></span>
-            <button type="button" data-put="${i}" class="${btn} bg-slate-900 text-white hover:bg-slate-700">Put in a place</button></div>`).join('')}</div>` : ''}
+            ${data.owner_view ? '' : `<button type="button" data-put="${i}" class="${btn} bg-slate-900 text-white hover:bg-slate-700">Put in a place</button>`}</div>`).join('')}</div>` : ''}
         <div class="flex flex-wrap items-end gap-2 mb-4 p-3 rounded-xl bg-slate-50 border border-slate-200">
           <div class="grow min-w-[9rem]"><label class="block text-xs font-bold text-slate-600 mb-1" for="klZone">Print rack stickers for</label><select id="klZone" class="${inp}">${data.zones.flatMap((z) => [`<option value="${esc(z.code)}|">Zone ${esc(z.code)} (${n(z.places)})</option>`,
             ...[...new Set(z.bays.map((b) => b.aisle).filter(Boolean))].map((a) => `<option value="${esc(z.code)}|${a}">Zone ${esc(z.code)}, aisle ${a}</option>`)]).join('')}</select></div>
@@ -132,6 +133,7 @@
           ${field('levels', 'Levels high (ground = 1)', 4, 'number', 'rack')}${field('positions', 'Pallets side by side', 2, 'number', 'rack')}${field('spots', 'How many floor spots', 20, 'number', 'floor')}
         </div>
         <p data-preview class="text-xs text-slate-600 my-3"></p>
+        ${data.run_by_partner ? '<p class="text-xs text-slate-600 mb-3">A new zone made by the partner is private until the partner shares it with KTM-WDC.</p>' : ''}
         <button type="submit" class="${btn} bg-orange-600 hover:bg-orange-700 text-white">Add places</button></form>`;
     wireForm();
     on('[data-bay]', (el) => showBay(el.dataset.bay));
@@ -182,7 +184,7 @@
     const levels = [...new Set(d.places.map((p) => p.level))];
     const all = [...d.loose.map((g) => ({ ...g, from: d.bay })), ...d.places.flatMap((p) => p.goods.map((g) => ({ ...g, from: p.code })))];
     const goods = (g, from) => { const i = all.findIndex((x) => x.item_id === g.item_id && x.from === from);
-      return `<div class="mt-1.5 pt-1.5 border-t border-slate-200"><b>${esc(g.item_name)}</b> · ${n(g.units)} units<div class="text-[11px] text-slate-500">${esc(g.client_name)}${g.weight_kg ? ` · ${n(g.weight_kg)} kg` : ''}</div><button type="button" data-move="${i}" class="text-[11px] font-bold text-sky-700 underline">Move</button></div>`; };
+      return `<div class="mt-1.5 pt-1.5 border-t border-slate-200"><b>${esc(g.item_name)}</b> · ${n(g.units)} units<div class="text-[11px] text-slate-500">${esc(g.client_name)}${g.weight_kg ? ` · ${n(g.weight_kg)} kg` : ''}</div>${data.owner_view ? '' : `<button type="button" data-move="${i}" class="text-[11px] font-bold text-sky-700 underline">Move</button>`}</div>`; };
     body().innerHTML = `
       <div class="flex flex-wrap items-center justify-between gap-2 mb-3"><button type="button" data-back class="${btn} bg-slate-100 hover:bg-slate-200 text-slate-900">&larr; Back to the map</button>
         <b class="font-mono text-lg">${esc(d.bay)}</b><button type="button" data-print class="${btn} bg-slate-900 text-white hover:bg-slate-700">Print stickers</button></div>

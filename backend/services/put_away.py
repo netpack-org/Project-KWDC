@@ -56,6 +56,7 @@ class Site:
                        .filter(WarehousePlace.warehouse_id == wh.id)
                        .order_by(WarehouseZone.code, WarehousePlace.aisle, WarehousePlace.bay, WarehousePlace.level, WarehousePlace.position).all())
         self.by_code = {p.code: p for p in self.places}
+        self.private = layout.private_zones(db, wh.id)
         self.goods = layout.goods_by_location(db, wh.id)
         self.taken = lease_units.taken_places(db, wh.id)
         self.own = defaultdict(set)
@@ -85,6 +86,8 @@ class Site:
 
     def refusal(self, p: WarehousePlace, load: Load) -> Optional[str]:
         """Why this load may not go to this place (None = it may)."""
+        if p.zone_id in self.private:
+            return f"{p.code} is in a private zone that is not shared with KTM-WDC. Choose another place."
         if p.is_blocked:
             return f"{p.code} is blocked{f' ({p.note})' if p.note else ''}. Choose another place."
         lease = self.taken.get(p.id)

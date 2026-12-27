@@ -36,7 +36,7 @@ from backend.services.notification_sla_service import (
     create_client_notification, try_activate_booking_option_a, sweep_expired_sla_and_gate_passes
 )
 from backend.auth_utils import require_user, require_roles, get_password_hash, resolve_warehouse_incharge, resolve_warehouses_incharges_map, validate_login_pin
-from backend.services import lease_units
+from backend.services import lease_units, partner
 from backend.services.sms_service import get_sms_provider_mode
 from backend.services.contract_service import generate_master_lease_contract
 from backend.services.email_service import send_contract_approval_email, send_otp_email
@@ -318,6 +318,7 @@ def get_all_admin_warehouses(
             "client_rate_per_sqft": client_rate,
             "uses_bays": w.uses_bays,
             "places": place_counts.get(w.id),
+            "run_by_partner": bool(w.run_by_partner),
             "price_per_place": w.price_per_place,
             "price_per_bay": w.price_per_bay,
             "price_whole_building": w.price_whole_building,
@@ -356,6 +357,8 @@ def assign_incharge_for_inspection(
     ).first()
     if not inc:
         raise HTTPException(status_code=404, detail="Warehouse Incharge staff member not found.")
+    if inc.employer_id:
+        raise HTTPException(status_code=400, detail=f"{inc.full_name} is a partner's own staff. The inspection must be done by a KTM-WDC in-charge.")
 
     existing = db.query(WarehouseInchargeAssignment).filter(
         WarehouseInchargeAssignment.warehouse_id == wh.id,
@@ -857,6 +860,7 @@ def get_all_incharges(
     along with their assigned facility names and operational activity metrics.
     """
     incharges = db.query(User).filter(User.role == UserRole.WAREHOUSE_INCHARGE).order_by(User.created_at.desc()).all()
+    bosses = {u.id: (u.company_name or u.full_name) for u in db.query(User).filter(User.id.in_({i.employer_id for i in incharges if i.employer_id} or [-1]))}
     results = []
     for inc in incharges:
         rows = (db.query(WarehouseInchargeAssignment)
@@ -884,6 +888,7 @@ def get_all_incharges(
             "assigned_warehouse_id": assigned_warehouse_id,
             "assigned_warehouse_title": assigned_warehouse_title,
             "warehouses": sites,
+            "partner_name": bosses.get(inc.employer_id),       # a partner's own staff, not KTM-WDC's
             "assigned_date": assigned_date,
             "logs_count": logs_count,
             "created_at": inc.created_at.strftime("%Y-%m-%d %H:%M")
@@ -1114,6 +1119,7 @@ def set_incharge_warehouses(
             if not db.query(Warehouse.id).filter(Warehouse.id == wid).first():
                 raise HTTPException(status_code=404, detail=f"Warehouse #{wid} not found.")
             wanted.append(wid)
+    partner.refuse_other_sites(inc, db.query(Warehouse).filter(Warehouse.id.in_(wanted or [-1])).all())
     active = db.query(WarehouseInchargeAssignment).filter(
         WarehouseInchargeAssignment.incharge_id == inc.id, WarehouseInchargeAssignment.is_active == True).all()
     have = set()
@@ -1145,6 +1151,7 @@ def reassign_incharge_facility(
     if not warehouse:
         raise HTTPException(status_code=404, detail="Selected warehouse facility not found.")
 
+    partner.refuse_other_sites(inc, [warehouse])
     # Older call: ADD this warehouse; the in-charge keeps their other warehouses (one in-charge, many warehouses).
     # To take warehouses off, use PUT /incharges/{id}/warehouses.
     if not db.query(WarehouseInchargeAssignment).filter(

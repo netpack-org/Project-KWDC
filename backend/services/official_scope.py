@@ -27,7 +27,7 @@ _WRITES = {
         ("POST", rf"/api/admin/bookings/{_P}/(assign-warehouse|activate|reject|contact-client|start-renewal)"),
     ],
     "OPERATIONS": [   # warehouses, inspections, in-charges and guards; KYC and vehicle checks; trucks
-        ("POST", rf"/api/admin/warehouses/{_P}/(assign-incharge|set-tariff|space-type|approve|review|audit)"),
+        ("POST", rf"/api/admin/warehouses/{_P}/(assign-incharge|set-tariff|space-type|partner|approve|review|audit)"),
         ("PUT", rf"/api/admin/warehouses/{_P}/admin-override"),
         ("POST|PUT", r"/api/admin/incharges(/.*)?"),
         ("POST", rf"/api/admin/incharge-logs/{_P}/feedback"),
