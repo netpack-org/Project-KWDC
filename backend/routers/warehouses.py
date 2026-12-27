@@ -152,9 +152,10 @@ def normalize_space_type(val) -> SpaceType:
         "COMMERCIAL_SHUTTER": SpaceType.COMMERCIAL_SHUTTER,
         "COVERED_GODOWN": SpaceType.COVERED_GODOWN,
         "WALLED_LAND_PLOT": SpaceType.WALLED_LAND_PLOT,
+        "RACKED_WAREHOUSE": SpaceType.RACKED_WAREHOUSE,
+        "COLD_STORAGE": SpaceType.COLD_STORAGE,
+        "BONDED_WAREHOUSE": SpaceType.BONDED_WAREHOUSE,
         "DRY_STORAGE": SpaceType.COVERED_GODOWN,
-        "COLD_STORAGE": SpaceType.COVERED_GODOWN,
-        "BONDED_WAREHOUSE": SpaceType.COVERED_GODOWN,
         "HEAVY_INDUSTRIAL": SpaceType.COVERED_GODOWN,
         "OPEN_YARD": SpaceType.WALLED_LAND_PLOT
     }
@@ -172,6 +173,7 @@ def normalize_area_unit(val) -> AreaUnit:
         return AreaUnit.SQFT
 
 DEFAULT_RATE_GUIDANCE = {
+    "RACKED_WAREHOUSE": {"min": 32.0, "max": 55.0, "label": "Racked Warehouse (bays & racks)"},  # same as a godown until admin sets it
     "COVERED_GODOWN": {"min": 32.0, "max": 55.0, "label": "Covered Industrial Godown"},
     "COLD_STORAGE": {"min": 75.0, "max": 135.0, "label": "Cold Storage / Reefer"},
     "WALLED_LAND_PLOT": {"min": 12.0, "max": 28.0, "label": "Walled Open Yard"},
@@ -213,6 +215,13 @@ def get_rate_guidance_ranges(db: Session) -> dict:
     return ranges
 
 
+@router.get("/space-types")
+def list_space_types():
+    """The one list of warehouse types. Only the racked type has bays and racks."""
+    from backend.services.space_types import as_json
+    return as_json()
+
+
 @router.get("/rate-guidance")
 def get_owner_rate_guidance(
     space_type: str = "COVERED_GODOWN",
@@ -226,7 +235,8 @@ def get_owner_rate_guidance(
     """
     stype = normalize_space_type(space_type).name
     ranges = get_rate_guidance_ranges(db)
-    cfg_band = ranges.get(stype, ranges["OTHER"])
+    from backend.services.space_types import GUIDANCE_KEY
+    cfg_band = ranges.get(GUIDANCE_KEY.get(stype, stype), ranges["OTHER"])
 
     market_q = db.query(Warehouse).filter(
         Warehouse.is_approved == True,
@@ -323,7 +333,7 @@ def list_warehouse_space(
         has_three_phase_power=payload.has_three_phase_power,
         has_forklift_ramp=payload.has_forklift_ramp,
         has_cctv=payload.has_cctv,
-        has_cold_storage=payload.has_cold_storage,
+        has_cold_storage=bool(payload.has_cold_storage or stype == SpaceType.COLD_STORAGE),
         temp_min_c=payload.temp_min_c,
         temp_max_c=payload.temp_max_c,
         amenities_json=json.dumps(payload.amenities) if payload.amenities else None,
@@ -408,7 +418,7 @@ def edit_warehouse_space(
     # If still pending review, allow edits
     normalized_sqft = to_sqft(payload.input_value, payload.input_unit.value, payload.ceiling_height_ft)
     warehouse.title = payload.title
-    warehouse.space_type = payload.space_type
+    warehouse.space_type = normalize_space_type(payload.space_type)
     warehouse.total_sqft = normalized_sqft
     warehouse.available_sqft = normalized_sqft
     warehouse.clear_ceiling_height_ft = payload.ceiling_height_ft
@@ -422,7 +432,7 @@ def edit_warehouse_space(
     warehouse.has_three_phase_power = payload.has_three_phase_power
     warehouse.has_forklift_ramp = payload.has_forklift_ramp
     warehouse.has_cctv = payload.has_cctv
-    warehouse.has_cold_storage = payload.has_cold_storage
+    warehouse.has_cold_storage = bool(payload.has_cold_storage or warehouse.space_type == SpaceType.COLD_STORAGE)
     
     db.commit()
     return {"message": "Pending listing updated successfully."}
@@ -705,7 +715,10 @@ def get_public_catalog(
 
     if space_type and space_type.upper() != "ALL":
         stype = normalize_space_type(space_type)
-        query = query.filter(Warehouse.space_type == stype)
+        if stype == SpaceType.COLD_STORAGE:   # older cold stores were saved as a godown with a cold room
+            query = query.filter((Warehouse.space_type == stype) | (Warehouse.has_cold_storage == True))
+        else:
+            query = query.filter(Warehouse.space_type == stype)
     if min_sqft:
         query = query.filter(Warehouse.available_sqft >= min_sqft)
     if max_sqft:
@@ -1409,14 +1422,14 @@ def get_client_stored_inventory(
             "days_remaining": days_left,
             "is_expired": is_expired,
             "is_gate_frozen": bool(b.is_gate_frozen),
+            "uses_bays": bool(b.warehouse and b.warehouse.uses_bays),
         })
 
-    total_leased_sqft = sum(b.allocated_billed_sqft for b in bookings)
+    total_leased_sqft = sum(b.allocated_billed_sqft for b in bookings
+                            if b.status in (BookingStatus.ACTIVE_LEASED, BookingStatus.APPROVED_CONTRACT_DISPATCHED))
     total_units = sum(int(i.total_quantity or 0) for i in items)
     total_reserved = sum(int(getattr(i, "reserved_quantity", 0) or 0) for i in items)
     total_dispatched = sum(int(getattr(i, "dispatched_quantity", 0) or 0) for i in items)
-    est_occupied_sqft = min(total_leased_sqft, round((total_units + total_reserved) * 8.5, 1)) if total_leased_sqft > 0 else 0.0
-    utilization_pct = round((est_occupied_sqft / total_leased_sqft) * 100, 1) if total_leased_sqft > 0 else 0.0
 
     ledger = []
     from backend.services.insurance_cover import item_cover
@@ -1439,14 +1452,14 @@ def get_client_stored_inventory(
                 "qr_hash": u.qr_code_hash,
                 "weight_kg": u.gross_weight_kg,
                 "status": u.status,
-                "bay_location": u.bay_rack_location
+                "bay_location": u.place
             }
             for u in db.query(InventoryUnit).filter(InventoryUnit.stock_item_id == item.id).order_by(InventoryUnit.id.asc()).limit(10).all()
         ]
         avail = int(item.total_quantity or 0)
         resv = int(getattr(item, "reserved_quantity", 0) or 0)
         disp = int(getattr(item, "dispatched_quantity", 0) or 0)
-        alloc_scope = getattr(item, "allocation_scope", None) or ("WHOLE_SPACE" if (getattr(item, "bay_rack_location", "") == "WHOLE_SPACE") else "BAY_RACK")
+        alloc_scope = "BAY_RACK" if item.in_bays else "WHOLE_SPACE"
         ledger.append({
             "id": item.id,
             "booking_id": getattr(item, "booking_id", None),
@@ -1465,9 +1478,10 @@ def get_client_stored_inventory(
             "dispatched_quantity": disp,
             "verification_status": getattr(item, "verification_status", "PENDING_DOCK_VERIFICATION"),
             "allocation_scope": alloc_scope,
-            "bay_code": getattr(item, "bay_code", None),
-            "rack_code": getattr(item, "rack_code", None),
-            "bay_rack_location": "Whole Leased Space" if alloc_scope == "WHOLE_SPACE" else (getattr(item, "bay_rack_location", "Zone A / Bay-1")),
+            "uses_bays": item.in_bays,
+            "bay_code": item.bay_code if item.in_bays else None,
+            "rack_code": item.rack_code if item.in_bays else None,
+            "bay_rack_location": item.place,
             "packing_list_doc_url": getattr(item, "packing_list_doc_url", None),
             "inward_date": item.inward_date.strftime("%Y-%m-%d") if item.inward_date else "Today",
             "is_locked": lock_info["is_locked"],
@@ -1511,8 +1525,6 @@ def get_client_stored_inventory(
     return {
         "summary": {
             "total_leased_sqft": total_leased_sqft,
-            "estimated_occupied_sqft": est_occupied_sqft,
-            "utilization_percent": utilization_pct,
             "total_skus": len(ledger),
             "total_stored_units": total_units,
             "total_reserved_units": total_reserved,
@@ -1561,9 +1573,13 @@ def log_client_inventory_stock(
                 detail=f"Lease #{linked_booking.id} expired on {linked_booking.lease_end_date.strftime('%Y-%m-%d')}. Renew/extend your lease before adding new inward stock."
             )
 
+    from backend.services.space_types import NOT_PLACED
+    wh_row = db.query(Warehouse).filter(Warehouse.id == payload.warehouse_id).first()
     scope = (payload.allocation_scope or "BAY_RACK").upper()
     if scope not in ("WHOLE_SPACE", "BAY_RACK"):
         scope = "BAY_RACK"
+    if not (wh_row and wh_row.uses_bays):   # only a racked warehouse has bays and racks
+        scope = "WHOLE_SPACE"
 
     if scope == "WHOLE_SPACE":
         bay_c = None
@@ -1575,7 +1591,7 @@ def log_client_inventory_stock(
         if bay_c or rack_c:
             loc_str = " / ".join([p for p in [bay_c, rack_c] if p])
         else:
-            loc_str = payload.bay_rack_location or "Zone A / Bay-1"
+            loc_str = (payload.bay_rack_location or "").strip() or NOT_PLACED
 
     sku = (payload.sku_code or f"SKU-{random.randint(10000, 99999)}").strip().upper()
     existing = db.query(StockItem).filter(StockItem.sku_code == sku).first()
@@ -1644,7 +1660,7 @@ def log_client_inventory_stock(
         movement_type="INWARD_LOGGED",
         quantity_delta=0,
         balance_after=int(item.total_quantity or 0),
-        remarks=f"Client declared {payload.quantity} {item.unit_type.value}(s) coming ({loc_str}); {n_boxes} box QR sticker(s) made. Waiting to be checked in."
+        remarks=f"Client declared {payload.quantity} {item.unit_type.value}(s) coming ({item.place}); {n_boxes} box QR sticker(s) made. Waiting to be checked in."
     ))
     db.commit()
     db.refresh(units[0])
@@ -1711,6 +1727,8 @@ def update_client_inventory_stock(
     scope = (payload.allocation_scope or getattr(item, "allocation_scope", "BAY_RACK") or "BAY_RACK").upper()
     if scope not in ("WHOLE_SPACE", "BAY_RACK"):
         scope = "BAY_RACK"
+    if not (item.warehouse and item.warehouse.uses_bays):
+        scope = "WHOLE_SPACE"
     item.allocation_scope = scope
     if scope == "WHOLE_SPACE":
         item.bay_code = None
@@ -1724,7 +1742,7 @@ def update_client_inventory_stock(
         if item.bay_code or item.rack_code:
             item.bay_rack_location = " / ".join([p for p in [item.bay_code, item.rack_code] if p])
         elif payload.bay_rack_location is not None:
-            item.bay_rack_location = payload.bay_rack_location.strip() or "Zone A / Bay-1"
+            item.bay_rack_location = payload.bay_rack_location.strip() or "Not placed yet"
 
     from backend.services.stock_rules import set_expected
     if payload.quantity is not None:
@@ -1747,7 +1765,7 @@ def update_client_inventory_stock(
         movement_type="STOCK_EDITED",
         quantity_delta=0,
         balance_after=new_qty,
-        remarks=f"Client updated stock entry '{item.item_name}' ({item.bay_rack_location})."
+        remarks=f"Client updated stock entry '{item.item_name}' ({item.place})."
     ))
     db.commit()
     return {"message": f"Stock entry {item.sku_code} updated.", "stock_item_id": item.id}
@@ -1802,8 +1820,8 @@ def get_stock_qr_labels(
     ins = ins_q.order_by(StockInsurancePolicy.id.desc()).first()
     lock_info = _get_stock_lock_info(db, item)
 
-    alloc_scope = getattr(item, "allocation_scope", "BAY_RACK") or "BAY_RACK"
-    display_loc = "Whole Leased Space" if alloc_scope == "WHOLE_SPACE" else (item.bay_rack_location or "Zone A / Bay-1")
+    alloc_scope = "BAY_RACK" if item.in_bays else "WHOLE_SPACE"
+    display_loc = item.place
     is_master_batch = False
     unit_total_display = max(1, n_boxes_total)
     base_url = str(request.base_url).rstrip("/")
@@ -1920,8 +1938,8 @@ def inspect_stock_qr_unit(
         ins = ins_q.order_by(StockInsurancePolicy.id.desc()).first()
 
     lock_info = _get_stock_lock_info(db, item) if item else {"is_locked": False, "pass_token": None, "pass_status": None}
-    alloc_scope = getattr(item, "allocation_scope", "BAY_RACK") if item else "BAY_RACK"
-    display_loc = "Whole Leased Space" if alloc_scope == "WHOLE_SPACE" else (unit.bay_rack_location or (item.bay_rack_location if item else "Zone A"))
+    alloc_scope = "BAY_RACK" if (item and item.in_bays) else "WHOLE_SPACE"
+    display_loc = unit.place
     wh_title = wh.title if wh else (f"Warehouse #{item.warehouse_id}" if item else "KTM-WDC Facility")
     client_name = client_obj.full_name if client_obj else "Verified Commercial Client"
 
@@ -1957,6 +1975,7 @@ def inspect_stock_qr_unit(
         "weight_kg": float(unit.gross_weight_kg or 25.0),
         "bay_location": display_loc,
         "allocation_scope": alloc_scope,
+        "uses_bays": bool(item and item.warehouse and item.warehouse.uses_bays),
         "stock_item_id": item.id if item else None,
         "sku_code": item.sku_code if item else "-",
         "item_name": item.item_name if item else "-",

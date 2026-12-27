@@ -727,17 +727,15 @@
         <div>
           <label class="block text-xs font-bold text-navy mb-1" data-i18n="label_space_type">Space Classification *</label>
           <select id="propSpaceType" required onchange="handleSpaceTypeChange()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-navy/20 bg-white">
-            <option value="dry_storage">Dry Storage (सामान्य सुख्खा भण्डारण)</option>
-            <option value="cold_storage">Cold Storage (शीत भण्डार / २°-८°C)</option>
-            <option value="bonded_warehouse">Bonded Warehouse (भन्सार बन्डेड)</option>
-            <option value="heavy_industrial">Heavy Industrial (भारी औद्योगिक)</option>
-            <option value="open_yard">Open Yard Storage (खुल्ला यार्ड)</option>
-            <option value="OTHER">Other Classification (अन्य प्रकार - खुलाउनुहोस्)...</option>
+            <option value="RACKED_WAREHOUSE">Racked Warehouse (bays &amp; racks) (र्‍याक भएको गोदाम)</option>
+            <option value="COVERED_GODOWN" selected>Covered Godown (ढाकिएको गोदाम)</option>
+            <option value="COLD_STORAGE">Cold Storage (शीत भण्डार)</option>
+            <option value="BONDED_WAREHOUSE">Bonded Warehouse (भन्सार बन्डेड गोदाम)</option>
+            <option value="COMMERCIAL_SHUTTER">Commercial Shutter (व्यापारिक सटर)</option>
+            <option value="RESIDENTIAL_BASEMENT">Residential Basement (घरको बेसमेन्ट)</option>
+            <option value="WALLED_LAND_PLOT">Open / Walled Plot (खुला / पर्खाल लगाएको जग्गा)</option>
           </select>
-          <div id="propSpaceTypeOtherCol" class="hidden mt-2">
-            <label class="block text-[11px] font-bold text-navy mb-1">Specify Space Type / विवरण *</label>
-            <input type="text" id="propSpaceTypeOther" placeholder="e.g. Pharmaceutical Grade Cold Room, Grain Silo, Chemical Yard" class="w-full px-3 py-2 rounded-xl border border-amber-300 bg-amber-50/40 text-xs">
-          </div>
+          <p class="text-[11px] text-slate-500 mt-1">Choose Racked Warehouse only if it has fixed racks with numbered bays.</p>
         </div>
         <div>
           <label class="block text-xs font-bold text-navy mb-1" data-i18n="label_expected_rate">Expected Monthly Rate (Rs./sq ft) *</label>
@@ -1742,16 +1740,11 @@
 
     function handleSpaceTypeChange() {
       const type = document.getElementById('propSpaceType').value;
-      const isYard = (type === 'open_yard');
+      const isYard = (type === 'WALLED_LAND_PLOT');
       const ceilingCol = document.getElementById('ceilingHeightCol');
       const yardCol = document.getElementById('openYardNoteCol');
       const htInput = document.getElementById('propCeilingHeight');
       const volSpan = document.getElementById('previewVolumeSpan');
-      const otherCol = document.getElementById('propSpaceTypeOtherCol');
-
-      if (otherCol) {
-        otherCol.classList.toggle('hidden', type !== 'OTHER');
-      }
 
       if (ceilingCol && yardCol) {
         ceilingCol.classList.toggle('hidden', isYard);
@@ -1814,7 +1807,7 @@
     function convertUnits() {
       const val = parseFloat(document.getElementById('propAreaValue').value) || 0;
       const unit = document.getElementById('propAreaUnit').value;
-      const isYard = (document.getElementById('propSpaceType').value === 'open_yard');
+      const isYard = (document.getElementById('propSpaceType').value === 'WALLED_LAND_PLOT');
       const ht = isYard ? 0 : (parseFloat(document.getElementById('propCeilingHeight').value) || 12);
 
       const factors = {
@@ -2529,8 +2522,8 @@
       const val = parseFloat(document.getElementById('propAreaValue').value) || 0;
       const unit = document.getElementById('propAreaUnit').value;
       const rawType = document.getElementById('propSpaceType').value;
-      const spaceType = (rawType === 'OTHER') ? (document.getElementById('propSpaceTypeOther').value.trim() || 'Covered Godown') : rawType;
-      const isYard = (rawType === 'open_yard');
+      const spaceType = rawType;
+      const isYard = (rawType === 'WALLED_LAND_PLOT');
       const factors = { sqft: 1.0, sqm: 10.7639, aana: 342.25, ropani: 5476.0, kattha: 3645.0, bigha: 72900.0 };
       const total_sqft = Math.round(val * (factors[unit] || 1.0));
       const ceiling_ht = isYard ? 0.0 : (parseFloat(document.getElementById('propCeilingHeight').value) || 12.0);

@@ -411,7 +411,7 @@ def stock_journey(item_id: int, current_user: User = Depends(require_user), db: 
     wh = db.query(Warehouse).filter(Warehouse.id == item.warehouse_id).first()
     return {
         "id": item.id, "sku_code": item.sku_code, "item_name": item.item_name, "warehouse_title": wh.title if wh else "",
-        "bay": item.bay_code or item.bay_rack_location, "qr_mode": getattr(item, "qr_mode", None) or "BOX",
+        "bay": (item.bay_code or item.place) if item.in_bays else item.place, "uses_bays": item.in_bays, "qr_mode": getattr(item, "qr_mode", None) or "BOX",
         "unit_type": item.unit_type.value if hasattr(item.unit_type, "value") else str(item.unit_type),
         "unit_value_npr": item.unit_value_npr, "steps": steps, "at": at, "missing": missing, "damaged": damaged,
         "insurance": unit_cover(db, item), "can_delete": chk["can_delete"], "delete_reason": chk["reason"],

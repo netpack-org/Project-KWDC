@@ -304,7 +304,7 @@ def client_space_map(warehouse_id: int, current_user: User = Depends(require_rol
     wh = db.query(Warehouse).filter(Warehouse.id == warehouse_id).first()
     now = datetime.utcnow()
     bays = {}
-    for b in db.query(WarehouseBay).filter(WarehouseBay.warehouse_id == warehouse_id).all():
+    for b in (db.query(WarehouseBay).filter(WarehouseBay.warehouse_id == warehouse_id).all() if wh and wh.uses_bays else []):
         bays[_bay_key(b.code)] = {"code": b.code, "label": b.label, "capacity_units": b.capacity_units,
                                   "mine": [], "other_units": 0}
     whole_space = []
@@ -315,7 +315,7 @@ def client_space_map(warehouse_id: int, current_user: User = Depends(require_rol
         age = max(0, (now - (s.inward_date or now)).days)
         line = {"item_name": s.item_name, "sku_code": s.sku_code, "quantity": qty,
                 "unit_type": _v(s.unit_type), "age_days": age, "inward_date": _d(s.inward_date)}
-        if (s.allocation_scope or "") == "WHOLE_SPACE":
+        if not s.in_bays:
             if s.client_id == current_user.id:
                 whole_space.append(line)
             continue
@@ -347,7 +347,7 @@ def client_space_map(warehouse_id: int, current_user: User = Depends(require_rol
         "bays": out, "whole_space": whole_space, "units": mine_units,
         "summary": {"mine": sum(1 for b in out if b["state"] == "MINE"), "free": sum(1 for b in out if b["state"] == "FREE"),
                     "old": sum(1 for b in out if b["age_band"] == "OLD")},
-        "has_bays": bool(out),
+        "has_bays": bool(out), "uses_bays": bool(wh and wh.uses_bays),
     }
 
 
@@ -446,7 +446,7 @@ def lookup_code(db: Session, sites: list, code: str) -> dict:
         return {
             "kind": "STOCK_UNIT", "code": unit.qr_code_hash, "serial": unit.serial_or_container_no,
             "item_name": s.item_name, "sku_code": s.sku_code, "client_name": (owner.company_name or owner.full_name) if owner else "",
-            "bay": unit.bay_rack_location, "status": unit.status, "warehouse_id": s.warehouse_id,
+            "bay": unit.place, "uses_bays": s.in_bays, "status": unit.status, "warehouse_id": s.warehouse_id,
             "is_pallet": bool(unit.is_group), "box_index": unit.box_index, "stock_item_id": s.id,
             "is_lot": (getattr(s, "qr_mode", None) or "BOX") == "LOT", "lot_quantity": int(unit.quantity or 1),
             "insurance": _unit_cover_safe(db, s),

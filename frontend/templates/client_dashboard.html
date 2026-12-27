@@ -306,7 +306,10 @@
                 <label class="block text-[10px] font-bold text-slate-500 uppercase mb-1" data-i18n="filter_space_type">Warehouse Type</label>
                 <select id="filterType" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-slate-700 font-medium">
                   <option value="ALL">All Types</option>
+                  <option value="RACKED_WAREHOUSE">Racked Warehouse (bays &amp; racks)</option>
                   <option value="COVERED_GODOWN">Covered Godown</option>
+                  <option value="COLD_STORAGE">Cold Storage</option>
+                  <option value="BONDED_WAREHOUSE">Bonded Warehouse</option>
                   <option value="COMMERCIAL_SHUTTER">Commercial Shutter</option>
                   <option value="RESIDENTIAL_BASEMENT">Residential Basement</option>
                   <option value="WALLED_LAND_PLOT">Open / Walled Plot</option>
@@ -532,14 +535,10 @@
               </div>
             </div>
 
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
               <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
                 <span class="text-[10px] font-mono uppercase text-slate-400 block">Total Leased Area</span>
                 <strong class="text-lg font-black text-navy font-mono" id="invTotalLeasedSqft">0 sq ft</strong>
-              </div>
-              <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
-                <span class="text-[10px] font-mono uppercase text-slate-400 block">Est. Occupied Footprint</span>
-                <strong class="text-lg font-black text-purple-700 font-mono" id="invOccupiedSqft">0 sq ft</strong>
               </div>
               <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
                 <span class="text-[10px] font-mono uppercase text-slate-400 block">Active SKUs</span>
@@ -551,14 +550,7 @@
               </div>
             </div>
 
-            <div class="flex items-center justify-between gap-2 text-xs font-bold text-navy pt-1">
-              <span>Leased Godown Floor Utilization &amp; Active Lease Windows</span>
-              <span class="font-mono text-purple-700" id="invUtilPctLabel">0% Occupied</span>
-            </div>
-            <div class="w-full h-3 bg-purple-200/70 rounded-full overflow-hidden">
-              <div id="invUtilBar" class="h-full bg-purple-600 rounded-full transition-all duration-500" style="width: 0%;"></div>
-            </div>
-
+            <p class="text-xs font-bold text-navy pt-1">Your leases</p>
             <div id="invLeaseWindowsBar" class="grid sm:grid-cols-2 gap-3"></div>
 
             <div class="overflow-x-auto rounded-xl border border-slate-200">
@@ -3876,14 +3868,9 @@
         inventoryItemsCache = data.items || [];
         const s = data.summary || {};
         document.getElementById('invTotalLeasedSqft').textContent = Number(s.total_leased_sqft || 0).toLocaleString('en-IN') + ' sq ft';
-        document.getElementById('invOccupiedSqft').textContent = Number(s.estimated_occupied_sqft || 0).toLocaleString('en-IN') + ' sq ft';
         document.getElementById('invTotalSkus').textContent = s.total_skus || 0;
         document.getElementById('invTotalUnits').textContent = Number(s.total_stored_units || 0).toLocaleString('en-IN');
         document.getElementById('badgeInventoryCount').textContent = s.total_skus || 0;
-
-        const pct = Math.min(100, s.utilization_percent || 0);
-        document.getElementById('invUtilPctLabel').textContent = `${pct}% Occupied`;
-        document.getElementById('invUtilBar').style.width = `${pct}%`;
 
         const bookings = data.active_bookings || [];
         if (leaseBar) {
@@ -3934,7 +3921,7 @@
                     <span>${it.qr_mode === 'LOT' ? 'QR sticker (one for the lot)' : 'QR stickers (one per box)'}</span>
                   </button>
                   <span class="block text-[10px] text-slate-500 font-mono mt-0.5">${escapeHtml(u.qr_hash || 'ISO-QR-VERIFIED')}</span>
-                  <span class="block text-[10px] text-slate-600 font-bold mt-0.5">${it.allocation_scope === 'WHOLE_SPACE' ? '📦 Whole Leased Space' : escapeHtml(it.bay_rack_location || 'Zone A')}</span>
+                  <span class="block text-[10px] text-slate-600 font-bold mt-0.5">${it.uses_bays ? '' : '📦 '}${escapeHtml(it.bay_rack_location)}</span>
                   ${it.packing_list_doc_url ? `<a href="${escapeHtml(it.packing_list_doc_url)}" target="_blank" class="inline-block mt-1 text-[10px] font-bold text-sky-700 underline">Packing List / Invoice ↗</a>` : ''}
                 </td>
                 <td class="p-3.5 text-right">

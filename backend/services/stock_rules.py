@@ -64,7 +64,7 @@ def _new_box(db: Session, item: StockItem, idx: int, status: str, wt: Optional[f
     u = InventoryUnit(
         stock_item_id=item.id, unit_type=item.unit_type, serial_or_container_no=serial,
         qr_code_hash=build_stock_qr_hash(serial, item.client_id, idx), gross_weight_kg=float(wt or 25.0),
-        status=status, bay_rack_location=item.bay_rack_location or "Zone A / Bay-1", box_index=idx, is_group=False,
+        status=status, bay_rack_location=item.bay_rack_location or "Not placed yet", box_index=idx, is_group=False,
         checked_in_at=datetime.utcnow() if status in IN_STORE else None,
     )
     db.add(u)
@@ -93,7 +93,7 @@ def _new_lot(db: Session, item: StockItem, qty: int, status: str, wt: Optional[f
     u = InventoryUnit(
         stock_item_id=item.id, unit_type=item.unit_type, serial_or_container_no=serial,
         qr_code_hash=build_stock_qr_hash(serial, item.client_id, 5000 + n), gross_weight_kg=float(wt or 25.0) * max(1, int(qty)),
-        status=status, bay_rack_location=item.bay_rack_location or "Zone A / Bay-1", box_index=n, is_group=False,
+        status=status, bay_rack_location=item.bay_rack_location or "Not placed yet", box_index=n, is_group=False,
         quantity=int(qty), checked_in_at=datetime.utcnow() if status in IN_STORE else None,
     )
     db.add(u)
@@ -246,7 +246,7 @@ def make_pallets(db: Session, item: StockItem, per_pallet: int) -> int:
             serial = f"{serial}-{random.randint(100, 999)}"
         p = InventoryUnit(stock_item_id=item.id, unit_type=item.unit_type, serial_or_container_no=serial,
                           qr_code_hash=build_stock_qr_hash(serial, item.client_id, 9000 + n), gross_weight_kg=0.0,
-                          status="IN_STORAGE", bay_rack_location=item.bay_rack_location or "Zone A / Bay-1",
+                          status="IN_STORAGE", bay_rack_location=item.bay_rack_location or "Not placed yet",
                           box_index=n, is_group=True)
         db.add(p)
         db.flush()

@@ -2958,6 +2958,19 @@
       }
     }
 
+    const WAREHOUSE_TYPES = [['RACKED_WAREHOUSE', 'Racked Warehouse (bays &amp; racks)'], ['COVERED_GODOWN', 'Covered Godown'], ['COLD_STORAGE', 'Cold Storage'], ['BONDED_WAREHOUSE', 'Bonded Warehouse'], ['COMMERCIAL_SHUTTER', 'Commercial Shutter'], ['RESIDENTIAL_BASEMENT', 'Residential Basement'], ['WALLED_LAND_PLOT', 'Open / Walled Plot']];
+    async function setWarehouseType(id, sel) {
+      const name = sel.selectedOptions[0].textContent;
+      if (!confirm(`Change this warehouse to "${name}"? Bays and racks are shown only for a Racked Warehouse. Saved stock is not changed.`)) { sel.value = sel.dataset.now; return; }
+      const res = await fetch(`/api/admin/warehouses/${id}/space-type`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify({ space_type: sel.value }) });
+      const d = await res.json();
+      if (!res.ok) { sel.value = sel.dataset.now; return showToast(formatToastMessage(d.detail), true); }
+      sel.dataset.now = sel.value;
+      const w = cachedAllAdminWarehouses.find(x => x.id === id);
+      if (w) w.space_type = sel.value;
+      showToast(d.message);
+    }
+
     function renderAdminWarehousesTable() {
       const tbody = document.getElementById('allWarehousesTableBody');
       if (!tbody) return;
@@ -2991,6 +3004,9 @@
             <td class="px-5 py-3">
               <p class="font-bold text-navy">${escapeHtml(w.title)}</p>
               <p class="text-[11px] text-slate-500">${escapeHtml(w.district)} &bull; ${escapeHtml(w.neighborhood_landmark || '')}</p>
+              <select aria-label="Warehouse type" onchange="setWarehouseType(${w.id}, this)" data-now="${escapeHtml(w.space_type)}" class="mt-1 px-2 py-1 rounded-lg border border-slate-300 bg-white text-[11px] font-semibold text-slate-700">
+                ${WAREHOUSE_TYPES.map(([v, n]) => `<option value="${v}" ${v === w.space_type ? 'selected' : ''}>${n}</option>`).join('')}
+              </select>
               ${(w.photos?.length || w.video_urls?.length) ? `
                 <div class="flex flex-wrap gap-1 mt-1">
                   ${(w.photos || []).map((pu, idx) => `<a href="${escapeHtml(pu)}" target="_blank" class="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-bold hover:underline">Photo ${idx + 1} ↗</a>`).join('')}

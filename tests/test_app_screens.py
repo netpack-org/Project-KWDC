@@ -43,7 +43,7 @@ def _setup():
     cli = db.query(User).filter(User.email == cli_email).first()
     oth = db.query(User).filter(User.email == oth_email).first()
     fleet = db.query(User).filter(User.email == fleet_email).first()
-    wh = Warehouse(owner_id=owner.id, title=f"APP Hub {rid}", space_type=list(SpaceType)[0], total_sqft=5000,
+    wh = Warehouse(owner_id=owner.id, title=f"APP Hub {rid}", space_type=SpaceType.RACKED_WAREHOUSE, total_sqft=5000,
                    available_sqft=1000, monthly_rate_per_sqft=20, municipality="Kathmandu", neighborhood_landmark="Balaju",
                    latitude=27.73, longitude=85.30, is_approved=True, is_available=True)
     db.add(wh)

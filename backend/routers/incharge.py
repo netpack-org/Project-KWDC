@@ -697,7 +697,7 @@ def get_incharge_stock_queue(
             "reserved_quantity": int(getattr(s, "reserved_quantity", 0) or 0),
             "dispatched_quantity": int(getattr(s, "dispatched_quantity", 0) or 0),
             "verification_status": getattr(s, "verification_status", "PENDING_DOCK_VERIFICATION"),
-            "bay_rack_location": "Whole Leased Space" if getattr(s, "allocation_scope", "BAY_RACK") == "WHOLE_SPACE" else getattr(s, "bay_rack_location", "Zone A / Bay-1"),
+            "bay_rack_location": s.place, "uses_bays": bool(s.warehouse and s.warehouse.uses_bays),
             "units_count": len(s.units or []),
             "sample_qr_hash": s.units[0].qr_code_hash if s.units else None,
             "sticker_mode": "PER_UNIT",
@@ -747,7 +747,7 @@ def incharge_verify_scanned_unit(
         res = report_problem(ProblemIn(code=unit.qr_code_hash, kind="DAMAGED", quantity=1, note=payload.remarks),
                              current_user=current_user, db=db)
         return {"message": res["message"], "qr_hash": unit.qr_code_hash, "unit_status": unit.status,
-                "bay_rack_location": unit.bay_rack_location, "problem": res["problem"]}
+                "bay_rack_location": unit.place, "problem": res["problem"]}
     if new_status not in ("IN_STORAGE", "VERIFIED_IN_STORAGE"):
         raise HTTPException(status_code=400, detail="Status must be IN_STORAGE or VERIFIED_IN_STORAGE.")
 
@@ -772,16 +772,14 @@ def incharge_verify_scanned_unit(
             remarks=f"{unit.serial_or_container_no} scanned in by the in-charge ({n} box{'es' if n > 1 else ''})."))
         db.commit()
         return {"message": f"{n} box{'es' if n > 1 else ''} checked in. {item.item_name}: {item.total_quantity} free to send out.",
-                "qr_hash": unit.qr_code_hash, "unit_status": "IN_STORAGE", "bay_rack_location": unit.bay_rack_location,
+                "qr_hash": unit.qr_code_hash, "unit_status": "IN_STORAGE", "bay_rack_location": unit.place,
                 "batch_verification_status": item.verification_status, "checked_in": n}
 
     if unit.is_group:
         raise HTTPException(status_code=400, detail="This is a pallet QR and its boxes are already checked in.")
     unit.status = new_status
-    if payload.bay_rack_location and payload.bay_rack_location.strip():
-        unit.bay_rack_location = payload.bay_rack_location.strip()
-        if item and (item.allocation_scope or "BAY_RACK") != "WHOLE_SPACE":
-            item.bay_rack_location = payload.bay_rack_location.strip()
+    if item:
+        item.put_in_bay(payload.bay_rack_location, unit)
 
     if item:
         db.add(StockMovementLog(
@@ -800,7 +798,7 @@ def incharge_verify_scanned_unit(
         "message": f"Unit {unit.serial_or_container_no} updated to {new_status}.",
         "qr_hash": unit.qr_code_hash,
         "unit_status": unit.status,
-        "bay_rack_location": unit.bay_rack_location,
+        "bay_rack_location": unit.place,
         "batch_verification_status": item.verification_status if item else None,
     }
 
@@ -817,10 +815,7 @@ def incharge_verify_stock_batch(
     if not s:
         raise HTTPException(status_code=404, detail="Stock item not found.")
 
-    if payload.bay_rack_location:
-        s.bay_rack_location = payload.bay_rack_location.strip()
-        for u in s.units:
-            u.bay_rack_location = s.bay_rack_location
+    s.put_in_bay(payload.bay_rack_location)   # other warehouse types have no bays
 
     if int(s.expected_quantity or 0) > 0 and (payload.verified_quantity is None or payload.verified_quantity >= 0):
         # The in-charge confirms the goods: their count, or (no count typed) the client's declared number.
@@ -830,7 +825,7 @@ def incharge_verify_stock_batch(
                      payload.notes or "Counted in by the in-charge (no gate pass scan).")
         db.commit()
         return {"message": f"{n} {s.item_name} checked in. The client can now send them out.",
-                "verification_status": s.verification_status, "bay_rack_location": s.bay_rack_location,
+                "verification_status": s.verification_status, "bay_rack_location": s.place,
                 "expected_quantity": int(s.expected_quantity or 0), "total_quantity": int(s.total_quantity or 0)}
     # No shortcuts: a different count is a problem report (admin approves), and goods leave only on a gate pass.
     if payload.verified_quantity is not None and payload.verified_quantity >= 0:
@@ -842,12 +837,12 @@ def incharge_verify_stock_batch(
                                            note=payload.notes or f"Counted {payload.verified_quantity}, records say {on_hand}."),
                                  current_user=current_user, db=db)
             return {"message": f"Counted {payload.verified_quantity}, records say {on_hand}. " + res["message"],
-                    "verification_status": s.verification_status, "bay_rack_location": s.bay_rack_location, "problem": res["problem"]}
+                    "verification_status": s.verification_status, "bay_rack_location": s.place, "problem": res["problem"]}
     if (s.verification_status or "") != "VERIFIED_IN_STORAGE" and int(s.total_quantity or 0) + int(s.reserved_quantity or 0) > 0:
         s.verification_status = "VERIFIED_IN_STORAGE"
     mv_type = "INWARD_VERIFIED"
     delta = 0
-    msg = f"Checked {s.sku_code} at {s.bay_rack_location}."
+    msg = f"Checked {s.sku_code} at {s.place}."
 
     db.add(StockMovementLog(
         stock_item_id=s.id,
@@ -861,7 +856,7 @@ def incharge_verify_stock_batch(
         remarks=payload.notes or msg
     ))
     db.commit()
-    return {"message": msg, "verification_status": s.verification_status, "bay_rack_location": s.bay_rack_location}
+    return {"message": msg, "verification_status": s.verification_status, "bay_rack_location": s.place}
 
 @router.get("/my-gate-passes")
 def get_my_gate_passes(
@@ -1035,8 +1030,8 @@ def incharge_stock_to_check(current_user: User = Depends(require_roles([UserRole
         owner = db.query(User).filter(User.id == s.client_id).first()
         out.append({
             "id": s.id, "sku_code": s.sku_code, "item_name": s.item_name, "warehouse_id": s.warehouse_id,
-            "warehouse_title": s.warehouse.title if s.warehouse else "", "bay_rack_location": s.bay_rack_location,
-            "client_name": (owner.company_name or owner.full_name) if owner else "",
+            "warehouse_title": s.warehouse.title if s.warehouse else "", "bay_rack_location": s.place,
+            "uses_bays": bool(s.warehouse and s.warehouse.uses_bays), "client_name": (owner.company_name or owner.full_name) if owner else "",
             "expected_quantity": int(s.expected_quantity or 0), "in_storage_quantity": int(s.total_quantity or 0) + int(s.reserved_quantity or 0),
             "unit_type": s.unit_type.value if hasattr(s.unit_type, "value") else str(s.unit_type),
             "inward_date": s.inward_date.strftime("%Y-%m-%d") if s.inward_date else None,

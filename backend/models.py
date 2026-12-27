@@ -40,6 +40,9 @@ class SpaceType(str, enum.Enum):
     COMMERCIAL_SHUTTER = "COMMERCIAL_SHUTTER"
     COVERED_GODOWN = "COVERED_GODOWN"
     WALLED_LAND_PLOT = "WALLED_LAND_PLOT"
+    RACKED_WAREHOUSE = "RACKED_WAREHOUSE"   # the only type with bays, racks and a floor plan (services/space_types.py)
+    COLD_STORAGE = "COLD_STORAGE"
+    BONDED_WAREHOUSE = "BONDED_WAREHOUSE"
 
 class AreaUnit(str, enum.Enum):
     SQFT = "SQFT"       # Square Feet (Standard Base)
@@ -271,6 +274,11 @@ class Warehouse(Base):
     incharge_assignments = relationship("WarehouseInchargeAssignment", back_populates="warehouse")
     activity_logs = relationship("WarehouseActivityLog", back_populates="warehouse")
     change_requests = relationship("WarehouseChangeRequest", back_populates="warehouse", cascade="all, delete-orphan")
+
+    @property
+    def uses_bays(self) -> bool:
+        from backend.services.space_types import uses_bays
+        return uses_bays(self.space_type)
 
 
 class WarehousePhoto(Base):
@@ -616,7 +624,7 @@ class StockItem(Base):
     allocation_scope = Column(String(30), default="BAY_RACK") # WHOLE_SPACE or BAY_RACK
     bay_code = Column(String(50), nullable=True)
     rack_code = Column(String(50), nullable=True)
-    bay_rack_location = Column(String(100), default="Zone A / Bay-1")
+    bay_rack_location = Column(String(100), default="Not placed yet")  # shown only through `place`
     packing_list_doc_url = Column(String(500), nullable=True)
     qr_mode = Column(String(10), default="BOX")           # BOX = a QR sticker on every box; LOT = one QR for the lot + a count
     units_version = Column(Integer, default=0)            # 1 = the totals are worked out from the boxes/lots (one record of the truth)
@@ -625,6 +633,31 @@ class StockItem(Base):
 
     warehouse = relationship("Warehouse", back_populates="stock_items")
     units = relationship("InventoryUnit", back_populates="stock_item", cascade="all, delete-orphan")
+
+    @property
+    def in_bays(self) -> bool:
+        """Goods have a bay / rack only in a racked warehouse (and not when the client takes a whole space there)."""
+        return bool(self.warehouse and self.warehouse.uses_bays) and (self.allocation_scope or "") != "WHOLE_SPACE"
+
+    @property
+    def place(self) -> str:
+        from backend.services.space_types import NOT_PLACED, WHOLE_SPACE_TEXT
+        if not self.in_bays:
+            return WHOLE_SPACE_TEXT
+        return NOT_PLACED if self.bay_rack_location in (None, "", "WHOLE_SPACE") else self.bay_rack_location
+
+    def put_in_bay(self, bay, unit=None) -> bool:
+        """The in-charge typed a bay for this stock (or one box of it). Ignored where there are no bays."""
+        from backend.services.space_types import NOT_PLACED, WHOLE_SPACE_TEXT
+        bay = (bay or "").strip()
+        if not bay or bay in (NOT_PLACED, WHOLE_SPACE_TEXT) or not (self.warehouse and self.warehouse.uses_bays):
+            return False
+        self.allocation_scope = "BAY_RACK"
+        self.bay_rack_location = bay
+        self.bay_code = None    # the typed place replaces an older bay code
+        for u in ([unit] if unit is not None else self.units):
+            u.bay_rack_location = bay
+        return True
 
 
 class StockMovementLog(Base):
@@ -675,6 +708,12 @@ class InventoryUnit(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
     stock_item = relationship("StockItem", back_populates="units")
+
+    @property
+    def place(self) -> str:
+        s = self.stock_item
+        own = self.bay_rack_location not in (None, "", "WHOLE_SPACE")
+        return self.bay_rack_location if (s and s.in_bays and own) else (s.place if s else "")
 
 
 class GatePass(Base):

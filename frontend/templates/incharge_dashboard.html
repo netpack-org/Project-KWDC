@@ -275,7 +275,7 @@
                     <th class="px-5 py-3">SKU &amp; Item</th>
                     <th class="px-5 py-3">Warehouse</th>
                     <th class="px-5 py-3">On-Hand / Reserved</th>
-                    <th class="px-5 py-3">Bay / Rack</th>
+                    <th class="px-5 py-3">Place</th>
                     <th class="px-5 py-3">Status</th>
                     <th class="px-5 py-3 text-right">Action</th>
                   </tr>
@@ -919,8 +919,8 @@
                 <button type="button" onclick="openInchargeQrStickersModal(${s.id}, 1)" class="px-2.5 py-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 font-bold text-[11px]">
                   QR Stickers (${s.units_count || 1})
                 </button>
-                <button onclick="verifyInchargeStock(${s.id}, '${s.bay_rack_location}', ${s.reserved_quantity}, ${s.expected_quantity || 0})" class="px-3 py-1.5 rounded-lg bg-navy hover:bg-slate-800 text-white font-bold text-[11px]">
-                  ${s.expected_quantity ? 'Count & check in' : s.reserved_quantity > 0 ? 'Clear Outward' : 'Verify & Assign Bay'}
+                <button onclick="verifyInchargeStock(${s.id}, '${s.bay_rack_location}', ${s.reserved_quantity}, ${s.expected_quantity || 0}, ${!!s.uses_bays})" class="px-3 py-1.5 rounded-lg bg-navy hover:bg-slate-800 text-white font-bold text-[11px]">
+                  ${s.expected_quantity ? 'Count & check in' : s.reserved_quantity > 0 ? 'Clear Outward' : s.uses_bays ? 'Verify & Assign Bay' : 'Verify'}
                 </button>
               </div>
             </td>
@@ -931,7 +931,7 @@
       }
     }
 
-    async function verifyInchargeStock(stockId, currentBay, reservedQty, expectedQty = 0) {
+    async function verifyInchargeStock(stockId, currentBay, reservedQty, expectedQty = 0, usesBays = false) {
       let counted;
       if (expectedQty > 0) {
         const c = prompt(`The client says ${expectedQty} are coming. How many did you count? (Only these become usable.)`, String(expectedQty));
@@ -939,7 +939,7 @@
         counted = parseInt(c, 10);
         if (!Number.isFinite(counted) || counted < 0) return showToast('Type the number you counted.', true);
       }
-      const bay = (reservedQty > 0 && !expectedQty) ? currentBay : prompt('Confirm / assign Bay & Rack location:', currentBay || 'Zone A / Bay-1');
+      const bay = (!usesBays || (reservedQty > 0 && !expectedQty)) ? currentBay : prompt('Confirm / assign Bay & Rack location:', currentBay || '');
       if (bay === null) return;
       const res = await fetch(`/api/incharge/stock/${stockId}/verify`, {
         method: 'POST', headers: getAuthHeaders(),
@@ -1045,7 +1045,7 @@
             </div>
           </div>
           <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-200">
-            <button type="button" onclick="updateScannedUnitStatus('${d.qr_hash}', 'VERIFIED_IN_STORAGE')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px]">Verify at Dock</button>
+            <button type="button" onclick="updateScannedUnitStatus('${d.qr_hash}', 'VERIFIED_IN_STORAGE', ${!!d.uses_bays})" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px]">Verify at Dock</button>
             <button type="button" onclick="KStock.openProblem({ code: '${d.qr_hash}' })" class="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold text-[11px]">Report a problem</button>
             <span class="text-[10px] text-slate-500 self-center">Goods leave only on a going-out gate pass (Load the truck).</span>
           </div>
@@ -1053,8 +1053,8 @@
       `;
     }
 
-    async function updateScannedUnitStatus(qrHash, statusVal) {
-      const bay = statusVal === 'VERIFIED_IN_STORAGE' ? (prompt('Confirm Bay/Rack (optional):', '') || '') : '';
+    async function updateScannedUnitStatus(qrHash, statusVal, usesBays = false) {
+      const bay = usesBays && statusVal === 'VERIFIED_IN_STORAGE' ? (prompt('Confirm Bay/Rack (optional):', '') || '') : '';
       const res = await fetch(`/api/incharge/units/${encodeURIComponent(qrHash)}/verify`, {
         method: 'POST',
         headers: getAuthHeaders(),

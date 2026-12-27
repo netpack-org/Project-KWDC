@@ -504,7 +504,8 @@ AREAS = [  # (municipality, district, landmark, lat, lng)
     ("Gokarneshwor", "Kathmandu", "Jorpati", 27.7230, 85.3770),
 ]
 WH_KIND = [("Godown", SpaceType.COVERED_GODOWN), ("Shutter Store", SpaceType.COMMERCIAL_SHUTTER),
-           ("Basement Store", SpaceType.RESIDENTIAL_BASEMENT), ("Open Yard", SpaceType.WALLED_LAND_PLOT)]
+           ("Basement Store", SpaceType.RESIDENTIAL_BASEMENT), ("Open Yard", SpaceType.WALLED_LAND_PLOT),
+           ("Racked Warehouse", SpaceType.RACKED_WAREHOUSE)]
 MORE_TRUCKS = [("MINI_TRUCK", "Tata Ace Gold", 750), ("MINI_TRUCK", "Tata Ace EV", 600), ("MEDIUM_PICKUP", "Mahindra Bolero Pickup", 1500),
                ("MEDIUM_PICKUP", "Tata Yodha", 1700), ("SIX_WHEELER", "Eicher Pro 3015", 7000), ("SIX_WHEELER", "Tata 1109", 6500),
                ("TEN_WHEELER", "Ashok Leyland 2518", 18000), ("TEN_WHEELER", "Tata Signa 2823", 20000),
@@ -542,7 +543,7 @@ def build_more_test_data(db: Session) -> dict:
         cold = i % 10 == 3
         rate = round(rnd.uniform(18, 32) + (12 if cold else 0), 1)
         approved = i % 10 != 9
-        w = Warehouse(owner_id=owner.id, title=f"{mark} {'Cold Store' if cold else label} {i // len(AREAS) + 1}", space_type=stype,
+        w = Warehouse(owner_id=owner.id, title=f"{mark} {'Cold Store' if cold else label} {i // len(AREAS) + 1}", space_type=SpaceType.COLD_STORAGE if cold else stype,
                       total_sqft=size, available_sqft=size, clear_ceiling_height_ft=rnd.choice([10, 12, 14, 18, 22]),
                       original_input_value=size, monthly_rate_per_sqft=rate, client_rate_per_sqft=round(rate * 1.15, 1),
                       min_lease_months=rnd.choice([1, 1, 3, 6]), district=dist, municipality=mun, ward_no=rnd.randint(1, 32),
@@ -560,7 +561,7 @@ def build_more_test_data(db: Session) -> dict:
     for w in whs:
         extra.append(WarehousePhoto(warehouse_id=w.id, photo_url=_thing("warehouse", w.title), caption="Front (test picture)",
                                     is_cover=True, sort_order=0))
-        if w.is_approved:
+        if w.is_approved and w.uses_bays:
             for code in ("A1", "A2", "B1", "B2"):
                 extra.append(WarehouseBay(warehouse_id=w.id, code=code, label=f"Bay {code}", capacity_units=rnd.choice([200, 300, 500])))
     db.add_all(extra)
@@ -588,6 +589,8 @@ def build_more_test_data(db: Session) -> dict:
     # 3. Six clients rent space and store goods: most checked in, one line still waiting to be checked in
     open_whs = [w for w in whs if w.is_approved and w.total_sqft >= 1500]
     rnd.shuffle(open_whs)
+    racked = [w for w in open_whs if w.uses_bays][:2]   # two of the test clients store in a racked warehouse
+    open_whs = racked + [w for w in open_whs if w not in racked]
     bookings = items = boxes = 0
     for n, (cname, (cat, names)) in enumerate(GOODS.items()):
         c = clients.get(cname)
@@ -620,7 +623,8 @@ def build_more_test_data(db: Session) -> dict:
                            total_quantity=0 if waiting else qty, expected_quantity=qty if waiting else 0,
                            unit_value_npr=float(rnd.choice([800, 1500, 2500, 4000, 12000])),
                            verification_status="PENDING_DOCK_VERIFICATION" if waiting else "VERIFIED_IN_STORAGE",
-                           bay_code=bay, bay_rack_location=f"Bay {bay}", inward_date=now - timedelta(days=rnd.randint(1, 20)))
+                           bay_code=bay if w.uses_bays else None, allocation_scope="BAY_RACK" if w.uses_bays else "WHOLE_SPACE",
+                           bay_rack_location=f"Bay {bay}" if w.uses_bays else "WHOLE_SPACE", inward_date=now - timedelta(days=rnd.randint(1, 20)))
             db.add(it)
             db.flush()
             items += 1

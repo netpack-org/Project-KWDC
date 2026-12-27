@@ -57,7 +57,7 @@ def setup_site():
     db = _db()
     owner = db.query(User).filter(User.email == owner_email).first()
     cli = db.query(User).filter(User.email == cli_email).first()
-    wh = Warehouse(owner_id=owner.id, title=f"R3 Cold Hub {rid}", space_type=list(SpaceType)[0], total_sqft=5000,
+    wh = Warehouse(owner_id=owner.id, title=f"R3 Cold Hub {rid}", space_type=SpaceType.RACKED_WAREHOUSE, total_sqft=5000,
                    available_sqft=5000, monthly_rate_per_sqft=20, municipality="Kathmandu", neighborhood_landmark="Balaju",
                    latitude=27.7300, longitude=85.3000, has_cold_storage=True)
     other = Warehouse(owner_id=owner.id, title=f"R3 Other {rid}", space_type=list(SpaceType)[0], total_sqft=100,

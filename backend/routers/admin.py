@@ -377,6 +377,34 @@ def assign_incharge_for_inspection(
     }
 
 
+class WarehouseTypeRequest(BaseModel):
+    space_type: str
+
+
+@router.post("/warehouses/{warehouse_id}/space-type")
+def set_warehouse_space_type(
+    warehouse_id: int,
+    payload: WarehouseTypeRequest,
+    current_user: User = Depends(require_roles([UserRole.SUPERADMIN])),
+    db: Session = Depends(get_db)
+):
+    """Corrects the warehouse type. Bays and racks are shown only for a Racked Warehouse; saved places are never deleted."""
+    from backend.models import SpaceType
+    from backend.services.space_types import SPACE_TYPES
+    names = {v: en for v, en, _, _ in SPACE_TYPES}
+    new = (payload.space_type or "").strip().upper()
+    if new not in names:
+        raise HTTPException(status_code=400, detail="Choose a type from the list.")
+    wh = db.query(Warehouse).filter(Warehouse.id == warehouse_id).first()
+    if not wh:
+        raise HTTPException(status_code=404, detail="Warehouse not found.")
+    wh.space_type = SpaceType(new)
+    if new == "COLD_STORAGE":
+        wh.has_cold_storage = True
+    db.commit()
+    return {"message": f"'{wh.title}' is now: {names[new]}.", "warehouse_id": wh.id, "space_type": new, "uses_bays": wh.uses_bays}
+
+
 @router.post("/warehouses/{warehouse_id}/set-tariff")
 def set_warehouse_client_tariff(
     warehouse_id: int,

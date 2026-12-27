@@ -143,7 +143,7 @@ def build_sticker_pdf(db: Session, item: StockItem, boxes, pallets, size: str, b
     owner = db.query(User).filter(User.id == item.client_id).first()
     client = ((owner.company_name or owner.full_name) if owner else "")[:28]
     wh_name = (wh.title if wh else "")[:30]
-    bay = ("Whole space" if (item.allocation_scope or "") == "WHOLE_SPACE" else (item.bay_rack_location or ""))[:22]
+    bay = item.place[:22]
     total = stock_rules.box_query(db, item).filter(InventoryUnit.status.in_(stock_rules.LIVE + ("DISPATCHED",))).count()
     date_in = (item.inward_date or datetime.utcnow()).strftime("%d %b %Y")
     stickers = []

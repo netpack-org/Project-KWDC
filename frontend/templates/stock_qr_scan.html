@@ -83,7 +83,7 @@
             <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
               <span class="text-slate-400 font-semibold uppercase text-[10px]">Placement &amp; Space</span>
               <p class="font-bold text-[#0b1326] mt-0.5">${esc(d.bay_location)}</p>
-              <p class="text-slate-500">${d.allocation_scope === 'WHOLE_SPACE' ? 'Whole Leased Space' : 'Specific Bay / Rack'}</p>
+              <p class="text-slate-500">${d.allocation_scope === 'BAY_RACK' ? 'Bay / rack' : 'No bays in this warehouse'}</p>
             </div>
             <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
               <span class="text-slate-400 font-semibold uppercase text-[10px]">Commercial Client &amp; Weight</span>
@@ -97,7 +97,7 @@
             </div>
           </div>
 
-          ${d.can_incharge_verify ? `
+          ${(scanUsesBays = !!d.uses_bays, d.can_incharge_verify) ? `
             <div class="pt-4 border-t border-slate-200 space-y-3">
               <p class="text-xs font-bold text-[#0b1326]">Incharge / Admin Dock Actions</p>
               <div class="flex flex-wrap gap-2">
@@ -118,8 +118,9 @@
       }
     }
 
+    let scanUsesBays = false;
     async function inchargeMarkUnit(newStatus) {
-      const bay = prompt('Optional: Confirm / update Bay & Rack (leave blank to keep current):', '') || '';
+      const bay = !scanUsesBays ? '' : prompt('Optional: Confirm / update Bay & Rack (leave blank to keep current):', '') || '';
       const res = await fetch(`/api/incharge/units/${encodeURIComponent(QR_HASH)}/verify`, {
         method: 'POST',
         headers: authHdr(),

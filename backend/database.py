@@ -280,6 +280,11 @@ def ensure_db_schema_extensions():
                     conn.execute(text("ALTER TYPE kycstatus ADD VALUE IF NOT EXISTS 'RESUBMISSION_REQUESTED'"))
             except Exception:
                 pass
+            # Warehouse types (2026-12-27). Not swallowed: without them saving such a warehouse would fail,
+            # so a failure here is printed and tried again on the next start.
+            with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+                for _v in ("RACKED_WAREHOUSE", "COLD_STORAGE", "BONDED_WAREHOUSE"):
+                    conn.execute(text(f"ALTER TYPE spacetype ADD VALUE IF NOT EXISTS '{_v}'"))
             try:
                 with engine.begin() as conn:
                     conn.execute(text("ALTER TABLE media_assets ALTER COLUMN data_base64 DROP NOT NULL"))

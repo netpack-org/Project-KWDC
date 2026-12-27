@@ -34,6 +34,7 @@ from backend.models import (
     StockItem, TemperatureLog, User, UserRole, Warehouse, WarehouseBay, WarehouseVisitor,
 )
 from backend.routers.incharge import incharge_site_ids
+from backend.services.space_types import WHOLE_SPACE_TEXT
 from backend.services.notification_sla_service import create_client_notification, notify_superadmins
 
 router = APIRouter(prefix="/api/incharge", tags=["Warehouse Incharge Tools"])
@@ -347,27 +348,40 @@ class StockCountRequest(BaseModel):
 
 def _unit_json(u: InventoryUnit) -> dict:
     s = u.stock_item
-    return {"serial": u.serial_or_container_no, "qr": u.qr_code_hash, "bay": u.bay_rack_location, "status": u.status,
+    return {"serial": u.serial_or_container_no, "qr": u.qr_code_hash, "bay": u.place, "status": u.status,
             "item_name": s.item_name if s else "", "sku_code": s.sku_code if s else ""}
+
+
+def _units_here(db: Session, warehouse_id: int) -> list:
+    return (db.query(InventoryUnit).join(StockItem, InventoryUnit.stock_item_id == StockItem.id)
+            .filter(StockItem.warehouse_id == warehouse_id, InventoryUnit.status.in_(IN_STORE)).all())
 
 
 def _units_in_bay(db: Session, warehouse_id: int, bay: str) -> list:
     key = _bay_key(bay)
-    units = (db.query(InventoryUnit).join(StockItem, InventoryUnit.stock_item_id == StockItem.id)
-             .filter(StockItem.warehouse_id == warehouse_id, InventoryUnit.status.in_(IN_STORE)).all())
-    return [u for u in units if _bay_key(u.bay_rack_location) == key]
+    return [u for u in _units_here(db, warehouse_id) if _bay_key(u.place) == key]
 
 
 @router.get("/warehouses/{warehouse_id}/bay-units")
 def bay_units(warehouse_id: int, bay: str, current_user: User = Depends(require_roles(INCHARGE)), db: Session = Depends(get_db)):
-    _site(db, current_user, warehouse_id)
-    return [_unit_json(u) for u in _units_in_bay(db, warehouse_id, bay)]
+    wh = _site(db, current_user, warehouse_id)
+    return [_unit_json(u) for u in (_units_in_bay(db, warehouse_id, bay) if wh.uses_bays else _units_here(db, warehouse_id))]
 
 
 @router.post("/stock-count")
 def stock_count(payload: StockCountRequest, current_user: User = Depends(require_roles(INCHARGE)), db: Session = Depends(get_db)):
     wh = _site(db, current_user, payload.warehouse_id)
-    expected = _units_in_bay(db, wh.id, payload.bay)
+    bay = payload.bay.strip()
+    if wh.uses_bays:
+        expected = _units_in_bay(db, wh.id, bay)
+    else:
+        # No bays here: a count covers the whole leased space of the client(s) whose boxes were scanned.
+        bay = WHOLE_SPACE_TEXT
+        scanned = [_find_unit(db, _clean_code(c)) for c in payload.codes if _clean_code(c)]
+        owners = {u.stock_item.client_id for u in scanned if u and u.stock_item and u.stock_item.warehouse_id == wh.id}
+        if not owners:
+            raise HTTPException(status_code=400, detail="Scan the boxes in one client's space first. This warehouse has no bays.")
+        expected = [u for u in _units_here(db, wh.id) if u.stock_item.client_id in owners]
     expected_ids = {u.id for u in expected}
     found, extra, unknown, seen = set(), [], [], set()
     for raw in payload.codes:
@@ -384,13 +398,13 @@ def stock_count(payload: StockCountRequest, current_user: User = Depends(require
             extra.append(u)
     missing = [u for u in expected if u.id not in found]
     moved = 0
-    if payload.apply_moves:
+    if payload.apply_moves and wh.uses_bays:
         for u in extra:
             if u.status in IN_STORE:
-                u.bay_rack_location = payload.bay.strip()
+                u.bay_rack_location = bay
                 moved += 1
     rec = StockCountSession(
-        warehouse_id=wh.id, incharge_id=current_user.id, bay=payload.bay.strip(), expected_count=len(expected),
+        warehouse_id=wh.id, incharge_id=current_user.id, bay=bay, expected_count=len(expected),
         found_count=len(found), missing_json=json.dumps([_unit_json(u) for u in missing]),
         extra_json=json.dumps([_unit_json(u) for u in extra]), unknown_json=json.dumps(unknown),
         moves_applied=bool(payload.apply_moves and moved),
@@ -398,8 +412,8 @@ def stock_count(payload: StockCountRequest, current_user: User = Depends(require
     db.add(rec)
     db.flush()
     if missing:
-        notify_superadmins(db, "STOCK_COUNT_MISSING", f"Stock count: {len(missing)} missing in {payload.bay}",
-                           f"{wh.title}: {len(missing)} of {len(expected)} stickers were not found in bay {payload.bay}.",
+        notify_superadmins(db, "STOCK_COUNT_MISSING", f"Stock count: {len(missing)} missing in {bay}",
+                           f"{wh.title}: {len(missing)} of {len(expected)} stickers were not found in {bay}.",
                            "WAREHOUSE", wh.id)
     db.commit()
     return {
@@ -407,7 +421,7 @@ def stock_count(payload: StockCountRequest, current_user: User = Depends(require
         "missing": [_unit_json(u) for u in missing], "extra": [_unit_json(u) for u in extra], "unknown": unknown,
         "moved": moved,
         "message": "All stickers found." if not (missing or extra or unknown) else
-        f"{len(missing)} missing, {len(extra)} from another bay, {len(unknown)} unknown.",
+        f"{len(missing)} missing, {len(extra)} {'from another bay' if wh.uses_bays else 'not recorded in storage'}, {len(unknown)} unknown.",
     }
 
 
@@ -433,13 +447,13 @@ def pick_list(pass_id: int, current_user: User = Depends(require_roles(INCHARGE)
         if not s:
             continue
         units = sorted([u for u in (s.units or []) if u.status in IN_STORE],
-                       key=lambda u: (_bay_key(u.bay_rack_location), u.serial_or_container_no))
+                       key=lambda u: (_bay_key(u.place), u.serial_or_container_no))
         qty = int(lk.linked_quantity or 0)
         lines.append({
             "stock_item_id": s.id, "item_name": s.item_name, "sku_code": s.sku_code, "quantity": qty,
             "unit_type": getattr(s.unit_type, "value", str(s.unit_type)),
-            "location": "Whole leased space" if (s.allocation_scope or "") == "WHOLE_SPACE" else s.bay_rack_location,
-            "pick_units": [{"serial": u.serial_or_container_no, "bay": u.bay_rack_location} for u in units[:qty or 50][:200]],
+            "location": s.place,
+            "pick_units": [{"serial": u.serial_or_container_no, "bay": u.place} for u in units[:qty or 50][:200]],
         })
     lines.sort(key=lambda x: _bay_key(x["location"]))
     return {
@@ -462,7 +476,7 @@ class BayUpsert(BaseModel):
 def bay_map(warehouse_id: int, current_user: User = Depends(require_roles(INCHARGE)), db: Session = Depends(get_db)):
     wh = _site(db, current_user, warehouse_id)
     bays = {}
-    for b in db.query(WarehouseBay).filter(WarehouseBay.warehouse_id == wh.id).all():
+    for b in (db.query(WarehouseBay).filter(WarehouseBay.warehouse_id == wh.id).all() if wh.uses_bays else []):
         bays[_bay_key(b.code)] = {"id": b.id, "code": b.code, "label": b.label, "capacity_units": b.capacity_units,
                                   "used_units": 0, "items": 0, "defined": True}
     items = db.query(StockItem).filter(StockItem.warehouse_id == wh.id).all()
@@ -471,7 +485,7 @@ def bay_map(warehouse_id: int, current_user: User = Depends(require_roles(INCHAR
         qty = int(s.total_quantity or 0) + int(getattr(s, "reserved_quantity", 0) or 0)
         if qty <= 0:
             continue
-        if (s.allocation_scope or "") == "WHOLE_SPACE":
+        if not s.in_bays:
             whole_space += qty
             continue
         key = _bay_key(s.bay_code or s.bay_rack_location)
@@ -495,13 +509,15 @@ def bay_map(warehouse_id: int, current_user: User = Depends(require_roles(INCHAR
         b["status"] = st
         out.append(b)
     out.sort(key=lambda b: _bay_key(b["code"]))
-    return {"warehouse_id": wh.id, "title": wh.title, "bays": out, "whole_space_units": whole_space,
+    return {"warehouse_id": wh.id, "title": wh.title, "uses_bays": wh.uses_bays, "bays": out, "whole_space_units": whole_space,
             "summary": {s: sum(1 for b in out if b["status"] == s) for s in ("EMPTY", "PARTLY_FULL", "ALMOST_FULL", "FULL", "IN_USE")}}
 
 
 @router.post("/warehouses/{warehouse_id}/bays")
 def upsert_bay(warehouse_id: int, payload: BayUpsert, current_user: User = Depends(require_roles(INCHARGE)), db: Session = Depends(get_db)):
     wh = _site(db, current_user, warehouse_id)
+    if not wh.uses_bays:
+        raise HTTPException(status_code=400, detail="Only a Racked Warehouse has bays and racks. Ask the admin to change the type if this one has racks.")
     code = " ".join(payload.code.split())
     existing = [b for b in db.query(WarehouseBay).filter(WarehouseBay.warehouse_id == wh.id).all() if _bay_key(b.code) == _bay_key(code)]
     b = existing[0] if existing else WarehouseBay(warehouse_id=wh.id, code=code)
