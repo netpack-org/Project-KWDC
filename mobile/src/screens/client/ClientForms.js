@@ -8,6 +8,7 @@ import {
 } from '../../ui/kit';
 import { BankPayModal } from '../../ui/pay';
 import { PointMap } from '../../ui/map';
+import { Payments } from '../../ui/handling';
 import { WaysToLease, freightPayStatus } from './ClientHome';
 import { UNIT_LABEL, UNIT_QUESTION, spaceText } from '../../ui/space';
 
@@ -387,10 +388,11 @@ export function Insurance({ prefillWarehouseId, prefillValue, prefillQty, prefil
 export function Invoices() {
   const q = useLoad(() => get('/api/warehouses/my-invoices'));
   const fr = useLoad(() => get('/api/warehouses/feature-requests'));
+  const loading = useLoad(() => get('/api/handling/charges'));
   const list = q.data || [];
   const extras = (Array.isArray(fr.data) ? fr.data : []).filter((r) => Number(r.estimated_addon_charge_npr) > 0 && r.status !== 'REJECTED');
   return (
-    <Screen onRefresh={() => { q.reload(); fr.reload(); }} refreshing={q.loading || fr.loading}>
+    <Screen onRefresh={() => { q.reload(); fr.reload(); loading.reload(); }} refreshing={q.loading || fr.loading}>
       {extras.length ? (
         <Section title="Extra facility charges">
           <Muted style={{ marginBottom: 6 }}>Billed separately from rent. Pay by bank transfer with the remark shown; KTM-WDC Accounts confirms it.</Muted>
@@ -408,6 +410,7 @@ export function Invoices() {
           ))}
         </Section>
       ) : null}
+      {loading.data && loading.data.rows.length ? <Section title="Loading and unloading"><Payments q={loading} mine hideEmpty /></Section> : null}
       <Section title="Tax invoices" />
       <Banner kind="info">Download invoice PDFs from the website (Invoices section).</Banner>
       <LoadState q={q} empty={!list.length} emptyText="No invoices yet." />

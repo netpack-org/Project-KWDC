@@ -290,7 +290,7 @@ function MoreTab() {
       { icon: 'search', title: 'Find space', text: 'Warehouses with free space', onPress: () => openTab('storage') },
       { icon: 'machine', title: 'Hire machinery', text: 'Forklifts, cranes and more', onPress: () => openTab('machinery') },
       { icon: 'shield', title: 'Insurance', text: 'Cover for your goods', onPress: () => push('Insurance', { title: t('insurance') }) },
-      { icon: 'receipt', title: 'Invoices', text: 'Your VAT bills', onPress: () => push('Invoices', { title: t('invoices') }) },
+      { icon: 'receipt', title: 'Invoices', text: 'VAT bills and loading payments', onPress: () => push('Invoices', { title: t('invoices') }) },
       { icon: 'help', title: 'Ask us to find space', text: 'Tell us what you need, we look for you', onPress: () => push('FindSpace', { title: 'Find me space' }) },
       { icon: 'tools', title: 'Request a facility', text: 'CCTV, forklift, racks', onPress: () => push('FeatureRequests', { title: 'Facility requests' }) },
       { icon: 'pin', title: 'Saved addresses', text: 'Pickup and delivery places', onPress: () => push('SavedAddresses', { title: 'Saved addresses' }) },

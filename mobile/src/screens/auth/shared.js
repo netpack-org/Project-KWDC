@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, BackHandler, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Alert, BackHandler, Image, Pressable, View } from 'react-native';
 import { Text, TextInput } from '../../ui/text';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { get, getApiBaseUrl, setApiBaseUrl } from '../../api/client';
 import { useApp } from '../../context';
 import { Button, C, Choice, Field, Muted, tr } from '../../ui/kit';
+import { KeyScroll } from '../../ui/keyboard';
 import { APP_SUBTITLE, APP_TITLE } from '../../config';
 
 const ROUND = 34;
@@ -21,8 +22,8 @@ export function AuthShell({ title, text, onBack, children }) {
     return () => sub.remove();
   }, [onBack]);
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#fffdf8' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled" bounces={false}>
+    <View style={{ flex: 1, backgroundColor: '#fffdf8' }}>
+      <KeyScroll contentContainerStyle={{ flexGrow: 1 }} bounces={false}>
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 430, backgroundColor: C.navy, overflow: 'hidden' }}>
           <Backdrop />
         </View>
@@ -61,8 +62,8 @@ export function AuthShell({ title, text, onBack, children }) {
           {children}
         </View>
         <View style={{ paddingHorizontal: 24, paddingBottom: 36 }}><ServerSettings /></View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </KeyScroll>
+    </View>
   );
 }
 

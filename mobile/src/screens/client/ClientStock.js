@@ -4,6 +4,7 @@ import { Text } from '../../ui/text';
 import { absoluteUrl, del, get, post } from '../../api/client';
 import { useApp } from '../../context';
 import { PhotoField } from '../../ui/photo';
+import { ChargeLine, WhoLoads, useWhoLoads } from '../../ui/handling';
 import {
   Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, P, Row, Screen, Section, confirm, money, useLoad, tr,
 } from '../../ui/kit';
@@ -179,6 +180,7 @@ export function StockTab() {
   const sum = (inv.data && inv.data.summary) || {};
   const bookings = (inv.data && inv.data.active_bookings) || [];
   const openPasses = (passes.data || []).filter((g) => g.status === 'PENDING');
+  const toPay = (passes.data || []).filter((g) => g.handling && g.handling.status === 'DUE');
   const reload = () => Promise.all([inv.reload(), passes.reload(), problems.reload(), waiting.reload()]);
   const openProblems = (problems.data || []).filter((d) => d.status === 'OPEN');
   const insByWh = {};
@@ -225,6 +227,18 @@ export function StockTab() {
       {openProblems.length ? (
         <Section title="⚠ Problems with goods arriving">
           {openProblems.map((d) => <ArrivalProblem key={d.id} d={d} onDone={reload} />)}
+        </Section>
+      ) : null}
+
+      {toPay.length ? (
+        <Section title="Pay the in-charge">
+          {toPay.map((g) => (
+            <Card key={g.id} style={{ borderColor: C.amber, borderWidth: 1.5 }}>
+              <ChargeLine g={g} />
+              <Muted>{`${g.warehouse_title} · ${g.pass_token} · ${g.vehicle_plate}`}</Muted>
+              <Muted>Pay at the warehouse (cash, eSewa, Khalti or bank). The truck cannot leave before that.</Muted>
+            </Card>
+          ))}
         </Section>
       ) : null}
 
@@ -580,6 +594,7 @@ export function Inbound({ warehouseId, onDone }) {
   const cs = cover.data;
   const total = picked.reduce((a, i) => a + i.value_npr, 0);
   const user = (session && session.user) || {};
+  const who = useWhoLoads(b && b.warehouse_id, 'in');
 
   async function submit() {
     if (!b) return;
@@ -589,7 +604,7 @@ export function Inbound({ warehouseId, onDone }) {
     try {
       const docs = [['Invoice', t.doc1], ['Challan', t.doc2]].filter(([, u]) => u).map(([name, url]) => ({ name, url }));
       const r = await post('/api/warehouses/send-in', {
-        warehouse_id: b.warehouse_id, booking_id: b.booking_id,
+        warehouse_id: b.warehouse_id, booking_id: b.booking_id, handling_by: mode === 'ASSIST' ? undefined : who.value,
         items: picked.map((i) => ({ stock_item_id: i.stock_item_id, use_registered: true, quantity: i.quantity })),
         truck: {
           mode, vehicle_plate: t.vehicle_plate.trim() || undefined, driver_name: t.driver_name.trim() || undefined,
@@ -689,6 +704,7 @@ export function Inbound({ warehouseId, onDone }) {
                 <Field label="Note for the in-charge" value={t.notes} onChangeText={setTk('notes')} multiline />
               </View>
             )}
+            {mode !== 'ASSIST' ? <WhoLoads who={who} goods={picked} /> : null}
             <Button kind="amber" title={mode === 'OWN' ? 'Make gate pass + stickers' : mode === 'KTM' ? 'Next: pick a truck' : 'Send to the in-charge'} onPress={submit} />
           </Card>
           ) : null}
@@ -713,6 +729,7 @@ export function Dispatch({ onDone }) {
   const set = (k) => (v) => setF((cur) => ({ ...cur, [k]: v }));
   const chosen = items.map((i) => ({ i, q: int(qty[i.id]) || 0 })).filter((x) => x.q > 0);
   const user = (session && session.user) || {};
+  const who = useWhoLoads(w, 'out');
   const bump = (i, by) => setQty((c) => ({ ...c, [i.id]: String(Math.max(0, Math.min(Number(i.available_quantity), (int(c[i.id]) || 0) + by))) }));
 
   async function submit() {
@@ -723,7 +740,7 @@ export function Dispatch({ onDone }) {
     if (mode === 'KTM' && (!f.destination_address.trim() || !f.consignee_name.trim() || !f.consignee_phone.trim())) return Alert.alert('Delivery', 'Enter where to deliver and the receiver.');
     try {
       const r = await post('/api/warehouses/send-out', {
-        warehouse_id: w, items: chosen.map((x) => ({ stock_item_id: x.i.id, quantity: x.q })),
+        warehouse_id: w, items: chosen.map((x) => ({ stock_item_id: x.i.id, quantity: x.q })), handling_by: who.value,
         truck: { mode, vehicle_plate: f.vehicle_plate.trim() || undefined, driver_name: f.driver_name.trim() || undefined, driver_phone: f.driver_phone.trim() || undefined },
         destination_address: f.destination_address.trim() || undefined, consignee_name: f.consignee_name.trim() || undefined, consignee_phone: f.consignee_phone.trim() || undefined,
       });
@@ -759,9 +776,9 @@ export function Dispatch({ onDone }) {
                   <P style={{ fontWeight: '800' }}>{i.item_name}</P>
                   <Muted>{`${i.available_quantity} free${i.reserved_quantity ? ` · ${i.reserved_quantity} on hold` : ''}`}</Muted>
                 </View>
-                <Button small kind="light" title="−" onPress={() => bump(i, -1)} />
+                <Button small kind="light" title="−" repeat onPress={() => bump(i, -1)} />
                 <Field style={{ width: 70, marginBottom: 0 }} value={qty[i.id] || ''} onChangeText={(v) => setQty((c) => ({ ...c, [i.id]: v }))} keyboardType="number-pad" placeholder="0" />
-                <Button small kind="light" title="+" onPress={() => bump(i, 1)} />
+                <Button small kind="light" title="+" repeat onPress={() => bump(i, 1)} />
               </View>
               <Button small kind="ghost" title={`All ${i.available_quantity}`} onPress={() => setQty((c) => ({ ...c, [i.id]: String(i.available_quantity) }))} />
             </Card>
@@ -787,6 +804,7 @@ export function Dispatch({ onDone }) {
               <Field label="Distance (km, approx.)" value={f.distance} onChangeText={set('distance')} keyboardType="numeric" />
             </View>
           )}
+          <WhoLoads who={who} goods={chosen.map((x) => ({ unit_type: x.i.unit_type, quantity: x.q }))} />
           <Banner kind="info">The goods go on hold now. They leave when the in-charge has loaded them and the guard lets the truck out.</Banner>
           <Button title={mode === 'OWN' ? `Make gate pass (${chosen.reduce((a, x) => a + x.q, 0)} units)` : 'Next: pick a truck'} onPress={submit} />
         </Card>

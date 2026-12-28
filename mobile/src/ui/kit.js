@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, BackHandler, Image, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, BackHandler, Image, Modal, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from './text';
 import { absoluteUrl, lastAnswer, watchReads } from '../api/client';
 import { useApp, useShowing } from '../context';
 import { Skeleton } from './skeleton';
 import { EMOJI_ICON, Icon } from './icons';
+import { KeyScroll, KeyboardRoom, useKeyboardOpen } from './keyboard';
 import NE, { NE_PATTERNS, NE_STATUS } from '../i18n_phrases_ne';
 
 // Language for the fixed words on screens. App.js calls setKitLang() on every render.
@@ -209,16 +210,13 @@ export function Screen({ children, onRefresh, refreshing = false, scroll = true,
   }, [onRefresh]);
   if (!scroll) return <View style={[s.screen, style]}>{children}</View>;
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView
-        style={s.screenScroll}
-        contentContainerStyle={[s.screen, style]}
-        keyboardShouldPersistTaps="handled"
-        refreshControl={onRefresh ? <RefreshControl refreshing={pulling} onRefresh={pull} /> : undefined}
-      >
-        {children}
-      </ScrollView>
-    </KeyboardAvoidingView>
+    <KeyScroll
+      style={s.screenScroll}
+      contentContainerStyle={[s.screen, style]}
+      refreshControl={onRefresh ? <RefreshControl refreshing={pulling} onRefresh={pull} /> : undefined}
+    >
+      {children}
+    </KeyScroll>
   );
 }
 
@@ -266,7 +264,8 @@ function splitIcon(x) {
   return key ? [EMOJI_ICON[key], x.slice(key.length).replace(/^\uFE0F/, '').trim()] : [null, x];
 }
 
-export function Button({ title, onPress, kind = 'primary', loading, disabled, style, small }) {
+/** repeat: for + and -, where quick taps must all count. */
+export function Button({ title, onPress, kind = 'primary', loading, disabled, style, small, repeat }) {
   const palette = {
     primary: { bg: C.primary, fg: C.primaryFg },
     amber: { bg: C.amber, fg: C.navy },
@@ -285,7 +284,7 @@ export function Button({ title, onPress, kind = 'primary', loading, disabled, st
   const [icon, words] = splitIcon(tr(title));
   const press = () => {
     const now = Date.now();
-    if (off || !onPress || now - last.current < 700) return;
+    if (off || !onPress || (!repeat && now - last.current < 700)) return;
     last.current = now;
     const r = onPress();
     if (r && typeof r.then === 'function') {
@@ -364,7 +363,7 @@ export function MultiChoice({ label, options, value = [], onChange }) {
 
 const BADGE = {
   green: ['VERIFIED', 'PAID', 'ACTIVE', 'APPROVED', 'COMPLETED', 'DELIVERED', 'CONFIRMED', 'DISBURSED', 'CASH_COLLECTED', 'ISSUED', 'IN_FORCE', 'PASS_ISSUED', 'YOUR_LEASE', 'LEASED_BY_YOU', 'BILLED_SEPARATELY', 'FIXED', 'CLOSED', 'EMPTY', 'ON_SITE', 'OK', 'INSURED', 'IN_STORAGE', 'LOADED', 'READY', 'SHARED'],
-  red: ['REJECTED', 'CANCELLED', 'OVERDUE', 'EXPIRED', 'FAILED', 'FORFEITED', 'FULL', 'URGENT', 'SHORT', 'DAMAGED', 'SHORT_AND_DAMAGED', 'EXCESS', 'AWAY', 'TOO_WARM', 'TOO_COLD', 'NOT_INSURED', 'LAPSED', 'MISSING'],
+  red: ['GIVE MONEY BACK', 'REJECTED', 'CANCELLED', 'OVERDUE', 'EXPIRED', 'FAILED', 'FORFEITED', 'FULL', 'URGENT', 'SHORT', 'DAMAGED', 'SHORT_AND_DAMAGED', 'EXCESS', 'AWAY', 'TOO_WARM', 'TOO_COLD', 'NOT_INSURED', 'LAPSED', 'MISSING'],
   blue: ['SUBMITTED', 'UNDER_REVIEW', 'IN_PROGRESS', 'IN_TRANSIT', 'ASSIGNED', 'ACCEPTED', 'PAYMENT_SUBMITTED', 'EN_ROUTE', 'PICKED_UP', 'ACKNOWLEDGED', 'PARTLY_FULL', 'IN_USE', 'INSIDE', 'COMING_IN', 'GOING_OUT', 'ON_TRUCK', 'ON_HOLD', 'EXPECTED', 'OPEN'],
 };
 export function Badge({ text }) {
@@ -443,9 +442,9 @@ export function FormModal({ visible, title, note, fields = [], submitLabel = 'Su
   }
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView style={s.modalWrap} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardRoom style={s.modalWrap}>
         <View style={s.modalCard}>
-          <ScrollView keyboardShouldPersistTaps="handled">
+          <KeyScroll>
             <H2>{title}</H2>
             {note ? <Muted style={{ marginBottom: 12 }}>{note}</Muted> : null}
             {extra || null}
@@ -466,9 +465,9 @@ export function FormModal({ visible, title, note, fields = [], submitLabel = 'Su
               <Button title="Cancel" kind="light" onPress={onClose} style={{ flex: 1 }} />
               <Button title={submitLabel} onPress={submit} loading={busy} style={{ flex: 1 }} />
             </View>
-          </ScrollView>
+          </KeyScroll>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
     </Modal>
   );
 }
@@ -493,6 +492,7 @@ export function Tabs({ tabs }) {
   const setHomeTab = app && app.setHomeTab;
   useEffect(() => { if (setHomeTab) setHomeTab(curKey); }, [curKey, setHomeTab]);
   const hidden = !!(cur && cur.hidden);
+  const typing = useKeyboardOpen(); // the bottom tabs step aside for the keyboard
   useEffect(() => {
     if (!hidden) return undefined;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => { setActive(tabs[0].key); return true; });
@@ -503,7 +503,7 @@ export function Tabs({ tabs }) {
     <View style={{ flex: 1 }}>
       {hidden ? <PageTop title={cur.label} onBack={() => setActive(tabs[0].key)} /> : null}
       <View style={{ flex: 1 }}>{cur ? cur.render() : null}</View>
-      <View style={s.tabBar}>
+      {typing ? null : <View style={s.tabBar}>
         {tabs.filter((t) => !t.hidden).map((t) => {
           const on = t.key === cur.key;
           return (
@@ -515,7 +515,7 @@ export function Tabs({ tabs }) {
             </Pressable>
           );
         })}
-      </View>
+      </View>}
     </View>
   );
 }

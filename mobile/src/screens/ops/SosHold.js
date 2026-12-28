@@ -2,11 +2,12 @@
 // It sends ONLY after being held for 3 seconds, so a pocket touch never raises an alarm.
 // Once sent, the sheet shows emergency numbers and lets the person add what is happening.
 import React, { useState } from 'react';
-import { Alert, Linking, Modal, ScrollView, View } from 'react-native';
+import { Alert, Linking, Modal, View } from 'react-native';
 import { post } from '../../api/client';
 import { Banner, Button, C, Choice, Field, H2, Muted } from '../../ui/kit';
 import { getHere } from '../../ui/location';
 import { HoldButton } from '../../ui/fx';
+import { KeyScroll, KeyboardRoom } from '../../ui/keyboard';
 
 const SOS_KINDS = [
   { value: 'FIRE', label: '🔥 Fire' }, { value: 'THEFT', label: '🚨 Theft / break-in' },
@@ -55,8 +56,8 @@ export default function SosHold({ sendPath, body, detailsPath, calls = [], disab
         style={big ? style : [{ position: 'absolute', right: 16, bottom }, style]}
       />
       <Modal visible={open} transparent animationType="slide" onRequestClose={close}>
-        <View style={{ flex: 1, backgroundColor: C.overlay, justifyContent: 'flex-end' }}>
-          <ScrollView style={{ maxHeight: '90%', backgroundColor: C.card, borderTopLeftRadius: 20, borderTopRightRadius: 20 }} contentContainerStyle={{ padding: 20 }}>
+        <KeyboardRoom style={{ backgroundColor: C.overlay, justifyContent: 'flex-end' }}>
+          <KeyScroll style={{ maxHeight: '90%', backgroundColor: C.card, borderTopLeftRadius: 20, borderTopRightRadius: 20 }} contentContainerStyle={{ padding: 20 }}>
             <H2 style={{ color: '#dc2626' }}>Emergency (SOS)</H2>
             {state ? <Banner kind={state.sending ? 'warn' : state.ok ? 'ok' : 'error'}>{state.message}</Banner> : null}
             {state && state.ok && !detailsSent ? (
@@ -78,8 +79,8 @@ export default function SosHold({ sendPath, body, detailsPath, calls = [], disab
               <Button key={`${c.label}${c.number}`} small kind="ghost" title={`📞 ${c.label} (${c.number})`} onPress={() => Linking.openURL(`tel:${c.number}`)} />
             ))}
             <Button kind="light" title="Close" onPress={close} style={{ marginTop: 10 }} />
-          </ScrollView>
-        </View>
+          </KeyScroll>
+        </KeyboardRoom>
       </Modal>
     </>
   );

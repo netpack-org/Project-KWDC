@@ -15,6 +15,7 @@ import { ChangeBooking, Contract, FeatureRequests, FindSpace, InsuranceClaim, Sa
 import { BookEquipment, FreightDetail, Insurance, Invoices, NewFreight, WarehouseDetail } from './client/ClientForms';
 import OwnerHome, { NewListing } from './owner/OwnerHome';
 import { FacilityHealth, ManageListing, OwnerContract } from './owner/OwnerExtras';
+import LoadingPrices from './owner/LoadingPrices';
 import { PartnerHome, PartnerMap, PartnerReport } from './owner/OwnerPartner';
 import EquipmentHome, { NewMachine } from './equipment/EquipmentHome';
 import { EditMachine, EquipmentEarnings, OperatorType } from './equipment/EquipmentExtras';
@@ -63,6 +64,7 @@ export const SCREENS = {
   ManageListing,
   OwnerContract,
   FacilityHealth,
+  LoadingPrices,
   PartnerHome,
   PartnerMap,
   PartnerReport,

@@ -18,6 +18,9 @@ export async function initNotifications() {
     Notifications.setNotificationHandler({
       handleNotification: async (n) => {
         const trip = n && n.request && n.request.content && n.request.content.data && n.request.content.data.trip;
+        // A booking is announced by the open app itself (showNewJob); its push must not ring a second time.
+        const twice = n && n.request && n.request.content && (n.request.content.data || {}).kind === 'job' && n.request.trigger && n.request.trigger.type === 'push';
+        if (twice) return { shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false };
         return { shouldShowBanner: !trip, shouldShowList: true, shouldPlaySound: !trip, shouldSetBadge: false };
       },
     });
@@ -79,6 +82,19 @@ export async function showTripProgress(m) {
         autoDismiss: !!m.done,
       },
       trigger: Platform.OS === 'android' ? { channelId: 'trips' } : null,
+    });
+  } catch (e) { /* ignore */ }
+}
+
+/** A client picked this driver's vehicle: ring once per booking while the app is open. */
+export async function showNewJob(j, text) {
+  await initNotifications();
+  if (!(await allowed())) return;
+  try {
+    await Notifications.scheduleNotificationAsync({
+      identifier: `job-${j.id}`,
+      content: { title: text, body: `${j.order_number} · ${j.pickup_address}`, data: { kind: 'job', id: j.id } },
+      trigger: Platform.OS === 'android' ? { channelId: 'default' } : null,
     });
   } catch (e) { /* ignore */ }
 }

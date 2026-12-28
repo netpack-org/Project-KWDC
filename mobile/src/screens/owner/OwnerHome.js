@@ -123,6 +123,7 @@ function OwnerMore() {
   return (
     <Menu rows={[
       { icon: 'users', title: 'My staff & zones', text: 'People who run your buildings', onPress: () => push('PartnerHome', { title: 'My staff & zones' }) },
+      { icon: 'wallet', title: 'Loading charges', text: 'Your prices and the payments received', onPress: () => push('LoadingPrices', { title: 'Loading charges' }) },
       { icon: 'tools', title: 'Facility health', text: 'Repairs, in-charge shifts, checks', onPress: () => push('FacilityHealth', { title: 'Facility health' }) },
     ]} />
   );

@@ -12,7 +12,7 @@ The prices are copied onto the gate pass when the client chooses, so a later pri
 """
 import json
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Optional
 
 from fastapi import HTTPException
@@ -25,6 +25,10 @@ WORKERS = ("WAREHOUSE", "OWN")
 METHODS = ("CASH", "ESEWA", "KHALTI", "BANK")
 MAX_PRICE = 100000
 _UNIT = {"CARTOON": "box", "PALLET": "pallet", "CONTAINER": "container"}
+
+
+def _time(d: Optional[datetime]) -> Optional[str]:
+    return (d + timedelta(hours=5, minutes=45)).strftime("%Y-%m-%d %H:%M") if d else None   # Nepal time
 
 
 def token(gp_id: int) -> str:
@@ -263,8 +267,8 @@ def row(db: Session, ch: HandlingCharge, show_client: bool = True) -> dict:
             "text": text(json.loads(ch.lines_json or "[]")), "amount_npr": ch.amount_npr, "status": ch.status, "method": ch.method,
             "reference": ch.reference, "collected_by": by.full_name if by else None,
             "client_name": ((c.company_name or c.full_name) if c else None) if show_client else None,
-            "created_at": ch.created_at.strftime("%Y-%m-%d %H:%M") if ch.created_at else None,
-            "paid_at": ch.paid_at.strftime("%Y-%m-%d %H:%M") if ch.paid_at else None}
+            "created_at": _time(ch.created_at),
+            "paid_at": _time(ch.paid_at)}
 
 
 def charges_for(db: Session, passes: list) -> dict:

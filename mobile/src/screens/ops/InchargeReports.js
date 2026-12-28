@@ -5,13 +5,14 @@ import {
   Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, P, Row, Screen, Thumb, confirm, shortDate, useLoad,
 } from '../../ui/kit';
 import { PhotoField } from '../../ui/photo';
+import { Payments } from '../../ui/handling';
 import { siteId } from './inchargeUtil';
 
 export default function InchargeReports({ site, picker }) {
   const [mode, setMode] = useState('check');
   const opts = [
     { value: 'check', label: 'Daily checklist' }, { value: 'log', label: 'Daily report' }, { value: 'incident', label: 'Report a problem' },
-    { value: 'repair', label: 'Repairs' }, { value: 'audit', label: 'Site audit' },
+    { value: 'repair', label: 'Repairs' }, { value: 'audit', label: 'Site audit' }, { value: 'pay', label: 'Loading payments' },
   ];
   if (site && site.has_cold_storage) opts.splice(1, 0, { value: 'temp', label: 'Temperature' });
   return (
@@ -22,11 +23,18 @@ export default function InchargeReports({ site, picker }) {
         : mode === 'check' ? <Checklist key={siteId(site)} site={site} />
           : mode === 'temp' ? <Temperature key={siteId(site)} site={site} />
             : mode === 'repair' ? <Repairs key={siteId(site)} site={site} />
+              : mode === 'pay' ? <LoadingPayments key={siteId(site)} site={site} />
               : mode === 'audit' ? <Card><AuditForm site={site} /></Card>
                 : <ReportForm key={mode} site={site} mode={mode} />}
       <View style={{ height: 70 }} />
     </Screen>
   );
+}
+
+/* ---------------- Money taken for loading and unloading ---------------- */
+function LoadingPayments({ site }) {
+  const q = useLoad(() => get('/api/handling/charges', { warehouse_id: siteId(site) }));
+  return <Payments q={q} />;
 }
 
 /* ---------------- 11. Daily checklist ---------------- */

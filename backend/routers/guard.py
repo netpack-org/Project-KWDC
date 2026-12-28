@@ -183,7 +183,7 @@ def _pass_card(db: Session, gp: GatePass) -> dict:
         from backend.services.handling import unpaid_reason
         unpaid = unpaid_reason(db, gp)
         if unpaid:  # "loaded" off also stops the older Ops app from offering the slide
-            b["loaded"], b["wait_reason"] = False, unpaid
+            b["loaded"], b["wait_reason"], b["unpaid"] = False, unpaid, True
     if b.get("action"):
         if not inward and not b["loaded"]:
             b["action"] = None

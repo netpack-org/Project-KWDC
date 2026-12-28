@@ -611,6 +611,7 @@ def accept_dispatch_order(
     if not getattr(order, 'delivery_otp', None):
         order.delivery_otp = f"{random.randint(1000, 9999)}"
 
+    _tell_driver_new_trip(db, order)
     db.commit()
     return {
         "message": f"Dispatch Order #{order_id} successfully accepted by your fleet! Locked for delivery.",
@@ -849,6 +850,13 @@ def update_dispatch_status(
         raise HTTPException(status_code=400, detail="Invalid status value.")
 
 
+def _tell_driver_new_trip(db: Session, order: DispatchOrder):
+    """The driver's phone rings when their manager gives them a trip."""
+    from backend.services.push_service import queue_push
+    queue_push(db, "New trip for you", f"FRT-2083-{order.id:04d}: pick up at {order.pickup_address}. Open the app to see it.",
+               driver_ids=[order.driver_id], data={"kind": "newtrip", "id": order.id})
+
+
 @router.post("/orders/{order_id}/assign")
 @router.post("/dispatch-orders/{order_id}/assign")
 def assign_order_vehicle_and_driver(
@@ -874,6 +882,7 @@ def assign_order_vehicle_and_driver(
     order.vehicle_id = veh.id
     order.driver_id = drv.id
     order.status = FreightStatus.ASSIGNED
+    _tell_driver_new_trip(db, order)
     db.commit()
     return {
         "message": f"Order FRT-2083-{order.id:04d} dispatched to vehicle {veh.license_plate} and driver {drv.full_name}.",
@@ -1444,16 +1453,32 @@ def get_driver_available_jobs(
       ONLY after SuperAdmin verifies KYC (Driving License + ID + Vehicle + Bluebook).
     - COMMERCIAL_3PL: Does NOT see marketplace bidding jobs; executes runs assigned by their Logistics Manager.
     """
+    from backend.routers import freight_rates as fr
     driver_mode = _get_driver_mode(current_driver)
-    veh = current_driver.assigned_vehicle
+    my_vids = _driver_vehicle_ids(db, current_driver)
+    veh = current_driver.assigned_vehicle or (db.get(Vehicle, my_vids[0]) if my_vids else None)
     veh_cat = veh.category.value if (veh and hasattr(veh.category, "value")) else None
+    own = _drives_own_vehicle(current_driver)
+    boss = current_driver.fleet_partner
+    facts = {
+        "driver_mode": driver_mode,
+        "vehicle_category": veh_cat,
+        "can_answer_bookings": own,
+        "manager_name": None if own or not boss else (boss.company_name or boss.full_name),
+        "manager_phone": None if own or not boss else boss.phone_number,
+        "not_bookable": _why_not_bookable(db, my_vids),
+    }
 
     if driver_mode != "INDEPENDENT_OWNER":
+        # Company drivers have no job market, but they do see a booking a client made for their own truck.
+        fr.advance_expired_offers(db)
+        waiting = (db.query(DispatchOrder).filter(DispatchOrder.status == FreightStatus.REQUESTED,
+                                                  DispatchOrder.offered_vehicle_id.in_(my_vids))
+                   .order_by(DispatchOrder.id.desc()).all()) if my_vids else []
         return {
-            "driver_mode": driver_mode,
+            **facts,
             "can_bid": False,
-            "vehicle_category": veh_cat,
-            "jobs": [],
+            "jobs": [_serialize_open_job(db, o, current_driver, veh, True) for o in waiting if fr.is_offered_to(o, my_vids)],
             "message": "Logistics-associated driver mode: your Fleet Manager assigns trips to your cab."
         }
 
@@ -1462,11 +1487,10 @@ def get_driver_available_jobs(
     drv_verified = (current_driver.kyc_status == KycStatus.VERIFIED)
     if not (owner_verified and drv_verified):
         return {
-            "driver_mode": driver_mode,
+            **facts,
             "can_bid": False,
             "kyc_required": True,
             "kyc_status": owner_user.kyc_status.value if owner_user else "PENDING_SUBMISSION",
-            "vehicle_category": veh_cat,
             "jobs": [],
             "other_open": _other_open_jobs(db, None),
             "message": ("KTM-WDC is checking your licence, citizenship and bluebook. You will see jobs here as soon as "
@@ -1480,11 +1504,9 @@ def get_driver_available_jobs(
         ).all()
     }
 
-    from backend.routers import freight_rates as fr
     fr.advance_expired_offers(db)
     open_orders = (db.query(DispatchOrder).filter(DispatchOrder.status == FreightStatus.REQUESTED)
                    .order_by(DispatchOrder.id.desc()).limit(300).all())
-    my_vids = [veh.id] if veh else []
 
     jobs = []
     shown = set()
@@ -1497,47 +1519,88 @@ def get_driver_available_jobs(
         if not offered and not _vehicle_fits(veh, o):
             continue
         shown.add(o.id)
-        stop = o.stops[0] if o.stops else None
-        agreed_fare = round(float(o.base_freight_tariff or o.client_offered_fare_npr or o.total_fare_npr or 0.0), 2)
-        commission = round(float(o.kwdc_margin_amount or 0.0), 2)
-        my_offer = db.query(FreightCounterOffer).filter(
-            FreightCounterOffer.order_id == o.id,
-            FreightCounterOffer.fleet_partner_id == current_driver.fleet_partner_id,
-            FreightCounterOffer.status == "PENDING"
-        ).first()
-        jobs.append({
-            "id": o.id,
-            "order_id": o.id,
-            "order_number": f"FRT-2083-{o.id:04d}",
-            "cargo_description": o.cargo_description,
-            "required_vehicle_category": o.required_vehicle_category.value if hasattr(o.required_vehicle_category, "value") else str(o.required_vehicle_category),
-            "pickup_address": o.pickup_address,
-            "delivery_address": stop.destination_address if stop else "Destination",
-            "total_distance_km": o.total_distance_km,
-            "cargo_weight_kg": float(o.cargo_weight_kg or 1000.0),
-            "agreed_fare_npr": agreed_fare,
-            "client_offered_fare_npr": agreed_fare,
-            "benchmark_fare_npr": round(float(o.benchmark_fare_npr or agreed_fare), 2),
-            "kwdc_commission_npr": commission,
-            "net_retained_npr": round(max(0.0, agreed_fare - commission), 2),
-            "exact_vehicle": bool(veh is None or o.required_vehicle_category == veh.category),
-            "my_counter_offer": {
-                "offer_id": my_offer.id,
-                "offered_fare_npr": my_offer.offered_fare_npr,
-                "status": my_offer.status
-            } if my_offer else None,
-            **fr.offer_fields(o),
-            "offered_to_me": offered,
-        })
+        jobs.append(_serialize_open_job(db, o, current_driver, veh, offered))
 
     jobs.sort(key=lambda j: (not j["offered_to_me"], not j["exact_vehicle"], -j["id"]))
     return {
-        "driver_mode": driver_mode,
+        **facts,
         "can_bid": True,
-        "vehicle_category": veh_cat,
         "skipped_count": len(dismissed_ids & {o.id for o in open_orders}),
         "other_open": _other_open_jobs(db, shown | dismissed_ids),
+        "booked_with_others": sum(1 for o in open_orders if o.offer_state == "WAITING" and o.id not in shown),
         "jobs": jobs
+    }
+
+
+def _drives_own_vehicle(driver: Driver) -> bool:
+    """The driver is their own boss, so they may answer bookings themselves."""
+    p = getattr(driver, "fleet_partner", None)
+    return _get_driver_mode(driver) == "INDEPENDENT_OWNER" or bool(
+        p and (p.phone_number or "").strip() and (p.phone_number or "").strip() == (driver.phone_number or "").strip())
+
+
+def _driver_vehicle_ids(db: Session, driver: Driver) -> list:
+    """The vehicle this driver is put on. An owner-driver also has their other vehicles that no other driver is on
+    (a vehicle added after the driver was never linked, so its bookings were not seen by anyone)."""
+    ids = [driver.assigned_vehicle_id] if driver.assigned_vehicle_id else []
+    if _drives_own_vehicle(driver):
+        taken = {r[0] for r in db.query(Driver.assigned_vehicle_id).filter(
+            Driver.fleet_partner_id == driver.fleet_partner_id, Driver.id != driver.id, Driver.is_active == True,  # noqa: E712
+            Driver.assigned_vehicle_id.isnot(None)).all()}
+        ids += [r[0] for r in db.query(Vehicle.id).filter(Vehicle.fleet_partner_id == driver.fleet_partner_id)
+                .order_by(Vehicle.id).all() if r[0] not in taken and r[0] not in ids]
+    return ids
+
+
+def _why_not_bookable(db: Session, vehicle_ids) -> Optional[str]:
+    """Why clients cannot pick this driver's vehicle now: NO_VEHICLE, NOT_APPROVED, SWITCHED_OFF or NO_PRICE. None = they can."""
+    from backend.routers import freight_rates as fr
+    why = "NO_VEHICLE"
+    for v in (db.query(Vehicle).filter(Vehicle.id.in_(vehicle_ids)).all() if vehicle_ids else []):
+        if not v.is_verified:
+            why = "NOT_APPROVED"
+        elif not v.is_available:
+            why = "SWITCHED_OFF"
+        elif not fr.card_for(db, v):
+            why = "NO_PRICE"
+        else:
+            return None
+    return why
+
+
+def _serialize_open_job(db: Session, o: DispatchOrder, current_driver: Driver, veh, offered: bool) -> dict:
+    from backend.routers import freight_rates as fr
+    stop = o.stops[0] if o.stops else None
+    agreed_fare = round(float(o.base_freight_tariff or o.client_offered_fare_npr or o.total_fare_npr or 0.0), 2)
+    commission = round(float(o.kwdc_margin_amount or 0.0), 2)
+    my_offer = db.query(FreightCounterOffer).filter(
+        FreightCounterOffer.order_id == o.id,
+        FreightCounterOffer.fleet_partner_id == current_driver.fleet_partner_id,
+        FreightCounterOffer.status == "PENDING"
+    ).first()
+    return {
+        "id": o.id,
+        "order_id": o.id,
+        "order_number": f"FRT-2083-{o.id:04d}",
+        "cargo_description": o.cargo_description,
+        "required_vehicle_category": o.required_vehicle_category.value if hasattr(o.required_vehicle_category, "value") else str(o.required_vehicle_category),
+        "pickup_address": o.pickup_address,
+        "delivery_address": stop.destination_address if stop else "Destination",
+        "total_distance_km": o.total_distance_km,
+        "cargo_weight_kg": float(o.cargo_weight_kg or 1000.0),
+        "agreed_fare_npr": agreed_fare,
+        "client_offered_fare_npr": agreed_fare,
+        "benchmark_fare_npr": round(float(o.benchmark_fare_npr or agreed_fare), 2),
+        "kwdc_commission_npr": commission,
+        "net_retained_npr": round(max(0.0, agreed_fare - commission), 2),
+        "exact_vehicle": bool(veh is None or o.required_vehicle_category == veh.category),
+        "my_counter_offer": {
+            "offer_id": my_offer.id,
+            "offered_fare_npr": my_offer.offered_fare_npr,
+            "status": my_offer.status
+        } if my_offer else None,
+        **fr.offer_fields(o),
+        "offered_to_me": offered,
     }
 
 
@@ -1569,8 +1632,10 @@ def _vehicle_fits(veh, order) -> bool:
 def _other_open_jobs(db: Session, exclude_ids) -> list:
     """Open jobs this driver cannot see, counted by vehicle type, so an empty list is explained."""
     from collections import Counter
+    # Bookings made for one picked vehicle are not open jobs, so they are not counted here.
     rows = db.query(DispatchOrder.id, DispatchOrder.required_vehicle_category).filter(
-        DispatchOrder.status == FreightStatus.REQUESTED).limit(1000).all()
+        DispatchOrder.status == FreightStatus.REQUESTED,
+        DispatchOrder.pricing_mode.is_distinct_from("RATE_CARD")).limit(1000).all()
     c = Counter((r[1].value if hasattr(r[1], "value") else str(r[1])) for r in rows if not exclude_ids or r[0] not in exclude_ids)
     return [{"vehicle_category": k, "label": VEHICLE_LABEL.get(k, k.replace("_", " ").title()), "count": n}
             for k, n in sorted(c.items(), key=lambda kv: _size(kv[0]))]
@@ -1596,23 +1661,25 @@ def independent_driver_accept_job(
     current_driver: Driver = Depends(require_driver),
     db: Session = Depends(get_db)
 ):
-    _require_independent_driver(current_driver)
+    from backend.routers import freight_rates as fr
+    my_vids = _driver_vehicle_ids(db, current_driver)
     order = db.query(DispatchOrder).filter(DispatchOrder.id == order_id).first()
+    if not (order and fr.is_offered_to(order, my_vids) and _drives_own_vehicle(current_driver)):
+        _require_independent_driver(current_driver)
     if not order:
         raise HTTPException(status_code=404, detail="Dispatch order not found.")
     if order.status != FreightStatus.REQUESTED:
         raise HTTPException(status_code=400, detail=f"Job already {order.status.value}.")
-    from backend.routers import freight_rates as fr
     rate_card = order.pricing_mode == "RATE_CARD"
     if rate_card:
-        if not fr.is_offered_to(order, [current_driver.assigned_vehicle_id]):
+        if not fr.is_offered_to(order, my_vids):
             raise HTTPException(status_code=403, detail="This booking is for another vehicle, or its 10 minutes are over.")
     elif not _vehicle_fits(current_driver.assigned_vehicle, order):
         raise HTTPException(status_code=400, detail="Your vehicle does not fit this job (wrong vehicle type or too heavy).")
 
     order.fleet_partner_id = current_driver.fleet_partner_id
     order.driver_id = current_driver.id
-    order.vehicle_id = current_driver.assigned_vehicle_id
+    order.vehicle_id = current_driver.assigned_vehicle_id or (my_vids[0] if my_vids else None)
     order.status = FreightStatus.ASSIGNED
     if rate_card:
         fr.mark_accepted(order)
@@ -1680,12 +1747,12 @@ def independent_driver_decline_job(
     current_driver: Driver = Depends(require_driver),
     db: Session = Depends(get_db)
 ):
-    _require_independent_driver(current_driver)
     from backend.routers import freight_rates as fr
     o = db.query(DispatchOrder).filter(DispatchOrder.id == order_id).first()
-    if o and fr.is_offered_to(o, [current_driver.assigned_vehicle_id]):
+    if o and _drives_own_vehicle(current_driver) and fr.is_offered_to(o, _driver_vehicle_ids(db, current_driver)):
         fr.move_to_next(db, o, "declined")
         return {"message": "Declined. The booking goes to the next vehicle.", "order_id": order_id}
+    _require_independent_driver(current_driver)
     exists = db.query(DriverDismissedOrder).filter(
         DriverDismissedOrder.driver_id == current_driver.id,
         DriverDismissedOrder.order_id == order_id

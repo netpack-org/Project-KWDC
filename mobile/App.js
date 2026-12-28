@@ -10,6 +10,7 @@ import { IS_OPS, APP_TITLE } from './src/config';
 import { clearSession, get, getLang, loadSession, saveSession, setLangStored, setUnauthorizedHandler, getApiBaseUrl } from './src/api/client';
 import { Avatar, Button, C, H2, Muted, PageTop, applyScheme, setKitLang, tr, themed } from './src/ui/kit';
 import { Icon } from './src/ui/icons';
+import { KeyboardRoom } from './src/ui/keyboard';
 import { SCREENS, homeFor, roleLabel } from './src/screens/registry';
 import { onNotificationTap, registerPush } from './src/notify';
 import { useAppUpdate } from './src/updates';
@@ -92,9 +93,9 @@ function Root() {
       if (!data) return;
       if (!IS_OPS && ['freight', 'assist', 'pass'].includes(data.kind) && data.id) {
         setStack([layer('Track', { title: data.ref || '', kind: data.kind, id: data.id })]);
-      } else if (data.kind === 'rating') {
+      } else if (['rating', 'newtrip', 'job'].includes(data.kind) && session.kind === 'driver') {
         setStack([]);
-        setTabRequest({ key: 'trip', at: Date.now() });
+        setTabRequest({ key: data.kind === 'job' ? 'jobs' : 'trip', at: Date.now() });
       } else if (session.kind === 'user') {
         setStack([layer('Notifications', { title: translate(lang, 'notifications') })]);
       }
@@ -205,7 +206,7 @@ function Root() {
           </Pressable>
         ) : null}
         <SafeAreaView style={{ flex: 1, backgroundColor: session ? C.card : '#fdecc8' }} edges={['bottom']}>
-          <View style={{ flex: 1, backgroundColor: C.bg }}>{body}</View>
+          <KeyboardRoom style={{ backgroundColor: C.bg }}>{body}</KeyboardRoom>
         </SafeAreaView>
       </SafeAreaView>
     </AppContext.Provider>

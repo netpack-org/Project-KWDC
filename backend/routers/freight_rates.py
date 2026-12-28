@@ -486,9 +486,21 @@ def _notify_offer(db: Session, o: DispatchOrder):
             create_client_notification(db, user_id=owner.id, event_type="FREIGHT_BOOKING_OFFER",
                                        title="New booking for your vehicle",
                                        message=f"FRT-2083-{o.id:04d}: Rs. {float(o.total_fare_npr or 0):,.0f}. Accept within {OFFER_MINUTES} minutes.")
+            _push_to_drivers(db, o, owner)
             db.commit()
     except Exception:
         db.rollback()
+
+
+def _push_to_drivers(db: Session, o: DispatchOrder, owner: User):
+    """The driver of the picked vehicle is told too, not only the owner."""
+    from backend.routers.fleet import _driver_vehicle_ids, _drives_own_vehicle
+    from backend.services.push_service import queue_push
+    for d in db.query(Driver).filter(Driver.fleet_partner_id == owner.id, Driver.is_active == True).all():  # noqa: E712
+        if o.offered_vehicle_id in _driver_vehicle_ids(db, d):
+            todo = f"Accept within {OFFER_MINUTES} minutes." if _drives_own_vehicle(d) else f"Your manager must accept within {OFFER_MINUTES} minutes."
+            queue_push(db, "New booking for your vehicle", f"FRT-2083-{o.id:04d}: pick up at {o.pickup_address}. {todo}",
+                       driver_ids=[d.id], data={"kind": "job", "id": o.id})
 
 
 def move_to_next(db: Session, o: DispatchOrder, reason: str = "declined"):

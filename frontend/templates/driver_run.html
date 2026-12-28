@@ -627,7 +627,7 @@
         const activeEl = document.getElementById('activeTripCard');
         const loadBoardEl = document.getElementById('independentLoadBoardCard');
 
-        if (isIndependent && !trip) {
+        if (!trip) {
           await loadDriverAvailableJobs();
         } else if (loadBoardEl) {
           loadBoardEl.classList.add('hidden');
@@ -781,7 +781,7 @@
         const res = await fetch('/api/fleet/driver/available-jobs', { headers: getDriverHeaders() });
         if (!res.ok) return;
         const data = await res.json();
-        if (!data.can_bid) {
+        if (!data.can_bid && !(data.jobs || []).length) {
           if (data.kyc_required) {
             box.classList.remove('hidden');
             list.innerHTML = `<div class="p-4 rounded-2xl bg-amber-950/60 border border-amber-500/40 text-xs text-amber-200 font-semibold">${data.message || 'KYC Verification Required before viewing available jobs.'}</div>`;
@@ -805,9 +805,10 @@
             <p class="font-bold text-[#0f172a] text-sm">${j.cargo_description}</p>
             <p class="text-[11px] text-[#334155]">${j.pickup_address} &rarr; ${j.delivery_address} <span class="text-[#0284c7] font-mono font-semibold">(${j.total_distance_km} KM)</span></p>
             <p class="text-[10px] text-[#64748b] font-mono">Net Retained after 10% Commission: <span class="text-[#059669] font-bold">Rs. ${Number(j.net_retained_npr).toLocaleString('en-IN')}</span></p>
-            <div class="grid grid-cols-3 gap-2 pt-1">
+            ${j.offered_to_me ? `<p class="text-[11px] font-bold text-[#b45309]">${data.can_answer_bookings ? 'The client picked your vehicle. Accept' : 'The client picked your vehicle. Your manager must accept'} within ${Math.ceil((j.offer_seconds_left || 0) / 60)} min.</p>` : ''}
+            <div class="grid grid-cols-3 gap-2 pt-1 ${data.can_bid || data.can_answer_bookings ? '' : 'hidden'}">
               <button onclick="driverAcceptJob(${j.id})" class="py-2 rounded bg-[#059669] hover:bg-[#047857] text-white font-bold">Accept</button>
-              <button onclick="driverBidJob(${j.id}, ${j.agreed_fare_npr})" class="py-2 rounded bg-[#f97316] hover:bg-[#ea580c] text-white font-bold">Raise Fare</button>
+              <button onclick="driverBidJob(${j.id}, ${j.agreed_fare_npr})" class="${j.can_counter_offer === false ? 'hidden ' : ''}py-2 rounded bg-[#f97316] hover:bg-[#ea580c] text-white font-bold">Raise Fare</button>
               <button onclick="driverDeclineJob(${j.id})" class="py-2 rounded bg-[#f1f5f9] hover:bg-[#e2e8f0] text-[#334155] border border-[#cbd5e1] font-semibold">Decline</button>
             </div>
           </div>

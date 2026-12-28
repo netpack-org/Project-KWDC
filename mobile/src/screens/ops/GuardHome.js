@@ -4,7 +4,7 @@ import { Alert, Linking, Pressable, View } from 'react-native';
 import { Text } from '../../ui/text';
 import { get, post } from '../../api/client';
 import { useApp } from '../../context';
-import { Badge, Banner, Button, C, Card, Field, FormModal, H2, LoadState, Muted, P, Row, Screen, Section, Tabs, useLoad } from '../../ui/kit';
+import { Badge, Banner, Button, C, Card, Field, FormModal, H2, LoadState, Muted, P, Row, Screen, Section, Tabs, money, useLoad } from '../../ui/kit';
 import QrScanner from '../../ui/QrScanner';
 import { Icon } from '../../ui/icons';
 import { SlideToConfirm, Stat, buzz } from '../../ui/fx';
@@ -131,6 +131,13 @@ function GateTab({ me }) {
       {hit ? <ScanResult hit={hit} onClose={() => setHit(null)} onDecide={decide} onRefuse={setRefuse} onSticker={stickerOk} calls={helpCalls(g)} /> : null}
 
       <LoadState q={q} />
+      {(d.hold || []).length ? (
+        <Card style={{ borderColor: C.red, borderWidth: 2 }}>
+          <P style={{ fontWeight: '900', color: C.red }}>✋ Do not let these trucks leave</P>
+          <Muted>The unloading is not paid yet. Send the driver to the in-charge.</Muted>
+          {d.hold.map((h) => <Row key={h.pass_token} label={h.vehicle_plate || h.pass_token} value={money(h.amount_npr)} strong />)}
+        </Card>
+      ) : null}
       <Section title={`Coming in (${(d.coming_in || []).length})`}>
         {(d.coming_in || []).length ? d.coming_in.map((p) => <PassCard key={p.id} p={p} onDecide={decide} onRefuse={setRefuse} />)
           : <Muted>No trucks expected right now.</Muted>}
@@ -186,7 +193,7 @@ function PassCard({ p, onDecide, onRefuse }) {
       <Row label="Driver" value={`${p.driver_name || '-'} ${p.driver_phone || ''}`} />
       {p.direction === 'OUT' && !p.loaded && p.status === 'PENDING' ? (
         <View style={{ backgroundColor: C.amberBg, borderRadius: 12, padding: 12, marginVertical: 6 }}>
-          <Text style={{ color: C.amberDark, fontWeight: '900', fontSize: 15 }}>⏳ Still loading - do not let out yet</Text>
+          <Text style={{ color: C.amberDark, fontWeight: '900', fontSize: 15 }}>{p.unpaid ? '✋ Not paid - do not let out' : '⏳ Still loading - do not let out yet'}</Text>
           <Text style={{ color: C.amberDark, marginTop: 2 }}>{p.wait_reason || 'The in-charge has not finished loading.'}</Text>
         </View>
       ) : null}

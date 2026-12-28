@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, View } from 'react-native';
 import { get, post } from '../../api/client';
 import Menu from '../common/Menu';
@@ -35,6 +35,7 @@ function pickFirst(list, key = 'id') {
 /* ---------------- Jobs: open requests + my active trips ---------------- */
 function JobsTab({ fleet }) {
   const q = useLoad(() => get('/api/fleet/dispatch-orders'));
+  useEffect(() => { const id = setInterval(() => q.reload(), 20000); return () => clearInterval(id); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [accepting, setAccepting] = useState(null); // {order, mode:'accept'|'counter'|'assign'}
   const [sel, setSel] = useState({});
   const vehicles = (fleet.data && fleet.data.vehicles) || [];
@@ -51,7 +52,10 @@ function JobsTab({ fleet }) {
   const mine = list.filter((o) => String(o.status).toUpperCase() !== 'REQUESTED');
 
   function start(order, mode) {
-    setSel({ vehicle_id: pickFirst(vehicles), driver_id: pickFirst(drivers), fare: String(order.client_offered_fare_npr || order.benchmark_fare_npr || ''), note: '' });
+    // The driver who is on the picked vehicle comes first, not just the first driver in the list.
+    const vid = order.offered_to_me ? order.offered_vehicle_id : pickFirst(vehicles);
+    const onIt = drivers.find((x) => x.assigned_vehicle_id === vid);
+    setSel({ vehicle_id: vid, driver_id: onIt ? onIt.id : pickFirst(drivers), fare: String(order.client_offered_fare_npr || order.benchmark_fare_npr || ''), note: '' });
     setAccepting({ order, mode });
   }
 
@@ -88,6 +92,30 @@ function JobsTab({ fleet }) {
   if (q.error && /KYC/i.test(q.error)) {
     return <Screen><Banner kind="warn">{q.error}</Banner></Screen>;
   }
+
+  // The form gets the whole page: under the list it was easy to miss, and a booking waits only 10 minutes.
+  if (accepting) return <Screen>{(
+        <Card style={{ borderColor: '#f59e0b', borderWidth: 2 }}>
+          <H2>{{ counter: 'Your fare offer', assign: 'Change driver / vehicle', breakdown: 'Breakdown: send another truck', accept: 'Accept job' }[accepting.mode]} — {accepting.order.order_number}</H2>
+          {accepting.mode === 'breakdown' ? <Muted style={{ marginBottom: 8 }}>The goods move to the new truck and driver. The client and KTM-WDC are told.</Muted> : null}
+          {accepting.order.offered_to_me && accepting.mode === 'accept' ? <Muted style={{ marginBottom: 6 }}>The client picked {accepting.order.offered_vehicle_plate}. Choose who drives it.</Muted> : null}
+          {(accepting.order.offered_to_me && accepting.mode === 'accept') ? null : vehicles.length ? <Choice label="Vehicle" value={sel.vehicle_id} onChange={(v) => setSel({ ...sel, vehicle_id: v })} options={vehicles.map((v) => ({ value: v.id, label: v.license_plate }))} /> : <Banner kind="warn">Add a vehicle in the Fleet tab first.</Banner>}
+          {drivers.length ? <Choice label="Driver" value={sel.driver_id} onChange={(v) => setSel({ ...sel, driver_id: v })} options={drivers.map((d) => ({ value: d.id, label: d.full_name }))} /> : <Banner kind="warn">Add a driver in the Fleet tab first.</Banner>}
+          {accepting.mode === 'breakdown' && (
+            <Field label="What happened? *" value={sel.note} onChangeText={(v) => setSel({ ...sel, note: v })} placeholder="e.g. Engine failure near Naubise" />
+          )}
+          {accepting.mode === 'counter' && (
+            <>
+              <Field label="Your fare (Rs.)" value={sel.fare} onChangeText={(v) => setSel({ ...sel, fare: v })} keyboardType="numeric" />
+              <Field label="Note to client (optional)" value={sel.note} onChangeText={(v) => setSel({ ...sel, note: v })} />
+            </>
+          )}
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Button kind="light" title="Cancel" onPress={() => setAccepting(null)} style={{ flex: 1 }} />
+            <Button title="Confirm" onPress={submit} style={{ flex: 1 }} disabled={!vehicles.length || !drivers.length} />
+          </View>
+        </Card>
+  )}</Screen>;
 
   return (
     <Screen onRefresh={() => { q.reload(); fleet.reload(); }} refreshing={q.loading}>
@@ -145,29 +173,6 @@ function JobsTab({ fleet }) {
           )}
         </Card>
       ))}
-
-      {accepting && (
-        <Card style={{ borderColor: '#f59e0b', borderWidth: 2 }}>
-          <H2>{{ counter: 'Your fare offer', assign: 'Change driver / vehicle', breakdown: 'Breakdown: send another truck', accept: 'Accept job' }[accepting.mode]} — {accepting.order.order_number}</H2>
-          {accepting.mode === 'breakdown' ? <Muted style={{ marginBottom: 8 }}>The goods move to the new truck and driver. The client and KTM-WDC are told.</Muted> : null}
-          {accepting.order.offered_to_me && accepting.mode === 'accept' ? <Muted style={{ marginBottom: 6 }}>The client picked {accepting.order.offered_vehicle_plate}. Choose who drives it.</Muted> : null}
-          {(accepting.order.offered_to_me && accepting.mode === 'accept') ? null : vehicles.length ? <Choice label="Vehicle" value={sel.vehicle_id} onChange={(v) => setSel({ ...sel, vehicle_id: v })} options={vehicles.map((v) => ({ value: v.id, label: v.license_plate }))} /> : <Banner kind="warn">Add a vehicle in the Fleet tab first.</Banner>}
-          {drivers.length ? <Choice label="Driver" value={sel.driver_id} onChange={(v) => setSel({ ...sel, driver_id: v })} options={drivers.map((d) => ({ value: d.id, label: d.full_name }))} /> : <Banner kind="warn">Add a driver in the Fleet tab first.</Banner>}
-          {accepting.mode === 'breakdown' && (
-            <Field label="What happened? *" value={sel.note} onChangeText={(v) => setSel({ ...sel, note: v })} placeholder="e.g. Engine failure near Naubise" />
-          )}
-          {accepting.mode === 'counter' && (
-            <>
-              <Field label="Your fare (Rs.)" value={sel.fare} onChangeText={(v) => setSel({ ...sel, fare: v })} keyboardType="numeric" />
-              <Field label="Note to client (optional)" value={sel.note} onChangeText={(v) => setSel({ ...sel, note: v })} />
-            </>
-          )}
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Button kind="light" title="Cancel" onPress={() => setAccepting(null)} style={{ flex: 1 }} />
-            <Button title="Confirm" onPress={submit} style={{ flex: 1 }} disabled={!vehicles.length || !drivers.length} />
-          </View>
-        </Card>
-      )}
     </Screen>
   );
 }

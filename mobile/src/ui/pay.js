@@ -4,6 +4,7 @@ import { Text } from './text';
 import { WebView } from 'react-native-webview';
 import { get, post } from '../api/client';
 import { Button, C, FormModal, Muted, money } from './kit';
+import { KeyboardRoom } from './keyboard';
 
 let cachedBank = null;
 async function bankDetails() {
@@ -71,7 +72,7 @@ export function OnlinePayButtons({ path, onDone }) {
       </View>
       <Muted style={{ marginTop: 8 }}>Or pay by bank transfer below.</Muted>
       <Modal visible={!!checkout} animationType="slide" onRequestClose={() => setCheckout(null)}>
-        <View style={{ flex: 1, backgroundColor: C.navy, paddingTop: 30 }}>
+        <KeyboardRoom style={{ backgroundColor: C.navy, paddingTop: 30 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', padding: 10 }}>
             <Text style={{ color: '#fff', fontWeight: '800', flex: 1 }}>Secure payment</Text>
             <Button small kind="amber" title="Close" onPress={() => { setCheckout(null); if (onDone) onDone(); }} style={{ marginTop: 0 }} />
@@ -85,7 +86,7 @@ export function OnlinePayButtons({ path, onDone }) {
               domStorageEnabled
             />
           ) : null}
-        </View>
+        </KeyboardRoom>
       </Modal>
     </View>
   );

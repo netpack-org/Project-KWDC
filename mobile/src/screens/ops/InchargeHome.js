@@ -10,6 +10,7 @@ import {
 import { PhotoField } from '../../ui/photo';
 import QrScanner from '../../ui/QrScanner';
 import { Icon } from '../../ui/icons';
+import { ChargeLine, TakePayment, WhoDidIt, asksWho } from '../../ui/handling';
 import { SlideToConfirm, buzz } from '../../ui/fx';
 import InchargeReports from './InchargeReports';
 import InchargeShift, { ShiftStrip } from './InchargeShift';
@@ -78,6 +79,8 @@ function useAutoSend(onSent) {
   return waiting;
 }
 
+const needsMoney = (g) => !!g.handling && ['DUE', 'RETURN_DUE'].includes(g.handling.status);
+
 function GateTab({ sites, site, picker }) {
   const { t } = useApp();
   const [hit, setHit] = useState(null); // what the last scan turned out to be (sticker / unknown truck)
@@ -92,6 +95,7 @@ function GateTab({ sites, site, picker }) {
   const [pickFor, setPickFor] = useState(null);
   const [checkIn, setCheckIn] = useState(null); // inbound pass whose goods are being received
   const [loading, setLoading] = useState(null); // outbound pass whose goods are being loaded
+  const [payFor, setPayFor] = useState(null); // gate pass id whose loading / unloading is being paid
   const reload = () => { q.reload(); arrivals.reload(); assist.reload(); };
   const waiting = useAutoSend(reload);
   const assistList = (assist.data || []).filter((r) => ['REQUESTED', 'ACCEPTED', 'PASS_ISSUED'].includes(r.status)).slice(0, 30);
@@ -101,6 +105,8 @@ function GateTab({ sites, site, picker }) {
   const open = list.filter((g) => !CLOSED.includes(String(g.status).toUpperCase()));
   const done = list.filter((g) => CLOSED.includes(String(g.status).toUpperCase()));
   const arr = arrivals.data || [];
+  const money = list.filter((g) => needsMoney(g));
+  const goodsDone = (close) => (id, due) => { close(null); setFound(null); reload(); if (due) setPayFor(id); };
 
   function markLocal(id, status) {
     q.setData((cur) => (cur || []).map((g) => (g.id === id ? { ...g, status, remarks: `${g.remarks || ''} (saved offline)` } : g)));
@@ -184,6 +190,8 @@ function GateTab({ sites, site, picker }) {
         <Row label="Driver" value={g.driver_name} />
         {g.client_name ? <Row label="Client" value={g.client_name} /> : null}
         <Row label="Goods" value={`${g.item_name || g.remarks || '-'} ${g.sku_code ? `(${g.sku_code})` : ''}`} />
+        <ChargeLine g={g} />
+        {needsMoney(g) ? <Button kind="amber" title={g.handling.status === 'DUE' ? 'Take payment' : 'Give money back'} onPress={() => setPayFor(g.id)} /> : null}
         <Row label="Quantity" value={`${g.expected_quantity || g.linked_quantity || g.scanned_units_count || '-'} ${g.unit_type || ''}`} />
         {g.discrepancy ? (
           <Banner kind="error">
@@ -208,6 +216,8 @@ function GateTab({ sites, site, picker }) {
                   <Button kind="amber" title="Receive goods" onPress={() => setCheckIn(g)} />
                 </>
               ) : <SlideToConfirm label={t('letIn')} onConfirm={() => letIn(g)} />
+            ) : needsMoney(g) ? (
+              <Banner kind="warn">Loading finished. Take the payment, then the truck can leave.</Banner>
             ) : g.loaded ? (
               <>
                 <Banner kind="ok">Loading finished. The guard can let it out (or you can).</Banner>
@@ -247,6 +257,17 @@ function GateTab({ sites, site, picker }) {
     );
   };
 
+  // Counting a truck gets the page to itself; as a card at the top it opened out of sight of someone further down.
+  if (checkIn || loading) {
+    const close = checkIn ? setCheckIn : setLoading;
+    return (
+      <Screen>
+        <PassGoods dir={checkIn ? 'IN' : 'OUT'} pass={checkIn || loading} onClose={() => close(null)} onDone={goodsDone(close)} />
+        <View style={{ height: 70 }} />
+      </Screen>
+    );
+  }
+
   return (
     <Screen onRefresh={reload} refreshing={q.loading}>
       <ShiftStrip />
@@ -277,9 +298,20 @@ function GateTab({ sites, site, picker }) {
       {walkIn ? <WalkInPass sites={sites} onClose={() => setWalkIn(false)} onDone={() => { setWalkIn(false); reload(); }} /> : null}
       {problem ? <ProblemForm pass={problem} onClose={() => setProblem(null)} onDone={() => { setProblem(null); setFound(null); reload(); }} /> : null}
       {pickFor ? <PickList pass={pickFor} onClose={() => setPickFor(null)} onLoad={pickFor.loaded ? undefined : () => { setLoading(pickFor); setPickFor(null); }} /> : null}
-      {checkIn ? <PassGoods dir="IN" pass={checkIn} onClose={() => setCheckIn(null)} onDone={() => { setCheckIn(null); reload(); }} /> : null}
-      {loading ? <PassGoods dir="OUT" pass={loading} onClose={() => setLoading(null)} onDone={() => { setLoading(null); reload(); }} /> : null}
+      {payFor ? <TakePayment passId={payFor} onClose={() => setPayFor(null)} onDone={() => { setPayFor(null); setFound(null); reload(); }} /> : null}
       {found ? renderPass(found, true) : null}
+      {money.length ? (
+        <Card style={{ borderColor: C.amber, borderWidth: 2 }}>
+          <P style={{ fontWeight: '900' }}>{`Loading money to settle (${money.length})`}</P>
+          {money.map((g) => (
+            <View key={g.id} style={{ borderTopWidth: 1, borderTopColor: C.border, paddingTop: 8, marginTop: 8 }}>
+              <Muted>{`${g.pass_token} · ${g.vehicle_plate} · ${g.client_name || ''}`}</Muted>
+              <ChargeLine g={g} />
+              <Button small title={g.handling.status === 'DUE' ? 'Take payment' : 'Give money back'} onPress={() => setPayFor(g.id)} />
+            </View>
+          ))}
+        </Card>
+      ) : null}
       <Choice value={view} onChange={setView} options={[
         { value: 'arriving', label: `Expected (${arr.length})` },
         { value: 'waiting', label: `Waiting (${open.length})` },
@@ -473,6 +505,8 @@ function ProblemForm({ pass, onClose, onDone }) {
 function PassGoods({ dir, pass, onClose, onDone }) {
   const inward = dir === 'IN';
   const q = useLoad(() => get(`/api/incharge/gate-passes/${pass.id}/boxes`), [pass.id]);
+  const hand = useLoad(() => get(`/api/handling/passes/${pass.id}`), [pass.id]);
+  const [worker, setWorker] = useState(null); // what the in-charge tapped; empty = as the client chose
   const [scan, setScan] = useState(false);
   const [last, setLast] = useState(null);
   const [counts, setCounts] = useState({});
@@ -508,19 +542,30 @@ function PassGoods({ dir, pass, onClose, onDone }) {
     } catch (e) { Alert.alert('Could not save', e.message); }
   }
 
+  /** Who did the work, to send with Finish. false = the in-charge must choose first. */
+  async function whoDidIt() {
+    let h = hand.data;
+    if (!h) { h = await get(`/api/handling/passes/${pass.id}`); hand.setData(h); }
+    if (!asksWho(h)) return undefined;
+    const by = worker || h.handling_by;
+    if (!by) Alert.alert('Who did the work?', 'First choose who did the work: our workers or the client\'s own.');
+    return by || false;
+  }
+
   async function finishIn() {
     const typed = items.filter((i) => i.qr_mode !== 'LOT' && !i.scanned && counts[i.stock_item_id] !== undefined && counts[i.stock_item_id] !== '');
     const left = need - done;
     const msg = left > 0 ? `${done} of ${need} received. The other ${left} will be marked missing.` : `All ${need} received.`;
-    if (!(await confirm('Finish receiving?', msg))) return;
     try {
+      const handling_by = await whoDidIt();
+      if (handling_by === false || !(await confirm('Finish receiving?', msg))) return;
       const verified = typed.map((i) => ({ stock_item_id: i.stock_item_id, quantity: parseInt(counts[i.stock_item_id], 10) || 0 }));
       const r = await post(`/api/incharge/gate-passes/${pass.id}/process`, {
-        status: 'COMPLETED', remarks: 'Goods received (mobile)', verified_links: verified.length ? verified : undefined,
+        status: 'COMPLETED', remarks: 'Goods received (mobile)', verified_links: verified.length ? verified : undefined, handling_by,
       });
       buzz(60);
-      Alert.alert('Received', r.message);
-      onDone();
+      if (!r.handling_due_npr) Alert.alert('Received', r.message);
+      onDone(pass.id, r.handling_due_npr);
     } catch (e) { Alert.alert('Could not finish', e.message); }
   }
 
@@ -528,10 +573,12 @@ function PassGoods({ dir, pass, onClose, onDone }) {
     const left = need - done;
     if (left > 0 && reason.trim().length < 3) return Alert.alert('Not all loaded', `${left} still to load. Load them, or write why the truck leaves with fewer.`);
     try {
-      const r = await post(`/api/incharge/gate-passes/${pass.id}/finish-loading`, { short_reason: left > 0 ? reason.trim() : undefined });
+      const handling_by = await whoDidIt();
+      if (handling_by === false) return;
+      const r = await post(`/api/incharge/gate-passes/${pass.id}/finish-loading`, { short_reason: left > 0 ? reason.trim() : undefined, handling_by });
       buzz(60);
-      Alert.alert('Loading finished', r.message);
-      onDone();
+      if (!r.handling_due_npr) Alert.alert('Loading finished', r.message);
+      onDone(pass.id, r.handling_due_npr);
     } catch (e) { Alert.alert('Could not finish', e.message); }
   }
 
@@ -581,6 +628,7 @@ function PassGoods({ dir, pass, onClose, onDone }) {
       {!inward && need > done ? (
         <Field label="Truck leaves with fewer? Write why" value={reason} onChangeText={setReason} multiline placeholder="e.g. client asked to send the rest tomorrow" />
       ) : null}
+      <WhoDidIt h={hand.data} inward={inward} value={worker || (hand.data && hand.data.handling_by)} onChange={setWorker} />
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
         <Button kind="light" title="Later" onPress={onClose} style={{ flex: 1 }} />
         <Button kind="green" title={inward ? 'Finish receiving' : 'Finish loading'} onPress={inward ? finishIn : finishOut} style={{ flex: 1 }} />

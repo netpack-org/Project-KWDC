@@ -6,24 +6,101 @@ import { get, post } from '../../api/client';
 import Menu from '../common/Menu';
 import { useApp } from '../../context';
 import {
-  Badge, Banner, Button, C, Card, Field, FormModal, H2, LoadState, Muted, P, Row, Screen, Tabs, confirm, money, useLoad,
+  Badge, Banner, Button, C, Card, Field, FormModal, H2, LoadState, Muted, P, Row, Screen, Tabs, confirm, money, tr, useLoad,
 } from '../../ui/kit';
 import { PhotoField } from '../../ui/photo';
 import { SignatureField } from '../../ui/signature';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { showNewJob } from '../../notify';
 import { Ring, SlideToConfirm, Stat, buzz } from '../../ui/fx';
 
 export default function DriverHome() {
-  const { t, session } = useApp();
+  const { t } = useApp();
   // Fleet-company drivers never see open jobs: their manager assigns trips.
-  const companyDriver = (session.user || {}).driver_mode === 'COMMERCIAL_3PL';
-  const tabs = [{ key: 'trip', label: t('trip'), render: () => <TripTab /> }];
-  if (!companyDriver) tabs.push({ key: 'jobs', label: t('jobs'), render: () => <JobsTab /> });
+  // They do see a booking a client made for their own truck, so everyone has the Jobs page.
+  const jobs = useBookings();
+  const n = jobs.offers.length;
+  const tabs = [
+    { key: 'trip', label: t('trip'), render: () => <TripTab jobs={jobs} /> },
+    { key: 'jobs', label: n ? `${t('jobs')} (${n})` : t('jobs'), render: () => <JobsTab jobs={jobs} /> },
+  ];
   tabs.push({ key: 'earn', label: 'Earnings', render: () => <EarningsTab /> });
   tabs.push({ key: 'me', label: t('profile'), render: () => <MeTab /> });
   return <Tabs dark tabs={tabs} />;
 }
 DriverHome.menuTab = 'me';
+
+/** Jobs and bookings, looked up again every 20 seconds. A new booking for this vehicle buzzes and rings. */
+function useBookings() {
+  const q = useLoad(() => get('/api/fleet/driver/available-jobs'));
+  const told = useRef(new Set());
+  const offers = ((q.data || {}).jobs || []).filter((j) => j.offered_to_me);
+  const ids = offers.map((j) => j.id).join(',');
+  useEffect(() => { const id = setInterval(() => q.reload(), 20000); return () => clearInterval(id); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    offers.filter((j) => !told.current.has(j.id)).forEach((j) => {
+      told.current.add(j.id);
+      buzz(400);
+      showNewJob(j, tr('New booking for your vehicle'));
+    });
+  }, [ids]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { q, offers };
+}
+
+const NOT_BOOKABLE = {
+  NO_VEHICLE: ['You are not linked to a vehicle, so bookings cannot reach you. Ask KTM-WDC support to link one.', 'Your manager has not put you on a vehicle yet, so bookings cannot reach you.'],
+  NOT_APPROVED: ['KTM-WDC has not approved your vehicle yet. Clients can pick it after that.', 'KTM-WDC has not approved your vehicle yet. Clients can pick it after that.'],
+  SWITCHED_OFF: ['Your vehicle is switched off, so clients cannot pick it.', 'Your vehicle is switched off, so clients cannot pick it.'],
+  NO_PRICE: ['Clients cannot pick your vehicle yet: set your prices first.', 'Clients cannot pick your vehicle yet: your manager must set its prices first.'],
+};
+
+/** Says why no booking can arrive, when that is the case. */
+function NotBookable({ d }) {
+  const { push } = useApp();
+  const why = NOT_BOOKABLE[d.not_bookable];
+  if (!why || d.kyc_required) return null;
+  return (
+    <>
+      <Banner kind="warn">{why[d.can_answer_bookings ? 0 : 1]}</Banner>
+      {d.not_bookable === 'NO_PRICE' && d.driver_mode === 'INDEPENDENT_OWNER'
+        ? <Button small title="My prices" onPress={() => push('RateCards', { title: 'My prices' })} style={{ marginBottom: 12 }} /> : null}
+    </>
+  );
+}
+
+/** One job or booking. A company driver sees it, but the manager answers. */
+function JobCard({ j, d, act, onCounter }) {
+  const id = j.id || j.order_id;
+  const mayAnswer = !j.offered_to_me || d.can_answer_bookings;
+  const mins = Math.ceil((j.offer_seconds_left || 0) / 60);
+  return (
+    <Card style={j.offered_to_me ? { borderColor: '#f59e0b', borderWidth: 2 } : null}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <P style={{ fontWeight: '800' }}>{j.order_number}</P>
+        {j.exact_vehicle === false ? <Badge text={`${VEHICLE_NAME[j.required_vehicle_category] || 'Small'} job`} /> : null}
+      </View>
+      <Muted numberOfLines={2}>{j.pickup_address} → {j.delivery_address}</Muted>
+      <Row label="Goods" value={`${j.cargo_description || '-'} ${j.cargo_weight_kg ? `(${j.cargo_weight_kg} kg)` : ''}`} />
+      <Row label="Distance" value={j.total_distance_km ? `${j.total_distance_km} km` : '-'} />
+      <Row label="Fare" value={money(j.client_offered_fare_npr || j.agreed_fare_npr || j.benchmark_fare_npr)} strong />
+      {mayAnswer ? <Row label="You keep" value={money(j.net_retained_npr)} /> : null}
+      {j.offered_to_me ? (
+        <Banner kind="warn">{mayAnswer ? `The client picked your vehicle at your price. Accept within ${mins} min.` : `The client picked your vehicle. Your manager must accept within ${mins} min.`}</Banner>
+      ) : null}
+      {!mayAnswer ? (
+        d.manager_phone ? <Button small title="Call my manager" onPress={() => Linking.openURL(`tel:${d.manager_phone}`)} /> : null
+      ) : j.my_counter_offer ? <Banner kind="info">Your offer is waiting for the client.</Banner> : (
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Button small kind="green" title="Accept" style={{ flex: 1 }} onPress={async () => {
+            if (await confirm('Accept job?', j.order_number)) act(() => post(`/api/fleet/driver/jobs/${id}/accept`));
+          }} />
+          {onCounter && j.can_bid !== false && j.can_counter_offer !== false && <Button small kind="light" title="Offer fare" style={{ flex: 1 }} onPress={() => onCounter(j)} />}
+          <Button small kind="light" title={j.offered_to_me ? 'Decline' : 'Skip'} style={{ flex: 1 }} onPress={() => act(() => post(`/api/fleet/driver/jobs/${id}/decline`))} />
+        </View>
+      )}
+    </Card>
+  );
+}
 
 /** Sends the phone's location while the trip is on the road and this screen is open. */
 function useTripGps(orderId, active) {
@@ -106,7 +183,7 @@ function DriverScores({ refreshKey }) {
   );
 }
 
-function TripTab() {
+function TripTab({ jobs }) {
   const { t } = useApp();
   const [scoreKey, setScoreKey] = useState(0);
   const q = useLoad(() => get('/api/fleet/driver/active-trip'));
@@ -126,16 +203,33 @@ function TripTab() {
       const r = await fn();
       buzz(60);
       if (r && r.message) Alert.alert('Done', r.message);
-      q.reload(); setScoreKey((k) => k + 1);
-    } catch (e) { Alert.alert('Could not complete', e.message); } finally { setBusy(false); }
+      q.reload(); jobs.q.reload(); setScoreKey((k) => k + 1);
+    } catch (e) { Alert.alert('Could not complete', e.message); jobs.q.reload(); } finally { setBusy(false); }
   }
+  // A trip the manager gives shows up by itself.
+  const waiting = !trip;
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const id = setInterval(() => q.reload(), 20000);
+    return () => clearInterval(id);
+  }, [waiting]); // eslint-disable-line react-hooks/exhaustive-deps
+  const d = jobs.q.data || {};
+  const booked = jobs.offers.length ? (
+    <>
+      <H2>New booking for your vehicle</H2>
+      {jobs.offers.map((j) => <JobCard key={j.id} j={j} d={d} act={act} />)}
+    </>
+  ) : null;
+  const refresh = () => { jobs.q.reload(); setScoreKey((k) => k + 1); return q.reload(); };
 
   if (!trip) {
     return (
-      <Screen onRefresh={() => { q.reload(); setScoreKey((k) => k + 1); }} refreshing={q.loading}>
+      <Screen onRefresh={refresh} refreshing={q.loading}>
+        {booked}
+        <NotBookable d={d} />
         <DriverScores refreshKey={scoreKey} />
         <LoadState q={q} />
-        {!q.loading && !q.error && <Banner kind="info">No active trip. Check the Jobs tab, or wait for your manager to assign one.</Banner>}
+        {!q.loading && !q.error && !booked && <Banner kind="info">{d.can_answer_bookings === false ? 'No trip now. Bookings for your vehicle and trips from your manager show up here by themselves.' : 'No trip now. Bookings for your vehicle show up here by themselves.'}</Banner>}
       </Screen>
     );
   }
@@ -146,7 +240,8 @@ function TripTab() {
     : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr || '')}`);
 
   return (
-    <Screen onRefresh={() => { q.reload(); setScoreKey((k) => k + 1); }} refreshing={q.loading}>
+    <Screen onRefresh={refresh} refreshing={q.loading}>
+      {booked}
       <DriverScores refreshKey={scoreKey} />
       <Card>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -241,22 +336,24 @@ const VEHICLE_NAME = {
   SIX_WHEELER: '6-wheeler', TEN_WHEELER: '10-wheeler', CONTAINER_TRAILER: 'container truck',
 };
 
-function JobsTab() {
-  const q = useLoad(() => get('/api/fleet/driver/available-jobs'));
+function JobsTab({ jobs: { q } }) {
+  const { openTab } = useApp();
   const [counter, setCounter] = useState(null);
   const d = q.data || {};
   const jobs = d.jobs || [];
   async function act(fn) {
-    try { const r = await fn(); Alert.alert('Done', r.message || 'Saved.'); q.reload(); } catch (e) { Alert.alert('Could not complete', e.message); }
+    try { const r = await fn(); Alert.alert('Done', r.message || 'Saved.'); q.reload(); if (r.status) openTab('trip'); } catch (e) { Alert.alert('Could not complete', e.message); q.reload(); }
   }
-  useEffect(() => { const id = setInterval(() => q.reload(), 30000); return () => clearInterval(id); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const vehicle = VEHICLE_NAME[d.vehicle_category] || '';
   const others = (d.other_open || []).filter((o) => o.count > 0);
   return (
     <Screen onRefresh={q.reload} refreshing={q.loading}>
       {d.kyc_required ? <Banner kind="warn">{d.message || 'KTM-WDC is checking your papers. You will see jobs here once they are approved.'}</Banner> : null}
-      {!d.kyc_required && vehicle ? <Muted style={{ marginBottom: 8 }}>Jobs for your {vehicle} (and one size smaller). New jobs appear here by themselves.</Muted> : null}
+      <NotBookable d={d} />
+      {d.can_bid === false && !d.kyc_required ? <Muted style={{ marginBottom: 8 }}>Bookings that clients make for your vehicle show here. Your manager accepts them.</Muted> : null}
+      {d.can_bid && vehicle ? <Muted style={{ marginBottom: 8 }}>Jobs for your {vehicle} (and one size smaller). New jobs appear here by themselves.</Muted> : null}
       <LoadState q={q} empty={!jobs.length && !d.kyc_required} emptyText="No open jobs for your vehicle right now. Pull down to refresh." />
+      {!jobs.length && d.booked_with_others ? <Muted style={{ marginBottom: 8 }}>{`Bookings waiting for other vehicles that clients picked: ${d.booked_with_others}`}</Muted> : null}
       {!jobs.length && others.length ? (
         <Card>
           <P style={{ fontWeight: '800' }}>Open jobs for other vehicles</P>
@@ -268,29 +365,7 @@ function JobsTab() {
         <Button small kind="ghost" title={`Show ${d.skipped_count} skipped job${d.skipped_count > 1 ? 's' : ''} again`}
           onPress={() => act(() => post('/api/fleet/driver/jobs/unskip-all'))} />
       ) : null}
-      {jobs.map((j) => (
-        <Card key={j.id || j.order_id}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <P style={{ fontWeight: '800' }}>{j.order_number}</P>
-            {j.exact_vehicle === false ? <Badge text={`${VEHICLE_NAME[j.required_vehicle_category] || 'Small'} job`} /> : null}
-          </View>
-          <Muted numberOfLines={2}>{j.pickup_address} → {j.delivery_address}</Muted>
-          <Row label="Goods" value={`${j.cargo_description || '-'} ${j.cargo_weight_kg ? `(${j.cargo_weight_kg} kg)` : ''}`} />
-          <Row label="Distance" value={j.total_distance_km ? `${j.total_distance_km} km` : '-'} />
-          <Row label="Fare" value={money(j.client_offered_fare_npr || j.agreed_fare_npr || j.benchmark_fare_npr)} strong />
-          <Row label="You keep" value={money(j.net_retained_npr)} />
-          {j.offered_to_me ? <Banner kind="warn">The client picked your vehicle at your price. Accept within {Math.ceil((j.offer_seconds_left || 0) / 60)} min.</Banner> : null}
-          {j.my_counter_offer ? <Banner kind="info">Your offer is waiting for the client.</Banner> : (
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Button small kind="green" title="Accept" style={{ flex: 1 }} onPress={async () => {
-                if (await confirm('Accept job?', j.order_number)) act(() => post(`/api/fleet/driver/jobs/${j.id || j.order_id}/accept`));
-              }} />
-              {j.can_bid !== false && j.can_counter_offer !== false && <Button small kind="light" title="Offer fare" style={{ flex: 1 }} onPress={() => setCounter(j)} />}
-              <Button small kind="light" title={j.offered_to_me ? 'Decline' : 'Skip'} style={{ flex: 1 }} onPress={() => act(() => post(`/api/fleet/driver/jobs/${j.id || j.order_id}/decline`))} />
-            </View>
-          )}
-        </Card>
-      ))}
+      {jobs.map((j) => <JobCard key={j.id || j.order_id} j={j} d={d} act={act} onCounter={setCounter} />)}
       <FormModal
         visible={!!counter}
         title={`Offer a fare — ${counter ? counter.order_number : ''}`}
