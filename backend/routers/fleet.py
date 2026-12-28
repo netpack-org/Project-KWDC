@@ -34,7 +34,7 @@ from backend.schemas import (
 )
 from backend.auth_utils import (
     require_user, require_roles, create_access_token, oauth2_scheme,
-    find_record_by_phone, issue_pin_reset_otp, verify_pin_reset_otp, clean_photo_url
+    find_record_by_phone, find_records_by_phone, issue_pin_reset_otp, verify_pin_reset_otp, clean_photo_url
 )
 from backend.services.vat_service import generate_ird_tax_invoice
 from backend.services.fare_service import calculate_freight_benchmark, get_platform_config
@@ -1111,7 +1111,7 @@ def independent_driver_signup(payload: IndependentSignupRequest, db: Session = D
 @router.post("/independent/resend-code")
 def independent_resend_code(payload: PhoneOnlyRequest, db: Session = Depends(get_db)):
     from backend.services.email_service import send_otp_email
-    user = find_record_by_phone(db, User, (payload.phone_number or "").strip())
+    user = next((u for u in find_records_by_phone(db, User, payload.phone_number) if u.fleet_operator_type == "INDEPENDENT_OWNER"), None)
     if not user or user.is_verified or user.fleet_operator_type != "INDEPENDENT_OWNER":
         raise HTTPException(status_code=404, detail="No unfinished sign-up for this number.")
     user.otp_code = f"{random.randint(100000, 999999)}"
@@ -1124,7 +1124,7 @@ def independent_resend_code(payload: PhoneOnlyRequest, db: Session = Depends(get
 @router.post("/independent/verify")
 def independent_verify(payload: IndependentVerifyRequest, db: Session = Depends(get_db)):
     """Finishes an Ops-app sign-up with the emailed code, then signs the driver in."""
-    user = find_record_by_phone(db, User, (payload.phone_number or "").strip())
+    user = next((u for u in find_records_by_phone(db, User, payload.phone_number) if u.fleet_operator_type == "INDEPENDENT_OWNER"), None)
     if not user or user.fleet_operator_type != "INDEPENDENT_OWNER":
         raise HTTPException(status_code=404, detail="No sign-up found for this number.")
     if not user.is_verified:

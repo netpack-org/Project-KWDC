@@ -24,7 +24,7 @@ from backend.schemas import (
     GatePassProcessRequest, InchargeStockVerifyRequest, WarehouseMediaDetailsUpdate
 )
 from backend.auth_utils import (
-    require_user, require_roles, find_record_by_phone, verify_password,
+    require_user, require_roles, find_records_by_phone, verify_password,
     get_password_hash, create_access_token, validate_login_pin
 )
 from backend.services.notification_sla_service import (
@@ -47,10 +47,10 @@ class InchargeSetPinRequest(BaseModel):
 @router.post("/pin-login")
 def incharge_pin_login(payload: InchargePinLoginRequest, db: Session = Depends(get_db)):
     """KTM-WDC Ops app: warehouse in-charge signs in with mobile number + PIN (set by admin or by themself)."""
-    user = find_record_by_phone(db, User, (payload.phone_number or "").strip())
-    if (not user or user.role != UserRole.WAREHOUSE_INCHARGE or not user.is_active
-            or not getattr(user, "login_pin_hash", None)
-            or not verify_password((payload.pin or "").strip(), user.login_pin_hash)):
+    # The same number may also be on a client or owner account: only in-charge accounts count here.
+    mine = [u for u in find_records_by_phone(db, User, payload.phone_number) if u.role == UserRole.WAREHOUSE_INCHARGE and u.is_active and u.login_pin_hash]
+    user = next((u for u in mine if verify_password((payload.pin or "").strip(), u.login_pin_hash)), None)
+    if not user:
         raise HTTPException(status_code=401, detail="Wrong mobile number or PIN. Ask KTM-WDC admin to set your app PIN.")
     token = create_access_token(data={
         "sub": str(user.id),

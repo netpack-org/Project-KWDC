@@ -4288,6 +4288,7 @@ Locks physical specs and dispatches contract.`)) return;
             <td class="px-5 py-3 text-slate-700">
               <p class="font-medium">${escapeHtml(inc.email)}</p>
               <p class="text-[11px] text-slate-500 font-mono">${escapeHtml(inc.phone_number)}</p>
+              <p class="text-[11px] font-semibold ${inc.has_app_pin ? 'text-emerald-700' : 'text-orange-700'}">${inc.has_app_pin ? 'App PIN is set' : 'No app PIN yet: press the key button'}</p>
             </td>
             <td class="px-5 py-3">
               <div class="flex flex-wrap gap-1 max-w-xs">
@@ -4333,6 +4334,7 @@ Locks physical specs and dispatches contract.`)) return;
         const res = await fetch(`/api/admin/incharges/${id}/set-pin`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify({ pin: pin.trim() }) });
         const data = await res.json();
         showToast(res.ok ? data.message : (data.detail || 'Could not set PIN.'), !res.ok);
+        if (res.ok) loadIncharges();
       } catch (err) { showToast('Connection error: ' + err.message, true); }
     }
 

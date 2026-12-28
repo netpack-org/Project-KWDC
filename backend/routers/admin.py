@@ -910,6 +910,7 @@ def get_all_incharges(
             "full_name": inc.full_name,
             "email": inc.email,
             "phone_number": inc.phone_number,
+            "has_app_pin": bool(inc.login_pin_hash),
             "is_active": inc.is_active,
             "is_verified": inc.is_verified,
             "kyc_status": inc.kyc_status.value,

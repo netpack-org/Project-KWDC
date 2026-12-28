@@ -2,6 +2,8 @@
 Authentication and RBAC utilities for KTM-WDC.
 Supports JWT tokens, Bcrypt password hashing, and role-based route guards.
 """
+import re
+
 import bcrypt
 from datetime import datetime, timezone, timedelta
 from typing import Optional, List
@@ -171,18 +173,26 @@ def validate_login_pin(pin: str) -> str:
     return p
 
 
+def phone_key(phone_number) -> str:
+    """The bare number: 9800000000, +977-9800000000 and 98000 00000 are the same number."""
+    d = re.sub(r"\D", "", phone_number or "")
+    return d[-10:] if len(d) >= 10 else d
+
+
+def find_records_by_phone(db: Session, model, phone_number: str) -> list:
+    """Every record with this mobile number, however it was typed; an exact match comes first.
+    One number can sit on several accounts (say, a client and an in-charge), so callers pick the kind they need."""
+    key = phone_key(phone_number)
+    if not key:
+        return []
+    rows = db.query(model).filter(model.phone_number.like("%" + "%".join(key) + "%")).order_by(model.id).all()
+    typed = (phone_number or "").strip()
+    return sorted((r for r in rows if phone_key(r.phone_number) == key), key=lambda r: r.phone_number != typed)
+
+
 def find_record_by_phone(db: Session, model, phone_number: str):
-    """Matches a Driver or EquipmentOperator record across common Nepal phone formats."""
-    phone_clean = (phone_number or "").strip()
-    digits = phone_clean.replace(" ", "").replace("-", "")
-    if digits.startswith("+977"):
-        bare = digits[4:]
-    elif digits.startswith("977") and len(digits) >= 13:
-        bare = digits[3:]
-    else:
-        bare = digits
-    candidates = list({phone_clean, bare, f"+977-{bare}", f"+977{bare}", f"977{bare}"})
-    return db.query(model).filter(model.phone_number.in_(candidates)).first()
+    """The first record with this mobile number, or None."""
+    return next(iter(find_records_by_phone(db, model, phone_number)), None)
 
 
 def issue_pin_reset_otp(

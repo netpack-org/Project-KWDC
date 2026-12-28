@@ -76,3 +76,25 @@ def test_one_sign_in_finds_the_role():
     assert client.post("/api/ops/forgot-pin", json={"phone_number": "9700099999"}).status_code == 404
 
     client.request("DELETE", "/api/admin/test-data", headers=adm)
+
+
+def test_incharge_signs_in_when_a_client_has_the_same_number():
+    """Real case: the number was already on a client account, written as +977-..., so the in-charge was never found."""
+    import random
+    from backend.auth_utils import get_password_hash
+    from backend.database import SessionLocal
+    from backend.models import User, UserRole
+    n = f"98{random.randint(10000000, 99999999)}"
+    db = SessionLocal()
+    for i, (role, phone, pin) in enumerate([(UserRole.COMMERCIAL_CLIENT, f"+977-{n}", None), (UserRole.PROPERTY_OWNER, f"{n[:5]} {n[5:]}", None),
+                                            (UserRole.WAREHOUSE_INCHARGE, n, "739152")]):
+        db.add(User(full_name=f"Same {i}", email=f"same{i}{n}@kwdc-test.com", phone_number=phone, hashed_password="x", role=role, is_active=True,
+                    is_verified=True, login_pin_hash=get_password_hash(pin) if pin else None))
+    db.commit()
+    db.close()
+    for typed in (n, f"+977-{n}", f"+977 {n[:3]} {n[3:]}"):
+        r = client.post("/api/ops/login", json={"phone_number": typed, "pin": "739152"})
+        assert r.status_code == 200 and r.json()["kind"] == "incharge", (typed, r.text)
+    assert client.post("/api/ops/login", json={"phone_number": n, "pin": "111222"}).status_code == 401
+    f = client.post("/api/ops/forgot-pin", json={"phone_number": n})
+    assert f.status_code == 400 and "ask the KTM-WDC admin" in f.json()["detail"]

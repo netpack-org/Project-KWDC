@@ -83,9 +83,8 @@ def ops_forgot_pin(payload: ForgotPinRequest, db: Session = Depends(get_db)):
     if k == "operator":
         from backend.routers.equipment import equipment_operator_forgot_pin
         return {"kind": k, **equipment_operator_forgot_pin(ForgotPinRequest(phone_number=phone), db)}
-    from backend.auth_utils import find_record_by_phone
-    u = find_record_by_phone(db, User, phone)
-    if u and u.role == UserRole.WAREHOUSE_INCHARGE:
+    from backend.auth_utils import find_records_by_phone
+    if any(u.role == UserRole.WAREHOUSE_INCHARGE for u in find_records_by_phone(db, User, phone)):
         raise HTTPException(status_code=400, detail="Warehouse in-charge: ask the KTM-WDC admin to set a new PIN.")
     from backend.routers.guard import _phone_key
     if any(_phone_key(g.phone_number) == _phone_key(phone) for g in db.query(GuardPersonnel).all()):
