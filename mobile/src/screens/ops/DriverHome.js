@@ -68,10 +68,11 @@ function NotBookable({ d }) {
   );
 }
 
-/** One job or booking. A company driver sees it, but the manager answers. */
+/** One job or booking. A company driver may accept it too; only the manager declines, as that sends it to another vehicle. */
 function JobCard({ j, d, act, onCounter }) {
   const id = j.id || j.order_id;
-  const mayAnswer = !j.offered_to_me || d.can_answer_bookings;
+  const own = !j.offered_to_me || d.can_answer_bookings;
+  const mayAnswer = own || d.can_accept_bookings;
   const mins = Math.ceil((j.offer_seconds_left || 0) / 60);
   return (
     <Card style={j.offered_to_me ? { borderColor: '#f59e0b', borderWidth: 2 } : null}>
@@ -83,9 +84,9 @@ function JobCard({ j, d, act, onCounter }) {
       <Row label="Goods" value={`${j.cargo_description || '-'} ${j.cargo_weight_kg ? `(${j.cargo_weight_kg} kg)` : ''}`} />
       <Row label="Distance" value={j.total_distance_km ? `${j.total_distance_km} km` : '-'} />
       <Row label="Fare" value={money(j.client_offered_fare_npr || j.agreed_fare_npr || j.benchmark_fare_npr)} strong />
-      {mayAnswer ? <Row label="You keep" value={money(j.net_retained_npr)} /> : null}
+      {own ? <Row label="You keep" value={money(j.net_retained_npr)} /> : null}
       {j.offered_to_me ? (
-        <Banner kind="warn">{mayAnswer ? `The client picked your vehicle at your price. Accept within ${mins} min.` : `The client picked your vehicle. Your manager must accept within ${mins} min.`}</Banner>
+        <Banner kind="warn">{own ? `The client picked your vehicle at your price. Accept within ${mins} min.` : mayAnswer ? `The client picked your vehicle. You or your manager can accept within ${mins} min.` : `The client picked your vehicle. Your manager must accept within ${mins} min.`}</Banner>
       ) : null}
       {!mayAnswer ? (
         d.manager_phone ? <Button small title="Call my manager" onPress={() => Linking.openURL(`tel:${d.manager_phone}`)} /> : null
@@ -95,7 +96,8 @@ function JobCard({ j, d, act, onCounter }) {
             if (await confirm('Accept job?', j.order_number)) act(() => post(`/api/fleet/driver/jobs/${id}/accept`));
           }} />
           {onCounter && j.can_bid !== false && j.can_counter_offer !== false && <Button small kind="light" title="Offer fare" style={{ flex: 1 }} onPress={() => onCounter(j)} />}
-          <Button small kind="light" title={j.offered_to_me ? 'Decline' : 'Skip'} style={{ flex: 1 }} onPress={() => act(() => post(`/api/fleet/driver/jobs/${id}/decline`))} />
+          {own ? <Button small kind="light" title={j.offered_to_me ? 'Decline' : 'Skip'} style={{ flex: 1 }} onPress={() => act(() => post(`/api/fleet/driver/jobs/${id}/decline`))} />
+            : d.manager_phone ? <Button small kind="light" title="Call my manager" style={{ flex: 1 }} onPress={() => Linking.openURL(`tel:${d.manager_phone}`)} /> : null}
         </View>
       )}
     </Card>
@@ -350,7 +352,7 @@ function JobsTab({ jobs: { q } }) {
     <Screen onRefresh={q.reload} refreshing={q.loading}>
       {d.kyc_required ? <Banner kind="warn">{d.message || 'KTM-WDC is checking your papers. You will see jobs here once they are approved.'}</Banner> : null}
       <NotBookable d={d} />
-      {d.can_bid === false && !d.kyc_required ? <Muted style={{ marginBottom: 8 }}>Bookings that clients make for your vehicle show here. Your manager accepts them.</Muted> : null}
+      {d.can_bid === false && !d.kyc_required ? <Muted style={{ marginBottom: 8 }}>Bookings that clients make for your vehicle show here. You or your manager can accept them.</Muted> : null}
       {d.can_bid && vehicle ? <Muted style={{ marginBottom: 8 }}>Jobs for your {vehicle} (and one size smaller). New jobs appear here by themselves.</Muted> : null}
       <LoadState q={q} empty={!jobs.length && !d.kyc_required} emptyText="No open jobs for your vehicle right now. Pull down to refresh." />
       {!jobs.length && d.booked_with_others ? <Muted style={{ marginBottom: 8 }}>{`Bookings waiting for other vehicles that clients picked: ${d.booked_with_others}`}</Muted> : null}

@@ -494,11 +494,11 @@ def _notify_offer(db: Session, o: DispatchOrder):
 
 def _push_to_drivers(db: Session, o: DispatchOrder, owner: User):
     """The driver of the picked vehicle is told too, not only the owner."""
-    from backend.routers.fleet import _driver_vehicle_ids, _drives_own_vehicle
+    from backend.routers.fleet import _driver_vehicle_ids, _may_accept_booking
     from backend.services.push_service import queue_push
     for d in db.query(Driver).filter(Driver.fleet_partner_id == owner.id, Driver.is_active == True).all():  # noqa: E712
         if o.offered_vehicle_id in _driver_vehicle_ids(db, d):
-            todo = f"Accept within {OFFER_MINUTES} minutes." if _drives_own_vehicle(d) else f"Your manager must accept within {OFFER_MINUTES} minutes."
+            todo = f"Accept within {OFFER_MINUTES} minutes." if _may_accept_booking(d) else f"Your manager must accept within {OFFER_MINUTES} minutes."
             queue_push(db, "New booking for your vehicle", f"FRT-2083-{o.id:04d}: pick up at {o.pickup_address}. {todo}",
                        driver_ids=[d.id], data={"kind": "job", "id": o.id})
 

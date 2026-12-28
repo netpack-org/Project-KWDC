@@ -1463,7 +1463,8 @@ def get_driver_available_jobs(
     facts = {
         "driver_mode": driver_mode,
         "vehicle_category": veh_cat,
-        "can_answer_bookings": own,
+        "can_answer_bookings": own,          # accept and decline
+        "can_accept_bookings": _may_accept_booking(current_driver),
         "manager_name": None if own or not boss else (boss.company_name or boss.full_name),
         "manager_phone": None if own or not boss else boss.phone_number,
         "not_bookable": _why_not_bookable(db, my_vids),
@@ -1537,6 +1538,12 @@ def _drives_own_vehicle(driver: Driver) -> bool:
     p = getattr(driver, "fleet_partner", None)
     return _get_driver_mode(driver) == "INDEPENDENT_OWNER" or bool(
         p and (p.phone_number or "").strip() and (p.phone_number or "").strip() == (driver.phone_number or "").strip())
+
+
+def _may_accept_booking(driver: Driver) -> bool:
+    """Any approved driver may accept a booking for the vehicle they are on. Only the manager (or an owner-driver)
+    may decline, because that sends the booking to another vehicle."""
+    return _drives_own_vehicle(driver) or driver.kyc_status == KycStatus.VERIFIED
 
 
 def _driver_vehicle_ids(db: Session, driver: Driver) -> list:
@@ -1664,7 +1671,7 @@ def independent_driver_accept_job(
     from backend.routers import freight_rates as fr
     my_vids = _driver_vehicle_ids(db, current_driver)
     order = db.query(DispatchOrder).filter(DispatchOrder.id == order_id).first()
-    if not (order and fr.is_offered_to(order, my_vids) and _drives_own_vehicle(current_driver)):
+    if not (order and fr.is_offered_to(order, my_vids) and _may_accept_booking(current_driver)):
         _require_independent_driver(current_driver)
     if not order:
         raise HTTPException(status_code=404, detail="Dispatch order not found.")
@@ -1685,6 +1692,14 @@ def independent_driver_accept_job(
         fr.mark_accepted(order)
     if not getattr(order, "delivery_otp", None):
         order.delivery_otp = f"{random.randint(1000, 9999)}"
+    if not _drives_own_vehicle(current_driver) and current_driver.fleet_partner_id:
+        from backend.services.notification_sla_service import create_client_notification
+        create_client_notification(
+            db, user_id=current_driver.fleet_partner_id, event_type="FREIGHT_DRIVER_ACCEPTED",
+            title="Your driver accepted a booking",
+            message=f"{current_driver.full_name} accepted FRT-2083-{order.id:04d} for Rs. {float(order.total_fare_npr or 0):,.0f}. "
+                    "You can change the driver in Jobs.",
+            related_type="FREIGHT", related_id=order.id)
     db.commit()
     return {
         "message": f"Trip FRT-2083-{order.id:04d} accepted at Rs. {float(order.base_freight_tariff or order.total_fare_npr):,.0f}!",
