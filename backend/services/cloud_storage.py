@@ -17,6 +17,8 @@ Behavior:
 """
 import re
 import uuid
+import base64
+import json
 from typing import Optional, Dict, Any
 from urllib.parse import quote
 import requests
@@ -34,6 +36,15 @@ ALLOWED_DOC_MIMES = {
 }
 
 _BUCKET_CHECKED = False
+_BUCKET_LIMIT_MB: Optional[int] = None     # the folder's own limit per file, once known
+STORAGE_PROBLEM: Optional[Dict[str, str]] = None
+PROBLEM_TEXT = {
+    "WRONG_KEY": "SUPABASE_SERVICE_ROLE_KEY in Vercel holds the public (anon / publishable) key. Put the secret (service_role) key there.",
+    "KEY_REFUSED": "Supabase does not accept the SUPABASE_SERVICE_ROLE_KEY in Vercel. Copy the secret key again from the same Supabase project.",
+    "FOLDER_PRIVATE": "The storage bucket is private. Make it public in Supabase, or photos and videos cannot be shown.",
+    "FOLDER_NOT_MADE": "The storage bucket is missing and Supabase refused to make it.",
+    "NO_ANSWER": "Supabase Storage did not answer.",
+}
 
 
 def get_storage_status() -> Dict[str, Any]:
@@ -43,7 +54,8 @@ def get_storage_status() -> Dict[str, Any]:
         "cloud_enabled": cloud_enabled,
         "supabase_url": settings.SUPABASE_URL if cloud_enabled else None,
         "bucket": settings.SUPABASE_STORAGE_BUCKET,
-        "max_file_mb": settings.MAX_CLOUD_UPLOAD_MB if cloud_enabled else 4,
+        "max_file_mb": min(settings.MAX_CLOUD_UPLOAD_MB, _BUCKET_LIMIT_MB or settings.MAX_CLOUD_UPLOAD_MB) if cloud_enabled else 4,
+        "problem": (STORAGE_PROBLEM or {}).get("code") if cloud_enabled else None,     # a short code only: this answer is public
     }
 
 
@@ -77,31 +89,60 @@ def _supabase_headers(content_type: Optional[str] = None) -> Dict[str, str]:
     return headers
 
 
+def _problem(code: str, detail: str = "") -> None:
+    global STORAGE_PROBLEM
+    if (STORAGE_PROBLEM or {}).get("code") != code:
+        print(f"[CLOUD STORAGE] {code}: {detail[:300]}")
+    STORAGE_PROBLEM = {"code": code, "text": PROBLEM_TEXT.get(code, code), "detail": detail[:300]}
+
+
+def _key_is_public(key: str) -> bool:
+    """True when the public (anon) key was pasted where the secret one belongs."""
+    if key.startswith("sb_publishable_"):
+        return True
+    try:
+        part = key.split(".")[1]
+        return json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))).get("role") == "anon"
+    except Exception:
+        return False
+
+
 def ensure_supabase_bucket() -> None:
-    global _BUCKET_CHECKED
+    """Checks that the storage folder is there and public, and makes it when it is missing.
+    What goes wrong is kept in STORAGE_PROBLEM for the Go-Live checklist."""
+    global _BUCKET_CHECKED, _BUCKET_LIMIT_MB, STORAGE_PROBLEM
     if _BUCKET_CHECKED or not settings.SUPABASE_SERVICE_ROLE_KEY:
         return
+    if _key_is_public(settings.SUPABASE_SERVICE_ROLE_KEY):
+        return _problem("WRONG_KEY")
+    name = settings.SUPABASE_STORAGE_BUCKET
+    base = f"{settings.SUPABASE_URL}/storage/v1/bucket"
     try:
-        resp = requests.get(
-            f"{settings.SUPABASE_URL}/storage/v1/bucket/{settings.SUPABASE_STORAGE_BUCKET}",
-            headers=_supabase_headers(),
-            timeout=8,
-        )
-        if resp.status_code == 404 or resp.status_code == 400:
-            requests.post(
-                f"{settings.SUPABASE_URL}/storage/v1/bucket",
-                headers=_supabase_headers("application/json"),
-                json={
-                    "id": settings.SUPABASE_STORAGE_BUCKET,
-                    "name": settings.SUPABASE_STORAGE_BUCKET,
-                    "public": True,
-                    "file_size_limit": settings.MAX_CLOUD_UPLOAD_MB * 1024 * 1024,
-                },
-                timeout=8,
-            )
+        resp = requests.get(f"{base}/{name}", headers=_supabase_headers(), timeout=8)
+        if resp.status_code == 200:
+            info = resp.json() or {}
+            if info.get("public") is False:
+                return _problem("FOLDER_PRIVATE")
+            if info.get("file_size_limit"):
+                _BUCKET_LIMIT_MB = int(info["file_size_limit"]) // (1024 * 1024)
+        elif resp.status_code in (400, 404) and "not found" in resp.text.lower():
+            # The Supabase plan has its own limit per file (50 MB on the free plan): a bigger number is refused.
+            made = None
+            for mb in dict.fromkeys((settings.MAX_CLOUD_UPLOAD_MB, min(50, settings.MAX_CLOUD_UPLOAD_MB))):
+                made = requests.post(base, headers=_supabase_headers("application/json"), timeout=8,
+                                     json={"id": name, "name": name, "public": True, "file_size_limit": mb * 1024 * 1024})
+                if made.status_code in (200, 201) or "already exists" in made.text.lower():
+                    _BUCKET_LIMIT_MB = mb
+                    break
+            else:
+                refused = made.status_code in (401, 403) or any(w in made.text.lower() for w in ("security policy", "signature", "unauthorized", "jws", "jwt"))
+                return _problem("KEY_REFUSED" if refused else "FOLDER_NOT_MADE", f"{made.status_code} {made.text}")
+        else:
+            return _problem("KEY_REFUSED", f"{resp.status_code} {resp.text}")
         _BUCKET_CHECKED = True
-    except Exception:
-        pass
+        STORAGE_PROBLEM = None
+    except Exception as exc:
+        _problem("NO_ANSWER", type(exc).__name__)
 
 
 def build_public_object_url(storage_path: str) -> str:

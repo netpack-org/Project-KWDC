@@ -444,6 +444,44 @@ def test_individual_driver_kyc_bluebook_and_job_gate():
         finally:
             db.close()
 
+def test_missing_folder_is_made_and_problems_are_named(monkeypatch):
+    class R:
+        def __init__(self, code, body):
+            self.status_code, self.body, self.text = code, body, str(body)
+
+        def json(self):
+            return self.body
+
+    def reset(key="sb_secret_x"):
+        for k, v in (("_BUCKET_CHECKED", False), ("_BUCKET_LIMIT_MB", None), ("STORAGE_PROBLEM", None)):
+            monkeypatch.setattr(cloud_storage, k, v)
+        monkeypatch.setattr(settings, "SUPABASE_SERVICE_ROLE_KEY", key)
+
+    monkeypatch.setattr(settings, "MAX_CLOUD_UPLOAD_MB", 100)
+    missing = R(400, {"error": "Bucket not found"})
+    sizes = []
+
+    def make(url, headers=None, json=None, timeout=None):
+        sizes.append(json["file_size_limit"] // 1048576)
+        return R(200, {"name": "x"}) if sizes[-1] <= 50 else R(413, {"message": "The object exceeded the maximum allowed size"})
+
+    # Vercel asks for 100 MB, the Supabase plan allows 50: the folder is still made, and the app is told 50
+    reset()
+    monkeypatch.setattr(cloud_storage.requests, "get", lambda *a, **k: missing)
+    monkeypatch.setattr(cloud_storage.requests, "post", make)
+    d = client.get("/api/uploads/status").json()
+    assert sizes == [100, 50] and d["max_file_mb"] == 50 and d["problem"] is None
+
+    # A refused key, the public key and a private folder each get their own name
+    reset()
+    monkeypatch.setattr(cloud_storage.requests, "post", lambda *a, **k: R(403, {"message": "new row violates row-level security policy"}))
+    assert client.get("/api/uploads/status").json()["problem"] == "KEY_REFUSED"
+    reset("sb_publishable_x")
+    assert client.get("/api/uploads/status").json()["problem"] == "WRONG_KEY"
+    reset()
+    monkeypatch.setattr(cloud_storage.requests, "get", lambda *a, **k: R(200, {"public": False}))
+    assert client.get("/api/uploads/status").json()["problem"] == "FOLDER_PRIVATE"
+
 
 if __name__ == "__main__":
     test_cloud_storage_uploads_and_supabase_mock()

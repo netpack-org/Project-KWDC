@@ -20,6 +20,7 @@ from backend.database import get_db
 from backend.models import MediaAsset, User
 from backend.auth_utils import get_current_user, require_user
 from backend.services.cloud_storage import (
+    ensure_supabase_bucket,
     get_storage_status,
     is_allowed_content_type,
     upload_bytes_to_supabase,
@@ -106,6 +107,7 @@ def _persist_asset(
 @router.get("/status")
 def storage_status():
     """Returns active cloud storage backend status (Supabase Storage vs Postgres fallback)."""
+    ensure_supabase_bucket()     # so the size limit and any problem are the real ones
     return get_storage_status()
 
 

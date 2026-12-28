@@ -15,6 +15,7 @@ from backend.auth_utils import require_roles, verify_password
 from backend.config import is_secret_key_explicit, settings
 from backend.database import check_db_connection, get_db, get_db_info, DB_STARTUP_ERROR
 from backend.models import User, UserRole
+from backend.services import cloud_storage
 from backend.services.cloud_storage import get_storage_status
 from backend.services.payment_gateways import gateway_status
 from backend.services.sms_service import get_sms_provider_mode
@@ -95,10 +96,12 @@ def go_live_readiness(
                        "Add SPARROW_SMS_TOKEN (and SPARROW_SMS_FROM) in Vercel when you buy Sparrow SMS.",
                        required=False))
 
+    cloud_storage.ensure_supabase_bucket()
     storage = get_storage_status()
+    trouble = cloud_storage.STORAGE_PROBLEM if storage["cloud_enabled"] else None
     items.append(_item("storage", "File storage (Supabase Storage)",
-                       "ok" if storage["cloud_enabled"] else "warn",
-                       "Supabase Storage enabled." if storage["cloud_enabled"] else "Files are saved in the database (4 MB limit).",
+                       "warn" if trouble else "ok" if storage["cloud_enabled"] else "warn",
+                       f"Videos cannot be uploaded. {trouble['text']} {trouble['detail']}".strip() if trouble else "Supabase Storage enabled." if storage["cloud_enabled"] else "Files are saved in the database (4 MB limit).",
                        "Add SUPABASE_SERVICE_ROLE_KEY in Vercel."))
 
     items.append(_item("maps", "Google Maps",
