@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { BackHandler, Image, Pressable, StyleSheet, View } from 'react-native';
+import { AppState, BackHandler, Image, Pressable, StyleSheet, View } from 'react-native';
 import { Text, loadFonts } from './src/ui/text';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -100,6 +100,29 @@ function Root() {
         setStack([layer('Notifications', { title: translate(lang, 'notifications') })]);
       }
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signedIn]);
+
+  // KTM-WDC may approve the KYC (or change the name or photo) while this phone is signed in, so the account
+  // details kept on the phone are checked again when the app opens, comes back to the front, and every minute.
+  useEffect(() => {
+    if (!session || session.kind !== 'user') return undefined;
+    let alive = true;
+    const check = () => get('/api/auth/me').then((d) => {
+      if (!alive) return;
+      setSession((cur) => {
+        if (!cur || !cur.user || cur.kind !== 'user') return cur;
+        const fresh = { kyc_status: d.kyc_status, is_verified: d.is_verified, full_name: d.full_name, profile_photo_url: d.profile_photo_url };
+        if (Object.keys(fresh).every((k) => (cur.user[k] ?? null) === (fresh[k] ?? null))) return cur;
+        const next = { ...cur, user: { ...cur.user, ...fresh } };
+        saveSession(next);
+        return next;
+      });
+    }).catch(() => {});
+    check();
+    const timer = setInterval(check, 60000);
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') check(); });
+    return () => { alive = false; clearInterval(timer); sub.remove(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signedIn]);
 

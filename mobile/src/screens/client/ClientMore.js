@@ -246,7 +246,7 @@ export function ChangeBooking({ booking: b, onDone }) {
       <Card>
         <Choice label="What do you want?" value={action} onChange={setAction} options={[
           { value: 'RENEW', label: 'Extend the lease' },
-          ...(unit === 'BUILDING' ? [] : [{ value: 'EXPAND', label: 'Add more space' }, { value: 'DOWNSIZE', label: 'Use less space' }]),
+          ...(unit === 'BUILDING' || b.can_change_size === false ? [] : [{ value: 'EXPAND', label: 'Add more space' }, { value: 'DOWNSIZE', label: 'Use less space' }]),
         ]} />
         {action === 'RENEW' ? (
           <View>

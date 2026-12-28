@@ -9,12 +9,16 @@ import {
   Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, P, Row, Screen, Section, confirm, money, useLoad, tr,
 } from '../../ui/kit';
 
-const UNIT_TYPES = [{ value: 'CARTOON', label: 'Carton / box' }, { value: 'PALLET', label: 'Pallet' }, { value: 'CONTAINER', label: 'Container' }];
+const UNIT_TYPES = [{ value: 'CARTOON', label: 'Box' }, { value: 'PALLET', label: 'Pallet' }, { value: 'CONTAINER', label: 'Container' }];
+const PACK_WORDS = {
+  CARTOON: { many: 'How many boxes? *', one: 'Value of one box (Rs.) *', qr: 'Sticker on every box' },
+  PALLET: { many: 'How many pallets? *', one: 'Value of one pallet (Rs.) *', qr: 'Sticker on every pallet' },
+  CONTAINER: { many: 'How many containers? *', one: 'Value of one container (Rs.) *', qr: 'Sticker on every container' },
+};
 const TRUCKS = [
   { value: 'TWO_WHEELER', label: 'Bike' }, { value: 'THREE_WHEELER', label: 'Tempo' }, { value: 'MINI_TRUCK', label: 'Mini truck' },
   { value: 'MEDIUM_PICKUP', label: 'Pickup' }, { value: 'SIX_WHEELER', label: '6-wheeler' }, { value: 'TEN_WHEELER', label: '10-wheeler' },
 ];
-const QR_MODES = [{ value: 'BOX', label: 'Sticker on every box' }, { value: 'LOT', label: 'One QR for the lot' }];
 const STEPS = [['EXPECTED', 'Registered'], ['ON_TRUCK', 'On truck'], ['IN_STORAGE', 'In storage'], ['ON_HOLD', 'On hold'], ['GONE_OUT', 'Gone out']];
 const INS_COLOR = { INSURED: 'green', PARTLY: 'amber', NOT_INSURED: 'red', LAPSED: 'red', AFTER_CHECKIN: 'blue', NO_VALUE: 'amber' };
 
@@ -119,13 +123,10 @@ function InsuranceBadge({ ins }) {
 }
 
 /* ---------------- Bringing goods in: 1 Register stock > 2 Insurance > 3 Send goods in ---------------- */
-const wordsOf = (w) => ((w && w.items) || []).map((i) => `${i.quantity} ${i.item_name}`).join(', ').slice(0, 300);
 
 /** Opens Insurance with the amount already filled in; after the request it leads on to Send goods in. */
 function openInsurance(push, w, warehouseId, onDone) {
-  const ask = (w && w.suggested_cover) || {};
-  push('Insurance', { title: 'Insurance', prefillWarehouseId: (w && w.warehouse_id) || warehouseId, prefillValue: ask.value_npr, prefillQty: ask.quantity,
-    prefillSummary: wordsOf(w), nextSendIn: !!w, onDone });
+  push('Insurance', { title: 'Insurance', prefillWarehouseId: (w && w.warehouse_id) || warehouseId, nextSendIn: !!w, onDone });
 }
 
 function StepButton({ n, title, note, state, onPress }) {
@@ -509,7 +510,7 @@ function AddressPicker({ onPick }) {
 }
 
 /* ---------------- Step 1: Register stock (no truck yet) ---------------- */
-const newLine = () => ({ key: String(Math.random()), item_name: '', quantity: '', unit_value_npr: '', unit_type: 'CARTOON', qr_mode: 'BOX' });
+const newLine = () => ({ key: String(Math.random()), item_name: '', quantity: '', unit_value_npr: '', unit_type: null, qr_mode: 'BOX' });
 
 export function RegisterStock({ warehouseId, onDone }) {
   const { pop, push } = useApp();
@@ -524,6 +525,7 @@ export function RegisterStock({ warehouseId, onDone }) {
   async function save() {
     const items = lines.filter((l) => l.item_name.trim() || l.quantity);
     if (!items.length) return Alert.alert('Add goods', 'Add at least one item.');
+    if (items.some((l) => !l.unit_type)) return Alert.alert('How is it packed?', 'Choose box, pallet or container for every item.');
     if (items.some((l) => !l.item_name.trim() || !int(l.quantity) || !num(l.unit_value_npr))) {
       return Alert.alert('Missing', 'Every item needs a name, a quantity and the value of one unit (for insurance).');
     }
@@ -557,12 +559,15 @@ export function RegisterStock({ warehouseId, onDone }) {
               {lines.length > 1 ? <Button small kind="ghost" title="Remove" onPress={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} /> : null}
             </View>
             <Field label="Item name *" value={l.item_name} onChangeText={setLine(l.key, 'item_name')} autoCapitalize="sentences" placeholder="e.g. Wai Wai noodles" />
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Field style={{ flex: 1 }} label="How many *" value={l.quantity} onChangeText={setLine(l.key, 'quantity')} keyboardType="number-pad" />
-              <Field style={{ flex: 1 }} label="Value of one (Rs.) *" value={l.unit_value_npr} onChangeText={setLine(l.key, 'unit_value_npr')} keyboardType="numeric" />
-            </View>
-            <Choice label="Packed as" value={l.unit_type} onChange={setLine(l.key, 'unit_type')} options={UNIT_TYPES} />
-            <Choice label="QR stickers" value={l.qr_mode} onChange={setLine(l.key, 'qr_mode')} options={QR_MODES} />
+            <Choice label="How is it packed? *" value={l.unit_type} onChange={setLine(l.key, 'unit_type')} options={UNIT_TYPES} />
+            {l.unit_type ? (
+              <View>
+                <Field label={PACK_WORDS[l.unit_type].many} value={l.quantity} onChangeText={setLine(l.key, 'quantity')} keyboardType="number-pad" />
+                <Field label={PACK_WORDS[l.unit_type].one} value={l.unit_value_npr} onChangeText={setLine(l.key, 'unit_value_npr')} keyboardType="numeric" />
+                <Choice label="QR stickers" value={l.qr_mode} onChange={setLine(l.key, 'qr_mode')}
+                  options={[{ value: 'BOX', label: PACK_WORDS[l.unit_type].qr }, { value: 'LOT', label: 'One QR for the lot' }]} />
+              </View>
+            ) : null}
             {l.qr_mode === 'LOT' ? <Muted>Good for sacks and bags: one QR, the in-charge counts them.</Muted> : null}
           </Card>
         ))}

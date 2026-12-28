@@ -20,7 +20,7 @@ const FORMS = {
     { key: 'owner_pan_doc_url', label: 'PAN card photo', kind: 'photo', opt: true },
   ],
   commercial_client: [
-    { key: 'company_reg_number', label: 'Company registration number', kind: 'text' },
+    { key: 'company_reg_number', label: 'Company registration number', kind: 'text', opt: true },
     { key: 'company_pan_vat', label: 'Company PAN / VAT number', kind: 'text' },
     { key: 'authorized_signatory_name', label: 'Authorised signatory (full name)', kind: 'text' },
     { key: 'company_reg_doc_url', label: 'Registration certificate', kind: 'photo', opt: true },

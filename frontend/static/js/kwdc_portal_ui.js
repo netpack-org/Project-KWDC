@@ -298,23 +298,77 @@
 
   let _activeSearchResults = [];
 
+  // Admin page only: people found by the server (window.kwdcPeopleSearch = { find(q), open(person) }).
+  let _people = { q: '', list: [], more: false, state: '' };
+  let _peopleTimer = null;
+
+  function searchPeople(query, now) {
+    const q = String(query || '').trim();
+    clearTimeout(_peopleTimer);
+    if (!window.kwdcPeopleSearch || q.length < 2) { _people = { q: '', list: [], more: false, state: '' }; return; }
+    if (q === _people.q && _people.state !== 'error') return;
+    _people = { q, list: [], more: false, state: 'busy' };
+    _peopleTimer = setTimeout(async () => {
+      let next;
+      try {
+        const d = await window.kwdcPeopleSearch.find(q);
+        next = { q, list: d.people || [], more: !!d.more, state: 'done' };
+      } catch (e) {
+        next = { q, list: [], more: false, state: 'error', error: e.message };
+      }
+      if (_people.q !== q) return;          // something else was typed meanwhile
+      _people = next;
+      const box = document.getElementById('kwdcGlobalSearchResults');
+      const input = document.getElementById('kwdcGlobalSearchInput');
+      if (box && input && input.value.trim() === q) renderSearchDropdown(q);
+    }, now ? 0 : 300);
+  }
+
+  function peopleHtml() {
+    if (!_people.state) return '';
+    const head = `<div class="px-3 py-1.5 border-b border-slate-100 text-[10px] font-mono uppercase tracking-wider text-slate-400">People</div>`;
+    const say = (t) => `${head}<div class="px-3.5 py-3 text-xs text-slate-500">${t}</div>`;
+    if (_people.state === 'busy') return say('Searching...');
+    if (_people.state === 'error') return say(`Could not search: ${escHtml(_people.error)}`);
+    if (!_people.list.length) return say(`No person found for "<span class="font-semibold text-slate-800">${escHtml(_people.q)}</span>". Try part of the name, number, email or place.`);
+    return head + _people.list.map((p, i) => `
+      <div class="flex items-center gap-2 border-b border-slate-50 hover:bg-orange-50/70 transition">
+        <button type="button" data-kwdc-person="${i}" ${p.open_user_id ? '' : 'disabled'} class="flex-1 min-w-0 text-left px-3.5 py-2">
+          <p class="text-xs font-semibold text-slate-900 truncate">${escHtml(p.name)}${p.company ? ` <span class="font-normal text-slate-500">· ${escHtml(p.company)}</span>` : ''}</p>
+          <p class="text-[11px] text-slate-500 truncate"><span class="font-semibold text-orange-700">${escHtml(p.role)}</span>${p.is_active ? '' : ' · Suspended'} · ${escHtml([p.email, p.location].filter(Boolean).join(' · ') || p.note || '')}</p>
+          ${p.note && (p.email || p.location) ? `<p class="text-[11px] text-slate-500 truncate">${escHtml(p.note)}</p>` : ''}
+        </button>
+        ${p.phone ? `<a href="tel:${escHtml(String(p.phone).replace(/[^+0-9]/g, ''))}" class="shrink-0 mr-3 px-2 py-1 rounded-md border border-slate-200 bg-white font-mono text-[11px] text-slate-800 hover:border-orange-400" title="Call">${escHtml(p.phone)}</a>` : ''}
+      </div>`).join('') + (_people.more ? '<div class="px-3.5 py-2 text-[11px] text-slate-500">More people match. Type a little more to narrow it down.</div>' : '');
+  }
+
+  function openPerson(i) {
+    const p = _people.list[i];
+    if (!p || !p.open_user_id) return;
+    document.getElementById('kwdcGlobalSearchResults').classList.add('hidden');
+    window.kwdcPeopleSearch.open(p);
+  }
+
   function renderSearchDropdown(query) {
     const box = document.getElementById('kwdcGlobalSearchResults');
     if (!box) return;
+    searchPeople(query);
     _activeSearchResults = collectSearchResults(query);
+    const people = peopleHtml();
     if (!query.trim() && _activeSearchResults.length === 0) {
       box.classList.add('hidden');
       return;
     }
 
     if (_activeSearchResults.length === 0) {
-      box.innerHTML = `<div class="px-3.5 py-3 text-xs text-slate-500">No matching tabs or loaded records for "<span class="font-semibold text-slate-800">${escHtml(query)}</span>".</div>`;
+      box.innerHTML = people || `<div class="px-3.5 py-3 text-xs text-slate-500">No matching tabs or loaded records for "<span class="font-semibold text-slate-800">${escHtml(query)}</span>".</div>`;
       box.classList.remove('hidden');
+      wirePeople(box);
       return;
     }
 
     box.innerHTML =
-      `<div class="px-3 py-1.5 border-b border-slate-100 text-[10px] font-mono uppercase tracking-wider text-slate-400 flex items-center justify-between"><span>Quick Jump</span><span>Enter to open</span></div>` +
+      people + `<div class="px-3 py-1.5 border-b border-slate-100 text-[10px] font-mono uppercase tracking-wider text-slate-400 flex items-center justify-between"><span>Quick Jump</span><span>Enter to open</span></div>` +
       _activeSearchResults
         .map(
           (item, idx) => `
@@ -328,6 +382,7 @@
         )
         .join('');
     box.classList.remove('hidden');
+    wirePeople(box);
 
     box.querySelectorAll('button[data-kwdc-search-idx]').forEach((el) => {
       el.addEventListener('click', () => {
@@ -339,17 +394,38 @@
     });
   }
 
+  function wirePeople(box) {
+    box.querySelectorAll('button[data-kwdc-person]').forEach((el) => {
+      el.addEventListener('click', () => openPerson(Number(el.getAttribute('data-kwdc-person'))));
+    });
+  }
+
   function wireGlobalSearch() {
     const input = document.getElementById('kwdcGlobalSearchInput');
     const box = document.getElementById('kwdcGlobalSearchResults');
     if (!input || !box) return;
 
+    const go = document.getElementById('kwdcGlobalSearchBtn');
+    if (go) {
+      go.addEventListener('click', () => {
+        input.focus();
+        searchPeople(input.value, true);
+        renderSearchDropdown(input.value);
+      });
+    }
     input.addEventListener('focus', () => renderSearchDropdown(input.value));
     input.addEventListener('input', () => renderSearchDropdown(input.value));
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         box.classList.add('hidden');
         input.blur();
+      } else if (e.key === 'Enter' && window.kwdcPeopleSearch) {
+        // Enter opens the first person found; while the search is still running it only waits for it.
+        e.preventDefault();
+        if (_people.state === 'done' && _people.q === input.value.trim()) {
+          if (_people.list.length) openPerson(_people.list.findIndex((p) => p.open_user_id));
+          else if (_activeSearchResults.length) { box.classList.add('hidden'); _activeSearchResults[0].action(); }
+        }
       } else if (e.key === 'Enter' && _activeSearchResults.length > 0) {
         e.preventDefault();
         box.classList.add('hidden');

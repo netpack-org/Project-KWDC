@@ -47,7 +47,7 @@ def get_auth_headers(email, full_name, phone, role):
 
 
 def make_booking(owner_hdrs, client_hdrs, admin_hdrs, rand_id):
-    w = client.post("/api/warehouses/list-space", headers=owner_hdrs, json={
+    w = client.post("/api/warehouses/list-space", headers=owner_hdrs, json={"is_shared": True, 
         "title": f"Pay Test Hub #{rand_id}", "space_type": "COVERED_GODOWN", "input_value": 10000,
         "input_unit": "sqft", "monthly_rate_per_sqft": 40.0, "ceiling_height_ft": 18.0,
         "road_access_width_ft": 30.0, "municipality": "Kirtipur", "district": "Kathmandu",

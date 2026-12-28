@@ -319,6 +319,7 @@ def get_all_admin_warehouses(
             "uses_bays": w.uses_bays,
             "places": place_counts.get(w.id),
             "run_by_partner": bool(w.run_by_partner),
+            "is_shared": w.shared,
             "price_per_place": w.price_per_place,
             "price_per_bay": w.price_per_bay,
             "price_whole_building": w.price_whole_building,
@@ -423,7 +424,34 @@ def set_warehouse_space_type(
     if new == "COLD_STORAGE":
         wh.has_cold_storage = True
     db.commit()
-    return {"message": f"'{wh.title}' is now: {names[new]}.", "warehouse_id": wh.id, "space_type": new, "uses_bays": wh.uses_bays}
+    return {"message": f"'{wh.title}' is now: {names[new]}.", "warehouse_id": wh.id, "space_type": new, "uses_bays": wh.uses_bays, "is_shared": wh.shared}
+
+
+class WarehouseSharedRequest(BaseModel):
+    is_shared: bool
+
+
+@router.post("/warehouses/{warehouse_id}/shared")
+def set_warehouse_shared(
+    warehouse_id: int,
+    payload: WarehouseSharedRequest,
+    current_user: User = Depends(require_roles([UserRole.SUPERADMIN])),
+    db: Session = Depends(get_db)
+):
+    """Shared: clients choose how much space they lease. Not shared: one client leases the whole warehouse."""
+    wh = db.query(Warehouse).filter(Warehouse.id == warehouse_id).first()
+    if not wh:
+        raise HTTPException(status_code=404, detail="Warehouse not found.")
+    if not payload.is_shared:
+        renters = db.query(WarehouseRequest.client_id).filter(WarehouseRequest.warehouse_id == wh.id, lease_units.ALIVE).distinct().count()
+        if renters > 1:
+            raise HTTPException(status_code=409, detail=f"{renters} clients lease space here now, so it is a shared warehouse.")
+        if wh.uses_bays and lease_units.price(wh, "BUILDING") <= 0:
+            raise HTTPException(status_code=400, detail="Set the price for the whole building first (Set Tariff).")
+    wh.is_shared = payload.is_shared
+    db.commit()
+    return {"message": f"'{wh.title}' is now {'shared: clients choose how much space they lease' if wh.is_shared else 'leased whole to one client'}.",
+            "warehouse_id": wh.id, "is_shared": wh.shared}
 
 
 @router.post("/warehouses/{warehouse_id}/set-tariff")
@@ -2483,6 +2511,8 @@ def match_and_book_schedule_request(
         raise HTTPException(status_code=404, detail="Selected warehouse not found.")
     if not wh.is_approved:
         raise HTTPException(status_code=400, detail="Selected warehouse must be approved first.")
+    if db.query(User.kyc_status).filter(User.id == req.client_id).scalar() != KycStatus.VERIFIED:
+        raise HTTPException(status_code=400, detail="This client's KYC is not approved yet. Approve it first, then book the warehouse.")
     lease_units.lock(db, wh)
     unit = lease_units.clean_unit(wh, payload.lease_unit)
     if wh.uses_bays and lease_units.blocking_hold(db, wh, unit):
@@ -2815,6 +2845,13 @@ def get_admin_role_directory(
         "total_pages": total_pages,
         "items": filtered[start : start + per_page],
     }
+
+
+@router.get("/search")
+def search_people_box(q: str = "", current_user: User = Depends(require_roles([UserRole.SUPERADMIN])), db: Session = Depends(get_db)):
+    """The admin search box: a person by name, phone, email or place."""
+    from backend.services.people_search import search_people
+    return search_people(db, q[:100])
 
 
 @router.get("/users/{user_id}/detail")

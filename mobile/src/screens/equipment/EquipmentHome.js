@@ -88,7 +88,7 @@ function MachinesTab({ fleet }) {
   const list = (fleet.data && fleet.data.equipment) || [];
   return (
     <Screen onRefresh={fleet.reload} refreshing={fleet.loading}>
-      {session.user.kyc_status !== 'VERIFIED' && <Banner kind="warn">Complete your KYC so KTM-WDC can approve your machines.</Banner>}
+      {['VERIFIED', 'UNDER_REVIEW'].includes(session.user.kyc_status) ? null : <Banner kind="warn">Complete your KYC so KTM-WDC can approve your machines.</Banner>}
       <Button kind="amber" title="+ Add a machine" onPress={() => push('NewMachine', { title: 'Add a machine', onCreated: fleet.reload })} style={{ marginBottom: 12 }} />
       <LoadState q={fleet} empty={!list.length} emptyText="No machines yet." />
       {list.map((m) => (

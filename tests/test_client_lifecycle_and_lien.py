@@ -58,7 +58,7 @@ def test_client_lifecycle_and_lien_auction():
     client_hdrs = get_auth_headers(f"client_lien_{rand_id}@kwdc.com.np", "Himalayan Traders Pvt Ltd", f"+977-9851{rand_id}", "commercial_client")
 
     # Owner creates warehouse -> Admin approves
-    w_res = client.post("/api/warehouses/list-space", headers=owner_hdrs, json={
+    w_res = client.post("/api/warehouses/list-space", headers=owner_hdrs, json={"is_shared": True, 
         "title": f"Chobhar Flex Hub #{rand_id}",
         "space_type": "COVERED_GODOWN",
         "input_value": 10000,

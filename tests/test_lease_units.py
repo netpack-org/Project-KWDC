@@ -15,7 +15,7 @@ from tests.test_stock_rework import _admin
 client = TestClient(app)
 
 
-def _warehouse(kind="RACKED_WAREHOUSE", prices=True, layout=True):
+def _warehouse(kind="RACKED_WAREHOUSE", prices=True, layout=True, shared=None):
     """10,000 sq ft, 6,000 of it under racks; 4 bays with 4 places each."""
     from backend.models import SpaceType, User, Warehouse
     rid = random.randint(100000, 999999)
@@ -23,7 +23,8 @@ def _warehouse(kind="RACKED_WAREHOUSE", prices=True, layout=True):
     a = register("commercial_client", f"lua{rid}")[1]
     b = register("commercial_client", f"lub{rid}")[1]
     db = _db()
-    w = Warehouse(owner_id=db.query(User).filter(User.email == owner_email).first().id, title=f"Rack Hub {rid}", space_type=SpaceType(kind),
+    db.query(User).filter(User.email.like(f"lu_{rid}@%")).update({"kyc_status": "VERIFIED"}, synchronize_session=False)
+    w = Warehouse(is_shared=shared, owner_id=db.query(User).filter(User.email == owner_email).first().id, title=f"Rack Hub {rid}", space_type=SpaceType(kind),
                   total_sqft=10000, available_sqft=10000, monthly_rate_per_sqft=20, client_rate_per_sqft=25, municipality="Kathmandu",
                   neighborhood_landmark="Balaju", latitude=27.734, longitude=85.302, is_approved=True, is_available=True)
     db.add(w)
@@ -232,7 +233,7 @@ def test_bays_floor_area_and_whole_building():
 
 
 def test_other_types_lease_only_by_sqft():
-    wid, _, a, b = _warehouse("COVERED_GODOWN", prices=False, layout=False)
+    wid, _, a, b = _warehouse("COVERED_GODOWN", prices=False, layout=False, shared=True)
     card = _card(wid)
     assert card["offers"] == [] and card["uses_bays"] is False and card["available_sqft"] == 10000
     for u in ("PLACE", "BAY", "BUILDING", "ROOF"):
@@ -250,7 +251,7 @@ def test_other_types_lease_only_by_sqft():
 
 def test_request_and_match_book_by_places():
     wid, _, a, _ = _warehouse()
-    plain, *_ = _warehouse("COVERED_GODOWN", prices=False, layout=False)
+    plain, *_ = _warehouse("COVERED_GODOWN", prices=False, layout=False, shared=True)
     ask = lambda **kw: client.post("/api/warehouses/schedule-requests", headers=a, json={
         "location_preference": "Balaju", "goods_type": "Rice", "duration_value": 2, **kw})
     assert ask().status_code == 400 and ask(lease_unit="PLACE").status_code == 400

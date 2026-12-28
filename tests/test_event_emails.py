@@ -95,7 +95,7 @@ def test_event_emails():
 
         # Warehouse listed -> admin (location, owner, photos)
         SENT.clear()
-        w = client.post("/api/warehouses/list-space", headers=owner_h, json={
+        w = client.post("/api/warehouses/list-space", headers=owner_h, json={"is_shared": True, 
             "title": f"Mail Hub {rid}", "space_type": "COVERED_GODOWN", "input_value": 5000, "input_unit": "sqft",
             "monthly_rate_per_sqft": 40.0, "ceiling_height_ft": 18.0, "road_access_width_ft": 30.0,
             "municipality": "Kirtipur", "district": "Kathmandu",
@@ -183,7 +183,7 @@ def test_more_event_emails():
         for e in (owner_email, client_email):
             assert client.post(f"/api/admin/users/{user_id(e)}/kyc-verify", headers=admin_h,
                                json={"kyc_status": "VERIFIED"}).status_code == 200
-        w = client.post("/api/warehouses/list-space", headers=owner_h, json={
+        w = client.post("/api/warehouses/list-space", headers=owner_h, json={"is_shared": True, 
             "title": f"Remind Hub {rid}", "space_type": "COVERED_GODOWN", "input_value": 9000, "input_unit": "sqft",
             "monthly_rate_per_sqft": 40.0, "ceiling_height_ft": 18.0, "road_access_width_ft": 30.0,
             "municipality": "Lalitpur", "district": "Lalitpur"})

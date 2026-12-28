@@ -101,6 +101,8 @@ def run_audit():
             if u:
                 u.is_verified = True
                 u.is_active = True
+                if role == "commercial_client":
+                    u.kyc_status = models.KycStatus.VERIFIED
                 u.hashed_password = get_password_hash("Password@123")
                 db.commit()
         finally:
@@ -151,6 +153,7 @@ def run_audit():
     try:
         # 2.0 Verify KYC Gate blocks unverified Property Owner from listing space
         prop_payload = {
+            "is_shared": True,
             "title": "Balaju Industrial Logistics Hub #7",
             "space_type": "dry_storage",
             "total_sqft": 8500.0,
@@ -203,6 +206,7 @@ def run_audit():
 
         # 2.2 List Open Yard (Zero Ceiling Height test)
         open_yard_payload = {
+            "is_shared": True,
             "title": "Chobhar Dry Port Open Vehicle & Container Yard",
             "space_type": "open_yard",
             "total_sqft": 1369.0, # Exactly 4 Aana

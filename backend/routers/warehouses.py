@@ -12,7 +12,9 @@ import json
 import math
 import random
 import hashlib
+from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload
 from typing import List, Optional
 from datetime import datetime, timezone, timedelta
@@ -24,7 +26,7 @@ from backend.models import (
     GatePassStockLink, ClientSavedAddress, LienNotificationLog, WarehouseChangeRequest,
     WarehouseActivityLog, IncidentReport, DispatchOrder, DeliveryStop,
     VehicleCategory, FreightStatus, ClientNotification, ScheduledSpaceRequest,
-    ClientFeatureRequest, StockInsurancePolicy, WarehouseInchargeAssignment
+    ClientFeatureRequest, StockInsurancePolicy, WarehouseInchargeAssignment, SavedWarehouse
 )
 from backend.schemas import (
     WarehouseCreate, MaintenanceHoldRequest, BookingRequestCreate,
@@ -47,6 +49,28 @@ from backend.services import lease_units
 from backend.config import settings
 
 router = APIRouter(prefix="/api/warehouses", tags=["Warehouses & Storage"])
+
+
+# Tick boxes that have no column of their own are kept as words in amenities_json.
+_FLAG_WORDS = {"has_security_guard": "Security Guard", "has_fire_safety": "Fire Safety", "has_forklift_access": "Forklift",
+               "has_raised_dock": "Loading Dock"}
+
+
+def _amenity_words(w: Warehouse) -> List[str]:
+    try:
+        parsed = json.loads(w.amenities_json or "[]")
+        return [str(x).strip() for x in parsed if str(x).strip()] if isinstance(parsed, list) else []
+    except ValueError:
+        return []
+
+
+def _with_flags(words: List[str], payload) -> Optional[str]:
+    """The amenity words after the tick boxes that were sent. Boxes that were not sent stay as they were."""
+    words = list(words)
+    for flag, word in _FLAG_WORDS.items():
+        if flag in payload.model_fields_set:
+            words = [x for x in words if x != word] + ([word] if getattr(payload, flag) else [])
+    return json.dumps(words) if words else None
 
 
 def get_warehouse_features_list(w: Warehouse) -> List[str]:
@@ -318,6 +342,7 @@ def list_warehouse_space(
         space_type=stype,
         total_sqft=normalized_sqft,
         available_sqft=normalized_sqft,
+        is_shared=payload.is_shared,
         clear_ceiling_height_ft=ceiling_ht,
         original_input_unit=normalize_area_unit(payload.input_unit),
         original_input_value=raw_val,
@@ -337,7 +362,7 @@ def list_warehouse_space(
         has_cold_storage=bool(payload.has_cold_storage or stype == SpaceType.COLD_STORAGE),
         temp_min_c=payload.temp_min_c,
         temp_max_c=payload.temp_max_c,
-        amenities_json=json.dumps(payload.amenities) if payload.amenities else None,
+        amenities_json=_with_flags(payload.amenities or [], payload),
         is_approved=False, # Strictly pending admin audit
         is_available=False,
         is_on_maintenance_hold=False,
@@ -417,26 +442,98 @@ def edit_warehouse_space(
         )
 
     # If still pending review, allow edits
-    normalized_sqft = to_sqft(payload.input_value, payload.input_unit.value, payload.ceiling_height_ft)
+    sent = payload.model_fields_set
+    size = payload.input_value if payload.input_value is not None else payload.total_sqft
+    rate = payload.monthly_rate_per_sqft if payload.monthly_rate_per_sqft is not None else payload.base_rate_per_sqft
+    if not size or size <= 0 or not rate or rate <= 0:
+        raise HTTPException(status_code=400, detail="Fill in the size and the rent.")
+    unit = normalize_area_unit(payload.input_unit)
+    normalized_sqft = to_sqft(size, unit.value, payload.ceiling_height_ft)
     warehouse.title = payload.title
     warehouse.space_type = normalize_space_type(payload.space_type)
     warehouse.total_sqft = normalized_sqft
     warehouse.available_sqft = normalized_sqft
-    warehouse.clear_ceiling_height_ft = payload.ceiling_height_ft
-    warehouse.original_input_unit = payload.input_unit
-    warehouse.original_input_value = payload.input_value
-    warehouse.monthly_rate_per_sqft = payload.monthly_rate_per_sqft
-    warehouse.road_access_ft = payload.road_access_ft
-    warehouse.neighborhood_landmark = payload.neighborhood_landmark
-    warehouse.latitude = payload.latitude
-    warehouse.longitude = payload.longitude
-    warehouse.has_three_phase_power = payload.has_three_phase_power
-    warehouse.has_forklift_ramp = payload.has_forklift_ramp
-    warehouse.has_cctv = payload.has_cctv
-    warehouse.has_cold_storage = bool(payload.has_cold_storage or warehouse.space_type == SpaceType.COLD_STORAGE)
-    
+    warehouse.original_input_unit = unit
+    warehouse.original_input_value = size
+    warehouse.monthly_rate_per_sqft = rate
+    # Only what the form sent is changed; anything it left out stays as it was.
+    for field in ("district", "municipality", "ward_no", "neighborhood_landmark", "latitude", "longitude", "road_access_ft"):
+        if field in sent and getattr(payload, field):
+            setattr(warehouse, field, getattr(payload, field))
+    if payload.road_access_width_ft:
+        warehouse.road_access_ft = payload.road_access_width_ft
+    if "ceiling_height_ft" in sent:
+        warehouse.clear_ceiling_height_ft = payload.ceiling_height_ft
+    for field in ("has_three_phase_power", "has_forklift_ramp", "has_cctv", "has_cold_storage", "is_shared"):
+        if field in sent:
+            setattr(warehouse, field, getattr(payload, field))
+    if warehouse.space_type == SpaceType.COLD_STORAGE:
+        warehouse.has_cold_storage = True
+    warehouse.amenities_json = _with_flags(payload.amenities if payload.amenities is not None else _amenity_words(warehouse), payload)
+    have = [p.photo_url for p in warehouse.photos]
+    for url in [u.strip() for u in (payload.photo_urls or []) if u and u.strip()]:
+        if url not in have:
+            db.add(WarehousePhoto(warehouse_id=warehouse.id, photo_url=url, caption="Property Owner Photo", is_cover=not have, sort_order=_next_place(warehouse, have)))
+            have.append(url)
+
     db.commit()
-    return {"message": "Pending listing updated successfully."}
+    return {"message": "Your changes are saved."}
+
+
+def _next_place(warehouse: Warehouse, have: list) -> int:
+    return max([int(p.sort_order or 0) for p in warehouse.photos] + [len(have) - 1], default=-1) + 1
+
+
+def _my_warehouse(warehouse_id: int, user: User, db: Session) -> Warehouse:
+    w = db.query(Warehouse).filter(Warehouse.id == warehouse_id).first()
+    if not w:
+        raise HTTPException(status_code=404, detail="Warehouse not found.")
+    if w.owner_id != user.id and user.role != UserRole.SUPERADMIN:
+        raise HTTPException(status_code=403, detail="This is not your warehouse.")
+    return w
+
+
+def _my_photo(warehouse_id: int, photo_id: int, user: User, db: Session) -> tuple:
+    w = _my_warehouse(warehouse_id, user, db)
+    p = next((x for x in w.photos if x.id == photo_id), None)
+    if not p:
+        raise HTTPException(status_code=404, detail="This photo was already deleted.")
+    return w, p
+
+
+@router.post("/{warehouse_id}/photos/{photo_id}/cover")
+def make_cover_photo(warehouse_id: int, photo_id: int, current_user: User = Depends(require_user), db: Session = Depends(get_db)):
+    """The owner picks the photo clients see first."""
+    w, photo = _my_photo(warehouse_id, photo_id, current_user, db)
+    for p in w.photos:
+        p.is_cover = p.id == photo.id
+    db.commit()
+    return {"message": "This is the cover photo now."}
+
+
+@router.delete("/{warehouse_id}/photos/{photo_id}")
+def delete_owner_photo(warehouse_id: int, photo_id: int, current_user: User = Depends(require_user), db: Session = Depends(get_db)):
+    w, photo = _my_photo(warehouse_id, photo_id, current_user, db)
+    left = [p for p in _sorted_warehouse_photos(w) if p.id != photo.id]
+    if w.is_approved and not left:
+        raise HTTPException(status_code=409, detail="Keep at least one photo: clients see this warehouse. Add another photo first.")
+    if photo.is_cover and left:
+        left[0].is_cover = True
+    db.delete(photo)
+    db.commit()
+    return {"message": "Photo deleted."}
+
+
+class VideoRemove(BaseModel):
+    url: str
+
+
+@router.post("/{warehouse_id}/videos/remove")
+def delete_owner_video(warehouse_id: int, payload: VideoRemove, current_user: User = Depends(require_user), db: Session = Depends(get_db)):
+    w = _my_warehouse(warehouse_id, current_user, db)
+    w.video_urls = ",".join(v for v in (x.strip() for x in (w.video_urls or "").split(",")) if v and v != payload.url.strip()) or None
+    db.commit()
+    return {"message": "Video deleted."}
 
 
 @router.post("/{warehouse_id}/media")
@@ -543,10 +640,11 @@ def request_maintenance_hold(
             detail="A detailed Hold Reason Note (minimum 10 characters) is mandatory to alert Admin."
         )
 
-    warehouse.is_on_maintenance_hold = payload.is_on_hold
+    on_hold = bool(payload.is_on_hold if payload.is_on_hold is not None else payload.is_on_maintenance_hold)
+    warehouse.is_on_maintenance_hold = on_hold
     warehouse.hold_reason_note = payload.hold_reason_note
     # If on maintenance hold, remove from active public catalog
-    if payload.is_on_hold:
+    if on_hold:
         warehouse.is_available = False
     elif warehouse.is_approved:
         warehouse.is_available = True
@@ -625,6 +723,7 @@ def get_my_listings(
             "occupied_sqft": occupied,
             "occupancy_percent": occ_pct,
             "run_by_partner": bool(w.run_by_partner),
+            "is_shared": w.shared,
             "places": place_counts.get(w.id),       # racked warehouse: places and bays, leased and free
             "unit_prices": [o for o in ({"unit": u, "price_text": lease_units.unit_price_text(u, lease_units.price(w, u))}
                                         for u in ("PLACE", "BAY", "BUILDING") if w.uses_bays and lease_units.price(w, u) > 0)],
@@ -634,6 +733,12 @@ def get_my_listings(
             "base_rate_per_sqft": rate,
             "clear_ceiling_height_ft": w.clear_ceiling_height_ft,
             "road_access_width_ft": w.road_access_ft,
+            "has_three_phase_power": bool(w.has_three_phase_power),
+            "has_cctv": bool(w.has_cctv),
+            "has_cold_storage": bool(w.has_cold_storage),
+            "has_forklift_ramp": bool(w.has_forklift_ramp),
+            **{flag: word in _amenity_words(w) for flag, word in _FLAG_WORDS.items()},
+            "ward_no": w.ward_no,
             "municipality": w.municipality,
             "district": w.district,
             "is_approved": w.is_approved,
@@ -718,11 +823,12 @@ def get_public_catalog(
     """
     sweep_expired_sla_and_gate_passes(db)
 
+    saved = {s.warehouse_id: s for s in db.query(SavedWarehouse).filter(SavedWarehouse.client_id == current_user.id)} if current_user else {}
     query = db.query(Warehouse).filter(
         Warehouse.is_approved == True,
         Warehouse.is_available == True,
         Warehouse.is_on_maintenance_hold == False,
-        Warehouse.available_sqft > 0.0
+        or_(Warehouse.available_sqft > 0.0, Warehouse.id.in_(list(saved) or [-1]))   # a favourite stays in the list when it is full
     )
 
     if space_type and space_type.upper() != "ALL":
@@ -858,6 +964,10 @@ def get_public_catalog(
             "total_sqft": w.total_sqft,
             "available_sqft": free_sqft,
             "uses_bays": w.uses_bays,
+            "is_shared": w.shared,
+            "is_full": not ways if w.uses_bays else free_sqft <= 0,
+            "saved": w.id in saved,
+            "saved_plan": json.loads(saved[w.id].plan_json) if w.id in saved and saved[w.id].plan_json else None,
             "offers": ways,
             "monthly_rate_per_sqft": client_rate,
             "base_rate_per_sqft": client_rate,
@@ -919,6 +1029,86 @@ def estimate_storage_tariff(
         duration_value=duration_value
     )
 
+class SaveWarehouseRequest(BaseModel):
+    warehouse_id: int
+    saved: bool = True
+    # What the client had chosen, when they put the booking off for later. Nothing is held for them.
+    lease_unit: Optional[str] = Field(None, max_length=10)
+    amount: Optional[float] = Field(None, ge=0, le=100000000)
+    booking_duration_type: Optional[str] = Field(None, max_length=10)
+    duration_value: Optional[int] = Field(None, ge=1, le=120)
+    use: Optional[str] = Field(None, max_length=200)
+
+
+@router.post("/saved")
+def save_warehouse(payload: SaveWarehouseRequest, current_user: User = Depends(require_user), db: Session = Depends(get_db)):
+    """Marks a warehouse as a favourite, or takes the mark off."""
+    row = db.query(SavedWarehouse).filter(SavedWarehouse.client_id == current_user.id,
+                                          SavedWarehouse.warehouse_id == payload.warehouse_id).first()
+    if not payload.saved:
+        if row:
+            db.delete(row)
+            db.commit()
+        return {"message": "Removed from your favourites.", "saved": False}
+    if not db.query(Warehouse.id).filter(Warehouse.id == payload.warehouse_id, Warehouse.is_approved == True).first():
+        raise HTTPException(status_code=404, detail="Warehouse not found.")
+    if not row:
+        row = SavedWarehouse(client_id=current_user.id, warehouse_id=payload.warehouse_id)
+        db.add(row)
+    plan = payload.model_dump(exclude={"warehouse_id", "saved"}, exclude_none=True)
+    if plan:
+        row.plan_json = json.dumps(plan)
+    db.commit()
+    return {"message": "Saved in your favourites.", "saved": True}
+
+
+KYC_FIRST = "Your KYC must be approved before you can book. You can still look at all warehouses."
+
+
+def _price_booking(db: Session, payload: BookingRequestCreate, warehouse: Warehouse, client_id: int):
+    """(space, calc) for this booking. The payment page and the booking itself both use it, so they always agree."""
+    space = lease_units.quote(db, warehouse, payload.lease_unit, payload.unit_count, payload.requested_sqft, client_id)
+    calc = calculate_flexible_storage_cost(
+        allocated_sqft=space["quantity"],
+        monthly_rate_per_sqft=space["rate"],
+        booking_duration_type=(payload.booking_duration_type or "MONTHLY").upper(),
+        duration_value=payload.duration_value if payload.duration_value is not None else (payload.duration_months or 3),
+    )
+    return space, calc
+
+
+@router.post("/book/quote")
+def quote_booking(payload: BookingRequestCreate, current_user: User = Depends(require_user), db: Session = Depends(get_db)):
+    """Everything the client will pay, shown before they decide. Nothing is booked or held."""
+    from backend.services.space_types import space_text, unit_price_text
+    warehouse = db.query(Warehouse).filter(Warehouse.id == payload.warehouse_id, Warehouse.is_approved == True,
+                                           Warehouse.is_available == True).first()
+    if not warehouse:
+        raise HTTPException(status_code=404, detail="Warehouse not found or currently unavailable.")
+    space, calc = _price_booking(db, payload, warehouse, current_user.id)
+    monthly = calc["booking_duration_type"] == "MONTHLY"
+    n = calc["duration_value"]
+    word = {"MONTHLY": "month", "WEEKLY": "week", "DAILY": "day"}[calc["booking_duration_type"]]
+    return {
+        "warehouse_id": warehouse.id,
+        "warehouse_title": warehouse.title,
+        "is_shared": warehouse.shared,
+        "space_text": space_text(space["unit"], space["count"], space["sqft"]),
+        "price_text": unit_price_text(space["unit"], space["rate"]),
+        "duration_text": f"{n} {word}{'s' if n != 1 else ''}",
+        "is_monthly": monthly,
+        "rent_before_vat_npr": calc["base_rent"],
+        "vat_13_percent_npr": calc["vat_13_percent"],
+        "rent_npr": calc["total_bill"],                 # one month, or the whole short stay
+        "security_deposit_npr": calc["security_deposit_npr"],
+        "pay_now_npr": calc["initial_payable_npr"],
+        "later_payments": n - 1 if monthly else 0,      # the first month is paid now
+        "total_rent_npr": calc["total_contract_value"],
+        "hold_hours": 2,
+        "kyc_verified": current_user.kyc_status == KycStatus.VERIFIED,
+    }
+
+
 @router.post("/book")
 def book_warehouse_space(
     payload: BookingRequestCreate,
@@ -940,6 +1130,8 @@ def book_warehouse_space(
             status_code=400,
             detail="You must agree to the KTM-WDC Storage Terms & 2-Hour SLA Policy before submitting."
         )
+    if current_user.role != UserRole.SUPERADMIN and current_user.kyc_status != KycStatus.VERIFIED:
+        raise HTTPException(status_code=403, detail=KYC_FIRST)
 
     warehouse = db.query(Warehouse).filter(
         Warehouse.id == payload.warehouse_id,
@@ -958,18 +1150,9 @@ def book_warehouse_space(
             detail="Booking in progress: a 2-hour SLA hold is already active on this warehouse."
         )
 
-    space = lease_units.quote(db, warehouse, unit, payload.unit_count, payload.requested_sqft, current_user.id)
+    space, calc = _price_booking(db, payload, warehouse, current_user.id)
     allocated_sqft = space["sqft"]
-    dtype = (payload.booking_duration_type or "MONTHLY").upper()
-    dval = payload.duration_value if payload.duration_value is not None else (payload.duration_months or 3)
     client_rate = space["rate"]
-
-    calc = calculate_flexible_storage_cost(
-        allocated_sqft=space["quantity"],
-        monthly_rate_per_sqft=client_rate,
-        booking_duration_type=dtype,
-        duration_value=dval
-    )
 
     now_naive = datetime.utcnow()
     sla_expires = now_naive + timedelta(hours=2)
@@ -1176,6 +1359,7 @@ def get_client_bookings(
             "requested_sqft": b.requested_sqft,
             "allocated_billed_sqft": b.allocated_billed_sqft,
             "lease_unit": b.lease_unit or "AREA",
+            "can_change_size": b.lease_unit != "BUILDING" and not ((b.lease_unit or "AREA") == "AREA" and b.warehouse and not b.warehouse.shared),
             "unit_count": b.unit_count,
             "space_text": b.space_text,
             "price_text": b.price_text,
@@ -1363,6 +1547,8 @@ def modify_booking_lifecycle(
 
     if action in ("EXPAND", "DOWNSIZE") and unit == "BUILDING":
         raise HTTPException(status_code=400, detail="This lease is for the whole building, so it can only be extended in time.")
+    if action in ("EXPAND", "DOWNSIZE") and unit == "AREA" and wh and not wh.shared:
+        raise HTTPException(status_code=400, detail="This warehouse is not shared: the lease is for all of it, so it can only be extended in time.")
     if action in ("EXPAND", "DOWNSIZE") and unit in ("PLACE", "BAY"):
         n = int(payload.delta_units or 0)
         if n < 1:
@@ -1454,6 +1640,7 @@ def get_client_stored_inventory(
     })
 
     now_naive = datetime.utcnow()
+    leased_ids = {b.warehouse_id for b in bookings if b.status == BookingStatus.ACTIVE_LEASED}
     active_bookings = []
     for b in bookings:
         end_dt = b.lease_end_date.replace(tzinfo=None) if b.lease_end_date else None
@@ -1581,7 +1768,7 @@ def get_client_stored_inventory(
             "total_expected_units": sum(int(getattr(i, "expected_quantity", 0) or 0) for i in items),
             "total_registered_units": sum(int(i.expected_quantity or 0) for i in items if i.id in waiting_ids),
         },
-        "active_bookings": active_bookings,
+        "active_bookings": sorted(active_bookings, key=lambda b: b["warehouse_id"] not in leased_ids),   # leased places before unpaid bookings
         "insured_warehouse_ids": insured_wh_ids,
         "items": ledger,
         "movements": movements_out

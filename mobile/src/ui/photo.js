@@ -3,8 +3,8 @@ import { ActivityIndicator, Alert, Image, Pressable, View } from 'react-native';
 import { Text } from './text';
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
-import { absoluteUrl, uploadImageBase64 } from '../api/client';
-import { C } from './kit';
+import { absoluteUrl, get, post, putFile, uploadImageBase64 } from '../api/client';
+import { C, tr } from './kit';
 
 /** Shrinks a photo to max 1280 px wide, JPEG, so it stays under the server's 1.5 MB limit. */
 async function shrink(uri) {
@@ -48,6 +48,60 @@ export function choosePhoto(opts = {}) {
   });
 }
 
+/** Several photos at once. onUp(done, total) while they go up. Returns the links that arrived. */
+export async function pickPhotos({ category = 'GENERAL', limit = 10, onUp } = {}) {
+  const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+  if (!perm.granted) { Alert.alert('Permission needed', 'Please allow photo access in your phone settings.'); return []; }
+  const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8, allowsMultipleSelection: true, selectionLimit: limit });
+  const picked = res.canceled ? [] : (res.assets || []).slice(0, limit);
+  const links = [];
+  let problem = null;
+  for (let i = 0; i < picked.length; i += 1) {
+    if (onUp) onUp(i, picked.length);
+    try { links.push(await uploadImageBase64(await shrink(picked[i].uri), { filename: `photo-${i + 1}.jpg`, category })); } catch (e) { problem = e; }
+  }
+  if (problem) Alert.alert('Some photos did not upload', `${links.length} / ${picked.length}. ${problem.message}`);
+  return links;
+}
+
+/** One photo from the camera or several from the gallery. Returns a list of links. */
+export function addPhotos({ category, limit, onUp } = {}) {
+  const failed = (e) => { Alert.alert('Upload failed', e.message); return []; };
+  return new Promise((resolve) => {
+    Alert.alert('Add photos', 'Where should the photos come from?', [
+      { text: 'Camera', onPress: () => { if (onUp) onUp(0, 1); takeAndUpload({ category, source: 'camera' }).then((u) => (u ? [u] : []), failed).then(resolve); } },
+      { text: 'Gallery', onPress: () => pickPhotos({ category, limit, onUp }).catch(failed).then(resolve) },
+      { text: 'Cancel', style: 'cancel', onPress: () => resolve([]) },
+    ], { cancelable: true, onDismiss: () => resolve([]) });
+  });
+}
+
+const VIDEO_TYPES = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm' };
+
+/** Picks a video from the phone and sends it straight to the file store. onUp(percent). Returns its link or null. */
+export async function pickVideo({ category = 'WAREHOUSE_VIDEO', onUp } = {}) {
+  const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+  if (!perm.granted) { Alert.alert('Permission needed', 'Please allow photo access in your phone settings.'); return null; }
+  const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['videos'], quality: 0.7 });
+  const a = !res.canceled && res.assets && res.assets[0];
+  if (!a) return null;
+  const ext = String(a.fileName || a.uri).split('?')[0].split('.').pop().toLowerCase();
+  const type = VIDEO_TYPES[ext] || (/^video\//.test(a.mimeType || '') ? a.mimeType : 'video/mp4');
+  const name = `walkthrough.${VIDEO_TYPES[ext] ? ext : 'mp4'}`;
+  const { max_file_mb: max = 50 } = await get('/api/uploads/status');
+  if (a.fileSize && a.fileSize > max * 1048576) {
+    throw new Error(`This video is ${Math.ceil(a.fileSize / 1048576)} MB. The limit is ${max} MB. Please choose a shorter one.`);
+  }
+  const sign = await post('/api/uploads/signed-url', { filename: name, content_type: type, category, file_size_bytes: a.fileSize || 0 });
+  if (!sign.direct_upload) throw new Error('Videos cannot be uploaded right now. Please try again later.');
+  if (onUp) onUp(0);
+  await putFile(sign.upload_url, a.uri, type, onUp);
+  const done = await post('/api/uploads/confirm', {
+    filename: name, content_type: type, category, storage_path: sign.storage_path, cloud_url: sign.cloud_url, file_size_bytes: a.fileSize || 0,
+  });
+  return done.url;
+}
+
 /** A form field holding one photo link. Optional unless the caller says otherwise. */
 export function PhotoField({ label, value, onChange, category = 'GENERAL', round = false, hint }) {
   const [busy, setBusy] = useState(false);
@@ -64,7 +118,7 @@ export function PhotoField({ label, value, onChange, category = 'GENERAL', round
   const size = round ? 84 : undefined;
   return (
     <View style={{ marginBottom: 14 }}>
-      {label ? <Text style={{ fontSize: 13, fontWeight: '700', color: C.text, marginBottom: 6 }}>{label}</Text> : null}
+      {label ? <Text style={{ fontSize: 13, fontWeight: '700', color: C.text, marginBottom: 6 }}>{tr(label)}</Text> : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Pressable onPress={pick} style={{
           width: size || 110, height: size || 80, borderRadius: round ? 42 : 10, borderWidth: 1, borderStyle: 'dashed',
@@ -75,9 +129,9 @@ export function PhotoField({ label, value, onChange, category = 'GENERAL', round
               : <Text style={{ color: C.muted, fontSize: 12, fontWeight: '700' }}>+ Photo</Text>}
         </Pressable>
         <View style={{ flex: 1 }}>
-          <Pressable onPress={pick}><Text style={{ color: C.blue, fontWeight: '800' }}>{value ? 'Change photo' : 'Add photo'}</Text></Pressable>
+          <Pressable onPress={pick}><Text style={{ color: C.blue, fontWeight: '800' }}>{tr(value ? 'Change photo' : 'Add photo')}</Text></Pressable>
           {value ? <Pressable onPress={() => onChange('')} style={{ marginTop: 8 }}><Text style={{ color: C.red, fontWeight: '700' }}>Remove</Text></Pressable> : null}
-          {hint ? <Text style={{ color: C.muted, fontSize: 12, marginTop: 6 }}>{hint}</Text> : null}
+          {hint ? <Text style={{ color: C.muted, fontSize: 12, marginTop: 6 }}>{tr(hint)}</Text> : null}
         </View>
       </View>
     </View>

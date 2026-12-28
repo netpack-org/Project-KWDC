@@ -94,6 +94,8 @@
 
   /* ================= client: 1 Register stock > 2 Insurance > 3 Send goods in ================= */
   const bookingSelect = (bookings, whId) => `<select data-bk class="${inputCls}">${bookings.map((b, i) => `<option value="${b.booking_id}" data-wh="${b.warehouse_id}" ${whId && b.warehouse_id === whId && bookings.findIndex((x) => x.warehouse_id === whId) === i ? 'selected' : ''}>${esc(b.warehouse_title)}</option>`).join('')}</select>`;
+  const PACKS = [['CARTOON', 'Box', 'boxes'], ['PALLET', 'Pallet', 'pallets'], ['CONTAINER', 'Container', 'containers']];
+  const packOf = (l) => PACKS.find((p) => p[0] === l.unit_type);
   let goInsurance = null;   // the page says how to open its insurance form: (warehouseId) => void
 
   async function openRegister(onDone, whId) {
@@ -118,18 +120,19 @@
         <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 grid gap-2" data-line="${i}">
           <div class="flex justify-between items-center"><span class="font-bold">Item ${i + 1}</span>${lines.length > 1 ? `<button type="button" data-rm="${i}" class="text-xs text-red-600 font-bold">Remove</button>` : ''}</div>
           <input data-f="item_name" class="${inputCls}" placeholder="Item name, e.g. Wai Wai noodles" value="${esc(l.item_name || '')}">
-          <div class="grid grid-cols-2 gap-2">
-            <input data-f="quantity" class="${inputCls}" type="number" min="1" placeholder="How many" value="${esc(l.quantity || '')}">
-            <input data-f="unit_value_npr" class="${inputCls}" type="number" min="1" placeholder="Value of one (Rs.)" value="${esc(l.unit_value_npr || '')}">
+          <div>${label('How is it packed?')}<div class="grid grid-cols-3 gap-2">${PACKS.map(([v, one]) => `<button type="button" data-pack="${v}" aria-pressed="${l.unit_type === v}" class="px-2 py-2.5 rounded-xl border text-xs font-bold ${l.unit_type === v ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-700'}">${one}</button>`).join('')}</div></div>
+          ${l.unit_type ? `<div class="grid grid-cols-2 gap-2">
+            <div>${label(`How many ${packOf(l)[2]}?`)}<input data-f="quantity" class="${inputCls}" type="number" min="1" value="${esc(l.quantity || '')}"></div>
+            <div>${label(`Value of one ${packOf(l)[1].toLowerCase()} (Rs.)`)}<input data-f="unit_value_npr" class="${inputCls}" type="number" min="1" value="${esc(l.unit_value_npr || '')}"></div>
           </div>
-          <div class="grid grid-cols-2 gap-2">
-            <select data-f="unit_type" class="${inputCls}">${[['CARTOON', 'Carton / box'], ['PALLET', 'Pallet'], ['CONTAINER', 'Container']].map(([v, t]) => `<option value="${v}" ${l.unit_type === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
-            <select data-f="qr_mode" class="${inputCls}"><option value="BOX" ${l.qr_mode !== 'LOT' ? 'selected' : ''}>Sticker on every box</option><option value="LOT" ${l.qr_mode === 'LOT' ? 'selected' : ''}>One QR for the lot (sacks, bags)</option></select>
-          </div>
+          <div>
+            <select data-f="qr_mode" class="${inputCls}"><option value="BOX" ${l.qr_mode !== 'LOT' ? 'selected' : ''}>Sticker on every ${packOf(l)[1].toLowerCase()}</option><option value="LOT" ${l.qr_mode === 'LOT' ? 'selected' : ''}>One QR for the lot (sacks, bags)</option></select>
+          </div>` : ''}
         </div>`).join('');
       linesEl.querySelectorAll('[data-f]').forEach((el) => el.addEventListener('input', () => {
         const i = +el.closest('[data-line]').dataset.line; lines[i][el.dataset.f] = el.value; showTotal();
       }));
+      linesEl.querySelectorAll('[data-pack]').forEach((b) => b.addEventListener('click', () => { lines[+b.closest('[data-line]').dataset.line].unit_type = b.dataset.pack; drawLines(); }));
       linesEl.querySelectorAll('[data-rm]').forEach((b) => b.addEventListener('click', () => { lines.splice(+b.dataset.rm, 1); drawLines(); showTotal(); }));
     };
     const showTotal = () => {
@@ -142,11 +145,12 @@
     goBtn.addEventListener('click', () => busy(goBtn, async () => {
       const items = lines.filter((l) => (l.item_name || '').trim() || l.quantity);
       if (!items.length) throw new Error('Add at least one item.');
+      if (items.some((l) => !l.unit_type)) throw new Error('Choose box, pallet or container for every item.');
       if (items.some((l) => !(l.item_name || '').trim() || !int(l.quantity) || !num(l.unit_value_npr))) throw new Error('Every item needs a name, a quantity and the value of one unit (for insurance).');
       const opt = body.querySelector('[data-bk]').selectedOptions[0];
       const r = await api('POST', '/api/warehouses/stock/register', {
         warehouse_id: +opt.dataset.wh, booking_id: +opt.value,
-        items: items.map((l) => ({ item_name: l.item_name.trim(), quantity: int(l.quantity), unit_value_npr: num(l.unit_value_npr), unit_type: l.unit_type || 'CARTOON', qr_mode: l.qr_mode || 'BOX' })),
+        items: items.map((l) => ({ item_name: l.item_name.trim(), quantity: int(l.quantity), unit_value_npr: num(l.unit_value_npr), unit_type: l.unit_type, qr_mode: l.qr_mode || 'BOX' })),
       });
       if (onDone) onDone();
       const insureFirst = r.next === 'INSURANCE' && goInsurance;

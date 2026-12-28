@@ -77,7 +77,7 @@ def test_finance_phase2_flow():
         _set_kyc(owner_email)
         _set_kyc(client_email)
 
-        w = client.post("/api/warehouses/list-space", headers=owner_h, json={
+        w = client.post("/api/warehouses/list-space", headers=owner_h, json={"is_shared": True, 
             "title": f"Finance Hub {rid}", "space_type": "COVERED_GODOWN", "input_value": 5000, "input_unit": "sqft",
             "monthly_rate_per_sqft": 40.0, "ceiling_height_ft": 18.0, "road_access_width_ft": 30.0,
             "municipality": "Kirtipur", "district": "Kathmandu"})

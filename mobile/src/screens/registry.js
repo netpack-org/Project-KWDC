@@ -12,9 +12,11 @@ import { SpaceMap, Track } from './client/ClientToday';
 import StockStatement from './common/StockStatement';
 import { AddStock, Dispatch, Inbound, RegisterStock, ReportProblem, StockLabels } from './client/ClientStock';
 import { ChangeBooking, Contract, FeatureRequests, FindSpace, InsuranceClaim, SavedAddresses } from './client/ClientMore';
-import { BookEquipment, FreightDetail, Insurance, Invoices, NewFreight, WarehouseDetail } from './client/ClientForms';
+import { BookEquipment, FreightDetail, Insurance, Invoices, NewFreight } from './client/ClientForms';
+import { BookingReview, WarehouseDetail } from './client/Booking';
 import OwnerHome, { NewListing } from './owner/OwnerHome';
 import { FacilityHealth, ManageListing, OwnerContract } from './owner/OwnerExtras';
+import ListingPhotos from './owner/ListingPhotos';
 import LoadingPrices from './owner/LoadingPrices';
 import { PartnerHome, PartnerMap, PartnerReport } from './owner/OwnerPartner';
 import EquipmentHome, { NewMachine } from './equipment/EquipmentHome';
@@ -28,6 +30,7 @@ import GuardHome from './ops/GuardHome';
 
 // Screens opened on top of the home screen with push(name, props).
 export const SCREENS = {
+  ListingPhotos,
   ClientLogin,
   OpsLogin,
   Profile,
@@ -40,6 +43,7 @@ export const SCREENS = {
   RateCards,
   PickVehicle,
   WarehouseDetail,
+  BookingReview,
   Track,
   SpaceMap,
   NewFreight,

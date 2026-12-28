@@ -129,7 +129,7 @@ def rank_warehouses(req, warehouses, features_of, offers=None) -> dict:
     """req: ScheduledSpaceRequest. warehouses: approved Warehouse rows. features_of(w) -> list of feature names.
     offers: {warehouse id: lease_units.offers} of the racked ones; needed for a request by pallet place or bay."""
     from backend.services.lease_units import area_free, price
-    from backend.services.space_types import AREA, space_text
+    from backend.services.space_types import AREA, BUILDING, space_text
     offers = offers or {}
     unit = getattr(req, "lease_unit", None) or AREA
     wanted = float(req.required_sqft or 0) if unit == AREA else float(req.unit_count or 0)
@@ -146,6 +146,10 @@ def rank_warehouses(req, warehouses, features_of, offers=None) -> dict:
         ways = offers.get(w.id, [])
         if unit == AREA:
             free, rate = float(area_free(w)), price(w, AREA)
+            whole = next((o for o in ways if o["unit"] == BUILDING), None) if w.uses_bays and not w.shared else None
+            if whole:       # racked and not shared: only the whole building, compared by its size
+                free = float(w.total_sqft or 0)
+                rate = round(whole["price"] / free, 2) if free else 0.0
             group, label = space_group(free, wanted)
         else:       # any number of places can be leased, so all that matters is whether there are enough
             way = next((o for o in ways if o["unit"] == unit), None)
@@ -172,11 +176,12 @@ def rank_warehouses(req, warehouses, features_of, offers=None) -> dict:
             "place": ", ".join(x for x in [w.neighborhood_landmark, w.municipality or w.district] if x),
             "district": w.district,
             "available_sqft": area_free(w),
-            "can_allocate_sqft": min(area_free(w), wanted) if unit == AREA and wanted > 0 else area_free(w),
+            "can_allocate_sqft": min(area_free(w), wanted) if unit == AREA and wanted > 0 and w.shared else area_free(w),
+            "is_shared": w.shared,
             "rate_per_sqft": price(w, AREA),
             "offers": ways,
             "free": free,
-            "can_give": min(free, wanted) if wanted > 0 else free,
+            "can_give": min(free, wanted) if wanted > 0 and w.shared else free,
             "free_text": space_text(unit, free, free),
             "price": rate,
             "distance_km": km,

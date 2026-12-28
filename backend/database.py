@@ -149,6 +149,8 @@ def ensure_db_schema_extensions():
         # Partner warehouses (2026-12-27)
         _no = "BOOLEAN DEFAULT 0" if is_sqlite else "BOOLEAN DEFAULT FALSE"
         add_col_if_missing("warehouses", "run_by_partner", _no)
+        add_col_if_missing("warehouses", "is_shared", "BOOLEAN")
+        add_col_if_missing("stock_insurance_policies", "packing_list_doc_url", "VARCHAR(500)")
         add_col_if_missing("warehouse_zones", "is_private", _no)
         add_col_if_missing("users", "employer_id", "INTEGER")
         add_col_if_missing("users", "commission_limit_npr", "FLOAT")

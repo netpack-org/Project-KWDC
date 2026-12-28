@@ -40,6 +40,13 @@ def register_verified_user(role: str, suffix: str) -> dict:
     assert r.status_code == 200, r.text
     rv = client.post("/api/auth/verify-otp", json={"email": email, "otp_code": "123456"})
     assert rv.status_code == 200, rv.text
+    if role == "commercial_client":        # a client books only after KYC
+        from backend.database import SessionLocal
+        from backend.models import User
+        db = SessionLocal()
+        db.query(User).filter(User.email == email).update({"kyc_status": "VERIFIED"})
+        db.commit()
+        db.close()
     return {"Authorization": f"Bearer {rv.json()['access_token']}", "email": email}
 
 
@@ -76,7 +83,7 @@ def run_tests():
     owner_id = client.get("/api/auth/me", headers=owner_hdrs).json()["id"]
     assert client.post(f"/api/admin/users/{owner_id}/kyc-verify", headers=admin_hdrs, json={"kyc_status": "VERIFIED"}).status_code == 200
 
-    wh_res = client.post("/api/warehouses/list-space", headers=owner_hdrs, json={
+    wh_res = client.post("/api/warehouses/list-space", headers=owner_hdrs, json={"is_shared": True, 
         "title": f"SLA & Ops Hub {rand}",
         "space_type": "COVERED_GODOWN",
         "input_unit": "SQFT",

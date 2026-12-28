@@ -382,6 +382,7 @@ def insurance_requested_admin(db, policy, client, warehouse) -> int:
             ("Estimated Premium", f"Rs. {float(policy.total_payable_npr or 0):,.2f} incl. VAT"),
             ("Stock Summary", (policy.stock_manifest_summary or "")[:400]),
             ("Invoice Ref.", policy.invoice_document_ref),
+            ("Packing List", policy.packing_list_doc_url),
         ])
     )
     return _send_admins(db, f"[Insurance] New request — {getattr(client, 'full_name', '')}",

@@ -755,6 +755,11 @@
             <option value="WALLED_LAND_PLOT">Open / Walled Plot (खुला / पर्खाल लगाएको जग्गा)</option>
           </select>
           <p class="text-[11px] text-slate-500 mt-1">Choose Racked Warehouse only if it has fixed racks with numbered bays.</p>
+          <label class="block text-xs font-bold text-navy mb-1 mt-3" for="propShared">Who can lease it? *</label>
+          <select id="propShared" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-navy/20 bg-white">
+            <option value="0" selected>One client leases all of it</option>
+            <option value="1">Shared: several clients lease a part each</option>
+          </select>
         </div>
         <div>
           <label class="block text-xs font-bold text-navy mb-1" data-i18n="label_expected_rate">Expected Monthly Rate (Rs./sq ft) *</label>
@@ -1768,6 +1773,7 @@
 
     function handleSpaceTypeChange() {
       const type = document.getElementById('propSpaceType').value;
+      document.getElementById('propShared').value = type === 'RACKED_WAREHOUSE' ? '1' : '0';     // the owner can change it
       const isYard = (type === 'WALLED_LAND_PLOT');
       const ceilingCol = document.getElementById('ceilingHeightCol');
       const yardCol = document.getElementById('openYardNoteCol');
@@ -2570,6 +2576,7 @@
       const payload = {
         title: document.getElementById('propTitle').value.trim(),
         space_type: spaceType,
+        is_shared: document.getElementById('propShared').value === '1',
         input_value: val,
         input_unit: unit,
         total_sqft: total_sqft,
@@ -3216,7 +3223,7 @@
   <script src="/static/js/kwdc_layout.js?v=20261228d"></script>
   <script src="/static/js/kwdc_handling.js?v=20261227a"></script>
   <script src="/static/js/kwdc_partner.js?v=20261227a"></script>
-  <script src="/static/js/kwdc_portal_ui.js?v=20261205b"></script>
+  <script src="/static/js/kwdc_portal_ui.js?v=20261228a"></script>
   <script src="/static/js/kwdc_notify.js?v=20261206a"></script>
   <script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script>
 </body>

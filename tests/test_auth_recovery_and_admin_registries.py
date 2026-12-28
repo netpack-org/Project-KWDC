@@ -262,7 +262,7 @@ def run_tests():
     db.close()
     client.post(f"/api/admin/users/{own_u_id}/kyc-verify", headers=admin_headers, json={"kyc_status": "VERIFIED"})
 
-    r_wh = client.post("/api/warehouses/list-space", headers=own_headers, json={
+    r_wh = client.post("/api/warehouses/list-space", headers=own_headers, json={"is_shared": True, 
         "title": f"Incharge Vis Godown {sfx}",
         "space_type": "covered_godown",
         "area_value": 4000,
@@ -318,13 +318,17 @@ def run_tests():
     })
     r_cli_ver = client.post("/api/auth/verify-otp", json={"email": cli_email, "otp_code": "123456"})
     cli_headers = {"Authorization": f"Bearer {r_cli_ver.json()['access_token']}"}
-    r_book = client.post("/api/warehouses/book", headers=cli_headers, json={
+    space = {
         "warehouse_id": wh_id,
         "requested_sqft": 1000,
         "booking_duration_type": "MONTHLY",
         "duration_value": 1,
         "accepted_terms": True
-    })
+    }
+    assert client.post("/api/warehouses/book", headers=cli_headers, json=space).status_code == 403      # KYC first
+    cli_id = next(u["id"] for u in client.get("/api/admin/users", headers=admin_headers).json() if u["email"] == cli_email)
+    client.post(f"/api/admin/users/{cli_id}/kyc-verify", headers=admin_headers, json={"kyc_status": "VERIFIED"})
+    r_book = client.post("/api/warehouses/book", headers=cli_headers, json=space)
     assert r_book.status_code == 200, r_book.text
     r_cat_in = client.get("/api/warehouses/catalog", headers=cli_headers)
     cat_in = next((w for w in r_cat_in.json() if w["id"] == wh_id), None)

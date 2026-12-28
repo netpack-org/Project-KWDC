@@ -61,7 +61,8 @@ def request_stock_insurance(
         covered_quantity=payload.covered_quantity,
         coverage_scope=payload.coverage_scope or "Fire, Lightning, Earthquake, Monsoon Flood, Burglary",
         stock_manifest_summary=payload.stock_manifest_summary.strip(),
-        invoice_document_ref=payload.invoice_document_ref,
+        invoice_document_ref=(payload.invoice_document_ref or "").strip() or None,
+        packing_list_doc_url=(payload.packing_list_doc_url or "").strip() or None,
         underwriter_name="Shikhar Insurance Co. Ltd.",
         premium_rate_percent=0.25,
         premium_amount_npr=est_premium,
@@ -112,6 +113,40 @@ def get_insurance_cover_status(
     return cover_status(db, current_user.id, warehouse_id, extra_quantity, extra_value_npr)
 
 
+@router.get("/prefill")
+def prefill_insurance_request(
+    warehouse_id: int,
+    current_user: User = Depends(require_roles([UserRole.COMMERCIAL_CLIENT])),
+    db: Session = Depends(get_db)
+):
+    """The insurance form filled in from the client's own stock: goods registered for this warehouse and goods stored in it."""
+    from backend.models import StockItem
+    from backend.routers.stock_flow import registered_items, registered_totals, suggested_cover
+    from backend.services.insurance_cover import cover_status
+    coming = {s.id: int(s.expected_quantity or 0) for s in registered_items(db, current_user.id, warehouse_id)}
+    goods = []
+    for s in db.query(StockItem).filter(StockItem.client_id == current_user.id, StockItem.warehouse_id == warehouse_id).order_by(StockItem.id):
+        n = int(s.total_quantity or 0) + int(s.reserved_quantity or 0) + coming.get(s.id, 0)
+        if n > 0:
+            goods.append((s, n))
+    reg = registered_totals(db, current_user.id, warehouse_id)
+    cover = cover_status(db, current_user.id, warehouse_id, reg["registered_quantity"], reg["registered_value_npr"])
+    ask = suggested_cover(cover, reg["registered_quantity"], reg["registered_value_npr"])
+    kinds = list(dict.fromkeys(s.category for s, _ in goods if s.category and s.category != "General Merchandise"))
+    names = list(dict.fromkeys(s.item_name for s, _ in goods))
+    papers = [s.packing_list_doc_url for s, _ in goods if s.packing_list_doc_url]
+    return {
+        "has_goods": bool(goods),
+        "needed": ask["needed"],
+        "commodity_type": ", ".join(kinds or names)[:150],
+        "value_npr": ask["value_npr"],
+        "quantity": ask["quantity"],
+        "summary": ", ".join(f"{n} {s.item_name}" for s, n in goods)[:500],
+        "packing_list_doc_url": papers[-1] if papers else None,
+        "covered_value_npr": cover["covered_value_npr"],
+    }
+
+
 @router.get("/my-policies")
 def get_my_insurance_policies(
     current_user: User = Depends(require_roles([UserRole.COMMERCIAL_CLIENT, UserRole.SUPERADMIN])),
@@ -134,6 +169,8 @@ def get_my_insurance_policies(
             "covered_quantity": getattr(p, "covered_quantity", None),
             "coverage_scope": p.coverage_scope,
             "stock_manifest_summary": p.stock_manifest_summary,
+            "invoice_document_ref": p.invoice_document_ref,
+            "packing_list_doc_url": p.packing_list_doc_url,
             "underwriter_name": p.underwriter_name,
             "premium_amount_npr": p.premium_amount_npr,
             "vat_13_percent": p.vat_13_percent,
@@ -168,6 +205,8 @@ def get_admin_insurance_requests(
             "declared_valuation_npr": p.declared_valuation_npr,
             "coverage_scope": p.coverage_scope,
             "stock_manifest_summary": p.stock_manifest_summary,
+            "invoice_document_ref": p.invoice_document_ref,
+            "packing_list_doc_url": p.packing_list_doc_url,
             "underwriter_name": p.underwriter_name,
             "premium_rate_percent": p.premium_rate_percent,
             "premium_amount_npr": p.premium_amount_npr,

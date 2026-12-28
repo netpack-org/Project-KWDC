@@ -4,13 +4,15 @@ import { get, post } from '../../api/client';
 import Menu from '../common/Menu';
 import { useApp } from '../../context';
 import {
-  Badge, Banner, Button, Card, Field, H2, LoadState, Muted, P, Row, Screen, Section, Tabs, Thumb, money, shortDate, useAction, useLoad,
+  Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, P, Row, Screen, Section, Tabs, Thumb, money, shortDate, useAction, useLoad,
 } from '../../ui/kit';
 import { BankPayModal } from '../../ui/pay';
 import { StockTab } from './ClientStock';
 import { RentRing, TodayTab } from './ClientToday';
 import { daysUntil } from '../../ui/fx';
 import { ArrowCircle, Facts } from '../../ui/brand';
+import { FavStar } from './Booking';
+import { KycCard } from '../owner/OwnerToday';
 import { freeText, spaceText } from '../../ui/space';
 
 export default function ClientHome() {
@@ -38,8 +40,9 @@ export function WaysToLease({ w }) {
   if (!w.uses_bays) {
     return (
       <View>
-        <Row label="Available" value={`${Number(w.available_sqft || 0).toLocaleString('en-IN')} sq.ft`} />
-        <Row label="Rate" value={`${money(w.monthly_rate_per_sqft)} / sq.ft / month`} strong />
+        <Row label={w.is_shared === false ? 'Leased as a whole' : 'Available'} value={`${Number((w.is_full ? w.total_sqft : w.available_sqft) || 0).toLocaleString('en-IN')} sq.ft`} />
+        <Row label="Rate" value={`${money(w.monthly_rate_per_sqft)} / sq.ft / month`} strong={w.is_shared !== false} />
+        {w.is_shared === false ? <Row label="Rent for all of it" value={`${money(Math.round((w.is_full ? w.total_sqft : w.available_sqft) * w.monthly_rate_per_sqft))} / month`} strong /> : null}
       </View>
     );
   }
@@ -49,24 +52,30 @@ export function WaysToLease({ w }) {
 
 /* ---------------- Storage marketplace ---------------- */
 function StorageTab() {
-  const { push } = useApp();
+  const { push, session } = useApp();
+  const [show, setShow] = useState('ALL');
   const [area, setArea] = useState('');
   const [search, setSearch] = useState('');
   const q = useLoad(() => get('/api/warehouses/catalog', { area: search || undefined }), [search]);
-  const list = Array.isArray(q.data) ? q.data : (q.data && (q.data.warehouses || q.data.items)) || [];
+  const all = Array.isArray(q.data) ? q.data : [];
+  const favs = all.filter((w) => w.saved);
+  const list = show === 'FAV' ? favs : [...favs, ...all.filter((w) => !w.saved)];     // favourites come first
   return (
     <Screen onRefresh={q.reload} refreshing={q.loading}>
+      <KycCard status={session.user.kyc_status || 'PENDING_SUBMISSION'} why="You can look at all warehouses. To book one, KTM-WDC must approve your KYC first." />
       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
         <Field style={{ flex: 1 }} placeholder="Area e.g. Balaju, Teku" value={area} onChangeText={setArea} returnKeyType="search" onSubmitEditing={() => setSearch(area.trim())} />
         <Button small title="Search" onPress={() => setSearch(area.trim())} style={{ marginTop: 0, height: 52 }} />
       </View>
-      <LoadState q={q} empty={!list.length} emptyText="No storage space found. Try another area." />
+      <Choice value={show} onChange={setShow} options={[{ value: 'ALL', label: 'All warehouses' }, { value: 'FAV', label: favs.length ? `Favourites (${favs.length})` : 'Favourites' }]} />
+      <LoadState q={q} empty={!list.length} emptyText={show === 'FAV' ? 'No favourites yet. Press the star on a warehouse to keep it here.' : 'No storage space found. Try another area.'} />
       {list.map((w) => (
-        <Card key={w.id} onPress={() => push('WarehouseDetail', { title: w.title, warehouse: w })}>
+        <Card key={w.id} onPress={() => push('WarehouseDetail', { title: w.title, warehouse: w, onChanged: q.reload })}>
           <Thumb url={w.cover_photo_url || (w.photos && w.photos[0] && (w.photos[0].url || w.photos[0]))} style={{ marginBottom: 10 }} />
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <H2 style={{ flex: 1 }}>{w.title}</H2>
-            {w.my_lease ? <Badge text="YOUR_LEASE" /> : null}
+            {w.my_lease ? <Badge text="YOUR_LEASE" /> : w.sla_hold_active ? <Badge text="ON_HOLD" /> : w.is_full ? <Badge text="FULL" /> : null}
+            <FavStar w={w} onChanged={q.reload} />
             <ArrowCircle size={32} />
           </View>
           <Muted>{[w.neighborhood_landmark, w.municipality, w.district].filter(Boolean).join(', ')}</Muted>
@@ -97,8 +106,25 @@ function MySpaceTab() {
     submit: async (ref) => (await post(`/api/finance/bills/${b.id}/submit-payment`, { payment_method: 'BANK_TRANSFER', payment_ref: ref })).message,
   });
 
+  // New bookings that wait for their first payment. The space is held for 2 hours only, so they come first on the page.
+  const toPay = bList.filter((b) => b.booking_stage === 'BOOKED' && Number(b.initial_payable_npr) > 0);
+  const payFirst = (b) => setPay({
+    title: 'Pay first rent + deposit', amount: b.initial_payable_npr, online: `/api/payments/booking/${b.id}/initiate`,
+    submit: async (ref) => (await post(`/api/warehouses/bookings/${b.id}/pay-advance`, undefined, { payment_method: 'BANK_TRANSFER', payment_ref: ref })).message,
+  });
+
   return (
     <Screen onRefresh={reload} refreshing={bookings.loading || bills.loading}>
+      {toPay.map((b) => {
+        const mins = Math.floor(Number(b.sla_seconds_remaining || 0) / 60);
+        return (
+          <Card key={`pay${b.id}`} style={{ borderColor: C.amber, backgroundColor: C.amberBg }}>
+            <H2>{b.warehouse_title}</H2>
+            {mins > 0 ? <P>{`Held for you for ${Math.floor(mins / 60)} h ${mins % 60} min more. Pay to keep it.`}</P> : <P>Pay to keep this space.</P>}
+            <Button kind="green" title={`Pay first payment ${money(b.initial_payable_npr)}`} onPress={() => payFirst(b)} style={{ marginTop: 12 }} />
+          </Card>
+        );
+      })}
       {next ? (
         <Card style={{ alignItems: 'center', paddingVertical: 20 }}>
           <RentRing rent={{ days_left: daysUntil(next.due_date), period_days: 30 }} size={150} />
@@ -142,7 +168,6 @@ function MySpaceTab() {
       <Section title="My bookings">
         <LoadState q={bookings} empty={!bList.length} emptyText="No bookings yet. Tap Find space on the Today page." />
         {bList.map((b) => {
-          const unpaid = !['PAID', 'VERIFIED', 'PAYMENT_SUBMITTED', 'SUBMITTED'].includes(String(b.payment_status || b.advance_payment_status || '').toUpperCase());
           return (
             <Card key={b.id}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -159,12 +184,6 @@ function MySpaceTab() {
               ]} />
               {(b.place_codes || []).length ? <Muted style={{ marginTop: 10 }}>{b.place_codes.slice(0, 20).join(', ')}{b.place_codes.length > 20 ? ` +${b.place_codes.length - 20}` : ''}</Muted> : null}
               {b.assigned_incharge_phone ? <Button small kind="light" title={`📞 Call ${b.assigned_incharge_name || 'in-charge'}`} onPress={() => Linking.openURL(`tel:${b.assigned_incharge_phone}`)} style={{ marginTop: 14 }} /> : null}
-              {b.admin_confirmed && unpaid && Number(b.initial_payable_npr) > 0 && (
-                <Button small kind="green" title={`Pay first payment ${money(b.initial_payable_npr)}`} onPress={() => setPay({
-                  title: 'Pay first rent + deposit', amount: b.initial_payable_npr, online: `/api/payments/booking/${b.id}/initiate`,
-                  submit: async (ref) => (await post(`/api/warehouses/bookings/${b.id}/pay-advance`, undefined, { payment_method: 'BANK_TRANSFER', payment_ref: ref })).message,
-                })} />
-              )}
               {String(b.status).toUpperCase() === 'ACTIVE_LEASED' ? (
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
                   <Button small kind="light" style={{ flex: 1 }} title="Extend / change space" onPress={() => push('ChangeBooking', { title: 'Change booking', booking: b, onDone: reload })} />

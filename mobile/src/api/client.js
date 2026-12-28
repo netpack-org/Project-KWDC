@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DEFAULT_API_URL, APP_VARIANT } from '../config';
 
@@ -171,6 +172,20 @@ export async function uploadImageBase64(base64, { filename = 'photo.jpg', mimeTy
     timeoutMs: 60000,
   });
   return res.url;
+}
+
+/** Sends a file of the phone to a ready-made upload address (no KTM-WDC sign-in is sent there). onUp(percent). */
+export async function putFile(address, uri, type, onUp) {
+  const body = Platform.OS === 'web' ? await (await fetch(uri)).blob() : { uri, type, name: 'file' };
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open('PUT', address);
+    x.setRequestHeader('Content-Type', type);
+    if (x.upload && onUp) x.upload.onprogress = (e) => { if (e.total) onUp(Math.min(99, Math.round((100 * e.loaded) / e.total))); };
+    x.onload = () => (x.status >= 200 && x.status < 300 ? resolve() : reject(new Error(`The upload did not finish (${x.status}). Please try again.`)));
+    x.onerror = () => reject(new Error('The upload stopped. Check your internet and try again.'));
+    x.send(body);
+  });
 }
 
 /** Absolute link for a server path like /api/uploads/media/12 (for <Image source>). */

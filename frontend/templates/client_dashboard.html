@@ -342,7 +342,8 @@
                 <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-500"></i>
               </button>
 
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" id="btnFavourites" onclick="toggleFavourites()" aria-pressed="false" class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-navy">&#9733; Favourites</button>
                 <span id="catalogCountSummary" class="text-[11px] font-mono text-slate-500">Showing all available facilities</span>
                 <div class="inline-flex rounded-xl border border-slate-300 bg-slate-100 p-0.5 text-xs">
                   <button type="button" id="btnViewCompact" onclick="setCatalogViewMode('compact')" class="px-2.5 py-1 rounded-lg bg-white text-navy font-bold shadow-xs flex items-center gap-1">
@@ -361,6 +362,11 @@
             <div id="catalogFeaturesDrawer" class="hidden pt-3 border-t border-slate-100">
               <div id="catalogFeatureFilterBox"></div>
             </div>
+          </div>
+
+          <div id="catalogKycNote" class="hidden p-4 rounded-2xl bg-orange-50 border border-orange-200 text-sm text-orange-900 flex flex-wrap items-center justify-between gap-3">
+            <span id="catalogKycText"></span>
+            <button type="button" id="catalogKycBtn" onclick="openKycModal()" class="px-4 py-2 rounded-xl bg-navy text-white font-bold text-xs">Finish KYC</button>
           </div>
 
           <!-- Catalog List / Full Container -->
@@ -625,7 +631,7 @@
                   </div>
                   <div>
                     <label class="block font-bold text-navy mb-1">Commodity Classification *</label>
-                    <input type="text" id="stepInsCommodity" required placeholder="e.g. FMCG, Electronics" value="Packaged FMCG & Food Items" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+                    <input type="text" id="stepInsCommodity" required placeholder="e.g. Rice, Electronics" maxlength="150" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
                   </div>
                   <div>
                     <label class="block font-bold text-navy mb-1">Declared Valuation (NPR) *</label>
@@ -638,7 +644,7 @@
                     <textarea id="stepInsManifest" required rows="2" placeholder="Describe cartons/pallets & goods..." class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"></textarea>
                   </div>
                   <div>
-                    <label class="block font-bold text-navy mb-1">Invoice / Packing List Attachment</label>
+                    <label class="block font-bold text-navy mb-1" for="stepInsDocUrl">Invoice</label>
                     <div class="flex gap-1.5">
                       <input type="text" id="stepInsDocUrl" placeholder="https://... or upload doc" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono bg-white" oninput="renderClientFilePreview('stepInsDocUrl')">
                       <label class="px-3 py-2 rounded-xl bg-navy hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer shrink-0 flex items-center">
@@ -646,6 +652,14 @@
                       </label>
                     </div>
                     <div id="stepInsDocUrl_preview" class="mt-1.5"></div>
+                    <label class="block font-bold text-navy mb-1 mt-3" for="stepInsPackingUrl">Packing list</label>
+                    <div class="flex gap-1.5">
+                      <input type="text" id="stepInsPackingUrl" placeholder="https://... or upload doc" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono bg-white" oninput="renderClientFilePreview('stepInsPackingUrl')">
+                      <label class="px-3 py-2 rounded-xl bg-navy hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer shrink-0 flex items-center">
+                        Upload <input type="file" accept="image/*,.pdf,.csv,.xls,.xlsx,.doc,.docx" class="hidden" onchange="handleClientCloudUpload(this, 'stepInsPackingUrl', 'INVOICE_PACKING_LIST')">
+                      </label>
+                    </div>
+                    <div id="stepInsPackingUrl_preview" class="mt-1.5"></div>
                   </div>
                 </div>
                 <div class="flex flex-wrap items-center justify-end gap-2 pt-2">
@@ -666,7 +680,7 @@
                   </h3>
                   <p class="text-xs text-slate-500 mt-0.5" data-i18n="insurance_sub">Underwritten by licensed insurers. Covers Fire, Monsoon Flood, Earthquake, and Burglary.</p>
                 </div>
-                <button type="button" onclick="openInsuranceModal()" class="px-4 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow transition flex items-center gap-1.5">
+                <button type="button" onclick="openInsuranceForm()" class="px-4 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow transition flex items-center gap-1.5">
                   <i data-lucide="plus" class="w-4 h-4"></i> <span data-i18n="btn_request_insurance">Request Stock Insurance</span>
                 </button>
               </div>
@@ -1207,6 +1221,7 @@
         <input type="number" id="bookCount" min="1" step="1" value="1" disabled oninput="recalcModalBooking()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono text-sm">
         <p class="text-[11px] text-slate-500 mt-1" id="bookCountHelp"></p>
       </div>
+      <p id="bookWholeNote" class="hidden text-xs text-slate-700 p-3 rounded-xl bg-sky-50 border border-sky-200"></p>
       <p id="bookBuildingNote" class="hidden text-xs text-slate-600 p-3 rounded-xl bg-sky-50 border border-sky-200"></p>
 
       <div id="bookSqftCol">
@@ -1305,10 +1320,26 @@
       <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-3">
         <button type="button" onclick="document.getElementById('bookSpaceModal').close()" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-semibold" data-i18n="btn_cancel">Cancel</button>
         <button type="submit" id="btnSubmitBook" class="px-5 py-2.5 rounded-xl bg-navy hover:bg-slate-800 text-white font-bold shadow transition flex items-center gap-2">
-          <i data-lucide="check" class="w-4 h-4 text-emerald-400"></i> <span data-i18n="btn_confirm_lease">Submit Lease Request</span>
+          <span>Next: see all payments</span> <i data-lucide="arrow-right" class="w-4 h-4 text-emerald-400"></i>
         </button>
       </div>
     </form>
+  </dialog>
+
+  <!-- Last page of a booking: every payment, then proceed or come back later -->
+  <dialog id="bookReviewModal" class="rounded-2xl shadow-2xl p-0 w-full max-w-lg border border-slate-200 backdrop:bg-slate-950/60">
+    <div class="p-5 border-b border-slate-200">
+      <h3 class="font-bold text-lg text-navy">What you will pay</h3>
+      <p class="text-xs text-slate-500">Nothing is booked yet.</p>
+    </div>
+    <div id="bookReviewBody" class="p-5 grid gap-3 text-sm overflow-y-auto" style="max-height: max(160px, calc(100vh - 300px))"></div>
+    <div class="p-5 border-t border-slate-200 grid gap-2">
+      <button type="button" id="btnProceedBooking" onclick="proceedWithBooking()" class="w-full px-5 py-3 rounded-xl bg-navy hover:bg-slate-800 text-white font-bold transition">Proceed with booking</button>
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" onclick="document.getElementById('bookReviewModal').close()" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-semibold">Change something</button>
+        <button type="button" onclick="bookLater()" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-semibold">I will come back later</button>
+      </div>
+    </div>
   </dialog>
 
   <!-- Modal: Schedule Warehouse Freight (Pickup / Dispatch) -->
@@ -1389,95 +1420,6 @@
         <button type="button" onclick="document.getElementById('warehouseDispatchModal').close()" class="px-3.5 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold" data-i18n="btn_cancel">Cancel</button>
         <button type="submit" id="btnSubmitWhDisp" class="px-4 py-2 rounded-xl bg-navy hover:bg-slate-800 text-white font-bold shadow flex items-center gap-1.5">
           <i data-lucide="search" class="w-4 h-4 text-emerald-400"></i> See vehicles and prices
-        </button>
-      </div>
-    </form>
-  </dialog>
-
-  <!-- Modal: Request Stock Insurance -->
-  <dialog id="insuranceModal" class="rounded-2xl shadow-2xl p-0 w-full max-w-lg border border-slate-200 backdrop:bg-slate-950/60">
-    <div class="p-5 border-b border-slate-200 flex items-center justify-between bg-navy text-white rounded-t-2xl">
-      <div class="flex items-center gap-2.5">
-        <span class="w-8 h-8 rounded-lg bg-emerald-500 text-white grid place-items-center font-bold">
-          <i data-lucide="shield-check" class="w-5 h-5"></i>
-        </span>
-        <div>
-          <h3 class="font-bold text-sm text-white">Request Inventory &amp; Cargo Insurance</h3>
-          <p class="text-xs text-slate-400">Institutional Underwriting &amp; Cover Note</p>
-        </div>
-      </div>
-      <button onclick="document.getElementById('insuranceModal').close()" class="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10">
-        <i data-lucide="x" class="w-5 h-5"></i>
-      </button>
-    </div>
-
-    <form onsubmit="submitStockInsurance(event)" class="p-5 space-y-4 text-xs">
-      <div>
-        <label class="block font-bold text-navy mb-1">Target Storage Facility *</label>
-        <select id="insWarehouseId" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white font-medium">
-          <option value="">Select Facility...</option>
-        </select>
-      </div>
-
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
-          <label class="block font-bold text-navy mb-1">Commodity / Goods Classification *</label>
-          <select id="insCommodityType" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white font-medium">
-            <option value="Packaged FMCG & Food Items">Packaged FMCG &amp; Food Items</option>
-            <option value="Consumer Electronics & Hardware">Consumer Electronics &amp; Hardware</option>
-            <option value="Textiles, Apparel & Footwear">Textiles, Apparel &amp; Footwear</option>
-            <option value="Pharmaceuticals & Health Supplies">Pharmaceuticals &amp; Health Supplies</option>
-            <option value="Industrial Machinery & Spare Parts">Industrial Machinery &amp; Parts</option>
-            <option value="Construction & Building Materials">Construction Materials</option>
-            <option value="Beverages & Packaged Liquids">Beverages &amp; Packaged Liquids</option>
-          </select>
-        </div>
-        <div>
-          <label class="block font-bold text-navy mb-1">Declared Stock Valuation (NPR) *</label>
-          <input type="number" id="insDeclaredValuation" required min="10000" step="1000" value="1000000" class="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono text-xs" placeholder="e.g. 2500000">
-        </div>
-      </div>
-
-      <div>
-        <label class="block font-bold text-navy mb-1">Included Coverage Perils</label>
-        <div class="grid grid-cols-2 gap-2 text-[11px]">
-          <label class="flex items-center gap-1.5 p-2 rounded border border-slate-200 bg-white">
-            <input type="checkbox" checked disabled class="rounded text-emerald-600"> Fire &amp; Lightning
-          </label>
-          <label class="flex items-center gap-1.5 p-2 rounded border border-slate-200 bg-white">
-            <input type="checkbox" checked disabled class="rounded text-emerald-600"> Monsoon / Flood Damage
-          </label>
-          <label class="flex items-center gap-1.5 p-2 rounded border border-slate-200 bg-white">
-            <input type="checkbox" checked disabled class="rounded text-emerald-600"> Earthquake Perils
-          </label>
-          <label class="flex items-center gap-1.5 p-2 rounded border border-slate-200 bg-white">
-            <input type="checkbox" checked disabled class="rounded text-emerald-600"> Burglary &amp; Theft
-          </label>
-        </div>
-      </div>
-
-      <div>
-        <label class="block font-bold text-navy mb-1">Inventory Manifest Summary *</label>
-        <textarea id="insManifestSummary" required rows="2" placeholder="e.g. 48 Pallets containing 1,200 cartons of imported consumer goods. Factory sealed with tamper tapes." class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"></textarea>
-      </div>
-
-      <div>
-        <label class="block font-bold text-navy mb-1">Commercial Invoice / Packing List (PDF, XLSX, Photo)</label>
-        <div class="flex gap-1.5">
-          <input type="text" id="insInvoiceDocUrl" placeholder="https://... or upload invoice/packing list" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-mono" oninput="renderClientFilePreview('insInvoiceDocUrl')">
-          <label class="px-3 py-2 rounded-lg bg-navy hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer shrink-0 flex items-center">
-            Upload Doc <input type="file" accept="image/*,.pdf,.csv,.xls,.xlsx,.doc,.docx" class="hidden" onchange="handleClientCloudUpload(this, 'insInvoiceDocUrl', 'INVOICE_PACKING_LIST')">
-          </label>
-        </div>
-        <div id="insInvoiceDocUrl_preview" class="mt-1.5"></div>
-      </div>
-
-      <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">
-        <button type="button" onclick="document.getElementById('insuranceModal').close()" class="px-3.5 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold hover:bg-slate-50">
-          Cancel
-        </button>
-        <button type="submit" id="btnSubmitClientIns" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition flex items-center gap-1.5 shadow">
-          <i data-lucide="send" class="w-4 h-4"></i> Proceed with Insurance
         </button>
       </div>
     </form>
@@ -2159,8 +2101,8 @@
       </div>
       <div class="grid grid-cols-2 gap-3">
         <div>
-          <label class="block font-bold text-navy mb-1">Company Reg. Number *</label>
-          <input type="text" id="kycRegNo" required placeholder="e.g. OCR-241982/078/079" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono">
+          <label class="block font-bold text-navy mb-1">Company Reg. Number (optional)</label>
+          <input type="text" id="kycRegNo" placeholder="e.g. OCR-241982/078/079" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono">
         </div>
         <div>
           <label class="block font-bold text-navy mb-1">Company PAN / VAT No. *</label>
@@ -2519,6 +2461,8 @@
     const selectedScheduleNeeds = new Set();
     const selectedAdditionalFeatures = new Set();
     let catalogViewMode = 'compact';
+    let onlyFavourites = false;
+    let clientKyc = null;     // KYC comes before booking; until it is approved the client can only look
     let expandedCatalogIds = new Set();
     let expandedLeaseIds = new Set();
     let currentOpSubTab = 'stock';
@@ -2771,6 +2715,15 @@
       }
     }
 
+    function showKycNote() {
+      const waiting = clientKyc === 'UNDER_REVIEW';
+      document.getElementById('catalogKycNote').classList.toggle('hidden', !clientKyc || clientKyc === 'VERIFIED');
+      document.getElementById('catalogKycText').textContent = waiting
+        ? 'KTM-WDC is checking your KYC. You can look at all warehouses now and book as soon as it is approved.'
+        : 'You can look at all warehouses. To book one, finish your KYC first.';
+      document.getElementById('catalogKycBtn').classList.toggle('hidden', waiting);
+    }
+
     async function loadCatalog() {
       const grid = document.getElementById('catalogGrid');
       try {
@@ -2798,7 +2751,12 @@
           params.append('radius_km', radius);
         }
 
-        const res = await fetch(`/api/warehouses/catalog?${params.toString()}`, { headers: getAuthHeaders() });
+        const [res, me] = await Promise.all([
+          fetch(`/api/warehouses/catalog?${params.toString()}`, { headers: getAuthHeaders() }),
+          fetch('/api/auth/me', { headers: getAuthHeaders() }).then(r => (r.ok ? r.json() : null)).catch(() => null)
+        ]);
+        if (me) clientKyc = me.kyc_status;
+        showKycNote();
         if (!res.ok) {
           grid.innerHTML = `<div class="p-8 text-center bg-white rounded-2xl border border-red-200 text-red-600 text-xs">Failed to load marketplace catalog.</div>`;
           return;
@@ -2867,6 +2825,18 @@
       catalogOffers = Object.fromEntries(warehouses.map(w => [w.id, w.uses_bays ? (w.offers || []) : null]));
       const grid = document.getElementById('catalogGrid');
       if (!grid) return;
+      const favs = warehouses.filter(w => w.saved);
+      const favBtn = document.getElementById('btnFavourites');
+      favBtn.textContent = `\u2605 Favourites${favs.length ? ` (${favs.length})` : ''}`;
+      favBtn.setAttribute('aria-pressed', onlyFavourites);
+      favBtn.classList.toggle('bg-orange-100', onlyFavourites);
+      favBtn.classList.toggle('border-orange-400', onlyFavourites);
+      warehouses = onlyFavourites ? favs : [...favs, ...warehouses.filter(w => !w.saved)];     // favourites come first
+      if (onlyFavourites && !favs.length) {
+        grid.className = 'space-y-3';
+        grid.innerHTML = '<div class="p-12 text-center bg-white rounded-2xl border border-slate-200 text-sm text-slate-600">No favourites yet. Press the star on a warehouse to keep it here.</div>';
+        return;
+      }
       if (warehouses.length === 0) {
         grid.className = 'space-y-3';
         grid.innerHTML = `
@@ -2904,12 +2874,18 @@
           actionBtnHtml = `<button type="button" disabled class="px-3.5 py-2 rounded-xl bg-amber-100 text-amber-800 border border-amber-300 font-bold text-xs cursor-not-allowed">Booked (In Active Leases)</button>`;
         } else if (w.sla_hold_active) {
           actionBtnHtml = `<button type="button" disabled class="px-3.5 py-2 rounded-xl bg-slate-200 text-slate-600 border border-slate-300 font-bold text-xs cursor-not-allowed">Booking in Progress</button>`;
-        } else if (w.uses_bays && !(w.offers || []).length) {
-          actionBtnHtml = `<button type="button" disabled class="px-3.5 py-2 rounded-xl bg-slate-200 text-slate-600 border border-slate-300 font-bold text-xs cursor-not-allowed">Full</button>`;
+        } else if (w.is_full) {
+          actionBtnHtml = `<button type="button" disabled class="px-3.5 py-2 rounded-xl bg-slate-200 text-slate-600 border border-slate-300 font-bold text-xs cursor-not-allowed">Full now</button>`;
+        } else if (clientKyc && clientKyc !== 'VERIFIED') {
+          actionBtnHtml = clientKyc === 'UNDER_REVIEW'
+            ? `<button type="button" disabled class="px-3.5 py-2 rounded-xl bg-slate-200 text-slate-600 border border-slate-300 font-bold text-xs cursor-not-allowed">KYC being checked</button>`
+            : `<button type="button" onclick="openKycModal()" class="px-3.5 py-2 rounded-xl border border-navy text-navy font-bold text-xs">Finish KYC to book</button>`;
         } else {
           actionBtnHtml = `<button type="button" onclick="openBookingModal(${w.id}, '${safeTitle}', '${safeLoc}', ${rate}, ${w.available_sqft})" class="px-4 py-2 rounded-xl bg-navy hover:bg-slate-800 text-white font-bold text-xs shadow transition inline-flex items-center gap-1.5"><i data-lucide="check" class="w-3.5 h-3.5 text-amber-400"></i> Contract Space</button>`;
         }
 
+        const favHtml = `<button type="button" onclick="saveWarehouse(${w.id}, ${!w.saved})" aria-pressed="${!!w.saved}" aria-label="${w.saved ? 'Remove from favourites' : 'Add to favourites'}" title="${w.saved ? 'Remove from favourites' : 'Add to favourites'}" class="w-9 h-9 shrink-0 rounded-xl border border-slate-300 bg-white text-lg leading-none ${w.saved ? 'text-orange-500' : 'text-slate-400'}">${w.saved ? '\u2605' : '\u2606'}</button>`;
+        const wholeHtml = !w.is_shared && !w.uses_bays && !w.is_full ? `<p class="text-xs text-slate-700 mt-1.5">Leased as a whole: <strong>Rs. ${Math.round(w.available_sqft * rate).toLocaleString('en-IN')} a month</strong></p>` : '';
         const thumb = (w.photos && w.photos[0])
           ? `<img src="${escapeHtml(w.photos[0])}" alt="Warehouse" class="w-16 h-14 object-cover rounded-xl border border-slate-200 shrink-0">`
           : `<div class="w-16 h-14 rounded-xl bg-slate-100 border border-slate-200 grid place-items-center text-slate-400 shrink-0"><i data-lucide="warehouse" class="w-6 h-6"></i></div>`;
@@ -2928,7 +2904,7 @@
                     </div>
                     <h4 class="font-bold text-navy text-sm sm:text-base mt-1 truncate">${escapeHtml(w.title)}</h4>
                     <p class="text-xs text-slate-500">${escapeHtml(w.municipality || 'Kathmandu')}, ${escapeHtml(w.district || '')} &bull; ${escapeHtml(w.neighborhood_landmark || '')}</p>
-                    ${offerChips(w)}
+                    ${offerChips(w)}${wholeHtml}
                   </div>
                 </div>
 
@@ -2942,6 +2918,7 @@
                     <strong class="text-sm sm:text-base text-navy">Rs. ${rate.toLocaleString('en-IN')}<span class="text-[11px] font-normal text-slate-500">/sq ft</span></strong>
                   </div>
                   <div class="flex items-center gap-2">
+                    ${favHtml}
                     <button type="button" onclick="toggleCatalogRowDetails(${w.id})" class="px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-navy font-semibold text-xs">
                       ${isExpanded ? 'Hide Details' : 'View Details'}
                     </button>
@@ -2999,7 +2976,7 @@
 
               <div class="space-y-1.5 py-3 border-y border-slate-100 font-mono text-xs text-slate-600">
                 <div class="flex justify-between"><span class="text-slate-400">Available Continuous:</span><span class="font-bold text-emerald-700">${Number(w.available_sqft).toLocaleString('en-IN')} sq ft</span></div>
-                ${offerChips(w)}
+                ${offerChips(w)}${wholeHtml}
                 <div class="flex justify-between"><span class="text-slate-400">Total Area:</span><span>${Number(w.total_sqft).toLocaleString('en-IN')} sq ft</span></div>
                 <div class="flex justify-between"><span class="text-slate-400">Ceiling Clearance:</span><span>${w.ceiling_height_ft || 14} ft clear height</span></div>
                 <div class="flex justify-between"><span class="text-slate-400">Road Width:</span><span>${w.road_access_width_ft || w.road_access_ft || 24} ft access</span></div>
@@ -3021,7 +2998,7 @@
               <span class="text-[11px] font-bold ${w.sla_hold_active ? 'text-amber-700' : 'text-emerald-700'}">
                 ${escapeHtml(w.sla_hold_status_label || 'Live Verified')}
               </span>
-              ${actionBtnHtml}
+              <span class="flex items-center gap-2">${favHtml}${actionBtnHtml}</span>
             </div>
           </div>
         `;
@@ -3041,6 +3018,20 @@
       document.getElementById('bookUnit').innerHTML = offers.map(o => `<option value="${o.unit}">${LEASE_UNIT_LABEL[o.unit]}${o.price_text ? ` - ${escapeHtml(o.price_text)}` : ''}</option>`).join('');
       document.getElementById('bookUnitCol').classList.toggle('hidden', !catalogOffers[id]);
       document.getElementById('bookCount').value = 1;
+      const w = allWarehousesCache.find(x => x.id === id) || {};
+      bookWhole = !w.is_shared && !w.uses_bays;
+      if (bookWhole) {
+        document.getElementById('bookSqftInput').value = available;
+        document.getElementById('bookWholeNote').textContent = `This warehouse is not shared. You lease all ${Number(available).toLocaleString('en-IN')} sq ft, and no other client stores there.`;
+      }
+      const plan = w.saved_plan;       // what they had chosen when they said they would come back later
+      if (plan) {
+        if (offers.some(o => o.unit === plan.lease_unit)) document.getElementById('bookUnit').value = plan.lease_unit;
+        if (plan.amount && plan.lease_unit === 'AREA' && !bookWhole) document.getElementById('bookSqftInput').value = Math.min(plan.amount, available);
+        if (plan.amount && plan.lease_unit !== 'AREA') document.getElementById('bookCount').value = plan.amount;
+        if (plan.duration_value) document.getElementById('bookDurationInput').value = plan.duration_value;
+        if (plan.booking_duration_type) setBookDurationType(plan.booking_duration_type);
+      }
       onBookUnitChange();
       const chk = document.getElementById('bookAcceptTerms');
       if (chk) chk.checked = false;
@@ -3049,6 +3040,7 @@
       lucide.createIcons();
     }
 
+    let bookWhole = false;
     function bookOffer() {
       const id = document.getElementById('bookWarehouseId').value;
       return (catalogOffers[id] || []).find(o => o.unit === document.getElementById('bookUnit').value) || null;
@@ -3058,10 +3050,11 @@
       const unit = document.getElementById('bookUnit').value || 'AREA';
       const o = bookOffer();
       const show = (id, on) => document.getElementById(id).classList.toggle('hidden', !on);
-      show('bookSqftCol', unit === 'AREA');
+      show('bookSqftCol', unit === 'AREA' && !bookWhole);
+      show('bookWholeNote', bookWhole);
       show('bookCountCol', unit === 'PLACE' || unit === 'BAY');
       show('bookBuildingNote', unit === 'BUILDING');
-      document.getElementById('bookSqftInput').disabled = unit !== 'AREA';   // hidden fields must not stop the form
+      document.getElementById('bookSqftInput').disabled = unit !== 'AREA' || bookWhole;   // hidden fields must not stop the form
       const c = document.getElementById('bookCount');
       c.disabled = !(unit === 'PLACE' || unit === 'BAY');
       c.required = !c.disabled;
@@ -3152,23 +3145,15 @@
       if (col) col.classList.toggle('hidden', val !== 'OTHER');
     }
 
+    // The form only collects. The last page shows every payment (worked out by the server) and then the client decides.
+    let pendingBooking = null;
     async function handleBookSubmit(e) {
       e.preventDefault();
-      const termsChecked = document.getElementById('bookAcceptTerms')?.checked;
-      if (!termsChecked) {
-        showToast("Please agree to the KTM-WDC Storage Terms & Conditions before submitting.", true);
-        return;
-      }
-      const btn = document.getElementById('btnSubmitBook');
-      btn.disabled = true;
-      btn.innerHTML = `<div class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div> Holding Space (2h SLA)...`;
-
       const rawCargo = document.getElementById('bookCargoType').value;
-      const cargoDesc = (rawCargo === 'OTHER') ? (document.getElementById('bookCargoOther').value.trim() || 'Custom Cargo') : rawCargo;
-      const dtype = document.getElementById('bookDurationType')?.value || 'MONTHLY';
-      const dval = parseInt(document.getElementById('bookDurationInput')?.value) || 3;
-
-      const payload = {
+      const dtype = document.getElementById('bookDurationType').value || 'MONTHLY';
+      const dval = parseInt(document.getElementById('bookDurationInput').value) || 3;
+      const pan = document.getElementById('bookPanInput').value.trim() || undefined;
+      pendingBooking = {
         warehouse_id: parseInt(document.getElementById('bookWarehouseId').value),
         lease_unit: document.getElementById('bookUnit').value || 'AREA',
         requested_sqft: document.getElementById('bookSqftInput').disabled ? 0 : parseFloat(document.getElementById('bookSqftInput').value),
@@ -3176,36 +3161,98 @@
         booking_duration_type: dtype,
         duration_value: dval,
         duration_months: dtype === 'MONTHLY' ? dval : 1,
-        client_intended_use: cargoDesc,
-        client_pan_vat: document.getElementById('bookPanInput').value.trim() || undefined,
-        buyer_pan: document.getElementById('bookPanInput').value.trim() || undefined,
+        client_intended_use: rawCargo === 'OTHER' ? (document.getElementById('bookCargoOther').value.trim() || 'Custom Cargo') : rawCargo,
+        client_pan_vat: pan,
+        buyer_pan: pan,
         accepted_terms: true,
         terms_accepted: true
       };
-
+      const btn = document.getElementById('btnSubmitBook');
+      btn.disabled = true;
       try {
-        const res = await fetch('/api/warehouses/book', {
-          method: 'POST',
-          headers: getAuthHeaders(),
-          body: JSON.stringify(payload)
-        });
-        const data = await res.json();
-        if (res.ok) {
-          showToast(data.message || "Moved to My Active Leases on 2-Hour SLA hold!");
-          document.getElementById('bookSpaceModal').close();
-          await loadCatalog();
-          switchTab('bookings');
-          loadClientNotificationsCount();
-        } else {
-          showToast(formatToastMessage(data.detail) || "Booking failed.", true);
-        }
+        const res = await fetch('/api/warehouses/book/quote', { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(pendingBooking) });
+        const q = await res.json();
+        if (!res.ok) return showToast(formatToastMessage(q.detail) || 'Could not work out the price.', true);
+        showBookingReview(q);
       } catch (err) {
-        showToast("Network error submitting lease: " + err.message, true);
+        showToast('Network error: ' + err.message, true);
       } finally {
         btn.disabled = false;
-        btn.innerHTML = `<i data-lucide="check" class="w-4 h-4 text-emerald-400"></i> Submit Lease Request`;
-        lucide.createIcons();
       }
+    }
+
+    function showBookingReview(q) {
+      const rs = (v) => 'Rs. ' + Number(v || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+      const row = (a, v, cls = '') => `<div class="flex justify-between gap-4 py-1.5 ${cls}"><span class="text-slate-600">${escapeHtml(a)}</span><strong class="text-right text-navy">${escapeHtml(v)}</strong></div>`;
+      document.getElementById('bookReviewBody').innerHTML = `
+        <div class="rounded-xl border border-slate-200 p-4">
+          ${row('Warehouse', q.warehouse_title)}${row('Space', q.is_shared ? q.space_text : `Whole warehouse (${q.space_text.replace('Whole building (', '').replace(')', '')})`)}
+          ${row('Price', q.price_text)}${row('For', q.duration_text)}
+        </div>
+        <div class="rounded-xl border border-slate-200 p-4">
+          <p class="font-bold text-navy mb-1">Pay now</p>
+          ${row(q.is_monthly ? 'First month, before VAT' : 'Rent, before VAT', rs(q.rent_before_vat_npr))}
+          ${row('VAT 13%', rs(q.vat_13_percent_npr))}
+          ${q.security_deposit_npr ? row('Security deposit (you get it back)', rs(q.security_deposit_npr)) : ''}
+          <div class="flex justify-between gap-4 pt-2 mt-1 border-t border-slate-200 text-base"><span class="font-bold text-navy">Total now</span><strong class="text-emerald-700">${rs(q.pay_now_npr)}</strong></div>
+        </div>
+        <div class="rounded-xl border border-slate-200 p-4">
+          <p class="font-bold text-navy mb-1">Later</p>
+          ${q.later_payments ? row(`${q.later_payments} more monthly payment${q.later_payments > 1 ? 's' : ''} of`, rs(q.rent_npr)) : row('More rent', 'Nothing')}
+          ${row(`Rent for all ${q.duration_text}, VAT included`, rs(q.total_rent_npr))}
+          <p class="text-xs text-slate-500 mt-1">Stock insurance and any loading charge are separate. You see them before you pay them.</p>
+        </div>
+        <p class="text-xs text-orange-900 bg-orange-50 border border-orange-200 rounded-xl p-3">If you proceed, the space is held for you for ${q.hold_hours} hours. Pay in that time and KTM-WDC confirms it. If you come back later, nothing is held and another client may book it first.</p>`;
+      document.getElementById('bookReviewModal').showModal();
+    }
+
+    async function proceedWithBooking() {
+      const btn = document.getElementById('btnProceedBooking');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/warehouses/book', { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(pendingBooking) });
+        const data = await res.json();
+        if (!res.ok) return showToast(formatToastMessage(data.detail) || 'Booking failed.', true);
+        document.getElementById('bookReviewModal').close();
+        document.getElementById('bookSpaceModal').close();
+        showToast(data.message || 'The space is held for you for 2 hours.');
+        await loadCatalog();
+        switchTab('bookings');
+        loadClientNotificationsCount();
+      } catch (err) {
+        showToast('Network error: ' + err.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function bookLater() {
+      const p = pendingBooking;
+      const ok = await saveWarehouse(p.warehouse_id, true, {
+        lease_unit: p.lease_unit, amount: p.unit_count || p.requested_sqft || undefined,
+        booking_duration_type: p.booking_duration_type, duration_value: p.duration_value, use: (p.client_intended_use || '').slice(0, 200)
+      });
+      if (!ok) return;
+      document.getElementById('bookReviewModal').close();
+      document.getElementById('bookSpaceModal').close();
+      showToast('Saved in your favourites with what you chose. Nothing is booked.');
+    }
+
+    async function saveWarehouse(id, saved, plan) {
+      try {
+        const res = await fetch('/api/warehouses/saved', { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify({ warehouse_id: id, saved, ...(plan || {}) }) });
+        const d = await res.json();
+        if (!res.ok) { showToast(formatToastMessage(d.detail), true); return false; }
+        const w = allWarehousesCache.find(x => x.id === id);
+        if (w) { w.saved = saved; w.saved_plan = saved ? (plan || w.saved_plan) : null; }
+        renderCatalogCards(allWarehousesCache);
+        return true;
+      } catch (err) { showToast('Network error: ' + err.message, true); return false; }
+    }
+
+    function toggleFavourites() {
+      onlyFavourites = !onlyFavourites;
+      renderCatalogCards(allWarehousesCache);
     }
 
     // -------------------------------------------------------------
@@ -3807,7 +3854,7 @@
                 </button>
               ` : ''}
               ${isAssigned ? `
-                <button type="button" onclick="openModifyLeaseModal(${b.id}, '${safeWhTitle}', '${b.lease_unit || 'AREA'}')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-navy font-bold text-xs flex items-center gap-1.5 transition">
+                <button type="button" onclick="openModifyLeaseModal(${b.id}, '${safeWhTitle}', '${b.can_change_size === false ? 'BUILDING' : b.lease_unit || 'AREA'}')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-navy font-bold text-xs flex items-center gap-1.5 transition">
                   <i data-lucide="maximize-2" class="w-3.5 h-3.5 text-indigo-600"></i> Expand / Downsize / Renew
                 </button>
                 <button type="button" onclick="openFeatureRequestModal(${b.id}, ${b.warehouse_id}, '${safeWhTitle}')" class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold text-xs flex items-center gap-1.5 transition">
@@ -4879,6 +4926,7 @@
         if (res.ok) {
           showToast("Corporate KYC dossier submitted for SuperAdmin audit!");
           document.getElementById('kycModal').close();
+          loadCatalog();
         } else {
           showToast(formatToastMessage(data.detail), true);
         }
@@ -5290,15 +5338,20 @@
       note.classList.add('hidden');
       if (!whId) return;
       try {
-        const res = await fetch('/api/warehouses/stock/registered?warehouse_id=' + whId, { headers: getAuthHeaders() });
+        const res = await fetch('/api/insurance/prefill?warehouse_id=' + whId, { headers: getAuthHeaders() });
         if (!res.ok) return;
-        const w = ((await res.json()).warehouses || [])[0];
+        const d = await res.json();
         if (parseInt(document.getElementById('stepInsWarehouseId').value) !== whId) return;
-        if (!w || !w.suggested_cover.needed) { val.value = ''; man.value = ''; return; }
-        val.value = Math.ceil(w.suggested_cover.value_npr);
-        man.value = w.items.map(i => `${i.quantity} ${i.item_name}`).join(', ').slice(0, 500);
-        suggestedInsuranceQty = w.suggested_cover.quantity || null;
-        note.textContent = `Worked out from your stock: Rs. ${Number(w.suggested_cover.value_npr).toLocaleString('en-IN')} needs cover (stored + registered goods, less what is already insured). You can change it.`;
+        val.value = d.needed ? Math.ceil(d.value_npr) : '';
+        man.value = d.summary;
+        document.getElementById('stepInsCommodity').value = d.commodity_type;
+        document.getElementById('stepInsPackingUrl').value = d.packing_list_doc_url || '';
+        renderClientFilePreview('stepInsPackingUrl');
+        suggestedInsuranceQty = d.quantity || null;
+        if (!d.has_goods) return;
+        note.textContent = d.needed
+          ? `Filled in from your stock: Rs. ${Number(d.value_npr).toLocaleString('en-IN')} needs cover (stored + registered goods, less what is already insured). You can change it.`
+          : `Your stock here is already covered up to Rs. ${Number(d.covered_value_npr).toLocaleString('en-IN')}. Send a new request only if you want more.`;
         note.classList.remove('hidden');
       } catch (e) { /* the form can still be filled by hand */ }
     }
@@ -5329,7 +5382,8 @@
         stock_manifest_summary: document.getElementById('stepInsManifest').value.trim(),
         manifest_summary: document.getElementById('stepInsManifest').value.trim(),
         covered_quantity: suggestedInsuranceQty || undefined,
-        invoice_document_ref: document.getElementById('stepInsDocUrl')?.value.trim() || undefined
+        invoice_document_ref: document.getElementById('stepInsDocUrl').value.trim() || undefined,
+        packing_list_doc_url: document.getElementById('stepInsPackingUrl').value.trim() || undefined
       };
       try {
         const res = await fetch('/api/insurance/request', {
@@ -5340,6 +5394,7 @@
         const data = await res.json();
         if (res.ok) {
           insuredWarehouseIds.add(whId);
+          ['stepInsDocUrl', 'stepInsPackingUrl'].forEach(x => { document.getElementById(x).value = ''; renderClientFilePreview(x); });
           showToast(`Insurance submitted (${data.policy_number}). Next: send the goods in.`);
           await loadClientInsurance();
           loadClientNotificationsCount();
@@ -5427,53 +5482,9 @@
       }
     }
 
-    function openInsuranceModal() {
-      const select = document.getElementById('insWarehouseId');
-      if (select) select.innerHTML = contractedWarehouseOptions('Select Facility...');
-      document.getElementById('insuranceModal').showModal();
-      lucide.createIcons();
-    }
-
-    async function submitStockInsurance(e) {
-      e.preventDefault();
-      const btn = document.getElementById('btnSubmitClientIns');
-      btn.disabled = true;
-      btn.innerHTML = `<div class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div> Submitting...`;
-
-      const whId = parseInt(document.getElementById('insWarehouseId').value);
-      const payload = {
-        warehouse_id: whId,
-        commodity_type: document.getElementById('insCommodityType').value,
-        declared_valuation_npr: parseFloat(document.getElementById('insDeclaredValuation').value),
-        stock_manifest_summary: document.getElementById('insManifestSummary').value,
-        manifest_summary: document.getElementById('insManifestSummary').value,
-        invoice_document_ref: document.getElementById('insInvoiceDocUrl')?.value.trim() || undefined
-      };
-
-      try {
-        const res = await fetch('/api/insurance/request', {
-          method: 'POST',
-          headers: getAuthHeaders(),
-          body: JSON.stringify(payload)
-        });
-        const data = await res.json();
-        if (res.ok) {
-          insuredWarehouseIds.add(whId);
-          showToast(`Insurance request submitted! Policy Ref: ${data.policy_number}`);
-          document.getElementById('insuranceModal').close();
-          await loadClientInsurance();
-          loadClientNotificationsCount();
-          continueAfterInsuranceToGatePass();
-        } else {
-          showToast(formatToastMessage(data.detail) || "Failed to submit insurance request.", true);
-        }
-      } catch (err) {
-        showToast("Network error submitting insurance request.", true);
-      } finally {
-        btn.disabled = false;
-        btn.innerHTML = `<i data-lucide="send" class="w-4 h-4"></i> Proceed with Insurance`;
-        lucide.createIcons();
-      }
+    function openInsuranceForm() {
+      populateStepInsuranceSelect();
+      document.getElementById('guidedInsuranceCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
     async function loadClientInsurance() {
@@ -6075,8 +6086,8 @@
     });
   </script>
   <script src="/static/js/kwdc_handling.js?v=20261227a"></script>
-  <script src="/static/js/kwdc_stock_flow.js?v=20261227a"></script>
-  <script src="/static/js/kwdc_portal_ui.js?v=20261205b"></script>
+  <script src="/static/js/kwdc_stock_flow.js?v=20261228a"></script>
+  <script src="/static/js/kwdc_portal_ui.js?v=20261228a"></script>
   <script src="/static/js/kwdc_notify.js?v=20261206a"></script>
   <script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script>
 </body>

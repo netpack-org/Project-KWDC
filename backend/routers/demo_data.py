@@ -544,7 +544,7 @@ def build_more_test_data(db: Session) -> dict:
         rate = round(rnd.uniform(18, 32) + (12 if cold else 0), 1)
         approved = i % 10 != 9
         w = Warehouse(owner_id=owner.id, title=f"{mark} {'Cold Store' if cold else label} {i // len(AREAS) + 1}", space_type=SpaceType.COLD_STORAGE if cold else stype,
-                      total_sqft=size, available_sqft=size, clear_ceiling_height_ft=rnd.choice([10, 12, 14, 18, 22]),
+                      total_sqft=size, available_sqft=size, is_shared=stype == SpaceType.RACKED_WAREHOUSE or i % 2 == 0, clear_ceiling_height_ft=rnd.choice([10, 12, 14, 18, 22]),
                       original_input_value=size, monthly_rate_per_sqft=rate, client_rate_per_sqft=round(rate * 1.15, 1),
                       min_lease_months=rnd.choice([1, 1, 3, 6]), district=dist, municipality=mun, ward_no=rnd.randint(1, 32),
                       neighborhood_landmark=mark, latitude=round(lat + rnd.uniform(-0.008, 0.008), 6),
@@ -601,6 +601,7 @@ def build_more_test_data(db: Session) -> dict:
             continue
         w = open_whs[n]
         sq = min(w.total_sqft, rnd.choice([1000, 1500, 2000]))
+        w.is_shared = True       # the client leases a part of it
         rent = round(sq * (w.client_rate_per_sqft or w.monthly_rate_per_sqft), 2)
         start = now - timedelta(days=rnd.randint(25, 70))
         bk = WarehouseRequest(client_id=c.id, warehouse_id=w.id, requested_sqft=sq, allocated_billed_sqft=sq, monthly_base_rent=rent,

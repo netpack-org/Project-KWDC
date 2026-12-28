@@ -98,7 +98,7 @@ def test_admin_warehouse_controls():
         wh_res = client.post(
             "/api/warehouses/list-space",
             headers=owner_hdrs,
-            json={
+            json={"is_shared": True, 
                 "title": f"Test Ctrl Godown {rand_id}",
                 "space_type": "COVERED_GODOWN",
                 "district": "Kathmandu",

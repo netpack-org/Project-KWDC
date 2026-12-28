@@ -160,7 +160,7 @@ def test_freight_dual_driver_and_stock_flow():
         assert earn_after["commission_due_to_kwdc_npr"] == 0.0
 
         # 3. Client Catalog Rate + Double-Entry Stock Ledger + Partial & Full Clear
-        wh_id = client.post("/api/warehouses/list-space", headers=owner_h, json={
+        wh_id = client.post("/api/warehouses/list-space", headers=owner_h, json={"is_shared": True, 
             "title": f"Stock Test Godown {rand_id}", "space_type": "COVERED_GODOWN",
             "input_unit": "SQFT", "input_value": 5000, "monthly_rate_per_sqft": 25.0, "road_access_ft": 24.0
         }).json()["warehouse_id"]

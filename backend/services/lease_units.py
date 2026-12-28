@@ -12,6 +12,9 @@ booking is alive (on its 2-hour hold, or leased), so a cancelled, expired or clo
 
 Places and bays take no sq ft (allocated_billed_sqft = 0). `rack_area_sqft` is the floor the racks stand on, which
 is never leased by the sq ft. A whole-building lease takes all sq ft and all places.
+
+A warehouse that is not shared (Warehouse.shared) goes to one client as a whole: all its sq ft at the sq ft price, or
+the BUILDING way for a racked one. The client never chooses a size there.
 """
 from collections import Counter, defaultdict
 from typing import List, Optional
@@ -48,9 +51,15 @@ def price(wh: Warehouse, unit: str) -> float:
     return float({PLACE: wh.price_per_place, BAY: wh.price_per_bay, BUILDING: wh.price_whole_building}[unit] or 0)
 
 
+def all_free(wh: Warehouse) -> bool:
+    return float(wh.available_sqft or 0) >= float(wh.total_sqft or 0) - 1
+
+
 def area_free(wh: Warehouse) -> float:
-    """Sq ft that can still be leased by the sq ft (without the floor under the racks)."""
+    """Sq ft that can still be leased by the sq ft (without the floor under the racks). Not shared: all of it or nothing."""
     free = float(wh.available_sqft or 0)
+    if not wh.shared and (wh.uses_bays or not all_free(wh)):
+        return 0.0
     return max(0.0, free - float(wh.rack_area_sqft or 0)) if wh.uses_bays else free
 
 
@@ -106,10 +115,10 @@ def offers(wh: Warehouse, c: Optional[dict], busy: bool = False) -> List[dict]:
     """The ways to lease this racked warehouse now. `busy`: some lease or hold is alive in it (no whole building)."""
     c = c or {"places": 0, "places_free": 0, "places_leased": 0, "bays": 0, "bays_free": 0}
     free = {AREA: area_free(wh), PLACE: c["places_free"], BAY: c["bays_free"],
-            BUILDING: 0 if busy or c.get("private") or float(wh.available_sqft or 0) < float(wh.total_sqft or 0) - 1 else 1}
+            BUILDING: 0 if busy or c.get("private") or not all_free(wh) else 1}
     total = {AREA: float(wh.total_sqft or 0), PLACE: c["places"], BAY: c["bays"], BUILDING: 1}
     out = []
-    for u in (LEASE_UNITS if wh.uses_bays else (AREA,)):
+    for u in ((AREA,) if not wh.uses_bays else LEASE_UNITS if wh.shared else (BUILDING,)):
         p = price(wh, u)
         if p > 0 and free[u] >= (MIN_AREA_SQFT if u == AREA else 1):
             out.append({"unit": u, "price": p, "price_text": unit_price_text(u, p), "free": free[u], "total": total[u]})
@@ -143,9 +152,8 @@ def blocking_hold(db: Session, wh: Warehouse, unit: str) -> Optional[WarehouseRe
 
 def lock(db: Session, wh: Warehouse) -> None:
     """Two clients booking at the same moment go one after the other, so they never get the same place."""
-    if wh.uses_bays:
-        db.query(Warehouse.id).filter(Warehouse.id == wh.id).with_for_update().first()
-        db.refresh(wh, ["available_sqft"])
+    db.query(Warehouse.id).filter(Warehouse.id == wh.id).with_for_update().first()
+    db.refresh(wh, ["available_sqft"])
 
 
 def _free_places(db: Session, wh: Warehouse, client_id: int):
@@ -186,6 +194,16 @@ def quote(db: Session, wh: Warehouse, unit: Optional[str], count: Optional[int],
     rate = price(wh, unit)
     if unit != AREA and rate <= 0:
         raise HTTPException(status_code=400, detail="This way of leasing has no price yet at this warehouse. Ask KTM-WDC or choose another way.")
+    if not wh.shared and wh.uses_bays and unit != BUILDING:
+        raise HTTPException(status_code=400, detail="This warehouse is not shared. It is leased as a whole building only.")
+    if unit == AREA and not wh.shared:
+        size = float(wh.available_sqft or 0)
+        if not all_free(wh) or busy_warehouses(db, [wh.id]):
+            raise HTTPException(status_code=400, detail="This warehouse is not shared and it is leased already.")
+        if sqft and abs(float(sqft) - size) > 1:     # never bill a client for more than they asked: they must see the whole size first
+            raise HTTPException(status_code=400, detail=f"This warehouse is not shared. It is leased as a whole: {size:,.0f} sq ft "
+                                                        f"for Rs. {size * rate:,.0f} a month. Update your app or refresh the page to book it.")
+        return {"unit": unit, "count": None, "sqft": size, "quantity": size, "rate": rate, "place_ids": []}
     if unit == AREA:
         sqft, free = float(sqft or 0), area_free(wh)
         if sqft <= 0:
@@ -196,7 +214,7 @@ def quote(db: Session, wh: Warehouse, unit: Optional[str], count: Optional[int],
     if unit == BUILDING:
         if layout.private_zones(db, wh.id):
             raise HTTPException(status_code=400, detail="The owner uses part of this building, so the whole building cannot be leased.")
-        if busy_warehouses(db, [wh.id]) or float(wh.available_sqft or 0) < float(wh.total_sqft or 0) - 1:
+        if busy_warehouses(db, [wh.id]) or not all_free(wh):
             raise HTTPException(status_code=400, detail="Part of this building is leased already, so the whole building is not free.")
         if any(g["client_id"] != client_id for lines in layout.goods_by_location(db, wh.id).values() for g in lines):
             raise HTTPException(status_code=400, detail="Another client's goods are still in this building.")

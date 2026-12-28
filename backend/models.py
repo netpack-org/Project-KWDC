@@ -241,6 +241,7 @@ class Warehouse(Base):
     price_whole_building = Column(Float, nullable=True)
     rack_area_sqft = Column(Float, nullable=True)
     run_by_partner = Column(Boolean, default=False)   # the owner's own staff run the building (services/partner.py)
+    is_shared = Column(Boolean, nullable=True)        # several clients share it. Not set: see `shared`
     
     # Location
     province = Column(String(100), default="Bagmati")
@@ -291,6 +292,12 @@ class Warehouse(Base):
     def uses_bays(self) -> bool:
         from backend.services.space_types import uses_bays
         return uses_bays(self.space_type)
+
+    @property
+    def shared(self) -> bool:
+        """Shared: clients choose how much space. Not shared: one client leases all of it.
+        Until the owner or the admin says which, only a racked warehouse is shared."""
+        return self.uses_bays if self.is_shared is None else bool(self.is_shared)
 
 
 class WarehousePhoto(Base):
@@ -830,6 +837,7 @@ class StockInsurancePolicy(Base):
     coverage_scope = Column(String(255), default="Fire, Lightning, Earthquake, Monsoon Flood, Burglary")
     stock_manifest_summary = Column(Text, nullable=False)
     invoice_document_ref = Column(String(255), nullable=True)
+    packing_list_doc_url = Column(String(500), nullable=True)
 
     underwriter_name = Column(String(255), default="Shikhar Insurance Co. Ltd.")
     premium_rate_percent = Column(Float, default=0.25)
@@ -1920,6 +1928,18 @@ class StockProblem(Base):
     decided_at = Column(DateTime, nullable=True)
 
     stock_item = relationship("StockItem")
+
+
+class SavedWarehouse(Base):
+    """A client's favourite warehouse. plan_json: what they had chosen when they put the booking off for later."""
+    __tablename__ = "saved_warehouses"
+    __table_args__ = (UniqueConstraint("client_id", "warehouse_id", name="uq_saved_warehouse"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    client_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    warehouse_id = Column(Integer, ForeignKey("warehouses.id"), nullable=False)
+    plan_json = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
 
 
 class StockDeletionLog(Base):

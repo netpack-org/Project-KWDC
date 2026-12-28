@@ -473,7 +473,7 @@ export function FormModal({ visible, title, note, fields = [], submitLabel = 'Su
 }
 
 const TAB_ICON = {
-  today: 'home', storage: 'search', space: 'warehouse', stock: 'layers', freight: 'truck', machinery: 'machine', more: 'menu',
+  home: 'home', today: 'home', storage: 'search', space: 'warehouse', stock: 'layers', freight: 'truck', machinery: 'machine', more: 'menu',
   listings: 'warehouse', leases: 'doc', payouts: 'wallet', jobs: 'doc', job: 'doc', machines: 'machine', operators: 'users', fleet: 'truck',
   earnings: 'wallet', earn: 'wallet', trip: 'truck', gate: 'gate', history: 'clock', help: 'help', log: 'chart', shift: 'clock', sites: 'pin', me: 'menu',
 };
@@ -563,7 +563,7 @@ const s = themed(() => StyleSheet.create({
   muted: { fontSize: 14, color: C.muted, lineHeight: 20 },
   section: { fontSize: 18, fontWeight: '600', color: C.text },
   row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5, gap: 12 },
-  rowLabel: { color: C.muted, fontSize: 14, flexShrink: 0 },
+  rowLabel: { color: C.muted, fontSize: 14, flexShrink: 0, maxWidth: '62%' },
   rowValue: { color: C.text, fontSize: 14.5, fontWeight: '500', flex: 1, textAlign: 'right' },
   btn: { borderRadius: 999, minHeight: 52, paddingVertical: 12, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center', marginTop: 6 },
   btnSmall: { minHeight: 42, paddingVertical: 8, paddingHorizontal: 14 },

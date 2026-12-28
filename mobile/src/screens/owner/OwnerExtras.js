@@ -3,6 +3,7 @@ import { Alert, Share, View } from 'react-native';
 import { get, post, put } from '../../api/client';
 import { useApp } from '../../context';
 import { Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, P, Row, Screen, Section, Thumb, money, useLoad } from '../../ui/kit';
+import RentAdvice from './RentAdvice';
 import { PhotoField } from '../../ui/photo';
 
 const num = (v) => { const n = parseFloat(String(v || '').replace(/,/g, '')); return Number.isFinite(n) ? n : undefined; };
@@ -41,8 +42,9 @@ export function ManageListing({ listing: w, onDone }) {
         ))}
       </Card>
 
+      <Button kind="light" title="Photos and videos" onPress={() => push('ListingPhotos', { title: 'Photos and videos', listingId: w.id })} style={{ marginBottom: 10 }} />
       {!w.is_approved ? (
-        <Button title="Edit listing" onPress={() => push('NewListing', { title: 'Edit listing', listing: w, onCreated: onDone })} />
+        <Button title="Edit listing" onPress={() => push('NewListing', { title: 'Edit listing', listing: w, onCreated: () => { if (onDone) onDone(); pop(); } })} />
       ) : (
         <Banner kind="info">This space is approved. Size and rent changes go through KTM-WDC so tenants are protected.</Banner>
       )}
@@ -59,6 +61,7 @@ export function ManageListing({ listing: w, onDone }) {
       {form === 'rate' && (
         <Card style={{ marginTop: 10 }}>
           <Field label="New rent per sq.ft (Rs.)" value={f.rate} onChangeText={set('rate')} keyboardType="numeric" />
+          <RentAdvice type={w.space_type} district={w.district} sqft={Number(w.total_sqft)} rent={num(f.rate)} onUse={set('rate')} />
           <Field label="Reason" value={f.note} onChangeText={set('note')} multiline />
           <Muted style={{ marginBottom: 6 }}>KTM-WDC reviews it. Current tenants keep their agreed rent until renewal.</Muted>
           <Button title="Send request" loading={busy} onPress={() => run(async () => {

@@ -37,7 +37,7 @@ def test_ranked_matches_api():
 
 
     def wh(title, free, lat, lng, amen):
-        w = Warehouse(owner_id=owner.id, title=f"{title} {rid}", space_type=list(SpaceType)[0], total_sqft=20000, available_sqft=free,
+        w = Warehouse(owner_id=owner.id, title=f"{title} {rid}", space_type=list(SpaceType)[0], is_shared=True, total_sqft=20000, available_sqft=free,
                       monthly_rate_per_sqft=25, municipality="Kathmandu", neighborhood_landmark=title, latitude=lat, longitude=lng,
                       is_approved=True, is_available=True, amenities_json=json.dumps(amen))
         db.add(w)

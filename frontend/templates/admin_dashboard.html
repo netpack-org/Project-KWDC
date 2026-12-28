@@ -261,11 +261,11 @@
           </button>
 
           <!-- Global Cmd+K Search Bar -->
-          <div id="kwdcGlobalSearchWrap" class="relative flex-1 max-w-md">
+          <div id="kwdcGlobalSearchWrap" class="relative flex-1 max-w-md max-sm:focus-within:absolute max-sm:focus-within:left-3 max-sm:focus-within:right-3 max-sm:focus-within:max-w-none max-sm:focus-within:z-40">
             <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-            <input id="kwdcGlobalSearchInput" type="search" autocomplete="off" placeholder="Search hubs, leases, users, or IRD invoices..." class="w-full pl-9 pr-12 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#ea580c] focus:outline-none transition" />
-            <kbd class="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono text-slate-400 bg-white border border-slate-200 rounded absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none">⌘K</kbd>
-            <div id="kwdcGlobalSearchResults" class="kwdc-search-dropdown hidden absolute left-0 right-0 mt-1.5 max-h-80 overflow-y-auto z-50"></div>
+            <input id="kwdcGlobalSearchInput" type="search" autocomplete="off" placeholder="Find a person: name, phone, email or place" aria-label="Find a person by name, phone, email or place" class="w-full pl-9 pr-20 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#ea580c] focus:outline-none transition" />
+            <button id="kwdcGlobalSearchBtn" type="button" class="absolute right-1 top-1/2 -translate-y-1/2 px-3 py-1.5 rounded-md bg-orange-600 hover:bg-orange-700 text-white text-[11px] font-semibold">Search</button>
+            <div id="kwdcGlobalSearchResults" class="kwdc-search-dropdown hidden absolute left-0 max-sm:right-0 mt-1.5 sm:w-[34rem] max-h-[70vh] overflow-y-auto z-50"></div>
           </div>
           <span id="pageTitle" class="hidden xl:inline-block text-xs font-medium text-slate-400 truncate shrink-0">Executive Governance Console</span>
         </div>
@@ -3056,9 +3056,18 @@
       if (!res.ok) { sel.value = sel.dataset.now; return showToast(formatToastMessage(d.detail), true); }
       sel.dataset.now = sel.value;
       const w = cachedAllAdminWarehouses.find(x => x.id === id);
-      if (w) w.space_type = sel.value;
+      if (w) { w.space_type = sel.value; w.is_shared = d.is_shared; }
       showToast(d.message);
       renderAdminWarehousesTable();   // shows or hides the Layout button
+    }
+
+    async function setWarehouseShared(id, sel) {
+      const w = cachedAllAdminWarehouses.find(x => x.id === id);
+      const res = await fetch(`/api/admin/warehouses/${id}/shared`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify({ is_shared: sel.value === '1' }) });
+      const d = await res.json();
+      if (!res.ok) { sel.value = w && w.is_shared ? '1' : '0'; return showToast(formatToastMessage(d.detail), true); }
+      if (w) w.is_shared = d.is_shared;
+      showToast(d.message);
     }
 
     async function setWarehousePartner(id, box) {
@@ -3109,6 +3118,10 @@
               <p class="text-[11px] text-slate-500">${escapeHtml(w.district)} &bull; ${escapeHtml(w.neighborhood_landmark || '')}</p>
               <select aria-label="Warehouse type" onchange="setWarehouseType(${w.id}, this)" data-now="${escapeHtml(w.space_type)}" class="mt-1 px-2 py-1 rounded-lg border border-slate-300 bg-white text-[11px] font-semibold text-slate-700">
                 ${WAREHOUSE_TYPES.map(([v, n]) => `<option value="${v}" ${v === w.space_type ? 'selected' : ''}>${n}</option>`).join('')}
+              </select>
+              <select aria-label="Shared or not" onchange="setWarehouseShared(${w.id}, this)" class="mt-1 px-2 py-1 rounded-lg border border-slate-300 bg-white text-[11px] font-semibold text-slate-700">
+                <option value="0" ${w.is_shared ? '' : 'selected'}>Not shared: one client leases all</option>
+                <option value="1" ${w.is_shared ? 'selected' : ''}>Shared: clients choose their space</option>
               </select>
               ${(w.photos?.length || w.video_urls?.length) ? `
                 <div class="flex flex-wrap gap-1 mt-1">
@@ -3753,7 +3766,7 @@ Locks physical specs and dispatches contract.`)) return;
                 <b class="text-navy text-[13px]">${escapeHtml(w.title)}</b>
               </div>
               <div class="text-slate-500 mt-0.5">${escapeHtml(w.place || '')}${w.distance_km !== null && w.distance_km !== undefined ? ` · <b class="text-slate-700">${w.distance_km} km away</b>` : ''}</div>
-              <div class="mt-1 text-slate-700">Free <b>${escapeHtml(w.free_text)}</b> · Rs.${w.price}${({ PLACE: '/pallet place', BAY: '/bay' })[d.lease_unit] || '/sq ft'}${w.group === 4 ? ` · <span class="text-red-600 font-bold">can give only ${fmt(w.can_give)}</span>` : ''}</div>
+              <div class="mt-1 text-slate-700">Free <b>${escapeHtml(w.free_text)}</b>${w.is_shared ? '' : ' (leased whole)'} · Rs.${w.price}${({ PLACE: '/pallet place', BAY: '/bay' })[d.lease_unit] || '/sq ft'}${w.group === 4 ? ` · <span class="text-red-600 font-bold">can give only ${fmt(w.can_give)}</span>` : ''}</div>
               ${(d.requested_features || []).length ? `<div class="mt-1"><span class="font-bold ${w.feature_pct >= 100 ? 'text-emerald-700' : w.feature_pct >= 60 ? 'text-orange-700' : 'text-red-600'}">${w.features_have.length} of ${d.requested_features.length} features ✓</span>${w.features_missing.length ? ` <span class="text-slate-500">· missing: ${w.features_missing.map(escapeHtml).join(', ')}</span>` : ''}</div>` : ''}
             </div>
             <button type="button" onclick="pickMatchBookWarehouse(${w.warehouse_id})" class="shrink-0 px-3 py-1.5 rounded-lg bg-navy hover:bg-slate-800 text-white font-bold">Select</button>
@@ -3797,6 +3810,7 @@ Locks physical specs and dispatches contract.`)) return;
       const unit = document.getElementById('matchBookUnit').value;
       const i = document.getElementById('matchBookSqft');
       i.disabled = unit === 'BUILDING';
+      i.readOnly = !row.is_shared;       // leased whole: the size is not a choice
       i.min = unit === 'AREA' ? 50 : 1;
       i.step = unit === 'AREA' ? 'any' : 1;
       i.value = unit === 'BUILDING' ? 1 : unit === window._matchBookAsk.unit ? Math.floor(row.can_give) : unit === 'AREA' ? Math.floor(row.available_sqft) : 1;
@@ -4010,6 +4024,17 @@ Locks physical specs and dispatches contract.`)) return;
       }
     }
 
+    // The search box at the top: people come from the server, so nothing needs to be open or scrolled to.
+    window.kwdcPeopleSearch = {
+      find: async (q) => {
+        const res = await fetch(`/api/admin/search?q=${encodeURIComponent(q)}`, { headers: getAuthHeaders() });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(typeof d.detail === 'string' ? d.detail : 'please try again');
+        return d;
+      },
+      open: (p) => openAdminUserDetailModal(p.open_user_id),
+    };
+
     async function openAdminUserDetailModal(userId) {
       const body = document.getElementById('adminUserDetailBody');
       body.innerHTML = '<p class="text-slate-400 text-center py-6">Loading user details...</p>';
@@ -4036,6 +4061,8 @@ Locks physical specs and dispatches contract.`)) return;
           <div class="grid sm:grid-cols-2 gap-3">
             <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><span class="text-[10px] text-slate-400 block">Location</span><strong>${escapeHtml(d.operating_location || 'Kathmandu')}</strong></div>
             <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><span class="text-[10px] text-slate-400 block">KYC / Account State</span><strong>${escapeHtml(d.kyc_status)}</strong> &bull; ${d.is_active ? 'Active' : 'Suspended'}</div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><span class="text-[10px] text-slate-400 block">Phone</span><a class="font-bold text-navy underline" href="tel:${escapeHtml(String(d.phone_number || '').replace(/[^+0-9]/g, ''))}">${escapeHtml(d.phone_number || '-')}</a></div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><span class="text-[10px] text-slate-400 block">Company / Joined</span><strong>${escapeHtml(d.company_name || '-')}</strong> &bull; ${escapeHtml(String(d.created_at || '').slice(0, 10))}</div>
           </div>
           ${spacesHtml}
           ${leasesHtml}
@@ -5668,6 +5695,7 @@ Locks physical specs and dispatches contract.`)) return;
               <td class="px-5 py-3">
                 <p class="font-medium text-navy">${escapeHtml(p.warehouse_title)}</p>
                 <p class="text-[11px] text-slate-500">${escapeHtml(p.commodity_type)}</p>
+                <p class="flex gap-2 text-[11px]">${[['Invoice', p.invoice_document_ref], ['Packing list', p.packing_list_doc_url]].filter(x => /^(\/|https?:)/i.test(x[1] || '')).map(x => `<a href="${escapeHtml(x[1])}" target="_blank" rel="noopener" class="font-bold text-sky-700 underline">${x[0]}</a>`).join('')}</p>
               </td>
               <td class="px-5 py-3 font-mono font-bold text-emerald-700">Rs. ${Number(p.declared_valuation_npr).toLocaleString('en-IN')}</td>
               <td class="px-5 py-3 text-slate-700 text-xs">${escapeHtml(p.underwriter_name || 'Shikhar Insurance')}</td>
@@ -6431,11 +6459,11 @@ Locks physical specs and dispatches contract.`)) return;
     });
   </script>
   <script src="/static/js/kwdc_handling.js?v=20261227a"></script>
-  <script src="/static/js/kwdc_stock_flow.js?v=20261227a"></script>
+  <script src="/static/js/kwdc_stock_flow.js?v=20261228a"></script>
   <script src="/static/js/kwdc_layout.js?v=20261228d"></script>
   <script src="/static/js/kwdc_partner.js?v=20261227a"></script>
   <script src="/static/js/kwdc_commission.js?v=20261228b"></script>
-  <script src="/static/js/kwdc_portal_ui.js?v=20261205b"></script>
+  <script src="/static/js/kwdc_portal_ui.js?v=20261228a"></script>
   <script src="/static/js/kwdc_notify.js?v=20261206a"></script>
   <script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script>
 </body>

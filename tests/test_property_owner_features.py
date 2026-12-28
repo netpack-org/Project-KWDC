@@ -74,7 +74,7 @@ def test_property_owner_end_to_end():
     )
 
     # 1. List Space with GPS Pin + Photo URLs
-    list_res = client.post("/api/warehouses/list-space", headers=owner_hdrs, json={
+    list_res = client.post("/api/warehouses/list-space", headers=owner_hdrs, json={"is_shared": True, 
         "title": f"Satungal Prime Bay #{rand_id}",
         "space_type": "COVERED_GODOWN",
         "input_value": 5000,

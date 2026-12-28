@@ -5,6 +5,8 @@ Client (KTM-WDC app):
   GET /api/app/today                       Today feed: live moves, rent due, warnings, space usage
   GET /api/app/track?kind=&id=             One live move (freight order, in-charge inbound request, gate pass)
   GET /api/app/space-map?warehouse_id=     The warehouse seen from above: the client's bays coloured by age
+Owner (KTM-WDC app):
+  GET /api/app/owner-today                 First page: money this month, how full each space is, leases ending, repairs
 Driver (Ops app):
   GET /api/app/driver/scores               Delivery streak, trips, earnings today / this month, badges
 In-charge (Ops app):
@@ -27,8 +29,8 @@ from sqlalchemy.orm import Session
 from backend.auth_utils import require_roles, require_user
 from backend.database import get_db
 from backend.models import (
-    BookingStatus, DispatchOrder, Driver, GatePass, InboundAssistRequest, InventoryUnit, LeaseBill, StockItem, User,
-    UserRole, Warehouse, WarehouseBay, WarehouseRequest,
+    BookingStatus, DispatchOrder, Driver, GatePass, InboundAssistRequest, InventoryUnit, LeaseBill, OwnerPayout, RepairRequest, StockItem,
+    User, UserRole, Warehouse, WarehouseBay, WarehouseRequest,
 )
 from backend.routers.fleet import require_driver
 from backend.routers.incharge import incharge_site_ids
@@ -554,3 +556,46 @@ def rate_delivery(order_id: int, payload: RateIn, current_user: User = Depends(r
                    data={"kind": "rating", "id": o.id})
     db.commit()
     return {"message": "Thank you! Your rating was sent to the driver.", "rating": o.client_rating}
+
+
+# ---------------------------------------------------------------------------------------------
+# Warehouse owner: first page
+# ---------------------------------------------------------------------------------------------
+@router.get("/owner-today")
+def owner_today(current_user: User = Depends(require_roles([UserRole.PROPERTY_OWNER])), db: Session = Depends(get_db)):
+    """What a warehouse owner wants to know first. Client names are never shown to owners."""
+    from backend.routers.warehouses import get_my_listings
+    spaces = get_my_listings(current_user=current_user, db=db)
+    ids = [w["id"] for w in spaces] or [-1]
+    titles = {w["id"]: w["title"] for w in spaces}
+
+    today = _today_npt()
+    month_start = datetime(today.year, today.month, 1) - NPT
+    pays = db.query(OwnerPayout).filter(OwnerPayout.owner_id == current_user.id).all()
+    paid = [p for p in pays if p.status == "PAID"]
+
+    def total(rows, field="amount_npr"):
+        return round(sum(float(getattr(r, field) or 0) for r in rows), 2)
+
+    ending = []
+    for b in (db.query(WarehouseRequest).filter(WarehouseRequest.warehouse_id.in_(ids), WarehouseRequest.status == BookingStatus.ACTIVE_LEASED,
+                                                WarehouseRequest.lease_end_date.isnot(None)).order_by(WarehouseRequest.lease_end_date).all()):
+        left = _days_left(b.lease_end_date)
+        if left <= 30:
+            ending.append({"lease_ref": f"KWDC-LEASE-{b.id:04d}", "warehouse_title": titles[b.warehouse_id], "space_text": b.space_text,
+                           "ends": _d(b.lease_end_date + NPT), "days_left": left})
+    repairs = (db.query(RepairRequest).filter(RepairRequest.warehouse_id.in_(ids), RepairRequest.status.in_(["OPEN", "ACKNOWLEDGED", "IN_PROGRESS"]))
+               .order_by(RepairRequest.id.desc()).all())
+    return {
+        "kyc_status": _v(current_user.kyc_status),
+        "month": today.strftime("%B %Y"),
+        "money": {"paid_this_month_npr": total([p for p in paid if p.paid_at and p.paid_at >= month_start]),
+                  "waiting_npr": total([p for p in pays if p.status == "DUE"]),
+                  "rent_total_npr": total(pays, "gross_base_rent"), "fee_total_npr": total(pays, "platform_fee"),
+                  "rent_tax_npr": round(total(pays, "gross_base_rent") * 0.10, 2), "paid_total_npr": total(paid)},
+        "spaces": [{k: w[k] for k in ("id", "title", "municipality", "district", "is_approved", "is_on_maintenance_hold", "occupancy_percent", "occupied_sqft",
+                                      "total_sqft", "places", "cover_photo_url", "assigned_incharge_name", "assigned_incharge_phone")} for w in spaces],
+        "leases_ending": ending,
+        "repairs": [{"id": r.id, "title": r.title, "warehouse_title": titles[r.warehouse_id], "urgent": r.urgency == "URGENT", "status": r.status}
+                    for r in sorted(repairs, key=lambda r: r.urgency != "URGENT")],
+    }

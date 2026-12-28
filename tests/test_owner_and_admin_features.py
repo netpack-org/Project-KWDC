@@ -47,6 +47,13 @@ def register_verified_user(role: str, suffix: str) -> dict:
     assert r.status_code == 200, r.text
     rv = client.post("/api/auth/verify-otp", json={"email": email, "otp_code": "123456"})
     assert rv.status_code == 200, rv.text
+    if role == "commercial_client":        # a client books only after KYC
+        from backend.database import SessionLocal
+        from backend.models import User
+        db = SessionLocal()
+        db.query(User).filter(User.email == email).update({"kyc_status": "VERIFIED"})
+        db.commit()
+        db.close()
     return {"Authorization": f"Bearer {rv.json()['access_token']}", "email": email}
 
 
@@ -125,7 +132,7 @@ def run_tests():
     assert rg["min_rate"] == 38.0 and rg["max_rate"] == 64.0 and rg["source"] == "ADMIN_DEFAULT"
 
     # 3. Warehouse with Multiple Photos + Cover Photo + Video + Optional Property Doc
-    wh_res = client.post("/api/warehouses/list-space", headers=owner_hdrs, json={
+    wh_res = client.post("/api/warehouses/list-space", headers=owner_hdrs, json={"is_shared": True, 
         "title": f"Cover & Media Hub {rand}",
         "space_type": "COVERED_GODOWN",
         "input_unit": "SQFT",

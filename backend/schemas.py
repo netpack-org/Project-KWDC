@@ -126,6 +126,7 @@ class WarehouseCreate(BaseModel):
     cover_photo_url: Optional[str] = None
     video_urls: Optional[List[str]] = None
     property_doc_url: Optional[str] = None
+    is_shared: Optional[bool] = None      # several clients share it; False = one client leases all of it
 
 class WarehouseMediaDetailsUpdate(BaseModel):
     photo_urls: Optional[List[str]] = None
@@ -458,7 +459,8 @@ class InsuranceRequestCreate(BaseModel):
     coverage_scope: Optional[str] = "Fire, Lightning, Earthquake, Monsoon Flood, Burglary"
     stock_manifest_summary: Optional[str] = None
     manifest_summary: Optional[str] = None
-    invoice_document_ref: Optional[str] = None
+    invoice_document_ref: Optional[str] = Field(None, max_length=255)
+    packing_list_doc_url: Optional[str] = Field(None, max_length=500)
 
     @model_validator(mode="after")
     def resolve_manifest_summary(self):

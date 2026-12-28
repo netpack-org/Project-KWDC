@@ -1,16 +1,15 @@
 import React, { useState } from 'react';
-import { Alert, Linking, Pressable, View } from 'react-native';
-import { Text } from '../../ui/text';
+import { Alert, Linking, View } from 'react-native';
 import { get, post } from '../../api/client';
 import { useApp } from '../../context';
 import {
-  Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, MultiChoice, P, Row, Screen, Section, Thumb, confirm, money, useLoad, tr,
+  Badge, Banner, Button, Card, Choice, Field, H2, LoadState, Muted, MultiChoice, P, Row, Screen, Section, Thumb, confirm, money, useLoad,
 } from '../../ui/kit';
 import { BankPayModal } from '../../ui/pay';
 import { PointMap } from '../../ui/map';
 import { Payments } from '../../ui/handling';
-import { WaysToLease, freightPayStatus } from './ClientHome';
-import { UNIT_LABEL, UNIT_QUESTION, spaceText } from '../../ui/space';
+import { PhotoField } from '../../ui/photo';
+import { freightPayStatus } from './ClientHome';
 
 const VEHICLES = [
   { value: 'TWO_WHEELER', label: 'Bike' },
@@ -25,94 +24,6 @@ const VEHICLES = [
 function num(v) {
   const n = parseFloat(String(v || '').replace(/,/g, ''));
   return Number.isFinite(n) ? n : undefined;
-}
-
-/* ---------------- Book warehouse space ---------------- */
-export function WarehouseDetail({ warehouse: w }) {
-  const { pop, openTab } = useApp();
-  const [sqft, setSqft] = useState('');
-  const [months, setMonths] = useState('3');
-  const [use, setUse] = useState('');
-  const [agree, setAgree] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const photos = (w.photos || []).map((p) => (typeof p === 'string' ? p : p.url)).filter(Boolean);
-  // Racked warehouses: the ways to lease that are free now. Everywhere else: by the sq ft.
-  const ways = w.uses_bays ? w.offers || [] : [{ unit: 'AREA', price: Number(w.monthly_rate_per_sqft || 0), free: Number(w.available_sqft || 0) }];
-  const [unit, setUnit] = useState(((ways.find((o) => o.unit === 'PLACE') || ways[0]) || {}).unit);
-  const way = ways.find((o) => o.unit === unit);
-  const whole = unit === 'BUILDING';
-  const byArea = unit === 'AREA';
-  const amount = whole ? 1 : byArea ? num(sqft) : parseInt(num(sqft), 10);
-  const est = way && amount > 0 ? amount * way.price : 0;
-
-  async function book() {
-    if (!(amount > 0)) return Alert.alert('Space needed', byArea ? 'Enter how many square feet you need.' : 'Enter how many you need.');
-    if (amount > way.free) return Alert.alert('Not enough space', `Only ${Number(way.free).toLocaleString('en-IN')} free here.`);
-    if (!agree) return Alert.alert('Terms', 'Please accept the KTM-WDC storage terms.');
-    setBusy(true);
-    try {
-      const d = await post('/api/warehouses/book', {
-        warehouse_id: w.id, requested_sqft: byArea ? amount : 0, lease_unit: unit, unit_count: byArea || whole ? undefined : amount, booking_duration_type: 'MONTHLY',
-        duration_value: parseInt(months, 10) || 3, duration_months: parseInt(months, 10) || 3,
-        client_intended_use: use.trim() || undefined, accepted_terms: true, terms_accepted: true,
-      });
-      Alert.alert('Request sent', d.message || 'KTM-WDC will confirm your booking.');
-      pop();
-    } catch (e) {
-      Alert.alert('Could not book', e.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Screen>
-      <Thumb url={w.cover_photo_url || photos[0]} style={{ height: 190, marginBottom: 10 }} />
-      <H2>{w.title}</H2>
-      <Muted>{[w.neighborhood_landmark, w.municipality, w.district].filter(Boolean).join(', ')}</Muted>
-      <Card style={{ marginTop: 10 }}>
-        <Row label="Type" value={String(w.space_type || '').replace(/_/g, ' ')} />
-        <WaysToLease w={w} />
-        <Row label="Ceiling" value={w.ceiling_height_ft ? `${w.ceiling_height_ft} ft` : '-'} />
-        <Row label="Road access" value={w.road_access_ft || w.road_access_width_ft ? `${w.road_access_ft || w.road_access_width_ft} ft` : '-'} />
-        <Row label="CCTV / 3-phase / Cold" value={[w.has_cctv ? 'CCTV' : null, w.has_three_phase_power ? '3-phase' : null, w.has_cold_storage ? 'Cold' : null].filter(Boolean).join(' · ') || '-'} />
-        {w.latitude && w.longitude ? (
-          <Button small kind="ghost" title="Open in Google Maps" onPress={() => Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${w.latitude},${w.longitude}`)} />
-        ) : null}
-      </Card>
-      {w.my_lease ? (
-        <Section title="Your lease here">
-          <Card>
-            <Badge text="LEASED_BY_YOU" />
-            <Row label="Space" value={spaceText(w.my_lease)} />
-            <Row label="Lease" value={`${w.my_lease.lease_start_date || '-'} → ${w.my_lease.lease_end_date || '-'}`} strong />
-            <Muted>To add more space or renew, use My space → Extend / change space.</Muted>
-            <Button title="Open my lease" onPress={() => { pop(); openTab('space'); }} />
-          </Card>
-        </Section>
-      ) : !way ? (
-        <Banner kind="warn">Nothing is free here right now. Try another warehouse, or use Menu → Ask us to find space.</Banner>
-      ) : (
-      <Section title="Request this space">
-        <Card>
-          {ways.length > 1 ? (
-            <Choice label="What do you want to lease?" value={unit} onChange={(v) => { setUnit(v); setSqft(''); }} options={ways.map((o) => ({ value: o.unit, label: UNIT_LABEL[o.unit] }))} />
-          ) : null}
-          {whole ? null : <Field label={UNIT_QUESTION[unit]} value={sqft} onChangeText={setSqft} keyboardType={byArea ? 'numeric' : 'number-pad'} />}
-          {unit === 'PLACE' ? <Muted style={{ marginBottom: 12 }}>One pallet place holds one pallet on a rack or on the floor.</Muted> : null}
-          <Choice label="For how many months?" value={months} onChange={setMonths} options={['1', '3', '6', '12', '24']} />
-          <Field label="What will you store? (optional)" value={use} onChangeText={setUse} />
-          {est > 0 && <Banner kind="info">{`About ${money(est)} per month, VAT included. The first payment also has one month’s deposit.`}</Banner>}
-          <Pressable onPress={() => setAgree(!agree)} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
-            <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: C.primary, backgroundColor: agree ? C.primary : C.inputBg, marginRight: 10 }} />
-            <Text style={{ flex: 1, color: C.text }}>{tr('I accept the KTM-WDC storage terms and conditions.')}</Text>
-          </Pressable>
-          <Button title="Send booking request" onPress={book} loading={busy} />
-        </Card>
-      </Section>
-      )}
-    </Screen>
-  );
 }
 
 /* ---------------- New freight order ---------------- */
@@ -296,27 +207,40 @@ export function BookEquipment({ machine: m, onBooked }) {
 }
 
 /* ---------------- Insurance ---------------- */
-export function Insurance({ prefillWarehouseId, prefillValue, prefillQty, prefillSummary, nextSendIn, onDone }) {
+export function Insurance({ prefillWarehouseId, nextSendIn, onDone }) {
   const { push, pop } = useApp();
   const q = useLoad(() => get('/api/insurance/my-policies'));
   const bookings = useLoad(() => get('/api/warehouses/my-bookings'));
   const [pay, setPay] = useState(null);
   const [form, setForm] = useState(null);
   const list = q.data || [];
-  const active = (Array.isArray(bookings.data) ? bookings.data : []).filter((b) => b.warehouse_id);
+  const active = (Array.isArray(bookings.data) ? bookings.data : []).filter((b) => b.warehouse_id && b.booking_stage !== 'CANCELLED')
+    .sort((a, b) => (b.status === 'ACTIVE_LEASED') - (a.status === 'ACTIVE_LEASED'));     // leased places before unpaid bookings
   const opened = React.useRef(false);
   React.useEffect(() => {
     if (opened.current || !prefillWarehouseId || !active.length) return;
     const b = active.find((x) => x.warehouse_id === prefillWarehouseId) || active[0];
     opened.current = true;
-    // From Register stock: the registered goods' value and count come filled in (the client can change them)
-    setForm({ warehouse_id: b.warehouse_id, booking_id: b.id, commodity: '', value: prefillValue ? String(Math.round(prefillValue)) : '',
-      qty: prefillQty ? String(prefillQty) : '', summary: prefillSummary || '' });
+    start(b);
   }, [prefillWarehouseId, active.length]); // eslint-disable-line
 
+  /** Opens the form for this warehouse, filled in from the client's own stock there. Everything can be changed. */
+  async function start(b, papers) {
+    setForm({ warehouse_id: b.warehouse_id, booking_id: b.id, commodity: '', value: '', qty: '', summary: '', invoice: '', packing: '', ...papers, loading: true });
+    let d = {};
+    try { d = await get('/api/insurance/prefill', { warehouse_id: b.warehouse_id }); } catch { /* the form can still be filled by hand */ }
+    setForm((f) => (f && f.booking_id === b.id ? {
+      ...f, loading: false, info: d,
+      commodity: f.commodity || d.commodity_type || '', value: f.value || (d.value_npr ? String(Math.ceil(d.value_npr)) : ''),
+      qty: f.qty || (d.quantity ? String(d.quantity) : ''), summary: f.summary || d.summary || '', packing: f.packing || d.packing_list_doc_url || '',
+    } : f));
+  }
+
   async function request() {
+    if (!form.commodity.trim() || !num(form.value)) return Alert.alert('Missing', 'Enter the type of goods and their value.');
     try {
       const d = await post('/api/insurance/request', {
+        invoice_document_ref: form.invoice || undefined, packing_list_doc_url: form.packing || undefined,
         warehouse_id: form.warehouse_id, booking_id: form.booking_id, commodity_type: form.commodity.trim(),
         declared_valuation_npr: num(form.value), covered_quantity: num(form.qty) ? Math.round(num(form.qty)) : undefined,
         stock_manifest_summary: form.summary.trim() || form.commodity.trim(),
@@ -335,20 +259,23 @@ export function Insurance({ prefillWarehouseId, prefillValue, prefillQty, prefil
   return (
     <Screen onRefresh={q.reload} refreshing={q.loading}>
       {!form && active.length > 0 && (
-        <Button kind="amber" title="+ Insure my stored goods" onPress={() => setForm({ warehouse_id: active[0].warehouse_id, booking_id: active[0].id, commodity: '', value: '', qty: '', summary: '' })} style={{ marginBottom: 12 }} />
+        <Button kind="amber" title="+ Insure my stored goods" onPress={() => start(active[0])} style={{ marginBottom: 12 }} />
       )}
       {form && (
         <Card>
           <H2>New insurance request</H2>
-          <Choice label="Warehouse" value={form.booking_id} onChange={(id) => {
-            const b = active.find((x) => x.id === id);
-            setForm({ ...form, booking_id: id, warehouse_id: b.warehouse_id });
-          }} options={active.map((b) => ({ value: b.id, label: b.warehouse_title || `Booking ${b.id}` }))} />
+          <Choice label="Warehouse" value={form.booking_id} onChange={(id) => start(active.find((x) => x.id === id), { invoice: form.invoice, packing: form.packing })} options={active.map((b) => ({ value: b.id, label: b.warehouse_title || `Booking ${b.id}` }))} />
+          {form.loading ? <Muted style={{ marginBottom: 8 }}>Reading your stock...</Muted> : null}
+          {form.info && form.info.has_goods ? (
+            <Banner kind="ok">{form.info.needed ? 'Filled in from your stock. You can change anything.' : 'Your stock here is already covered. Send a new request only if you want more.'}</Banner>
+          ) : null}
           <Field label="Type of goods *" value={form.commodity} onChangeText={(v) => setForm({ ...form, commodity: v })} autoCapitalize="sentences" />
           <Field label="Value of goods (Rs.) *" value={form.value} onChangeText={(v) => setForm({ ...form, value: v })} keyboardType="numeric" />
           <Field label="Number of units to insure" value={form.qty} onChangeText={(v) => setForm({ ...form, qty: v })} keyboardType="number-pad" hint="Goods above this number or value are not covered." />
           <Muted style={{ marginBottom: 8 }}>Your first goods can come in as soon as this request is sent. You can pay the premium later.</Muted>
           <Field label="Short list of goods (optional)" value={form.summary} onChangeText={(v) => setForm({ ...form, summary: v })} multiline />
+          <PhotoField label="Invoice (optional)" value={form.invoice} onChange={(v) => setForm((f) => ({ ...f, invoice: v }))} category="INVOICE_PACKING_LIST" hint="Helps the insurer check the value." />
+          <PhotoField label="Packing list (optional)" value={form.packing} onChange={(v) => setForm((f) => ({ ...f, packing: v }))} category="INVOICE_PACKING_LIST" />
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Button kind="light" title="Cancel" onPress={() => setForm(null)} style={{ flex: 1 }} />
             <Button title="Request quote" onPress={request} style={{ flex: 1 }} />

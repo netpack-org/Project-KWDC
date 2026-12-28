@@ -328,8 +328,8 @@ def submit_kyc(
 
     # 2. COMMERCIAL CLIENT
     elif current_user.role == UserRole.COMMERCIAL_CLIENT:
-        if payload.company_reg_number:
-            profile.company_reg_number = payload.company_reg_number.strip()
+        if payload.company_reg_number is not None:      # optional, so it can be taken out again
+            profile.company_reg_number = payload.company_reg_number.strip() or None
         if payload.pan_vat_number or payload.company_pan_vat:
             pan = (payload.company_pan_vat or payload.pan_vat_number).strip()
             profile.company_pan_vat = pan
