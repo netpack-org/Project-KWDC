@@ -2152,6 +2152,11 @@
         </div>
         <div id="kycPhoto_preview" class="mt-1.5"></div>
       </div>
+      <div>
+        <label class="block font-bold text-navy mb-1" for="kycPhone">Mobile Number *</label>
+        <input type="tel" id="kycPhone" required inputmode="tel" autocomplete="tel" placeholder="98XXXXXXXX" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono">
+        <p class="text-[11px] text-slate-500 mt-1">KTM-WDC calls this number to check your papers.</p>
+      </div>
       <div class="grid grid-cols-2 gap-3">
         <div>
           <label class="block font-bold text-navy mb-1">Company Reg. Number *</label>
@@ -4835,6 +4840,7 @@
           const data = await res.json();
           document.getElementById('kycModalStatusBadge').textContent = data.kyc_status || 'PENDING_SUBMISSION';
           document.getElementById('topKycStatusLabel').textContent = data.kyc_status === 'VERIFIED' ? 'KYC Verified ✓' : 'Corporate KYC';
+          document.getElementById('kycPhone').value = data.contact_phone || '';
           if (data.profile) {
             document.getElementById('kycRegNo').value = data.profile.company_reg_number || '';
             document.getElementById('kycPanVat').value = data.profile.company_pan_vat || '';
@@ -4855,6 +4861,7 @@
     async function handleClientKycSubmit(e) {
       e.preventDefault();
       const payload = {
+        contact_phone: document.getElementById('kycPhone').value.trim(),
         company_reg_number: document.getElementById('kycRegNo').value.trim(),
         company_pan_vat: document.getElementById('kycPanVat').value.trim(),
         authorized_signatory_name: document.getElementById('kycSigName').value.trim(),

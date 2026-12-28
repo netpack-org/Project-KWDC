@@ -7,6 +7,7 @@ Supports:
 4. SuperAdmin KYC Verification.
 """
 import json
+import re
 import random
 from typing import Optional
 from pydantic import BaseModel, Field
@@ -233,6 +234,8 @@ def get_my_kyc_profile(
     return {
         "user_id": current_user.id,
         "full_name": current_user.full_name,
+        "phone_number": current_user.phone_number,
+        "contact_phone": (profile.contact_phone if profile else None) or current_user.phone_number,
         "role": current_user.role.value,
         "kyc_status": current_user.kyc_status.value,
         "is_verified": current_user.is_verified,
@@ -277,6 +280,13 @@ def submit_kyc(
     - Commercial Client: Company Registration, PAN/VAT certificate, Authorized Signatory.
     - Fleet Partner: Transport operator registration & PAN/VAT.
     """
+    contact_phone = None
+    if payload.contact_phone is not None:
+        from backend.services.sms_service import _normalize_nepal_phone
+        contact_phone = _normalize_nepal_phone(payload.contact_phone)
+        if not re.fullmatch(r"9[0-9]{9}", contact_phone):
+            raise HTTPException(status_code=400, detail="Enter a 10-digit mobile number that starts with 9.")
+
     profile = db.query(UserKycProfile).filter(UserKycProfile.user_id == current_user.id).first()
     if not profile:
         profile = UserKycProfile(
@@ -287,6 +297,9 @@ def submit_kyc(
         db.add(profile)
     else:
         profile.kyc_status = KycStatus.UNDER_REVIEW
+
+    if contact_phone:
+        profile.contact_phone = contact_phone
 
     # 1. PROPERTY OWNER (STRICTLY citizenship & bank account proof per user instruction)
     if current_user.role == UserRole.PROPERTY_OWNER:
@@ -342,7 +355,7 @@ def submit_kyc(
             profile.fleet_operator_doc_url = (payload.fleet_operator_doc_url or payload.document_url).strip()
 
     # Optional face photo for every role (None = leave as is, "" = remove)
-    if payload.profile_photo_url is not None:
+    if payload.profile_photo_url is not None and payload.profile_photo_url.strip() != (current_user.profile_photo_url or ""):
         current_user.profile_photo_url = clean_photo_url(payload.profile_photo_url)
 
     # Generic fallbacks
@@ -371,7 +384,7 @@ def submit_kyc(
         db,
         event_type="ADMIN_KYC_SUBMITTED",
         title=f"New KYC Submission: {current_user.full_name}",
-        message=f"{current_user.role.value.replace('_', ' ')} ({current_user.email}) submitted KYC documents for review.",
+        message=f"{current_user.role.value.replace('_', ' ')} ({current_user.email}, {profile.contact_phone or current_user.phone_number}) submitted KYC documents for review.",
         related_type="USER",
         related_id=current_user.id,
         commit=True,
@@ -486,6 +499,14 @@ def blockers_for_account_deletion(db: Session, user: User) -> list:
         if eq_ids and db.query(EquipmentJob).filter(EquipmentJob.equipment_id.in_(eq_ids),
                                                     EquipmentJob.status.in_(["CONFIRMED", "IN_PROGRESS"])).count():
             reasons.append("machinery jobs in progress")
+    from backend.services import commission_limit
+    kind = commission_limit.KIND_OF_ROLE.get(user.role)
+    if kind and commission_limit.status_for(db, kind, user.id)["due_npr"] > 0:
+        reasons.append("unpaid KTM-WDC commission")
+    if kind:
+        from backend.services import partner_deposit
+        if partner_deposit.balances(db, [user.id]).get(user.id, 0) > 0:
+            reasons.append("money left in your deposit — ask KTM-WDC to return it")
     return reasons
 
 

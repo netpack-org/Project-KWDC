@@ -7,6 +7,7 @@ import {
   Badge, Banner, Button, Card, Choice, Field, FormModal, H2, LoadState, Muted, P, Row, Screen, Tabs, Thumb, confirm, money, useLoad,
 } from '../../ui/kit';
 import { PhotoField } from '../../ui/photo';
+import { CommissionCard } from '../../ui/commission';
 
 const TYPES = ['Forklift', 'Reach Stacker', 'Mobile Crane', 'Pallet Jack', 'Excavator', 'JCB / Backhoe', 'Loader'];
 
@@ -26,12 +27,9 @@ EquipmentHome.menuTab = 'more';
 
 function JobsTab({ fleet }) {
   const [assign, setAssign] = useState(null);
-  const [settle, setSettle] = useState(false);
   const d = fleet.data || {};
   const jobs = d.jobs || [];
   const ops = d.operators || [];
-  const owed = jobs.filter((j) => !j.commission_settled && ['COMPLETED', 'IN_PROGRESS', 'CONFIRMED'].includes(String(j.status).toUpperCase()))
-    .reduce((s, j) => s + Number(j.platform_fee_npr || 0), 0);
 
   async function setStatus(j, st) {
     if (!(await confirm('Update job?', `Mark ${j.job_ref} as ${st.replace('_', ' ')}?`))) return;
@@ -44,12 +42,7 @@ function JobsTab({ fleet }) {
 
   return (
     <Screen onRefresh={fleet.reload} refreshing={fleet.loading}>
-      {owed > 0 && (
-        <Card>
-          <P>KTM-WDC commission due (cash jobs): <P style={{ fontWeight: '900' }}>{money(owed)}</P></P>
-          <Button small kind="amber" title="I have paid the commission" onPress={() => setSettle(true)} />
-        </Card>
-      )}
+      <CommissionCard c={d.commission_limit} who="equipment" onPaid={fleet.reload} quiet />
       <LoadState q={fleet} empty={!jobs.length} emptyText="No rental jobs yet." />
       {jobs.map((j) => {
         const st = String(j.status).toUpperCase();
@@ -83,21 +76,6 @@ function JobsTab({ fleet }) {
           const r = await post(`/api/equipment/jobs/${assign.id}/assign-operator`, { operator_id: parseInt(v.op, 10) });
           Alert.alert('Assigned', r.message || 'Operator assigned.');
           setAssign(null);
-          fleet.reload();
-        }}
-      />
-      <FormModal
-        visible={settle}
-        title="Commission payment"
-        note={`Pay ${money(owed)} to KTM-WDC's bank account, then type the bank reference. KTM-WDC checks it.`}
-        fields={[{ key: 'ref', label: 'Bank transfer reference', autoCapitalize: 'characters' }]}
-        submitLabel="Submit"
-        onClose={() => setSettle(false)}
-        onSubmit={async (v) => {
-          if (String(v.ref || '').trim().length < 4) throw new Error('Enter the bank reference.');
-          const r = await post('/api/equipment/commission/settle', undefined, { payment_ref: v.ref.trim(), payment_method: 'BANK_TRANSFER' });
-          Alert.alert('Submitted', r.message);
-          setSettle(false);
           fleet.reload();
         }}
       />

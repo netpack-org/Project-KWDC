@@ -77,6 +77,9 @@ class SubmitKycRequest(BaseModel):
     fleet_operator_reg_no: Optional[str] = None
     fleet_operator_doc_url: Optional[str] = None
 
+    # Any role: mobile number (asked on every form; optional here because older phone apps do not send it)
+    contact_phone: Optional[str] = None
+
     # Any role: optional face photo ("" removes it)
     profile_photo_url: Optional[str] = None
 

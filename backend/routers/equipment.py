@@ -120,13 +120,16 @@ def get_my_equipment_fleet(
     gross_rev = round(sum(float(j.base_cost_npr or j.total_cost_npr or 0.0) for j in jobs), 2)
     platform_fee = round(sum(float(j.platform_fee_npr or (float(j.total_cost_npr or 0.0) * 0.10)) for j in jobs), 2)
     commission_settled_amt = round(sum(float(j.platform_fee_npr or 0.0) for j in jobs if getattr(j, "commission_settled", False)), 2)
-    commission_due_amt = round(max(0.0, platform_fee - commission_settled_amt), 2)
+    from backend.services import commission_limit
+    limit = commission_limit.status_for(db, "EQUIPMENT", current_user.id)
+    commission_due_amt = limit["due_npr"]      # completed jobs only
     net_payout = round(max(0.0, gross_rev - platform_fee), 2)
     op_mode = getattr(current_user, "equipment_operator_type", None) or "COMMERCIAL_FLEET"
     operators = db.query(EquipmentOperator).filter(EquipmentOperator.owner_id == current_user.id).all()
 
     return {
         "operator_type": op_mode,
+        "commission_limit": limit,
         "equipment": [
             {
                 "id": e.id,
@@ -197,6 +200,9 @@ def get_approved_equipment_catalog(db: Session = Depends(get_db)):
         HeavyEquipment.is_approved == True,
         HeavyEquipment.is_available == True
     ).order_by(HeavyEquipment.id.desc()).all()
+    from backend.services.commission_limit import blocked_ids
+    unpaid = blocked_ids(db, "EQUIPMENT")     # owners stopped until they pay the commission
+    items = [e for e in items if e.owner_id not in unpaid]
 
     return [
         {
@@ -228,6 +234,9 @@ def book_heavy_equipment(
         raise HTTPException(status_code=400, detail="This equipment is pending SuperAdmin safety approval.")
     if not eq.is_available:
         raise HTTPException(status_code=400, detail="This equipment is currently deployed on another job.")
+    from backend.services import commission_limit
+    if commission_limit.status_for(db, "EQUIPMENT", eq.owner_id)["blocked"]:
+        raise HTTPException(status_code=409, detail="This machine cannot take new jobs right now. Please pick another one.")
 
     dtype = payload.duration_type.upper()
     if dtype == "HOURLY":
@@ -332,9 +341,14 @@ def update_equipment_job_status(
         raise HTTPException(status_code=400, detail="Invalid equipment job status.")
 
     job.status = clean_status
+    if clean_status == "COMPLETED" and not job.completed_at:
+        job.completed_at = datetime.utcnow()
     if eq:
         eq.is_available = (clean_status in ("COMPLETED", "CANCELLED"))
     db.commit()
+    if clean_status == "COMPLETED" and eq:
+        from backend.services import commission_limit
+        commission_limit.after_work(db, "EQUIPMENT", eq.owner_id)
     return {"message": f"Equipment job EQJOB-2083-{job.id:04d} updated to {clean_status}.", "status": clean_status}
 
 
@@ -589,8 +603,9 @@ def settle_equipment_commission(
     eq_ids = [e.id for e in db.query(HeavyEquipment).filter(HeavyEquipment.owner_id == current_user.id).all()]
     if not eq_ids:
         return {"message": "No machinery jobs found.", "settled_count": 0}
-    jobs = [j for j in db.query(EquipmentJob).filter(EquipmentJob.equipment_id.in_(eq_ids)).all()
-            if not getattr(j, "commission_settled", False) and float(j.platform_fee_npr or 0) > 0 and j.id not in pending]
+    from backend.services.commission_limit import due_items
+    due = {i["id"] for i in due_items(db, "EQUIPMENT", [current_user.id]).get(current_user.id, [])} - pending
+    jobs = db.query(EquipmentJob).filter(EquipmentJob.id.in_(due)).order_by(EquipmentJob.id).all() if due else []
     if not jobs:
         raise HTTPException(status_code=404, detail="No unpaid commission found (it may already be waiting for verification).")
     amount = round(sum(float(j.platform_fee_npr or 0) for j in jobs), 2)
@@ -851,6 +866,11 @@ def equipment_operator_update_job_status(
     if not job.operator_id:
         job.operator_id = current_op.id
     job.status = clean
+    if clean == "COMPLETED" and not job.completed_at:
+        job.completed_at = datetime.utcnow()
     eq.is_available = (clean == "COMPLETED")
     db.commit()
+    if clean == "COMPLETED":
+        from backend.services import commission_limit
+        commission_limit.after_work(db, "EQUIPMENT", eq.owner_id)
     return {"message": f"Machinery Job EQJOB-2083-{job.id:04d} updated to {clean}.", "status": clean}

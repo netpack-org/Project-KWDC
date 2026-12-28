@@ -189,6 +189,7 @@
       <!-- Main Panels -->
       <main class="p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
 
+        <div id="commissionLimitBox"></div>
         <!-- Independent Owner-Driver Notice Banner (Shows when in Owner-Driver Mode) -->
         <div id="ownerDriverBanner" class="hidden bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent border border-amber-300 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-sm">
           <div class="flex items-center gap-3">
@@ -1639,7 +1640,7 @@
               </div>
 
               <div class="flex flex-wrap items-center gap-2">
-                ${st === 'REQUESTED' ? `
+                ${j.accept_stopped ? `<span class="px-3 py-2 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs font-semibold">Pay the commission to accept rides.</span>` : st === 'REQUESTED' ? `
                   ${j.my_counter_offer ? `
                     <span class="px-2.5 py-1.5 rounded-xl bg-amber-500/10 text-amber-700 border border-amber-300 font-mono text-xs font-bold flex items-center gap-1">
                       <i data-lucide="clock" class="w-3.5 h-3.5"></i> Offered: Rs. ${Number(j.my_counter_offer.offered_fare_npr).toLocaleString('en-IN')} (${escapeHtml(j.my_counter_offer.status)})
@@ -1937,6 +1938,8 @@
         let data = {};
         if (res.ok) data = await res.json();
 
+        window.KCommission?.show(document.getElementById('commissionLimitBox'), data.commission_limit,
+          { work: 'trips', url: '/api/fleet/commission/settle', headers: getAuthHeaders, done: loadFleetEarnings });
         const gross = Number(data.total_gross_npr ?? 0);
         const due = Number(data.commission_due_to_kwdc_npr ?? data.kwdc_platform_fee_npr ?? 0);
         const settled = Number(data.commission_settled_npr ?? 0);
@@ -2741,6 +2744,7 @@
       lucide.createIcons();
     });
   </script>
+  <script src="/static/js/kwdc_commission.js?v=20261228b"></script>
   <script src="/static/js/kwdc_portal_ui.js?v=20261205b"></script>
   <script src="/static/js/kwdc_notify.js?v=20261206a"></script>
   <script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script>

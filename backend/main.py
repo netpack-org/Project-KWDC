@@ -211,6 +211,12 @@ def cron_overdue_sweep(
         db.rollback()
         billing = {"error": str(exc)[:200]}
     actions = run_overdue_sweep(db)
+    from backend.services import commission_limit
+    try:
+        commission_reminders = commission_limit.daily_reminders(db)
+    except Exception as exc:
+        db.rollback()
+        commission_reminders = {"error": str(exc)[:200]}
     from backend.services.notification_emails import run_daily_email_reminders
     reminders = run_daily_email_reminders(db)
     return {
@@ -219,6 +225,7 @@ def cron_overdue_sweep(
         "actions": actions,
         "email_reminders": reminders,
         "billing": billing,
+        "commission_reminders": commission_reminders,
     }
 
 @app.get("/health")

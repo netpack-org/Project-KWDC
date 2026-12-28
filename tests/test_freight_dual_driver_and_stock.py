@@ -146,6 +146,9 @@ def test_freight_dual_driver_and_stock_flow():
         # Fleet Commission settle check
         earn = client.get("/api/fleet/earnings", headers=corp_h).json()
         assert earn["total_gross_npr"] == 2500.0
+        assert earn["commission_due_to_kwdc_npr"] == 0  # owed only once the trip is delivered
+        assert client.post(f"/api/fleet/dispatch-orders/{o_match_id}/status?status_str=delivered", headers=corp_h).status_code == 200
+        earn = client.get("/api/fleet/earnings", headers=corp_h).json()
         assert earn["commission_due_to_kwdc_npr"] > 0
         assert earn["net_fleet_earnings_npr"] == round(2500.0 - earn["kwdc_platform_fee_npr"], 2)
         r = client.post("/api/fleet/commission/settle?payment_ref=BANK-551122", headers=corp_h)

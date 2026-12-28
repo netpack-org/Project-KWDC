@@ -143,6 +143,9 @@ class User(Base):
     admin_scope = Column(String(20), nullable=True)
     # A partner's own warehouse staff: the property owner they work for (services/partner.py). None = KTM-WDC's staff.
     employer_id = Column(Integer, nullable=True, index=True)
+    # Commission limit exceptions for one truck / machine owner (services/commission_limit.py). None = the normal limit.
+    commission_limit_npr = Column(Float, nullable=True)
+    commission_pass_until = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     # Relationships
@@ -171,6 +174,7 @@ class UserKycProfile(Base):
     user_id = Column(Integer, ForeignKey("users.id"), unique=True, nullable=False)
     role = Column(String(50), nullable=False)
     kyc_status = Column(Enum(KycStatus), default=KycStatus.PENDING_SUBMISSION, nullable=False)
+    contact_phone = Column(String(20), nullable=True)   # mobile given on the KYC form; the sign-in number stays on the user
 
     # 1. PROPERTY OWNER (Strictly Citizenship and Bank Account Proof per user directive)
     citizenship_number = Column(String(100), nullable=True)
@@ -917,6 +921,7 @@ class EquipmentJob(Base):
     client_paid_at = Column(DateTime, nullable=True)
     status = Column(String(50), default="CONFIRMED")
     site_photos_json = Column(Text, nullable=True)   # operator's site photos: [{"url","note","at"}]
+    completed_at = Column(DateTime, nullable=True)
     start_date = Column(DateTime, default=datetime.utcnow)
 
     equipment = relationship("HeavyEquipment", back_populates="jobs")
@@ -1046,6 +1051,11 @@ class PlatformConfig(Base):
     vat_rate_percent = Column(Float, default=13.0)
     fuel_multiplier = Column(Float, default=1.0)
     rate_guidance_json = Column(Text, nullable=True)
+
+    # 6. Unpaid commission: new trips and machine jobs stop above an amount for each vehicle size, or after this many days
+    commission_limits_json = Column(Text, nullable=True)     # {size: rupees}; empty = commission_limit.DEFAULT_LIMITS
+    commission_grace_days = Column(Integer, default=15)
+    commission_rule_from = Column(DateTime, default=datetime.utcnow)   # older debts get the full days from here
 
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
@@ -1423,8 +1433,8 @@ class FinanceEntry(Base):
     id = Column(Integer, primary_key=True, index=True)
     direction = Column(String(3), nullable=False)        # IN / OUT
     category = Column(String(30), nullable=False, index=True)
-    # IN: BOOKING_ADVANCE, LEASE_BILL, INSURANCE_PREMIUM, FLEET_COMMISSION, EQUIPMENT_COMMISSION
-    # OUT: OWNER_PAYOUT, DEPOSIT_REFUND, BOOKING_REFUND
+    # IN: BOOKING_ADVANCE, LEASE_BILL, INSURANCE_PREMIUM, FLEET_COMMISSION, EQUIPMENT_COMMISSION, PARTNER_DEPOSIT
+    # OUT: OWNER_PAYOUT, DEPOSIT_REFUND, BOOKING_REFUND, PARTNER_DEPOSIT_REFUND
     amount_npr = Column(Float, nullable=False)
     method = Column(String(40), nullable=True)
     reference = Column(String(120), nullable=True)
@@ -1517,6 +1527,25 @@ class CommissionPayment(Base):
     admin_note = Column(String(255), nullable=True)
     verified_at = Column(DateTime, nullable=True)
     verified_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class PartnerDepositEntry(Base):
+    """Deposit a truck / machine owner pays in advance, and the commission cut from it (services/partner_deposit.py)."""
+    __tablename__ = "partner_deposit_entries"
+
+    id = Column(Integer, primary_key=True, index=True)
+    partner_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    kind = Column(String(20), nullable=False)                      # TOPUP, COMMISSION, COMMISSION_BACK, REFUND
+    amount_npr = Column(Float, nullable=False)                     # + into the deposit, - out of it
+    status = Column(String(20), nullable=False, default="DONE")    # DONE; a TOPUP starts SUBMITTED, may be REJECTED
+    source_key = Column(String(60), nullable=True, unique=True)    # e.g. FLEET:12, so a trip is charged once
+    label = Column(String(60), nullable=True)                      # trip / job number shown to the partner
+    method = Column(String(40), nullable=True)
+    reference = Column(String(120), nullable=True)
+    note = Column(String(255), nullable=True)
+    verified_by_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    verified_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
 

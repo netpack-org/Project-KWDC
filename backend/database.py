@@ -151,6 +151,12 @@ def ensure_db_schema_extensions():
         add_col_if_missing("warehouses", "run_by_partner", _no)
         add_col_if_missing("warehouse_zones", "is_private", _no)
         add_col_if_missing("users", "employer_id", "INTEGER")
+        add_col_if_missing("users", "commission_limit_npr", "FLOAT")
+        add_col_if_missing("users", "commission_pass_until", "TIMESTAMP")
+        add_col_if_missing("equipment_jobs", "completed_at", "TIMESTAMP")
+        add_col_if_missing("platform_configs", "commission_limits_json", "TEXT")
+        add_col_if_missing("platform_configs", "commission_grace_days", "INTEGER DEFAULT 15")
+        add_col_if_missing("platform_configs", "commission_rule_from", "TIMESTAMP")
 
         add_col_if_missing("heavy_equipments", "registration_no", "VARCHAR(100)")
         add_col_if_missing("heavy_equipments", "hourly_rate_npr", "FLOAT DEFAULT 1500.0")
@@ -218,6 +224,7 @@ def ensure_db_schema_extensions():
         add_col_if_missing("stock_insurance_policies", "covered_quantity", "INTEGER")
 
         # Property Owner & Admin Portal Feature Migrations
+        add_col_if_missing("user_kyc_profiles", "contact_phone", "VARCHAR(20)")
         add_col_if_missing("user_kyc_profiles", "owner_pan_number", "VARCHAR(50)")
         add_col_if_missing("user_kyc_profiles", "owner_pan_doc_url", "VARCHAR(500)")
         add_col_if_missing("user_kyc_profiles", "resubmission_fields_json", "TEXT")
@@ -540,6 +547,9 @@ def init_db_if_needed():
                 fuel_multiplier=1.0
             )
             db.add(cfg)
+        elif cfg.commission_rule_from is None:
+            from datetime import datetime
+            cfg.commission_rule_from = datetime.utcnow()   # the allowed days for old commission start now
 
         db.commit()
         db.close()

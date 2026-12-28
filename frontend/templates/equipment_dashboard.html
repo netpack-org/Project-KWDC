@@ -96,6 +96,7 @@
     </header>
 
     <main id="eqOwnerMain" class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6 flex-1">
+      <div id="commissionLimitBox"></div>
       <!-- Operator Business Classification Bar -->
       <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -425,6 +426,8 @@
       if (!res.ok) return;
       const data = await res.json();
       const s = data.summary || {};
+      window.KCommission?.show(document.getElementById('commissionLimitBox'), data.commission_limit,
+        { work: 'jobs', url: '/api/equipment/commission/settle', headers: getAuthHeaders, done: loadEquipmentDashboard });
       const opType = data.operator_type || 'COMMERCIAL_FLEET';
       const lbl = document.getElementById('eqOperatorModeLabel');
       if (lbl) lbl.textContent = opType === 'INDEPENDENT_OPERATOR' ? 'Independent Owner-Operator (Self-Execute & Claim)' : 'Commercial Rental Fleet (Owner assigns Operators)';
@@ -688,6 +691,7 @@
     });
   </script>
   <script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script>
+  <script src="/static/js/kwdc_commission.js?v=20261228b"></script>
   <script src="/static/js/kwdc_portal_ui.js?v=20261205b"></script>
   <script src="/static/js/kwdc_notify.js?v=20261206a"></script>
 </body>

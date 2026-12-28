@@ -4,6 +4,7 @@ import { get, post, put } from '../../api/client';
 import { useApp } from '../../context';
 import { Badge, Banner, Button, Card, Choice, Field, H2, LoadState, Muted, P, Row, Screen, Section, money, useLoad } from '../../ui/kit';
 import { PhotoField } from '../../ui/photo';
+import { CommissionCard } from '../../ui/commission';
 
 const num = (v) => { const n = parseFloat(String(v || '').replace(/,/g, '')); return Number.isFinite(n) ? n : undefined; };
 
@@ -90,7 +91,7 @@ export function EquipmentEarnings() {
         <Row label="Fee you still owe" value={money(s.commission_due_to_kwdc_npr)} />
         <Row label="You keep" value={money(s.net_payout_npr)} strong />
       </Card>
-      {Number(s.commission_due_to_kwdc_npr) > 0 ? <Banner kind="warn">After paying KTM-WDC, tap “I have paid the commission” in the Rentals tab.</Banner> : null}
+      <CommissionCard c={q.data && q.data.commission_limit} who="equipment" onPaid={q.reload} />
       <Section title="Jobs">
         {jobs.length ? jobs.map((j) => (
           <Card key={j.id}>

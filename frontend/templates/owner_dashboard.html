@@ -481,6 +481,11 @@
                 <div id="ownerPhoto_progress" class="mt-1.5"></div>
                 <div id="ownerPhoto_preview" class="mt-1.5"></div>
               </div>
+              <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/50">
+                <label class="block text-xs font-bold text-navy mb-1" for="ownerPhone" data-i18n="kyc_label_phone">Mobile Number *</label>
+                <input type="tel" id="ownerPhone" required inputmode="tel" autocomplete="tel" placeholder="98XXXXXXXX" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono bg-white">
+                <p class="text-[11px] text-slate-500 mt-1" data-i18n="kyc_phone_hint">KTM-WDC calls this number to check your papers.</p>
+              </div>
               <!-- Block 1: Citizenship Details -->
               <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-4">
                 <div class="flex items-center gap-2 text-xs font-bold text-navy uppercase tracking-wider">
@@ -1121,6 +1126,8 @@
         kyc_title: "Space Owner KYC & Payout Bank Verification",
         kyc_sub: "Under KTM-WDC verified owner policy, property owners only need to provide Nepalese Citizenship and Bank Account Proof for direct 90% monthly rental settlements.",
         kyc_ctz_section: "1. Nepalese Citizenship Document",
+        kyc_label_phone: "Mobile Number *",
+        kyc_phone_hint: "KTM-WDC calls this number to check your papers.",
         kyc_label_ctz_no: "Citizenship Certificate Number *",
         kyc_label_ctz_front: "Citizenship Front (Photo / Doc URL) *",
         kyc_label_ctz_back: "Citizenship Back (Photo / Doc URL) *",
@@ -1213,6 +1220,8 @@
         kyc_title: "जग्गाधनी केवाइसी तथा बैंक खाता प्रमाणीकरण",
         kyc_sub: "केटीएम-डब्ल्युडीसी प्रमाणित जग्गाधनी नीति अनुसार, ९०% मासिक भाडा भुक्तानीका लागि जग्गाधनीले नेपाली नागरिकता र बैंक खाताको प्रमाण (चेक) मात्र उपलब्ध गराए पुग्छ।",
         kyc_ctz_section: "१. नेपाली नागरिकता प्रमाणपत्र विवरण",
+        kyc_label_phone: "मोबाइल नम्बर *",
+        kyc_phone_hint: "कागजात जाँच्न KTM-WDC ले यो नम्बरमा फोन गर्छ।",
         kyc_label_ctz_no: "नागरिकता प्रमाणपत्र नम्बर *",
         kyc_label_ctz_front: "नागरिकता अगाडिको भाग (फोटो वा लिङ्क) *",
         kyc_label_ctz_back: "नागरिकता पछाडिको भाग (फोटो वा लिङ्क) *",
@@ -1378,6 +1387,8 @@
         const stateBadgeEl = document.getElementById('kycStateBadge');
         const kycStatus = data.kyc_status || 'PENDING_SUBMISSION';
         window.ownerKycStatus = kycStatus;
+        const phoneEl = document.getElementById('ownerPhone');
+        if (phoneEl) phoneEl.value = data.contact_phone || '';
 
         let badgeClass = 'bg-amber-50 text-amber-700 border-amber-200';
         let badgeText = 'PENDING SUBMISSION';
@@ -1492,6 +1503,7 @@
       const bankName = (rawBank === 'OTHER') ? (document.getElementById('ownerBankNameOther').value.trim() || 'Other Bank') : rawBank;
 
       const payload = {
+        contact_phone: document.getElementById('ownerPhone').value.trim(),
         citizenship_number: document.getElementById('ownerCtzNo').value.trim(),
         citizenship_front_url: document.getElementById('ownerCtzFront').value.trim(),
         citizenship_back_url: document.getElementById('ownerCtzBack').value.trim(),

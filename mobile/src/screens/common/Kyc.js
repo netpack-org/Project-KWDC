@@ -37,10 +37,13 @@ const FORMS = {
   ],
 };
 
+// Every account type gives a mobile number first.
+const PHONE = { key: 'contact_phone', label: 'Mobile number', kind: 'text', keyboardType: 'phone-pad' };
+
 export default function Kyc() {
   const { session, updateUser, pop } = useApp();
   const role = session.user.user_role;
-  const fields = FORMS[role] || FORMS.commercial_client;
+  const fields = [PHONE, ...(FORMS[role] || FORMS.commercial_client)];
   const [vals, setVals] = useState({});
   const [info, setInfo] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -51,6 +54,7 @@ export default function Kyc() {
       const p = d.profile || {};
       const init = { profile_photo_url: d.profile_photo_url || '' };
       fields.forEach((f) => { init[f.key] = p[f.key] || (f.key === 'pan_vat_number' ? p.company_pan_vat || '' : '') || ''; });
+      init.contact_phone = d.contact_phone || session.user.phone_number || '';
       setVals(init);
     }).catch((e) => setInfo({ error: e.message }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -62,6 +66,10 @@ export default function Kyc() {
     const missing = fields.filter((f) => !f.opt && !String(vals[f.key] || '').trim()).map((f) => f.label);
     if (missing.length) {
       Alert.alert('Please complete', missing.join('\n'));
+      return;
+    }
+    if (!/^(\+?977)?9\d{9}$/.test(vals.contact_phone.replace(/[\s-]/g, ''))) {
+      Alert.alert('Mobile number', 'Enter a 10-digit mobile number that starts with 9.');
       return;
     }
     setBusy(true);

@@ -158,6 +158,7 @@
       </div>
 
       <!-- Independent Owner-Driver Available Jobs Load Board -->
+      <div id="commissionLimitBox"></div>
       <div id="independentLoadBoardCard" class="hidden space-y-2.5">
         <div class="flex items-center justify-between px-1">
           <h3 class="text-[10px] font-mono font-bold uppercase tracking-[0.5px] text-[#64748b]">Available Matching Loads</h3>
@@ -745,8 +746,12 @@
         }
 
         // 1-Tap Call links
-        document.getElementById('btnCallPickup').href = `tel:${trip.pickup_phone || '9801000001'}`;
-        document.getElementById('btnCallConsignee').href = `tel:${trip.consignee_phone || '9801000002'}`;
+        [['btnCallPickup', trip.pickup_phone], ['btnCallConsignee', trip.consignee_phone]].forEach(([id, phone]) => {
+          const ok = /\d{6,}/.test(phone || '');       // no number: no button
+          document.getElementById(id).classList.toggle('hidden', !ok);
+          document.getElementById(id).classList.toggle('inline-flex', ok);
+          if (ok) document.getElementById(id).href = `tel:${phone}`;
+        });
 
         // Google Maps Turn-by-Turn Navigation Link
         const destQuery = encodeURIComponent(trip.delivery_address + ", Kathmandu");
@@ -781,6 +786,10 @@
         const res = await fetch('/api/fleet/driver/available-jobs', { headers: getDriverHeaders() });
         if (!res.ok) return;
         const data = await res.json();
+        const feeBox = document.getElementById('commissionLimitBox');
+        if (data.not_bookable === 'COMPANY_FEE_DUE') feeBox.innerHTML = '<div class="p-4 rounded-2xl border border-red-300 bg-red-50 text-sm font-semibold text-red-800">New trips are stopped until your company pays the KTM-WDC commission. Please tell your manager.</div>';
+        else window.KCommission?.show(feeBox, data.commission_limit,
+          { work: 'trips', url: '/api/fleet/driver/commission/settle', depositUrl: '/api/fleet/driver/deposit', headers: getDriverHeaders, body: true, done: loadDriverAvailableJobs });
         if (!data.can_bid && !(data.jobs || []).length) {
           if (data.kyc_required) {
             box.classList.remove('hidden');
@@ -806,7 +815,8 @@
             <p class="text-[11px] text-[#334155]">${j.pickup_address} &rarr; ${j.delivery_address} <span class="text-[#0284c7] font-mono font-semibold">(${j.total_distance_km} KM)</span></p>
             <p class="text-[10px] text-[#64748b] font-mono">Net Retained after 10% Commission: <span class="text-[#059669] font-bold">Rs. ${Number(j.net_retained_npr).toLocaleString('en-IN')}</span></p>
             ${j.offered_to_me ? `<p class="text-[11px] font-bold text-[#b45309]">${data.can_accept_bookings ? 'The client picked your vehicle. Accept' : 'The client picked your vehicle. Your manager must accept'} within ${Math.ceil((j.offer_seconds_left || 0) / 60)} min.</p>` : ''}
-            <div class="grid grid-cols-3 gap-2 pt-1 ${data.can_bid || data.can_accept_bookings ? '' : 'hidden'}">
+            ${j.accept_stopped ? `<p class="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-[11px] font-semibold text-red-800">${data.commission_limit ? 'Pay the commission to accept rides.' : 'Your company must pay the commission before rides can be accepted.'}</p>` : ''}
+            <div class="grid grid-cols-3 gap-2 pt-1 ${!j.accept_stopped && (data.can_bid || data.can_accept_bookings) ? '' : 'hidden'}">
               <button onclick="driverAcceptJob(${j.id})" class="py-2 rounded bg-[#059669] hover:bg-[#047857] text-white font-bold">Accept</button>
               <button onclick="driverBidJob(${j.id}, ${j.agreed_fare_npr})" class="${j.can_counter_offer === false ? 'hidden ' : ''}py-2 rounded bg-[#f97316] hover:bg-[#ea580c] text-white font-bold">Raise Fare</button>
               <button onclick="driverDeclineJob(${j.id})" class="${j.offered_to_me && !data.can_answer_bookings ? 'hidden ' : ''}py-2 rounded bg-[#f1f5f9] hover:bg-[#e2e8f0] text-[#334155] border border-[#cbd5e1] font-semibold">Decline</button>
@@ -1001,5 +1011,6 @@
     });
   </script>
   <script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script>
+  <script src="/static/js/kwdc_commission.js?v=20261228b"></script>
 </body>
 </html>

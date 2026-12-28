@@ -1827,6 +1827,7 @@
               <tbody id="finLedgerBody" class="divide-y divide-slate-100"></tbody>
             </table></div>
           </div>
+          <div id="finCommissionBox"></div>
           <div id="finHandlingBox"></div>
         </section>
 
@@ -1855,6 +1856,12 @@
               <button type="button" onclick="addMoreTestData()" id="addMoreTestDataBtn" class="px-4 py-2 rounded-lg bg-navy hover:opacity-90 text-white text-xs font-bold">Add test warehouses, vehicles &amp; stock</button>
               <button type="button" onclick="removeTestData()" class="px-4 py-2 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold">Remove test data</button>
             </div>
+          </div>
+          <div class="bg-white rounded-2xl border border-red-200 shadow-sm p-5">
+            <h2 class="text-lg font-bold text-navy">Delete all other users</h2>
+            <p class="text-xs text-slate-500 mt-1">Keeps admins, warehouse owners and all warehouses. Deletes every other account (clients, in-charges, truck owners, drivers, machine owners, security agencies and guards) with their leases, stock, gate passes, bills, payments and orders. It cannot be undone.</p>
+            <button type="button" id="ucShowBtn" onclick="showUserCleanup()" class="mt-3 px-4 py-2 rounded-lg bg-navy hover:opacity-90 text-white text-xs font-bold">1. Show the list</button>
+            <div id="ucBox" class="hidden mt-4 space-y-4 text-sm"></div>
           </div>
         </section>
 
@@ -2267,6 +2274,7 @@
           <label class="flex items-center gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-amber-200 cursor-pointer"><input type="checkbox" value="owner_pan" class="kyc-flag-cb"> Owner PAN Card</label>
           <label class="flex items-center gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-amber-200 cursor-pointer"><input type="checkbox" value="company_reg" class="kyc-flag-cb"> Company Registration</label>
           <label class="flex items-center gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-amber-200 cursor-pointer"><input type="checkbox" value="company_pan" class="kyc-flag-cb"> Company PAN / VAT</label>
+          <label class="flex items-center gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-amber-200 cursor-pointer"><input type="checkbox" value="phone_number" class="kyc-flag-cb"> Phone number</label>
         </div>
         <input type="text" id="kycResubmissionReason" placeholder="Reason / note to user (e.g. Citizenship back photo is blurry, please re-upload clear scan)..." class="w-full px-3 py-2 rounded-lg border border-amber-300 bg-white text-xs">
         <div class="flex justify-end">
@@ -2624,6 +2632,68 @@
             <td class="py-2 pr-3 font-mono">${escapeHtml(c.changed_at)}</td><td class="pr-3">${escapeHtml(c.owner_name)}</td><td class="pr-3">${escapeHtml(c.label)}${c.vehicle_id ? ' (one vehicle)' : ''}</td>
             <td>${fmt(c.old)} → <b>${fmt(c.new)}</b></td></tr>`).join('');
       } catch (e) { tb.innerHTML = `<tr><td colspan="6" class="py-4 text-red-600">Network error: ${escapeHtml(e.message)}</td></tr>`; }
+    }
+
+    // ---- delete every user except admins and warehouse owners: look, back up, type DELETE
+    let ucCode = null;
+    async function showUserCleanup() {
+      const box = document.getElementById('ucBox'), btn = document.getElementById('ucShowBtn');
+      btn.disabled = true; btn.textContent = 'Looking…'; ucCode = null;
+      try {
+        const r = await fetch('/api/admin/user-cleanup', { headers: getAuthHeaders() });
+        const d = await r.json();
+        box.classList.remove('hidden');
+        if (!r.ok) { box.textContent = d.detail || 'Could not load the list.'; return; }
+        const list = (groups) => groups.map(g => `<details class="rounded-lg border border-slate-200 bg-white px-3 py-2"><summary class="cursor-pointer font-semibold">${escapeHtml(g.label)}: ${g.count}</summary>
+          <ul class="mt-2 max-h-56 overflow-y-auto text-xs text-slate-600 space-y-1">${g.people.map(p => `<li>${escapeHtml(p.name || '-')}${p.company && p.company !== p.name ? ' · ' + escapeHtml(p.company) : ''} · ${escapeHtml(p.email)}${p.test ? ' · <b>test</b>' : ''}${p.warehouses ? ` · ${p.warehouses} warehouse${p.warehouses > 1 ? 's' : ''}` : ''}</li>`).join('')}</ul></details>`).join('');
+        const none = !d.delete_users && !d.records.length;
+        box.innerHTML = `<div class="grid md:grid-cols-2 gap-4">
+            <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-4 space-y-2"><p class="font-bold text-emerald-900">Stays: ${d.keep_users} accounts and ${d.warehouses_kept} warehouses</p>${list(d.keep)}</div>
+            <div class="rounded-xl bg-red-50 border border-red-200 p-4 space-y-2"><p class="font-bold text-red-900">Deleted: ${d.delete_users} accounts</p>${list(d.delete)}
+              <p class="text-xs text-red-900 pt-1">${d.records.map(x => `${escapeHtml(x.label)}: <b>${x.count}</b>`).join(' · ')}${d.other_records ? ` · Other linked records: <b>${d.other_records}</b>` : ''}</p></div>
+          </div>
+          ${none ? '<p class="font-semibold">There is nothing to delete.</p>' : `<div class="space-y-3">
+            <button type="button" id="ucBackupBtn" onclick="backupUserCleanup()" class="px-4 py-2 rounded-lg bg-navy hover:opacity-90 text-white text-xs font-bold">2. Download the backup file</button>
+            <p class="text-xs text-slate-500">Keep this file private: it has names, phone numbers and papers. It is a record only; the system cannot load it back.</p>
+            <label class="block text-xs font-semibold" for="ucConfirm">3. Type DELETE in capital letters</label>
+            <div class="flex flex-wrap gap-2"><input id="ucConfirm" autocomplete="off" oninput="ucReady()" class="px-3 py-2 rounded-lg border border-slate-300 text-sm">
+            <button type="button" id="ucGoBtn" disabled onclick="runUserCleanup()" class="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-40 text-white text-xs font-bold">4. Delete ${d.delete_users} accounts for ever</button></div></div>`}`;
+        box.dataset.code = d.code;
+      } catch (e) { showToast('Network error: ' + e.message, true); }
+      finally { btn.disabled = false; btn.textContent = '1. Show the list again'; }
+    }
+    function ucReady() {
+      document.getElementById('ucGoBtn').disabled = !(ucCode && document.getElementById('ucConfirm').value.trim() === 'DELETE');
+    }
+    async function backupUserCleanup() {
+      const btn = document.getElementById('ucBackupBtn');
+      btn.disabled = true; btn.textContent = 'Preparing…';
+      try {
+        const r = await fetch('/api/admin/user-cleanup/backup', { headers: getAuthHeaders() });
+        const d = await r.json();
+        if (!r.ok) { showToast(d.detail || 'Could not make the backup.', true); return; }
+        if (d.code !== document.getElementById('ucBox').dataset.code) { showToast('The list has changed. Press "Show the list again".', true); return; }
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 1)], { type: 'application/json' }));
+        a.download = `KTM-WDC-deleted-users-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a); a.click(); a.remove();
+        ucCode = d.code; ucReady();
+        showToast('Backup file downloaded.');
+      } catch (e) { showToast('Network error: ' + e.message, true); }
+      finally { btn.disabled = false; btn.textContent = '2. Download the backup file'; }
+    }
+    async function runUserCleanup() {
+      const btn = document.getElementById('ucGoBtn');
+      if (!ucCode || !confirm('Last check: delete these accounts and everything that belongs to them? This cannot be undone.')) return;
+      btn.disabled = true; btn.textContent = 'Deleting…';
+      try {
+        const r = await fetch('/api/admin/user-cleanup', { method: 'POST', headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+          body: JSON.stringify({ confirm: document.getElementById('ucConfirm').value, code: ucCode }) });
+        const d = await r.json();
+        showToast(d.message || d.detail, !r.ok);
+        await showUserCleanup();
+        loadTestDataStatus();
+      } catch (e) { showToast('Network error: ' + e.message + '. Press "Show the list again" to see if it worked.', true); btn.textContent = '4. Delete'; }
     }
 
     async function loadTestDataStatus() {
@@ -4515,6 +4585,7 @@ Locks physical specs and dispatches contract.`)) return;
         const badge = document.getElementById('badgeFinancePending');
         if (badge) badge.textContent = s.pending_verification_count ? s.pending_verification_count : '';
       } catch (err) { showToast(err.message, true); }
+      window.KCommission?.admin(document.getElementById('finCommissionBox'), getAuthHeaders);
       loadFinancePending(); loadFinancePayouts(); loadFinancePartnerPayouts(); loadFinanceRefunds(); loadFinanceLedger();
     }
     async function loadFinancePending() {
@@ -5186,6 +5257,14 @@ Locks physical specs and dispatches contract.`)) return;
         }
         const data = await res.json();
         const p = data.profile;
+
+        // Phone: the one on the KYC form first; the sign-in number too when it is another one.
+        const tel = (n) => `<a class="font-semibold text-sky-700 hover:underline" href="tel:${escapeHtml(n)}">${escapeHtml(n)}</a>`;
+        const bare = (n) => String(n || '').replace(/[^0-9]/g, '').slice(-10);
+        const formPhone = p && p.contact_phone, account = data.phone_number;
+        document.getElementById('kycModalUserPhone').innerHTML = formPhone && bare(formPhone) !== bare(account)
+          ? `Phone: ${tel(formPhone)} <span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold">Sign-in number is different: ${tel(account || '-')}</span>`
+          : `Phone: ${account || formPhone ? tel(formPhone || account) : 'not given'}`;
 
         if (!p) {
           container.innerHTML = `
@@ -6355,6 +6434,7 @@ Locks physical specs and dispatches contract.`)) return;
   <script src="/static/js/kwdc_stock_flow.js?v=20261227a"></script>
   <script src="/static/js/kwdc_layout.js?v=20261228d"></script>
   <script src="/static/js/kwdc_partner.js?v=20261227a"></script>
+  <script src="/static/js/kwdc_commission.js?v=20261228b"></script>
   <script src="/static/js/kwdc_portal_ui.js?v=20261205b"></script>
   <script src="/static/js/kwdc_notify.js?v=20261206a"></script>
   <script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script>

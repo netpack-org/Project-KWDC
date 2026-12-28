@@ -264,6 +264,8 @@ def vehicle_options(db: Session, need_cat: str, weight_kg: float, km: float, loa
     if need < 0:
         raise HTTPException(status_code=400, detail="Pick a vehicle size.")
     busy = _busy_vehicle_ids(db)
+    from backend.services.commission_limit import blocked_ids
+    unpaid = blocked_ids(db, "FLEET")
     cache: dict = {}
     ratings = {}
     for vid, avg, n in (db.query(DispatchOrder.vehicle_id, DispatchOrder.client_rating, DispatchOrder.id)
@@ -281,8 +283,8 @@ def vehicle_options(db: Session, need_cat: str, weight_kg: float, km: float, loa
         if (v.fuel_type or "").upper() == "EV" and v.ev_range_km and km > float(v.ev_range_km):
             continue                                 # beyond one charge: not offered
         owner = v.fleet_partner
-        if not owner or not owner.is_active or owner.kyc_status != KycStatus.VERIFIED:
-            continue
+        if not owner or not owner.is_active or owner.kyc_status != KycStatus.VERIFIED or owner.id in unpaid:
+            continue                                 # not approved, or stopped until the commission is paid
         c = card_for(db, v, cache)
         if not c:
             continue                                 # no price card yet: cannot be booked
@@ -507,10 +509,12 @@ def move_to_next(db: Session, o: DispatchOrder, reason: str = "declined"):
     """The vehicle we asked said no (or did not answer): ask the next one, or let the client pick again."""
     queue = json.loads(o.offer_queue_json or "[]")
     busy = _busy_vehicle_ids(db)
+    from backend.services.commission_limit import blocked_ids
+    unpaid = blocked_ids(db, "FLEET") if queue else set()
     while queue:
         nxt = queue.pop(0)
         v = db.query(Vehicle).filter(Vehicle.id == nxt["vehicle_id"]).first()
-        if v and v.is_verified and v.is_available and v.id not in busy:
+        if v and v.is_verified and v.is_available and v.id not in busy and v.fleet_partner_id not in unpaid:
             o.offer_queue_json = json.dumps(queue)
             _set_offer(o, v.id, float(nxt["price_npr"]), _margin_pct(db))
             db.commit()

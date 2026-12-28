@@ -1668,6 +1668,7 @@ def get_user_kyc_dossier(
         "vehicles": fleet_vehicles,
         "drivers": fleet_drivers,
         "profile": {
+            "contact_phone": profile.contact_phone if profile else None,
             # Property Owner: strictly Citizenship and Bank Account proof
             "citizenship_number": profile.citizenship_number if profile else None,
             "citizenship_front_url": profile.citizenship_front_url if profile else None,
@@ -3043,3 +3044,38 @@ def mark_all_admin_notifications_read(
         n.read_at = now_dt
     db.commit()
     return {"message": f"Marked {len(unread)} admin notifications read.", "marked": len(unread)}
+
+
+# ---------------------------------------------------------------- clean-up before go-live (Super Admin only)
+class UserCleanupRequest(BaseModel):
+    confirm: str
+    code: str
+
+
+@router.get("/user-cleanup")
+def user_cleanup_preview(current_user: User = Depends(require_full_superadmin), db: Session = Depends(get_db)):
+    """Who and what would be deleted (everyone except admins and warehouse owners). Changes nothing."""
+    from backend.services import user_cleanup
+    return user_cleanup.preview(db)
+
+
+@router.get("/user-cleanup/backup")
+def user_cleanup_backup(current_user: User = Depends(require_full_superadmin), db: Session = Depends(get_db)):
+    from backend.services import user_cleanup
+    return user_cleanup.backup(db)
+
+
+@router.post("/user-cleanup")
+def user_cleanup_run(payload: UserCleanupRequest, current_user: User = Depends(require_full_superadmin),
+                     db: Session = Depends(get_db)):
+    from backend.services import user_cleanup
+    if payload.confirm.strip() != "DELETE":
+        raise HTTPException(status_code=400, detail="Type DELETE to confirm.")
+    try:
+        done = user_cleanup.run(db, payload.code)
+    except user_cleanup.ListChanged:
+        raise HTTPException(status_code=409, detail="The list has changed since you looked. Press Show the list again.")
+    except Exception as e:
+        print(f"[USER CLEANUP] failed, nothing deleted: {e}")
+        raise HTTPException(status_code=500, detail="It did not work, and nothing was deleted. Please tell your developer.")
+    return {"message": f"Deleted {done['users']} accounts and {done['records']} records. Admins, warehouse owners and warehouses are kept.", **done}

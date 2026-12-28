@@ -34,7 +34,7 @@ from backend.auth_utils import require_roles, require_user
 from backend.database import get_db
 from backend.models import (
     BookingStatus, CommissionPayment, DispatchOrder, EquipmentJob, FinanceEntry, LeaseBill, OwnerPayout,
-    PartnerPayout, Refund, StockInsurancePolicy, TaxInvoice, User, UserRole, WarehouseRequest,
+    PartnerDepositEntry, PartnerPayout, Refund, StockInsurancePolicy, TaxInvoice, User, UserRole, WarehouseRequest,
 )
 from backend.services import finance_service, notification_emails
 from backend.services.notification_sla_service import create_client_notification, notify_superadmins
@@ -167,6 +167,10 @@ def _pending_items(db: Session) -> list:
                       "detail": f"{n} job(s)", "party": _name(db, cp.partner_id),
                       "amount_npr": round(float(cp.amount_npr or 0), 2), "reference": f"{cp.method}:{cp.reference}",
                       "submitted_at": _d(cp.created_at)})
+    for e in db.query(PartnerDepositEntry).filter(PartnerDepositEntry.status == "SUBMITTED").all():
+        items.append({"kind": "DEPOSIT", "id": e.id, "title": "Deposit in advance", "detail": "Commission will be cut from it",
+                      "party": _name(db, e.partner_id), "amount_npr": e.amount_npr, "reference": f"{e.method}:{e.reference}",
+                      "submitted_at": _d(e.created_at)})
     return items
 
 
@@ -250,6 +254,11 @@ def verify_payment(payload: VerifyRequest, current_user: User = Depends(admin_on
         if c:
             notification_emails.payment_rejected(c, f"Insurance premium {pol.policy_number}", ref, note)
         return {"message": f"Premium for {pol.policy_number} set back to UNPAID."}
+
+    if kind == "DEPOSIT":
+        from backend.services import partner_deposit
+        partner_deposit.verify_topup(db, payload.id, payload.approve, current_user, note)
+        return {"message": f"Deposit {'confirmed and added' if payload.approve else 'rejected'}."}
 
     if kind == "COMMISSION":
         cp = db.query(CommissionPayment).filter(CommissionPayment.id == payload.id).first()
@@ -653,3 +662,102 @@ def invoice_pdf(invoice_id: int, current_user: User = Depends(require_user), db:
         raise HTTPException(status_code=404, detail="Invoice not found.")
     kind = "Provisional-Invoice" if inv.is_provisional else "Tax-Invoice"
     return _pdf(finance_service.tax_invoice_pdf(db, inv), f"KTM-WDC-{kind}-{inv.invoice_number}.pdf")
+
+
+# --------------------------------------------------------------------------- unpaid commission limit
+class CommissionRules(BaseModel):
+    limits: dict[str, float]               # rupees for each vehicle size, and MACHINE
+    grace_days: int
+
+
+class CommissionPartner(BaseModel):
+    limit_npr: Optional[float] = None      # empty = the normal limit
+    extra_days: int = 0                    # may work this many days from today even if over the limit; 0 = no
+
+
+class DepositIn(BaseModel):
+    amount_npr: float
+    payment_ref: str
+    payment_method: str = "BANK_TRANSFER"
+
+
+@router.post("/deposit")
+def add_deposit(payload: DepositIn, current_user: User = Depends(require_user), db: Session = Depends(get_db)):
+    """A truck or machine owner pays a deposit in advance; the commission is cut from it after each finished job."""
+    from backend.services import commission_limit as cl, partner_deposit
+    if current_user.role not in cl.KIND_OF_ROLE:
+        raise HTTPException(status_code=403, detail="Deposits are for truck and machine owners.")
+    partner_deposit.submit_topup(db, current_user, payload.amount_npr, payload.payment_ref, payload.payment_method)
+    return {"message": "Sent. KTM-WDC will check your payment and add it to your deposit."}
+
+
+@router.post("/deposits/{partner_id}/refund")
+def refund_deposit(partner_id: int, payload: DepositIn, current_user: User = Depends(admin_only), db: Session = Depends(get_db)):
+    """Finance has sent unused deposit back to the partner."""
+    from backend.services import partner_deposit
+    u = db.query(User).filter(User.id == partner_id).first()
+    if not u:
+        raise HTTPException(status_code=404, detail="Partner not found.")
+    left = partner_deposit.refund(db, u, payload.amount_npr, payload.payment_ref, payload.payment_method, current_user)
+    return {"message": f"Recorded. Rs. {left:,.0f} is left in the deposit."}
+
+
+@router.get("/commission-limits")
+def commission_limits(current_user: User = Depends(admin_only), db: Session = Depends(get_db)):
+    """Everyone who owes commission or has their own limit, stopped ones first."""
+    from backend.services import commission_limit as cl
+    from backend.routers.freight_rates import SIZE_LABEL
+    cfg = cl.rules(db)
+    from backend.services import partner_deposit
+    with_deposit = db.query(PartnerDepositEntry.partner_id).distinct()
+    special = db.query(User.id, User.role).filter(
+        User.role.in_(list(cl.KIND_OF_ROLE)), (User.commission_limit_npr.isnot(None)) | (User.commission_pass_until.isnot(None))
+        | User.id.in_(with_deposit)).all()
+    deposits = partner_deposit.balances(db, [i for i, _ in special])
+    rows = []
+    for role, kind in cl.KIND_OF_ROLE.items():
+        ids = set(cl.due_items(db, kind)) | {i for i, r in special if r == role}
+        users = {u.id: u for u in db.query(User).filter(User.id.in_(ids)).all()} if ids else {}
+        for pid, s in (cl.statuses(db, kind, list(ids)) if ids else {}).items():
+            u = users.get(pid)
+            if not u or (not s["due_npr"] and not s["own_limit"] and not s["pass_until"] and not deposits.get(pid)):
+                continue
+            s.pop("_oldest_id")
+            rows.append({"partner_id": pid, "name": u.company_name or u.full_name, "phone": u.phone_number,
+                         "kind": "Trucks" if kind == cl.FLEET else "Machines",
+                         "deposit_npr": deposits.get(pid, 0.0), **s})
+    rows.sort(key=lambda r: ({"BLOCKED": 0, "NEAR": 1}.get(r["state"], 2), -r["due_npr"]))
+    return {"limits": [{"key": k, "label": SIZE_LABEL.get(k, "Machine (forklift, crane…)"), "npr": cfg["limits"][k]} for k in cl.DEFAULT_LIMITS],
+            "grace_days": cfg["grace_days"],
+            "deposits_npr": round(sum(deposits.values()), 2), "total_due_npr": round(sum(r["due_npr"] for r in rows), 2), "blocked": sum(1 for r in rows if r["blocked"]), "partners": rows}
+
+
+@router.put("/commission-limits/rules")
+def set_commission_rules(payload: CommissionRules, current_user: User = Depends(admin_only), db: Session = Depends(get_db)):
+    from backend.services.fare_service import get_platform_config
+    from backend.services import commission_limit as cl
+    if (set(payload.limits) != set(cl.DEFAULT_LIMITS) or not all(0 <= v <= 10_000_000 for v in payload.limits.values())
+            or not 0 <= payload.grace_days <= 365):
+        raise HTTPException(status_code=400, detail="Enter an amount of 0 or more, and 0 to 365 days.")
+    cfg = get_platform_config(db)
+    cfg.commission_limits_json = json.dumps({k: round(v, 2) for k, v in payload.limits.items()})
+    cfg.commission_grace_days = payload.grace_days
+    db.commit()
+    return {"message": "Saved for everyone."}
+
+
+@router.put("/commission-limits/partners/{partner_id}")
+def set_partner_commission_limit(partner_id: int, payload: CommissionPartner, current_user: User = Depends(admin_only),
+                                 db: Session = Depends(get_db)):
+    from datetime import datetime, timedelta
+    from backend.services import commission_limit as cl
+    u = db.query(User).filter(User.id == partner_id).first()
+    if not u or u.role not in cl.KIND_OF_ROLE:
+        raise HTTPException(status_code=404, detail="Truck or machine owner not found.")
+    if (payload.limit_npr is not None and not 0 <= payload.limit_npr <= 10_000_000) or not 0 <= payload.extra_days <= 90:
+        raise HTTPException(status_code=400, detail="Enter an amount of 0 or more, and 0 to 90 extra days.")
+    u.commission_limit_npr = payload.limit_npr
+    u.commission_pass_until = datetime.utcnow() + timedelta(days=payload.extra_days) if payload.extra_days else None
+    db.commit()
+    s = cl.status_for(db, cl.KIND_OF_ROLE[u.role], u.id)
+    return {"message": f"Saved for {u.company_name or u.full_name}.", "status": s}

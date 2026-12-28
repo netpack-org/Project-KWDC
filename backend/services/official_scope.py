@@ -50,6 +50,8 @@ _WRITES = {
         ("POST", rf"/api/admin/bookings/{_P}/(verify-payment|push-lien-reminder)"),
         ("POST", rf"/api/admin/payouts/{_P}/disburse"),
         ("POST", r"/api/admin/lien-sweep"),
+        ("POST", rf"/api/finance/deposits/{_P}/refund"),
+        ("PUT", rf"/api/finance/commission-limits/partners/{_P}"),   # the general limit stays with the Super Admin
         ("POST", rf"/api/admin/auctions/{_P}/update"),          # a final SOLD needs the Super Admin (checked in the route)
         ("POST", r"/api/insurance/admin/.*"),
         ("POST", rf"/api/admin/stock-problems/{_P}/decide"),
@@ -70,6 +72,7 @@ _COMMON_WRITES = [
 _SUPER_ONLY_READS = [
     r"/api/admin/officials(/.*)?",
     r"/api/admin/test-data(/.*)?",
+    r"/api/admin/user-cleanup(/.*)?",
     r"/api/admin/go-live-readiness(/.*)?",
 ]
 

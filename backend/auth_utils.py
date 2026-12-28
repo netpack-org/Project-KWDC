@@ -89,8 +89,11 @@ def get_current_user(
 
     # C. Resilient Self-Healing Reconstitution for Serverless Deployments
     # If the database was restarted or is an ephemeral container, reconstitute the verified user.
+    # Only on a throw-away SQLite database. On the real one a missing user was deleted, and must not come back
+    # because their phone is still signed in.
     # Never for an admin token: a removed official's old token must not come back as a full Super Admin.
-    if not user and (email or sub) and payload.get("role") != UserRole.SUPERADMIN.value:
+    from backend.database import is_sqlite
+    if not user and is_sqlite and (email or sub) and payload.get("role") != UserRole.SUPERADMIN.value:
         try:
             import random
             from backend.models import KycStatus

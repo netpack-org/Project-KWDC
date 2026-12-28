@@ -603,6 +603,8 @@ def confirm_service_payment(db: Session, kind: str, item, *, method: str, refere
                  related_type=kind, related_id=item.id, invoice_number=inv.invoice_number,
                  recorded_by_id=getattr(verified_by, "id", None))
     # KTM-WDC now holds the money: its commission is settled, and the partner's share becomes a payout.
+    from backend.services import partner_deposit
+    partner_deposit.give_back_commission(db, "FLEET" if kind == "FREIGHT" else "EQUIPMENT", item.id)
     if kind == "FREIGHT":
         partner_id = item.fleet_partner_id
         fee = round(float(item.kwdc_margin_amount or 0), 2)

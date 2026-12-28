@@ -8,6 +8,7 @@ Supports:
 5. Live GPS Telemetry Broadcast
 """
 from fastapi import APIRouter, Depends, HTTPException, status, Request
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from datetime import datetime, timezone, timedelta
 from typing import List, Optional
@@ -38,6 +39,7 @@ from backend.auth_utils import (
 from backend.services.vat_service import generate_ird_tax_invoice
 from backend.services.fare_service import calculate_freight_benchmark, get_platform_config
 from backend.services.maps_service import calculate_road_distance, geocode_address
+from backend.services import commission_limit
 from backend.services import gate_pass_sync  # noqa: F401  (copies carrier onto linked gate passes)
 
 router = APIRouter(prefix="/api/fleet", tags=["Fleet Partner & Logistics"])
@@ -217,7 +219,8 @@ def get_my_fleet(
                 "assigned_vehicle_id": d.assigned_vehicle_id
             }
             for d in drivers
-        ]
+        ],
+        "commission_limit": commission_limit.status_for(db, "FLEET", current_user.id),
     }
 
 @router.post("/drivers")
@@ -457,6 +460,13 @@ def update_telemetry(
     return {"status": "ok", "timestamp": now.isoformat()}
 
 
+def _seen_only(o: DispatchOrder, stop) -> dict:
+    """An open ride as a partner with unpaid commission sees it: no accepting, and no phone numbers to call."""
+    hide = commission_limit.hide_numbers
+    return {"accept_stopped": True, "cargo_description": hide(o.cargo_description), "pickup_address": hide(o.pickup_address),
+            "delivery_address": hide(stop.destination_address) if stop else "Destination"}
+
+
 @router.get("/dispatch-orders")
 def get_dispatch_orders(
     current_user: User = Depends(require_fleet_partner),
@@ -481,6 +491,7 @@ def get_dispatch_orders(
         (DispatchOrder.status == FreightStatus.REQUESTED)
     ).order_by(DispatchOrder.id.desc()).all()
 
+    stopped = bool((commission_limit.status_for(db, "FLEET", current_user.id) or {}).get("blocked"))
     results = []
     for o in orders:
         if (o.pricing_mode == "RATE_CARD" and o.status == FreightStatus.REQUESTED
@@ -533,6 +544,7 @@ def get_dispatch_orders(
             "net_cargo_kg": getattr(o, 'cargo_weight_kg', 4500.0) or 4500.0,
             **fr.offer_fields(o),
             "offered_to_me": fr.is_offered_to(o, my_vids),
+            **(_seen_only(o, stop) if stopped and o.status == FreightStatus.REQUESTED else {}),
             "offered_vehicle_plate": next((v.license_plate for v in [db.query(Vehicle).filter(Vehicle.id == o.offered_vehicle_id).first()] if v), None) if o.offered_vehicle_id else None,
         })
     return results
@@ -574,6 +586,7 @@ def accept_dispatch_order(
             status_code=400,
             detail=f"This dispatch job is already in '{order.status.value}' status and cannot be claimed again."
         )
+    commission_limit.require_can_work(db, "FLEET", current_user.id)
 
     from backend.routers import freight_rates as fr
     rate_card = order.pricing_mode == "RATE_CARD"
@@ -641,6 +654,7 @@ def submit_counter_offer(
             status_code=400,
             detail=f"This job is already in '{order.status.value}' status and is not accepting counter-offers."
         )
+    commission_limit.require_can_work(db, "FLEET", current_user.id)
 
     # Auto-resolve vehicle and driver if not provided (e.g. Owner-Driver)
     veh_id = payload.vehicle_id
@@ -781,6 +795,8 @@ def accept_counter_offer(
             status_code=400,
             detail=f"This order is already in '{order.status.value}' state and cannot accept further offers."
         )
+    if (commission_limit.status_for(db, "FLEET", offer.fleet_partner_id) or {}).get("blocked"):
+        raise HTTPException(status_code=409, detail="This truck cannot take new trips right now. Please choose another offer.")
 
     cfg = get_platform_config(db)
     margin_pct = float(cfg.platform_margin_percent or 10.0)
@@ -839,12 +855,20 @@ def update_dispatch_status(
     order = db.query(DispatchOrder).filter(DispatchOrder.id == order_id).first()
     if not order:
         return {"message": f"Status updated to {status_str}.", "status": status_str}
+    if order.fleet_partner_id != current_user.id and current_user.role != UserRole.SUPERADMIN:
+        raise HTTPException(status_code=403, detail="This is not your trip.")
+    if order.status in (FreightStatus.DELIVERED, FreightStatus.CANCELLED) and status_str.strip().upper() != order.status.value:
+        raise HTTPException(status_code=409, detail="This trip is already finished.")
 
     try:
         status_key = status_str.strip().upper()
         new_status = FreightStatus[status_key] if status_key in FreightStatus.__members__ else FreightStatus(status_key)
         order.status = new_status
+        if new_status == FreightStatus.DELIVERED and not order.delivered_at:
+            order.delivered_at = datetime.now(timezone.utc)
         db.commit()
+        if new_status == FreightStatus.DELIVERED:
+            commission_limit.after_work(db, "FLEET", order.fleet_partner_id)
         return {"message": f"Dispatch order updated to {new_status.value}.", "status": new_status.value}
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid status value.")
@@ -873,6 +897,8 @@ def assign_order_vehicle_and_driver(
 
     if order.fleet_partner_id != current_user.id and current_user.role != UserRole.SUPERADMIN:
         raise HTTPException(status_code=403, detail="Unauthorized to manage this order.")
+    if order.status in (FreightStatus.DELIVERED, FreightStatus.CANCELLED):
+        raise HTTPException(status_code=409, detail="This trip is already finished.")
 
     veh = db.query(Vehicle).filter(Vehicle.id == vehicle_id).first()
     drv = db.query(Driver).filter(Driver.id == driver_id).first()
@@ -1150,7 +1176,8 @@ def driver_earnings(current_driver: Driver = Depends(require_driver), db: Sessio
     independent = _is_self_driver(current_driver)
     orders = db.query(DispatchOrder).filter(DispatchOrder.driver_id == current_driver.id).order_by(DispatchOrder.id.desc()).limit(200).all()
     pending = set(finance_service.pending_commission_item_ids(db, "FLEET", current_driver.fleet_partner_id)) if independent else set()
-    trips, total, net_total, owed = [], 0.0, 0.0, 0.0
+    trips, total, net_total = [], 0.0, 0.0
+    limit = commission_limit.status_for(db, "FLEET", current_driver.fleet_partner_id) if independent else None
     for o in orders:
         st = o.status.value if hasattr(o.status, "value") else str(o.status)
         if st not in ("DELIVERED",):
@@ -1161,8 +1188,6 @@ def driver_earnings(current_driver: Driver = Depends(require_driver), db: Sessio
         settled = bool(getattr(o, "commission_settled", False))
         total += fare
         net_total += fare - fee
-        if independent and pay != "PAID" and not settled and o.id not in pending:
-            owed += fee
         trips.append({
             "id": o.id, "order_number": f"FRT-2083-{o.id:04d}",
             "date": o.delivered_at.strftime("%Y-%m-%d") if getattr(o, "delivered_at", None) else "",
@@ -1174,7 +1199,8 @@ def driver_earnings(current_driver: Driver = Depends(require_driver), db: Sessio
     return {
         "is_independent": independent, "trips_count": len(trips), "total_fares_npr": round(total, 2),
         "you_keep_npr": round(net_total, 2) if independent else None,
-        "commission_due_npr": round(owed, 2) if independent else None, "trips": trips,
+        "commission_due_npr": limit["to_pay_npr"] if limit else (0.0 if independent else None),
+        "commission_limit": limit, "trips": trips,
     }
 
 
@@ -1194,6 +1220,22 @@ def driver_settle_commission(
         raise HTTPException(status_code=403, detail="Your fleet company pays the commission.")
     return settle_kwdc_commission_dues(order_id=None, payment_ref=payload.payment_ref,
                                        payment_method=payload.payment_method, current_user=current_driver.fleet_partner, db=db)
+
+
+class DepositRequest(BaseModel):
+    amount_npr: float
+    payment_ref: str
+    payment_method: str = "BANK_TRANSFER"
+
+
+@router.post("/driver/deposit")
+def driver_add_deposit(payload: DepositRequest, current_driver: Driver = Depends(require_driver), db: Session = Depends(get_db)):
+    """An owner-driver pays a deposit in advance; the commission is cut from it after each trip."""
+    from backend.services import partner_deposit
+    if not _drives_own_vehicle(current_driver):
+        raise HTTPException(status_code=403, detail="Your fleet company pays the commission.")
+    partner_deposit.submit_topup(db, current_driver.fleet_partner, payload.amount_npr, payload.payment_ref, payload.payment_method)
+    return {"message": "Sent. KTM-WDC will check your payment and add it to your deposit."}
 
 
 @router.post("/driver/profile-photo")
@@ -1469,6 +1511,12 @@ def get_driver_available_jobs(
         "manager_phone": None if own or not boss else boss.phone_number,
         "not_bookable": _why_not_bookable(db, my_vids),
     }
+    fee = commission_limit.status_for(db, "FLEET", current_driver.fleet_partner_id)
+    stopped = bool(fee and fee["blocked"])
+    if own:
+        facts["commission_limit"] = fee
+    elif fee and fee["blocked"]:             # a company driver is told to call the manager, not the amounts
+        facts["not_bookable"] = "COMPANY_FEE_DUE"
 
     if driver_mode != "INDEPENDENT_OWNER":
         # Company drivers have no job market, but they do see a booking a client made for their own truck.
@@ -1479,7 +1527,7 @@ def get_driver_available_jobs(
         return {
             **facts,
             "can_bid": False,
-            "jobs": [_serialize_open_job(db, o, current_driver, veh, True) for o in waiting if fr.is_offered_to(o, my_vids)],
+            "jobs": [_serialize_open_job(db, o, current_driver, veh, True, stopped) for o in waiting if fr.is_offered_to(o, my_vids)],
             "message": "Logistics-associated driver mode: your Fleet Manager assigns trips to your cab."
         }
 
@@ -1520,7 +1568,7 @@ def get_driver_available_jobs(
         if not offered and not _vehicle_fits(veh, o):
             continue
         shown.add(o.id)
-        jobs.append(_serialize_open_job(db, o, current_driver, veh, offered))
+        jobs.append(_serialize_open_job(db, o, current_driver, veh, offered, stopped))
 
     jobs.sort(key=lambda j: (not j["offered_to_me"], not j["exact_vehicle"], -j["id"]))
     return {
@@ -1575,7 +1623,7 @@ def _why_not_bookable(db: Session, vehicle_ids) -> Optional[str]:
     return why
 
 
-def _serialize_open_job(db: Session, o: DispatchOrder, current_driver: Driver, veh, offered: bool) -> dict:
+def _serialize_open_job(db: Session, o: DispatchOrder, current_driver: Driver, veh, offered: bool, stopped: bool = False) -> dict:
     from backend.routers import freight_rates as fr
     stop = o.stops[0] if o.stops else None
     agreed_fare = round(float(o.base_freight_tariff or o.client_offered_fare_npr or o.total_fare_npr or 0.0), 2)
@@ -1608,6 +1656,7 @@ def _serialize_open_job(db: Session, o: DispatchOrder, current_driver: Driver, v
         } if my_offer else None,
         **fr.offer_fields(o),
         "offered_to_me": offered,
+        **(_seen_only(o, stop) if stopped else {}),
     }
 
 
@@ -1683,6 +1732,7 @@ def independent_driver_accept_job(
             raise HTTPException(status_code=403, detail="This booking is for another vehicle, or its 10 minutes are over.")
     elif not _vehicle_fits(current_driver.assigned_vehicle, order):
         raise HTTPException(status_code=400, detail="Your vehicle does not fit this job (wrong vehicle type or too heavy).")
+    commission_limit.require_can_work(db, "FLEET", current_driver.fleet_partner_id, not _drives_own_vehicle(current_driver))
 
     order.fleet_partner_id = current_driver.fleet_partner_id
     order.driver_id = current_driver.id
@@ -1723,6 +1773,7 @@ def independent_driver_counter_offer(
         raise HTTPException(status_code=400, detail=NO_BARGAIN)
     if order.status != FreightStatus.REQUESTED:
         raise HTTPException(status_code=400, detail=f"Order is {order.status.value} and no longer open.")
+    commission_limit.require_can_work(db, "FLEET", current_driver.fleet_partner_id)
 
     existing = db.query(FreightCounterOffer).filter(
         FreightCounterOffer.order_id == order_id,
@@ -1915,6 +1966,7 @@ def complete_driver_trip(
         s.is_completed = True
 
     db.commit()
+    commission_limit.after_work(db, "FLEET", order.fleet_partner_id)
     return {
         "message": f"Dispatch order FRT-2083-{order.id:04d} successfully marked DELIVERED! e-POD registered.",
         "status": "delivered",
@@ -1959,11 +2011,15 @@ def get_fleet_earnings(
     total_gross = round(sum(float(o.base_freight_tariff or o.total_fare_npr or 0.0) for o in orders), 2)
     total_commission = round(sum(float(o.kwdc_margin_amount or 0.0) for o in orders), 2)
     commission_settled_amt = round(sum(float(o.kwdc_margin_amount or 0.0) for o in orders if getattr(o, "commission_settled", False)), 2)
-    commission_due_amt = round(max(0.0, total_commission - commission_settled_amt), 2)
+    limit = commission_limit.status_for(db, "FLEET", current_user.id)
+    commission_due_amt = limit["due_npr"]      # delivered trips only, not the ones on the road or cancelled
     net_retained = round(max(0.0, total_gross - total_commission), 2)
     completed_trips = sum(1 for o in orders if o.status == FreightStatus.DELIVERED)
 
+    from backend.models import PartnerPayout
     from backend.services.finance_service import pending_commission_item_ids
+    paid_out = db.query(func.sum(PartnerPayout.amount_npr)).filter(
+        PartnerPayout.partner_id == current_user.id, PartnerPayout.partner_type == "FLEET", PartnerPayout.status == "PAID").scalar()
     verifying = pending_commission_item_ids(db, "FLEET", current_user.id)
     settlements = []
     for o in orders:
@@ -1989,10 +2045,11 @@ def get_fleet_earnings(
         "kwdc_platform_fee_npr": total_commission,
         "commission_due_to_kwdc_npr": commission_due_amt,
         "commission_settled_npr": commission_settled_amt,
+        "commission_limit": limit,
         "net_fleet_earnings_npr": net_retained,
         "completed_trips_count": completed_trips,
         "pending_settlement_npr": commission_due_amt,
-        "disbursed_payout_npr": net_retained,
+        "disbursed_payout_npr": round(float(paid_out or 0), 2),
         "settlements": settlements
     }
 
@@ -2016,8 +2073,8 @@ def settle_kwdc_commission_dues(
     q = db.query(DispatchOrder).filter(DispatchOrder.fleet_partner_id == current_user.id)
     if order_id:
         q = q.filter(DispatchOrder.id == order_id)
-    targets = [o for o in q.all() if not getattr(o, "commission_settled", False)
-               and float(o.kwdc_margin_amount or 0) > 0 and o.id not in pending]
+    due = {i["id"] for i in commission_limit.due_items(db, "FLEET", [current_user.id]).get(current_user.id, [])} - pending
+    targets = [o for o in q.all() if o.id in due]
     if not targets:
         raise HTTPException(status_code=404, detail="No unpaid commission found (it may already be waiting for verification).")
     amount = round(sum(float(o.kwdc_margin_amount or 0) for o in targets), 2)

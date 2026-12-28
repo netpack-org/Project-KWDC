@@ -9,6 +9,7 @@ import {
   Badge, Banner, Button, C, Card, Field, FormModal, H2, LoadState, Muted, P, Row, Screen, Tabs, confirm, money, tr, useLoad,
 } from '../../ui/kit';
 import { PhotoField } from '../../ui/photo';
+import { CommissionCard } from '../../ui/commission';
 import { SignatureField } from '../../ui/signature';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { showNewJob } from '../../notify';
@@ -48,6 +49,7 @@ function useBookings() {
 }
 
 const NOT_BOOKABLE = {
+  COMPANY_FEE_DUE: ['', 'New trips are stopped until your company pays the KTM-WDC commission. Please tell your manager.'],
   NO_VEHICLE: ['You are not linked to a vehicle, so bookings cannot reach you. Ask KTM-WDC support to link one.', 'Your manager has not put you on a vehicle yet, so bookings cannot reach you.'],
   NOT_APPROVED: ['KTM-WDC has not approved your vehicle yet. Clients can pick it after that.', 'KTM-WDC has not approved your vehicle yet. Clients can pick it after that.'],
   SWITCHED_OFF: ['Your vehicle is switched off, so clients cannot pick it.', 'Your vehicle is switched off, so clients cannot pick it.'],
@@ -88,7 +90,9 @@ function JobCard({ j, d, act, onCounter }) {
       {j.offered_to_me ? (
         <Banner kind="warn">{own ? `The client picked your vehicle at your price. Accept within ${mins} min.` : mayAnswer ? `The client picked your vehicle. You or your manager can accept within ${mins} min.` : `The client picked your vehicle. Your manager must accept within ${mins} min.`}</Banner>
       ) : null}
-      {!mayAnswer ? (
+      {j.accept_stopped ? (
+        <Banner kind="warn">{d.commission_limit ? 'Pay the commission to accept rides.' : 'Your company must pay the commission before rides can be accepted.'}</Banner>
+      ) : !mayAnswer ? (
         d.manager_phone ? <Button small title="Call my manager" onPress={() => Linking.openURL(`tel:${d.manager_phone}`)} /> : null
       ) : j.my_counter_offer ? <Banner kind="info">Your offer is waiting for the client.</Banner> : (
         <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -228,6 +232,7 @@ function TripTab({ jobs }) {
     return (
       <Screen onRefresh={refresh} refreshing={q.loading}>
         {booked}
+        <CommissionCard c={d.commission_limit} who="driver" onPaid={jobs.q.reload} quiet />
         <NotBookable d={d} />
         <DriverScores refreshKey={scoreKey} />
         <LoadState q={q} />
@@ -393,7 +398,6 @@ function JobsTab({ jobs: { q } }) {
 /* D1: trip history and earnings. Independent drivers also see the KTM-WDC fee they owe for cash trips. */
 function EarningsTab() {
   const q = useLoad(() => get('/api/fleet/driver/earnings'));
-  const [settle, setSettle] = useState(false);
   const d = q.data || {};
   const trips = d.trips || [];
   return (
@@ -403,11 +407,8 @@ function EarningsTab() {
         <Row label="Trips delivered" value={d.trips_count || 0} />
         <Row label="Total fares" value={money(d.total_fares_npr)} />
         {d.is_independent ? <Row label="You keep" value={money(d.you_keep_npr)} strong /> : null}
-        {d.is_independent ? <Row label="KTM-WDC fee due" value={money(d.commission_due_npr)} /> : null}
       </Card>
-      {d.is_independent && Number(d.commission_due_npr) > 0 ? (
-        <Button kind="amber" title="I have paid the KTM-WDC fee" onPress={() => setSettle(true)} style={{ marginBottom: 12 }} />
-      ) : null}
+      <CommissionCard c={d.commission_limit} who="driver" onPaid={q.reload} />
       {!d.is_independent && !q.loading ? <Muted style={{ marginBottom: 8 }}>Your fleet company pays you and settles fees with KTM-WDC.</Muted> : null}
       {trips.map((tr) => (
         <Card key={tr.id}>
@@ -422,21 +423,6 @@ function EarningsTab() {
         </Card>
       ))}
       {!trips.length && !q.loading ? <Muted>No delivered trips yet.</Muted> : null}
-      <FormModal
-        visible={settle}
-        title="KTM-WDC fee paid"
-        note={`Amount due: ${money(d.commission_due_npr)}. Pay to the KTM-WDC bank account, then type the bank / eSewa / Khalti reference. KTM-WDC checks it.`}
-        fields={[{ key: 'ref', label: 'Payment reference', autoCapitalize: 'characters' }]}
-        submitLabel="Send"
-        onClose={() => setSettle(false)}
-        onSubmit={async (v) => {
-          if (String(v.ref || '').trim().length < 4) throw new Error('Enter the payment reference.');
-          const r = await post('/api/fleet/driver/commission/settle', { payment_ref: v.ref.trim(), payment_method: 'BANK_TRANSFER' });
-          Alert.alert('Sent', r.message || 'KTM-WDC will check it.');
-          setSettle(false);
-          q.reload();
-        }}
-      />
     </Screen>
   );
 }

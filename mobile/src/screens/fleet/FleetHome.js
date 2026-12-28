@@ -7,6 +7,7 @@ import {
   Badge, Banner, Button, Card, Choice, Field, FormModal, H2, LoadState, Muted, P, Row, Screen, Tabs, confirm, money, useLoad,
 } from '../../ui/kit';
 import { PhotoField } from '../../ui/photo';
+import { CommissionCard } from '../../ui/commission';
 
 const VEHICLES = [
   { value: 'TWO_WHEELER', label: 'Bike' }, { value: 'THREE_WHEELER', label: 'Tempo' }, { value: 'MINI_TRUCK', label: 'Mini truck' },
@@ -119,6 +120,7 @@ function JobsTab({ fleet }) {
 
   return (
     <Screen onRefresh={() => { q.reload(); fleet.reload(); }} refreshing={q.loading}>
+      <CommissionCard c={fleet.data && fleet.data.commission_limit} who="fleet" onPaid={fleet.reload} quiet />
       <LoadState q={q} empty={!list.length} emptyText="No freight jobs right now. Pull down to refresh." />
       {forMe.length ? <H2>Booked for your vehicles</H2> : null}
       {forMe.map((o) => (
@@ -133,8 +135,9 @@ function JobsTab({ fleet }) {
           <Row label="Distance" value={o.total_distance_km ? `${o.total_distance_km} km` : '-'} />
           <Row label="Your price" value={money(o.agreed_fare_npr)} strong />
           <Row label="You keep" value={money(o.net_fleet_earnings_npr)} />
+          {o.accept_stopped ? <Banner kind="warn">Pay the commission to accept rides.</Banner> : null}
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Button small kind="green" title="Accept" onPress={() => start(o, 'accept')} style={{ flex: 1 }} />
+            {o.accept_stopped ? null : <Button small kind="green" title="Accept" onPress={() => start(o, 'accept')} style={{ flex: 1 }} />}
             <Button small kind="light" title="Decline" onPress={() => decline(o)} style={{ flex: 1 }} />
           </View>
         </Card>
@@ -165,7 +168,7 @@ function JobsTab({ fleet }) {
           <Row label="Goods" value={`${o.cargo_description || '-'} ${o.cargo_weight_kg ? `(${o.cargo_weight_kg} kg)` : ''}`} />
           <Row label="Distance" value={o.total_distance_km ? `${o.total_distance_km} km` : '-'} />
           <Row label="Client offers" value={money(o.client_offered_fare_npr || o.benchmark_fare_npr)} strong />
-          {o.my_counter_offer ? <Banner kind="info">Your offer: {money(o.my_counter_offer.offered_fare_npr || o.offered_fare_npr)} — waiting for client</Banner> : (
+          {o.accept_stopped ? <Banner kind="warn">Pay the commission to accept rides.</Banner> : o.my_counter_offer ? <Banner kind="info">Your offer: {money(o.my_counter_offer.offered_fare_npr || o.offered_fare_npr)} — waiting for client</Banner> : (
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <Button small kind="green" title="Accept" onPress={() => start(o, 'accept')} style={{ flex: 1 }} />
               {o.can_counter_offer !== false && <Button small kind="light" title="Offer other fare" onPress={() => start(o, 'counter')} style={{ flex: 1 }} />}
@@ -242,9 +245,9 @@ function EarningsTab() {
         <Row label="Completed trips" value={d.completed_trips_count} />
         <Row label="Total fares" value={money(d.total_gross_npr)} />
         <Row label="Your earnings" value={money(d.net_fleet_earnings_npr)} strong />
-        <Row label="Commission owed to KTM-WDC" value={money(d.commission_due_to_kwdc_npr || d.pending_settlement_npr)} />
         <Row label="Paid out to you by KTM-WDC" value={money(d.disbursed_payout_npr)} />
       </Card>
+      <CommissionCard c={d.commission_limit} who="fleet" onPaid={q.reload} />
       <Muted style={{ marginBottom: 8 }}>For cash (COD) trips you owe KTM-WDC its commission. Pay by bank and enter the reference on each trip.</Muted>
       {trips.map((tr) => (
         <Card key={tr.id}>
