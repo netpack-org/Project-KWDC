@@ -16,7 +16,7 @@ from pydantic import BaseModel
 import json
 import jwt
 from jwt.exceptions import PyJWTError
-import random
+import secrets
 
 from backend.config import settings
 from backend.database import get_db
@@ -307,7 +307,7 @@ def get_operator_profile(
         "operator_type": op_type,
         "needs_onboarding": bool(needs_onboarding),
         "needs_driver_kyc": (op_type == "INDEPENDENT_OWNER" and self_driver is None),
-        "driver_pin": self_driver.login_pin if self_driver else None,
+        "driver_pin": None,        # hashed: it can be changed, never read
         "is_configured": not bool(needs_onboarding),
         "vehicles_count": vehicles_count,
         "drivers_count": drivers_count
@@ -345,7 +345,7 @@ def update_operator_type(
         "operator_type": payload.operator_type,
         "needs_onboarding": False,
         "needs_driver_kyc": needs_driver_kyc,
-        "driver_pin": existing_driver.login_pin if existing_driver else None
+        "driver_pin": None
     }
 
 @router.get("/my-fleet")
@@ -395,7 +395,7 @@ def get_my_fleet(
                 "emergency_contact_name": getattr(d, 'emergency_contact_name', None),
                 "emergency_contact_phone": getattr(d, 'emergency_contact_phone', None),
                 "is_standby": bool(getattr(d, 'is_standby', False)),
-                "login_pin": getattr(d, 'login_pin', '1234') or '1234',
+                "has_pin": bool(d.login_pin and d.login_pin != "1234"),
                 "kyc_status": d.kyc_status.value if hasattr(d.kyc_status, 'value') else str(d.kyc_status),
                 "assigned_vehicle_id": d.assigned_vehicle_id
             }
@@ -414,9 +414,8 @@ def register_driver(
     if not lic_num:
         raise HTTPException(status_code=400, detail="Driving License number is mandatory for driver KYC.")
 
-    pin_val = payload.login_pin.strip() if payload.login_pin else "1234"
-    if not pin_val.isdigit() or not (4 <= len(pin_val) <= 6):
-        raise HTTPException(status_code=400, detail="Driver access PIN must be 4 to 6 digits.")
+    from backend.auth_utils import validate_login_pin
+    pin_val = validate_login_pin(payload.login_pin)
 
     doc_type = (payload.id_document_type or "CITIZENSHIP").strip().upper()
     if doc_type not in ("CITIZENSHIP", "NID"):
@@ -565,12 +564,12 @@ def register_driver(
         db.commit()
 
     return {
-        "message": f"Driver '{driver.full_name}' KYC saved and PIN {driver.login_pin} activated.",
+        "message": f"Driver '{driver.full_name}' KYC saved and PIN {pin_val} activated.",
         "driver_id": driver.id,
         "full_name": driver.full_name,
         "phone_number": driver.phone_number,
-        "login_pin": driver.login_pin,
-        "driver_pin": driver.login_pin,
+        "login_pin": pin_val,
+        "driver_pin": pin_val,
         "driver_app_url": "/driver",
         "license_category": driver.license_category,
         "id_document_type": driver.id_document_type,
@@ -592,12 +591,14 @@ def reset_driver_pin(
     if driver.fleet_partner_id != current_user.id and current_user.role != UserRole.SUPERADMIN:
         raise HTTPException(status_code=403, detail="Unauthorized to modify this driver's credentials.")
 
-    driver.login_pin = payload.new_pin.strip()
+    from backend.auth_utils import validate_login_pin
+    pin = validate_login_pin(payload.new_pin)
+    driver.login_pin = pin
     db.commit()
     return {
-        "message": f"Access PIN for driver '{driver.full_name}' successfully updated to {driver.login_pin}.",
+        "message": f"Access PIN for driver '{driver.full_name}' successfully updated to {pin}.",
         "driver_id": driver.id,
-        "login_pin": driver.login_pin
+        "login_pin": pin
     }
 
 @router.post("/telemetry/ping")
@@ -816,7 +817,7 @@ def accept_dispatch_order(
 
     # Generate Delivery OTP if missing
     if not getattr(order, 'delivery_otp', None):
-        order.delivery_otp = f"{random.randint(1000, 9999)}"
+        order.delivery_otp = f"{1000 + secrets.randbelow(9000)}"
 
     _tell_driver_new_trip(db, order)
     db.commit()
@@ -938,7 +939,7 @@ def accept_counter_offer(
 
     # Generate Delivery OTP if missing
     if not getattr(order, 'delivery_otp', None):
-        order.delivery_otp = f"{random.randint(1000, 9999)}"
+        order.delivery_otp = f"{1000 + secrets.randbelow(9000)}"
 
     # Mark accepted offer and reject others
     offer.status = "ACCEPTED"
@@ -1123,7 +1124,23 @@ def require_driver(
     driver = db.query(Driver).filter(Driver.id == driver_id).first()
     if not driver or not driver.is_active:
         raise HTTPException(status_code=403, detail="Driver account inactive or not found.")
+    from backend.auth_utils import still_signed_in
+    if not still_signed_in(driver, payload):
+        raise HTTPException(status_code=401, detail="Your PIN was changed. Please sign in with the new PIN.")
     return driver
+
+
+def _my_trip(db: Session, driver: Driver, order_id: int) -> DispatchOrder:
+    """A driver may only touch a trip that is given to them, or to the vehicle they drive (the same trips they see)."""
+    mine = DispatchOrder.driver_id == driver.id
+    if driver.assigned_vehicle_id:
+        mine = mine | (DispatchOrder.vehicle_id == driver.assigned_vehicle_id)
+    order = db.query(DispatchOrder).filter(DispatchOrder.id == order_id, mine).first()
+    if not order:
+        raise HTTPException(status_code=404, detail="This trip is not yours. Pull down to refresh your trips.")
+    if order.status == FreightStatus.CANCELLED:
+        raise HTTPException(status_code=400, detail="This trip was cancelled.")
+    return order
 
 
 class PersonPhotoRequest(BaseModel):
@@ -1191,7 +1208,7 @@ def independent_driver_signup(payload: IndependentSignupRequest, db: Session = D
     if db.query(User).filter(User.phone_number == phone).first() or any(d.is_active for d in find_records_by_phone(db, Driver, phone)):
         raise HTTPException(status_code=400, detail="This mobile number is already registered. Sign in instead.")
 
-    otp = f"{random.randint(100000, 999999)}"
+    otp = f"{100000 + secrets.randbelow(900000)}"
     user = User(
         email=email, phone_number=phone, full_name=name, company_name=name, operating_location="Kathmandu Valley",
         hashed_password=get_password_hash(secrets.token_urlsafe(24)), role=UserRole.FLEET_PARTNER,
@@ -1236,7 +1253,7 @@ def independent_resend_code(payload: PhoneOnlyRequest, db: Session = Depends(get
     user = next((u for u in find_records_by_phone(db, User, payload.phone_number) if u.fleet_operator_type == "INDEPENDENT_OWNER"), None)
     if not user or user.is_verified or user.fleet_operator_type != "INDEPENDENT_OWNER":
         raise HTTPException(status_code=404, detail="No unfinished sign-up for this number.")
-    user.otp_code = f"{random.randint(100000, 999999)}"
+    user.otp_code = f"{100000 + secrets.randbelow(900000)}"
     user.otp_expires_at = datetime.now(timezone.utc) + timedelta(minutes=15)
     db.commit()
     send_otp_email(to_email=user.email, to_name=user.full_name, otp_code=user.otp_code)
@@ -1280,7 +1297,8 @@ def independent_delete_account(
         raise HTTPException(status_code=403, detail="Your fleet company manages your account. Ask them to remove you.")
     if (payload.confirm or "").strip().upper() != "DELETE":
         raise HTTPException(status_code=400, detail="Type DELETE to confirm.")
-    if (payload.pin or "").strip() != (current_driver.login_pin or ""):
+    from backend.auth_utils import pin_matches
+    if not pin_matches(current_driver, payload.pin):
         raise HTTPException(status_code=401, detail="PIN is wrong.")
     partner = current_driver.fleet_partner
     reasons = blockers_for_account_deletion(db, partner)
@@ -1391,9 +1409,8 @@ def driver_login(
     if not driver:
         raise HTTPException(status_code=401, detail="Driver with this mobile number is not registered.")
 
-    driver_pin = getattr(driver, "login_pin", "1234") or "1234"
-    # No universal demo PIN: it would let anyone sign in as any driver.
-    if driver_pin != pin_clean:
+    from backend.auth_utils import pin_matches
+    if not pin_matches(driver, pin_clean):
         raise HTTPException(status_code=401, detail="Incorrect 4-digit access PIN. Contact your Fleet Manager.")
     if not driver.is_active:
         raise HTTPException(status_code=403, detail="This driver account is switched off. Contact your fleet manager.")
@@ -1586,7 +1603,7 @@ def get_driver_active_trip(
     dirty = False
     for o in assigned_orders:
         if not getattr(o, 'delivery_otp', None):
-            o.delivery_otp = f"{random.randint(1000, 9999)}"
+            o.delivery_otp = f"{1000 + secrets.randbelow(9000)}"
             dirty = True
     if dirty:
         db.commit()
@@ -1883,7 +1900,7 @@ def independent_driver_accept_job(
     if rate_card:
         fr.mark_accepted(order)
     if not getattr(order, "delivery_otp", None):
-        order.delivery_otp = f"{random.randint(1000, 9999)}"
+        order.delivery_otp = f"{1000 + secrets.randbelow(9000)}"
     if not _drives_own_vehicle(current_driver) and current_driver.fleet_partner_id:
         from backend.services.notification_sla_service import create_client_notification
         create_client_notification(
@@ -1942,14 +1959,14 @@ def start_driver_trip(
     current_driver: Driver = Depends(require_driver),
     db: Session = Depends(get_db)
 ):
-    order = db.query(DispatchOrder).filter(DispatchOrder.id == order_id).first()
-    if not order:
-        raise HTTPException(status_code=404, detail="Dispatch order not found.")
-    
+    order = _my_trip(db, current_driver, order_id)
+    if order.status == FreightStatus.DELIVERED:
+        raise HTTPException(status_code=400, detail="This trip is already delivered.")
+
     order.status = FreightStatus.IN_TRANSIT
     order.last_telemetry_at = datetime.now(timezone.utc)
     if not getattr(order, 'delivery_otp', None):
-        order.delivery_otp = f"{random.randint(1000, 9999)}"
+        order.delivery_otp = f"{1000 + secrets.randbelow(9000)}"
     db.commit()
     return {
         "message": "Trip started! Telemetry stream active.",
@@ -1964,10 +1981,8 @@ def update_driver_location(
     current_driver: Driver = Depends(require_driver),
     db: Session = Depends(get_db)
 ):
-    order = db.query(DispatchOrder).filter(DispatchOrder.id == order_id).first()
-    if not order:
-        raise HTTPException(status_code=404, detail="Order not found.")
-    
+    order = _my_trip(db, current_driver, order_id)
+
     lat = float(payload.get("latitude") or payload.get("lat") or 27.7172)
     lng = float(payload.get("longitude") or payload.get("lng") or 85.3240)
     heading = float(payload.get("heading") or 0.0)
@@ -2006,9 +2021,7 @@ def driver_mark_cash_collected(
     db: Session = Depends(get_db)
 ):
     """COD: driver / rider confirms the client paid the trip fare in cash."""
-    order = db.query(DispatchOrder).filter(DispatchOrder.id == order_id).first()
-    if not order or order.driver_id != current_driver.id:
-        raise HTTPException(status_code=404, detail="Trip not found.")
+    order = _my_trip(db, current_driver, order_id)
     return _cash_collected(db, order)
 
 
@@ -2032,9 +2045,7 @@ def complete_driver_trip(
     current_driver: Driver = Depends(require_driver),
     db: Session = Depends(get_db)
 ):
-    order = db.query(DispatchOrder).filter(DispatchOrder.id == order_id).first()
-    if not order:
-        raise HTTPException(status_code=404, detail="Order not found.")
+    order = _my_trip(db, current_driver, order_id)
 
     # OTP check
     expected_otp = getattr(order, 'delivery_otp', None)
@@ -2042,7 +2053,7 @@ def complete_driver_trip(
         given = (payload.delivery_otp or "").strip()
         if not given:
             raise HTTPException(status_code=400, detail="Ask the receiver for the delivery code and enter it.")
-        otp_demo_ok = settings.ALLOW_DEMO_SHORTCUTS and given == "1234"
+        otp_demo_ok = given == "1234" and demo_code_ok("123456")      # practice database only
         if given != expected_otp.strip() and not otp_demo_ok:
             raise HTTPException(status_code=400, detail="Wrong delivery code. Please check it with the receiver.")
 
@@ -2081,6 +2092,7 @@ def complete_delivery_stop(
     db: Session = Depends(get_db)
 ):
     """Marks an individual drop stop complete on multi-drop freight routes."""
+    _my_trip(db, current_driver, order_id)
     stop = db.query(DeliveryStop).filter(
         DeliveryStop.id == stop_id,
         DeliveryStop.dispatch_order_id == order_id

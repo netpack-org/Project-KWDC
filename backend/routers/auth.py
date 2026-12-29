@@ -7,8 +7,9 @@ Supports:
 4. SuperAdmin KYC Verification.
 """
 import json
+import os
 import re
-import random
+import secrets
 from typing import Optional
 from pydantic import BaseModel, Field
 from datetime import datetime, timezone, timedelta
@@ -29,6 +30,8 @@ from backend.auth_utils import (
 from backend.services.email_service import send_otp_email, send_email_via_brevo
 from backend.services.sms_service import send_sms
 from backend.services.notification_sla_service import create_client_notification, notify_superadmins
+
+ON_VERCEL = bool(os.environ.get("VERCEL"))      # the live site is always https
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication & KYC"])
 
@@ -61,7 +64,7 @@ def register_user(payload: UserRegister, db: Session = Depends(get_db)):
         )
 
     # Generate 6-digit OTP
-    otp_code = f"{random.randint(100000, 999999)}"
+    otp_code = f"{100000 + secrets.randbelow(900000)}"
     now = datetime.now(timezone.utc)
     expires_at = now + timedelta(minutes=15)
 
@@ -114,7 +117,7 @@ def _ask_for_email_code(db: Session, user: User) -> JSONResponse:
     """Right password, but the email was never confirmed: no sign-in until the 6-digit code is typed.
     needs_code tells the apps and the website to open the code page."""
     if not _code_still_good(user):          # a code sent a moment ago still works; do not send one per try
-        user.otp_code = f"{random.randint(100000, 999999)}"
+        user.otp_code = f"{100000 + secrets.randbelow(900000)}"
         user.otp_expires_at = datetime.now(timezone.utc) + timedelta(minutes=15)
         db.commit()
         send_otp_email(to_email=user.email, to_name=user.full_name, otp_code=user.otp_code)
@@ -131,7 +134,7 @@ def resend_otp(payload: dict, db: Session = Depends(get_db)):
     if not user:
         raise HTTPException(status_code=404, detail="Account not found.")
 
-    otp_code = f"{random.randint(100000, 999999)}"
+    otp_code = f"{100000 + secrets.randbelow(900000)}"
     now = datetime.now(timezone.utc)
     user.otp_code = otp_code
     user.otp_expires_at = now + timedelta(minutes=15)
@@ -186,7 +189,7 @@ def verify_otp(payload: VerifyOtpRequest, response: Response, db: Session = Depe
     db.commit()
 
     token = build_user_token(user)
-    response.set_cookie(key="access_token", value=f"Bearer {token}", httponly=True, max_age=86400, samesite="lax")
+    response.set_cookie(key="access_token", value=f"Bearer {token}", httponly=True, max_age=86400, samesite="lax", secure=ON_VERCEL)
 
     return TokenResponse(
         access_token=token,
@@ -220,7 +223,7 @@ def login_user(payload: UserLogin, response: Response, request: Request, db: Ses
         "operating_location": user.operating_location or "Kathmandu Valley",
         "fleet_operator_type": user.fleet_operator_type
     })
-    response.set_cookie(key="access_token", value=f"Bearer {token}", httponly=True, max_age=86400, samesite="lax")
+    response.set_cookie(key="access_token", value=f"Bearer {token}", httponly=True, max_age=86400, samesite="lax", secure=ON_VERCEL)
 
     from backend.services import notification_emails
     from backend.services.rate_limit import client_ip
@@ -612,6 +615,7 @@ class ChangePasswordRequest(BaseModel):
 @router.post("/change-password")
 def change_password(
     payload: ChangePasswordRequest,
+    response: Response,
     current_user: User = Depends(require_user),
     db: Session = Depends(get_db),
 ):
@@ -630,7 +634,10 @@ def change_password(
     db.commit()
     from backend.services import notification_emails
     notification_emails.password_changed(user, "changed from inside your account")
-    return {"message": "Password changed successfully."}
+    # Every other phone and browser is signed out; this one goes on with a fresh sign-in.
+    token = create_access_token({"sub": str(user.id), "email": user.email, "role": user.role.value, "full_name": user.full_name})
+    response.set_cookie(key="access_token", value=f"Bearer {token}", httponly=True, max_age=86400, samesite="lax", secure=ON_VERCEL)
+    return {"message": "Password changed. Other phones and browsers were signed out.", "access_token": token}
 
 
 @router.post("/forgot-password")
@@ -641,7 +648,7 @@ def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db
     if not user:
         raise HTTPException(status_code=404, detail="No account registered under that email address.")
 
-    reset_otp = f"{random.randint(100000, 999999)}"
+    reset_otp = f"{100000 + secrets.randbelow(900000)}"
     now = datetime.now(timezone.utc)
     user.otp_code = reset_otp
     user.otp_expires_at = now + timedelta(minutes=15)

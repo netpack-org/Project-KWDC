@@ -5,7 +5,7 @@ import React, { useState } from 'react';
 import { Alert, Linking, Modal, View } from 'react-native';
 import { post } from '../../api/client';
 import { Banner, Button, C, Choice, Field, H2, Muted } from '../../ui/kit';
-import { getHere } from '../../ui/location';
+import { getHereFast } from '../../ui/location';
 import { HoldButton } from '../../ui/fx';
 import { KeyScroll, KeyboardRoom } from '../../ui/keyboard';
 
@@ -17,9 +17,10 @@ const EMERGENCY = [{ label: 'Police', number: '100' }, { label: 'Fire brigade', 
 
 /**
  * sendPath: POST url; body(): extra fields (e.g. warehouse_id); detailsPath(id): POST url for the details.
+ * cannot: a sentence when no alert can be sent (no warehouse chosen); the sheet with the phone numbers still opens.
  * calls: [{label, number}] extra people to call (owner, in-charge, agency).
  */
-export default function SosHold({ sendPath, body, detailsPath, calls = [], disabled, bottom = 78, big = false, style }) {
+export default function SosHold({ sendPath, body, detailsPath, calls = [], cannot, bottom = 78, big = false, style }) {
   const [open, setOpen] = useState(false);
   const [state, setState] = useState(null); // {ok, message, id}
   const [kind, setKind] = useState('OTHER');
@@ -29,13 +30,14 @@ export default function SosHold({ sendPath, body, detailsPath, calls = [], disab
 
   async function fire() {
     setOpen(true);
+    if (cannot) return setState({ ok: false, message: cannot });
     setState({ sending: true, message: 'Sending SOS...' });
     try {
-      const here = await getHere({ ask: false });
+      const here = await getHereFast();
       const r = await post(sendPath, { ...(body ? body() : {}), kind: 'OTHER', lat: here && here.lat, lng: here && here.lng });
       setState({ ok: true, message: r.message, id: r.incident_id });
     } catch (e) {
-      setState({ ok: false, message: e.network ? 'No internet - the alert could NOT be sent. Call now:' : e.message });
+      setState({ ok: false, retry: true, message: e.network ? 'No internet - the alert could NOT be sent. Call now:' : e.message });
     }
   }
   async function sendDetails() {
@@ -51,7 +53,7 @@ export default function SosHold({ sendPath, body, detailsPath, calls = [], disab
   return (
     <>
       <HoldButton
-        seconds={3} size={big ? 120 : 64} disabled={disabled} onDone={fire}
+        seconds={3} size={big ? 120 : 64} onDone={fire}
         onShortTap={() => Alert.alert('SOS', 'Press and HOLD the red button for 3 seconds to send an emergency alert.')}
         style={big ? style : [{ position: 'absolute', right: 16, bottom }, style]}
       />
@@ -60,7 +62,8 @@ export default function SosHold({ sendPath, body, detailsPath, calls = [], disab
           <KeyScroll style={{ maxHeight: '90%', backgroundColor: C.card, borderTopLeftRadius: 20, borderTopRightRadius: 20 }} contentContainerStyle={{ padding: 20 }}>
             <H2 style={{ color: '#dc2626' }}>Emergency (SOS)</H2>
             {state ? <Banner kind={state.sending ? 'warn' : state.ok ? 'ok' : 'error'}>{state.message}</Banner> : null}
-            {state && state.ok && !detailsSent ? (
+            {state && state.retry ? <Button kind="danger" title="Try again" onPress={fire} style={{ marginBottom: 6 }} /> : null}
+            {state && state.ok && state.id && !detailsSent ? (
               <>
                 <Muted style={{ marginBottom: 6 }}>Tell them what is happening (optional):</Muted>
                 <Choice value={kind} onChange={setKind} options={SOS_KINDS} />

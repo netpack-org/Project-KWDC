@@ -433,7 +433,7 @@ class DriverCreate(BaseModel):
     is_standby: Optional[bool] = False
     is_self_driver: Optional[bool] = False
     assigned_vehicle_id: Optional[int] = None
-    login_pin: Optional[str] = "1234"
+    login_pin: Optional[str] = None
     # Optional inline vehicle + Bluebook details for Individual Driver KYC
     vehicle_category: Optional[str] = None
     vehicle_model_name: Optional[str] = None

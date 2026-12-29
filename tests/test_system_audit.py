@@ -653,6 +653,7 @@ def run_audit():
         drv_payload = {
             "full_name": "Sunil Bahadur Thapa",
             "phone_number": f"+977-9841{random.randint(100000, 999999)}",
+            "login_pin": "5829",
             "license_number": f"01-06-{random.randint(100000, 999999)}",
             "license_category": "Category B (Light Commercial / Pickup)",
             "license_photo_front_url": "https://kwdc-docs.s3.amazonaws.com/drivers/license-front.jpg",
@@ -749,7 +750,7 @@ def run_audit():
         drv_pin_payload = {
             "full_name": "Manish Shrestha",
             "phone_number": driver_test_phone,
-            "login_pin": "4321",
+            "login_pin": "4826",
             "license_number": f"01-08-{random.randint(100000, 999999)}",
             "license_categories": [
                 "Category B (Van / Pickup / Light 4-Wheeler)",

@@ -46,6 +46,7 @@
       body.kwdc-printing-qr .qr-sticker-card { break-inside: avoid; page-break-inside: avoid; }
     }
   </style>
+  <script src="/static/js/kwdc_safe_ui.js?v=20261230a"></script>
 </head>
 <body class="kwdc-dark bg-[#f8fafc] text-[#0f172a] antialiased font-sans pb-16 lg:pb-0">
   <div id="gmpQuotaBanner" class="hidden bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
@@ -2407,7 +2408,7 @@
     }
 
     function escapeHtml(str) {
-      if (!str) return '';
+      if (str === null || str === undefined || str === false) return '';
       return String(str)
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
@@ -2513,7 +2514,7 @@
         const active = selectedSet.has(f.label);
         return `
           <button type="button" data-feat="${escapeHtml(f.label)}" class="px-3 py-1.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 transition ${active ? 'border-navy bg-navy text-white shadow-xs' : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'}">
-            <i data-lucide="${f.icon}" class="w-3.5 h-3.5 ${active ? 'text-amber-400' : 'text-slate-500'}"></i>
+            <i data-lucide="${escapeHtml(f.icon)}" class="w-3.5 h-3.5 ${active ? 'text-amber-400' : 'text-slate-500'}"></i>
             <span>${escapeHtml(f.label)}</span>
           </button>
         `;
@@ -2885,8 +2886,8 @@
         const rate = Number(w.monthly_rate_per_sqft ?? w.base_rate_per_sqft ?? 0);
         const isExpanded = catalogViewMode === 'full' || expandedCatalogIds.has(w.id);
         const features = Array.isArray(w.features) ? w.features : [];
-        const safeTitle = escapeHtml(w.title).replace(/'/g, "\\'");
-        const safeLoc = escapeHtml(w.municipality || 'Kathmandu').replace(/'/g, "\\'");
+        const safeTitle = w.title;
+        const safeLoc = w.municipality || 'Kathmandu';
 
         let actionBtnHtml = '';
         const myLease = w.my_lease || null;
@@ -2894,7 +2895,7 @@
           const until = myLease.lease_end_date ? fmtLeaseDate(myLease.lease_end_date) : 'date pending';
           actionBtnHtml = `<div class="flex flex-col items-end gap-1.5">
             <span class="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-xs inline-flex items-center gap-1.5"><i data-lucide="badge-check" class="w-3.5 h-3.5"></i> Leased by you &bull; ${escapeHtml(myLease.space_text || '')}</span>
-            <span class="text-[11px] text-slate-500">Lease ends <strong class="text-navy">${escapeHtml(until)}</strong>${myLease.lease_count > 1 ? ` &bull; ${myLease.lease_count} leases` : ''}</span>
+            <span class="text-[11px] text-slate-500">Lease ends <strong class="text-navy">${escapeHtml(until)}</strong>${myLease.lease_count > 1 ? ` &bull; ${escapeHtml(myLease.lease_count)} leases` : ''}</span>
             <button type="button" onclick="switchTab('bookings')" class="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-navy font-bold text-xs inline-flex items-center gap-1.5 transition"><i data-lucide="file-text" class="w-3.5 h-3.5 text-indigo-600"></i> Manage Lease</button>
           </div>`;
         } else if (w.sla_hold_by_me) {
@@ -2908,7 +2909,7 @@
             ? `<button type="button" disabled class="px-3.5 py-2 rounded-xl bg-slate-200 text-slate-600 border border-slate-300 font-bold text-xs cursor-not-allowed">KYC being checked</button>`
             : `<button type="button" onclick="openKycModal()" class="px-3.5 py-2 rounded-xl border border-navy text-navy font-bold text-xs">Finish KYC to book</button>`;
         } else {
-          actionBtnHtml = `<button type="button" onclick="openBookingModal(${w.id}, '${safeTitle}', '${safeLoc}', ${rate}, ${w.available_sqft})" class="px-4 py-2 rounded-xl bg-navy hover:bg-slate-800 text-white font-bold text-xs shadow transition inline-flex items-center gap-1.5"><i data-lucide="check" class="w-3.5 h-3.5 text-amber-400"></i> Contract Space</button>`;
+          actionBtnHtml = `<button type="button" onclick="openBookingModal(${w.id}, '${jsArg(safeTitle)}', '${jsArg(safeLoc)}', ${rate}, ${w.available_sqft})" class="px-4 py-2 rounded-xl bg-navy hover:bg-slate-800 text-white font-bold text-xs shadow transition inline-flex items-center gap-1.5"><i data-lucide="check" class="w-3.5 h-3.5 text-amber-400"></i> Contract Space</button>`;
         }
 
         const favHtml = `<button type="button" onclick="saveWarehouse(${w.id}, ${!w.saved})" aria-pressed="${!!w.saved}" aria-label="${w.saved ? 'Remove from favourites' : 'Add to favourites'}" title="${w.saved ? 'Remove from favourites' : 'Add to favourites'}" class="w-9 h-9 shrink-0 rounded-xl border border-slate-300 bg-white text-lg leading-none ${w.saved ? 'text-orange-500' : 'text-slate-400'}">${w.saved ? '\u2605' : '\u2606'}</button>`;
@@ -2927,7 +2928,7 @@
                     <div class="flex flex-wrap items-center gap-1.5">
                       <span class="text-[10px] font-mono font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 uppercase">${escapeHtml(w.space_type.replace(/_/g, ' '))}</span>
                       ${myLease ? `<span class="text-[10px] font-bold text-white bg-emerald-600 px-2 py-0.5 rounded">Your Lease</span>` : (w.sla_hold_active ? `<span class="text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded">⏳ ${escapeHtml(w.sla_hold_status_label || 'SLA Hold')}</span>` : `<span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">Available</span>`)}
-                      ${w.distance_km !== null && w.distance_km !== undefined ? `<span class="text-[10px] font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded">📍 ${w.distance_km} km</span>` : ''}
+                      ${w.distance_km !== null && w.distance_km !== undefined ? `<span class="text-[10px] font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded">📍 ${escapeHtml(w.distance_km)} km</span>` : ''}
                     </div>
                     <h4 class="font-bold text-navy text-sm sm:text-base mt-1 truncate">${escapeHtml(w.title)}</h4>
                     <p class="text-xs text-slate-500">${escapeHtml(w.municipality || 'Kathmandu')}, ${escapeHtml(w.district || '')} &bull; ${escapeHtml(w.neighborhood_landmark || '')}</p>
@@ -2958,8 +2959,8 @@
                 <div class="pt-3 border-t border-slate-100 grid sm:grid-cols-3 gap-4 text-xs">
                   <div class="space-y-1 font-mono text-slate-600">
                     <p><span class="text-slate-400">Total Capacity:</span> <strong>${Number(w.total_sqft).toLocaleString('en-IN')} sq ft</strong></p>
-                    <p><span class="text-slate-400">Ceiling Height:</span> <strong>${w.ceiling_height_ft || 14} ft</strong></p>
-                    <p><span class="text-slate-400">Truck Road Access:</span> <strong>${w.road_access_width_ft || w.road_access_ft || 20} ft</strong></p>
+                    <p><span class="text-slate-400">Ceiling Height:</span> <strong>${escapeHtml(w.ceiling_height_ft || 14)} ft</strong></p>
+                    <p><span class="text-slate-400">Truck Road Access:</span> <strong>${escapeHtml(w.road_access_width_ft || w.road_access_ft || 20)} ft</strong></p>
                     ${w.assigned_incharge_name ? `<p><span class="text-slate-400">Incharge:</span> <strong>${escapeHtml(w.assigned_incharge_name)}</strong></p>` : ''}
                   </div>
                   <div class="space-y-1.5">
@@ -2990,7 +2991,7 @@
                 <div>
                   <div class="flex items-center gap-2">
                     <span class="text-[10px] font-mono font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 uppercase">${escapeHtml(w.space_type.replace(/_/g, ' '))}</span>
-                    ${w.distance_km !== null && w.distance_km !== undefined ? `<span class="text-[10px] font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded border border-sky-200">📍 ${w.distance_km} km</span>` : ''}
+                    ${w.distance_km !== null && w.distance_km !== undefined ? `<span class="text-[10px] font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded border border-sky-200">📍 ${escapeHtml(w.distance_km)} km</span>` : ''}
                   </div>
                   <h4 class="font-bold text-navy text-base leading-snug mt-1.5">${escapeHtml(w.title)}</h4>
                   <p class="text-xs text-slate-500 mt-0.5">${escapeHtml(w.municipality || 'Kathmandu')}, ${escapeHtml(w.district || '')}</p>
@@ -3005,8 +3006,8 @@
                 <div class="flex justify-between"><span class="text-slate-400">Available Continuous:</span><span class="font-bold text-emerald-700">${Number(w.available_sqft).toLocaleString('en-IN')} sq ft</span></div>
                 ${offerChips(w)}${wholeHtml}
                 <div class="flex justify-between"><span class="text-slate-400">Total Area:</span><span>${Number(w.total_sqft).toLocaleString('en-IN')} sq ft</span></div>
-                <div class="flex justify-between"><span class="text-slate-400">Ceiling Clearance:</span><span>${w.ceiling_height_ft || 14} ft clear height</span></div>
-                <div class="flex justify-between"><span class="text-slate-400">Road Width:</span><span>${w.road_access_width_ft || w.road_access_ft || 24} ft access</span></div>
+                <div class="flex justify-between"><span class="text-slate-400">Ceiling Clearance:</span><span>${escapeHtml(w.ceiling_height_ft || 14)} ft clear height</span></div>
+                <div class="flex justify-between"><span class="text-slate-400">Road Width:</span><span>${escapeHtml(w.road_access_width_ft || w.road_access_ft || 24)} ft access</span></div>
               </div>
 
               <div class="mt-3 flex flex-wrap gap-1 text-[10px] text-slate-600">
@@ -3042,7 +3043,7 @@
       document.getElementById('bookSqftInput').max = available;
       document.getElementById('bookSqftInput').value = Math.min(2500, available);
       const offers = catalogOffers[id] || [{ unit: 'AREA' }];
-      document.getElementById('bookUnit').innerHTML = offers.map(o => `<option value="${o.unit}">${LEASE_UNIT_LABEL[o.unit]}${o.price_text ? ` - ${escapeHtml(o.price_text)}` : ''}</option>`).join('');
+      document.getElementById('bookUnit').innerHTML = offers.map(o => `<option value="${escapeHtml(o.unit)}">${escapeHtml(LEASE_UNIT_LABEL[o.unit])}${o.price_text ? ` - ${escapeHtml(o.price_text)}` : ''}</option>`).join('');
       document.getElementById('bookUnitCol').classList.toggle('hidden', !catalogOffers[id]);
       document.getElementById('bookCount').value = 1;
       const w = allWarehousesCache.find(x => x.id === id) || {};
@@ -3225,11 +3226,11 @@
         </div>
         <div class="rounded-xl border border-slate-200 p-4">
           <p class="font-bold text-navy mb-1">Later</p>
-          ${q.later_payments ? row(`${q.later_payments} more monthly payment${q.later_payments > 1 ? 's' : ''} of`, rs(q.rent_npr)) : row('More rent', 'Nothing')}
-          ${row(`Rent for all ${q.duration_text}, VAT included`, rs(q.total_rent_npr))}
+          ${q.later_payments ? row(`${escapeHtml(q.later_payments)} more monthly payment${q.later_payments > 1 ? 's' : ''} of`, rs(q.rent_npr)) : row('More rent', 'Nothing')}
+          ${row(`Rent for all ${escapeHtml(q.duration_text)}, VAT included`, rs(q.total_rent_npr))}
           <p class="text-xs text-slate-500 mt-1">Stock insurance and any loading charge are separate. You see them before you pay them.</p>
         </div>
-        <p class="text-xs text-orange-900 bg-orange-50 border border-orange-200 rounded-xl p-3">If you proceed, the space is held for you for ${q.hold_hours} hours. Pay in that time and KTM-WDC confirms it. If you come back later, nothing is held and another client may book it first.</p>`;
+        <p class="text-xs text-orange-900 bg-orange-50 border border-orange-200 rounded-xl p-3">If you proceed, the space is held for you for ${escapeHtml(q.hold_hours)} hours. Pay in that time and KTM-WDC confirms it. If you come back later, nothing is held and another client may book it first.</p>`;
       document.getElementById('bookReviewModal').showModal();
     }
 
@@ -3542,7 +3543,7 @@
                     <span class="px-2 py-0.5 rounded text-[10px] font-bold ${o.status === 'IN_TRANSIT' ? 'bg-sky-100 text-sky-800' : (o.status === 'DELIVERED' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800')}">${escapeHtml(o.status)}</span>
                   </div>
                   <p class="text-xs text-slate-700 font-medium mt-1">${escapeHtml(o.cargo_description)} • <span class="capitalize font-mono">${escapeHtml(o.required_vehicle_category.replace(/_/g, ' '))}</span></p>
-                  <p class="text-[11px] text-slate-500 font-mono mt-0.5">${escapeHtml(o.pickup_address)} &rarr; ${escapeHtml(o.destination_address)} (${o.total_distance_km} km)</p>
+                  <p class="text-[11px] text-slate-500 font-mono mt-0.5">${escapeHtml(o.pickup_address)} &rarr; ${escapeHtml(o.destination_address)} (${escapeHtml(o.total_distance_km)} km)</p>
                   <p class="text-[11px] text-slate-400 mt-0.5">Carrier: <strong>${escapeHtml(o.driver_name)}</strong> (${escapeHtml(o.vehicle_plate)})</p>
                   ${String(o.status).toUpperCase() === 'REQUESTED' && o.offer_state === 'WAITING' ? `
                     <p class="mt-1.5 text-[11px] font-semibold text-sky-800 bg-sky-50 border border-sky-200 rounded-lg px-2 py-1">Waiting for ${escapeHtml(o.offered_vehicle || 'the vehicle owner')} to accept (${Math.max(1, Math.ceil((o.offer_seconds_left || 0) / 60))} min left). If they do not, we ask the next vehicle at the same price or cheaper.</p>` : ''}
@@ -3728,7 +3729,7 @@
       const firstPayable = Number(b.initial_payable_npr || (Number(b.total_monthly_bill || 0) + depAmt));
       const features = Array.isArray(b.features) ? b.features : [];
       const leaseFeatReqs = myFeatureRequestsCache.filter(fr => fr.booking_id === b.id);
-      const safeWhTitle = escapeHtml(b.warehouse_title).replace(/'/g, "\\'");
+      const safeWhTitle = b.warehouse_title;
 
       const stageBadge = b.status === 'CANCELLED'
         ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-200 text-slate-700">CANCELLED</span>`
@@ -3764,7 +3765,7 @@
                 Leased: <strong>${escapeHtml(b.space_text)}</strong> &bull; Rate (VAT Inc.): ${escapeHtml(b.price_text)}
               </p>
               <p class="text-[11px] text-slate-400 font-mono mt-0.5">
-                Cargo: ${escapeHtml(b.client_intended_use || 'Commercial Freight')} &bull; Term: ${b.lease_start_date || 'Pending Warehouse Assignment'} &rarr; ${b.lease_end_date || '-'}
+                Cargo: ${escapeHtml(b.client_intended_use || 'Commercial Freight')} &bull; Term: ${escapeHtml(b.lease_start_date || 'Pending Warehouse Assignment')} &rarr; ${escapeHtml(b.lease_end_date || '-')}
               </p>
               ${b.assigned_incharge_name ? `
                 <p class="text-[11px] text-indigo-700 font-semibold mt-1">
@@ -3789,7 +3790,7 @@
                   <p>Total Facility: <strong>${Number(b.warehouse_total_sqft || 0).toLocaleString('en-IN')} sq ft</strong></p>
                   <p>Your Space: <strong>${escapeHtml(b.space_text)}</strong></p>
                   ${(b.place_codes || []).length ? `<p class="break-words">Your ${b.lease_unit === 'BAY' ? 'bays' : 'places'}: <strong>${b.place_codes.slice(0, 40).map(escapeHtml).join(', ')}</strong>${b.place_codes.length > 40 ? ` and ${b.place_codes.length - 40} more` : ''}</p>` : ''}
-                  <p>Ceiling Height: <strong>${b.ceiling_height_ft || 14} ft</strong> &bull; Road: <strong>${b.road_access_ft || 20} ft</strong></p>
+                  <p>Ceiling Height: <strong>${escapeHtml(b.ceiling_height_ft || 14)} ft</strong> &bull; Road: <strong>${escapeHtml(b.road_access_ft || 20)} ft</strong></p>
                   <p>Location: <strong>${escapeHtml(b.municipality || 'Kathmandu')}, ${escapeHtml(b.district || '')}</strong></p>
                 </div>
                 <div>
@@ -3812,7 +3813,7 @@
               <div class="pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
                 <span class="text-[11px] text-slate-500">Additional requested features are reviewed by Admin and billed separately.</span>
                 ${isAssigned ? `
-                  <button type="button" onclick="openFeatureRequestModal(${b.id}, ${b.warehouse_id}, '${safeWhTitle}')" class="px-3.5 py-2 rounded-xl bg-navy hover:bg-slate-800 text-white font-bold text-xs shadow flex items-center gap-1.5">
+                  <button type="button" onclick="openFeatureRequestModal(${b.id}, ${b.warehouse_id}, '${jsArg(safeWhTitle)}')" class="px-3.5 py-2 rounded-xl bg-navy hover:bg-slate-800 text-white font-bold text-xs shadow flex items-center gap-1.5">
                     <i data-lucide="plus-circle" class="w-3.5 h-3.5 text-amber-400"></i> Request Additional Feature
                   </button>
                 ` : '<span class="text-[11px] font-bold text-amber-700">Additional features unlock once payment is verified &amp; warehouse is assigned.</span>'}
@@ -3844,7 +3845,7 @@
           ${(b.lien_notifications && b.lien_notifications.length > 0 && !b.is_forfeited && !isPaymentVerified) ? `
             <div class="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 flex items-center justify-between gap-2">
               <span><strong>⚠️ ${escapeHtml(b.last_reminder_stage || 'OVERDUE')}:</strong> ${escapeHtml(b.lien_notifications[b.lien_notifications.length - 1].message)}</span>
-              ${b.days_to_forfeiture !== null ? `<span class="px-2 py-1 rounded bg-red-600 text-white font-mono font-bold shrink-0">${b.days_to_forfeiture}d to Auction</span>` : ''}
+              ${b.days_to_forfeiture !== null ? `<span class="px-2 py-1 rounded bg-red-600 text-white font-mono font-bold shrink-0">${escapeHtml(b.days_to_forfeiture)}d to Auction</span>` : ''}
             </div>
           ` : ''}
 
@@ -3856,10 +3857,10 @@
                 </button>
               ` : ''}
               ${isAssigned ? `
-                <button type="button" onclick="openModifyLeaseModal(${b.id}, '${safeWhTitle}', '${b.can_change_size === false ? 'BUILDING' : b.lease_unit || 'AREA'}')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-navy font-bold text-xs flex items-center gap-1.5 transition">
+                <button type="button" onclick="openModifyLeaseModal(${b.id}, '${jsArg(safeWhTitle)}', '${jsArg(b.can_change_size === false ? 'BUILDING' : b.lease_unit || 'AREA')}')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-navy font-bold text-xs flex items-center gap-1.5 transition">
                   <i data-lucide="maximize-2" class="w-3.5 h-3.5 text-indigo-600"></i> Expand / Downsize / Renew
                 </button>
-                <button type="button" onclick="openFeatureRequestModal(${b.id}, ${b.warehouse_id}, '${safeWhTitle}')" class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold text-xs flex items-center gap-1.5 transition">
+                <button type="button" onclick="openFeatureRequestModal(${b.id}, ${b.warehouse_id}, '${jsArg(safeWhTitle)}')" class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold text-xs flex items-center gap-1.5 transition">
                   <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Request Feature
                 </button>
               ` : ''}
@@ -3924,7 +3925,7 @@
           const st = (p.status || 'PENDING').toUpperCase();
           const badge = st === 'COMPLETED' ? 'bg-emerald-100 text-emerald-800' : (st === 'REJECTED' || st === 'CANCELLED' || st === 'EXPIRED' ? 'bg-slate-200 text-slate-700' : 'bg-amber-100 text-amber-800');
           const linkedText = (p.linked_stock_entries && p.linked_stock_entries.length)
-            ? `<div class="mt-1 flex flex-wrap gap-1">${p.linked_stock_entries.map(lk => `<span class="px-1.5 py-0.5 rounded bg-purple-50 text-purple-800 border border-purple-200 text-[10px]">${escapeHtml(lk.sku_code)} (${lk.linked_quantity})</span>`).join('')}</div>`
+            ? `<div class="mt-1 flex flex-wrap gap-1">${p.linked_stock_entries.map(lk => `<span class="px-1.5 py-0.5 rounded bg-purple-50 text-purple-800 border border-purple-200 text-[10px]">${escapeHtml(lk.sku_code)} (${escapeHtml(lk.linked_quantity)})</span>`).join('')}</div>`
             : '<span class="block text-[10px] text-slate-400 mt-0.5">Unlinked (Incharge may link at dock)</span>';
           return `
             <tr class="hover:bg-slate-50 transition">
@@ -4004,10 +4005,10 @@
             <div class="p-3.5 rounded-xl border ${b.is_gate_frozen ? 'border-red-300 bg-red-50' : (b.is_expired ? 'border-amber-300 bg-amber-50' : 'border-slate-200 bg-slate-50')} flex items-center justify-between gap-2 text-xs">
               <div>
                 <p class="font-bold text-navy">${escapeHtml(b.warehouse_title)} (#${b.booking_id})</p>
-                <p class="text-[11px] text-slate-500 font-mono">Lease Ends: ${b.lease_end_date || 'Flexible'} ${b.days_remaining !== null ? `(${b.days_remaining >= 0 ? b.days_remaining + 'd left' : 'EXPIRED'})` : ''}</p>
+                <p class="text-[11px] text-slate-500 font-mono">Lease Ends: ${escapeHtml(b.lease_end_date || 'Flexible')} ${b.days_remaining !== null ? `(${b.days_remaining >= 0 ? b.days_remaining + 'd left' : 'EXPIRED'})` : ''}</p>
               </div>
               ${!b.is_gate_frozen ? `
-                <button type="button" onclick="openStockDispatchModal(null, ${b.booking_id}, 0, 'All SKUs — ' + '${escapeHtml(b.warehouse_title).replace(/'/g, "\\'")}', true)" class="px-2.5 py-1.5 rounded-lg bg-navy hover:bg-slate-800 text-white text-[11px] font-bold shrink-0">
+                <button type="button" onclick="openStockDispatchModal(null, ${b.booking_id}, 0, 'All SKUs — ' + '${jsArg(b.warehouse_title)}', true)" class="px-2.5 py-1.5 rounded-lg bg-navy hover:bg-slate-800 text-white text-[11px] font-bold shrink-0">
                   Clear All Stock
                 </button>
               ` : '<span class="px-2 py-1 rounded bg-red-600 text-white text-[10px] font-bold">GATE FROZEN</span>'}
@@ -4055,7 +4056,7 @@
                     <button type="button" onclick="KStock.openJourney(${it.id}, reloadStockViews)" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-navy font-bold text-[11px]">Details</button>
                     <button type="button" onclick="KStock.openStatement({ stock_item_id: ${it.id} })" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-navy font-bold text-[11px]">Statement</button>
                     ${it.can_delete ? `
-                      <button type="button" onclick="deleteStockEntry(${it.id}, '${escapeHtml(it.sku_code)}')" class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold text-[11px]">Delete</button>
+                      <button type="button" onclick="deleteStockEntry(${it.id}, '${jsArg(it.sku_code)}')" class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold text-[11px]">Delete</button>
                     ` : `
                       <button type="button" onclick="KStock.openProblem({ stockItemId: ${it.id} }, reloadStockViews)" class="px-2 py-1 rounded-lg bg-orange-50 hover:bg-orange-100 text-orange-900 border border-orange-200 font-bold text-[11px]">Report a problem</button>
                     `}
@@ -4079,7 +4080,7 @@
               <td class="p-3 font-bold text-navy">${escapeHtml(m.sku_code)}</td>
               <td class="p-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${m.quantity_delta >= 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'}">${escapeHtml(m.movement_type)}</span></td>
               <td class="p-3 font-bold ${m.quantity_delta >= 0 ? 'text-emerald-700' : 'text-rose-700'}">${m.quantity_delta >= 0 ? '+' + m.quantity_delta : m.quantity_delta}</td>
-              <td class="p-3 font-bold text-navy">${m.balance_after}</td>
+              <td class="p-3 font-bold text-navy">${escapeHtml(m.balance_after)}</td>
               <td class="p-3 font-sans text-slate-600">${escapeHtml(m.remarks || '')}</td>
             </tr>
           `).join('') : '<tr><td colspan="6" class="p-5 text-center text-slate-400 font-sans">No movements logged yet.</td></tr>';
@@ -4304,7 +4305,7 @@
             <p class="text-[11px] font-bold uppercase text-slate-500">Pay online (instant)</p>
             <div class="grid grid-cols-1 sm:grid-cols-${Math.min(online.length, 3)} gap-2">
               ${online.map(g => `
-                <button type="button" onclick="startOnlinePayment(${bookingId}, '${g.gateway}', this)" class="px-3 py-2.5 rounded-xl ${gatewayColors[g.gateway] || 'bg-navy'} text-white font-bold text-sm shadow-sm">
+                <button type="button" onclick="startOnlinePayment(${bookingId}, '${jsArg(g.gateway)}', this)" class="px-3 py-2.5 rounded-xl ${escapeHtml(gatewayColors[g.gateway] || 'bg-navy')} text-white font-bold text-sm shadow-sm">
                   ${escapeHtml(g.label)}${g.mode === 'sandbox' ? ' <span class="text-[10px] font-normal opacity-80">(test)</span>' : ''}
                 </button>`).join('')}
             </div>
@@ -4386,7 +4387,7 @@
           <div class="space-y-2">
             <p class="text-[11px] font-bold uppercase text-slate-500">Pay online (instant)</p>
             <div class="grid grid-cols-1 sm:grid-cols-${Math.min(online.length, 3)} gap-2">
-              ${online.map(g => `<button type="button" onclick="startCheckout(window._kwdcPayCtx.initiateUrl, '${g.gateway}', this)" class="px-3 py-2.5 rounded-xl ${gatewayColors[g.gateway] || 'bg-navy'} text-white font-bold text-sm shadow-sm">${escapeHtml(g.label)}${g.mode === 'sandbox' ? ' <span class="text-[10px] font-normal opacity-80">(test)</span>' : ''}</button>`).join('')}
+              ${online.map(g => `<button type="button" onclick="startCheckout(window._kwdcPayCtx.initiateUrl, '${jsArg(g.gateway)}', this)" class="px-3 py-2.5 rounded-xl ${escapeHtml(gatewayColors[g.gateway] || 'bg-navy')} text-white font-bold text-sm shadow-sm">${escapeHtml(g.label)}${g.mode === 'sandbox' ? ' <span class="text-[10px] font-normal opacity-80">(test)</span>' : ''}</button>`).join('')}
             </div>
           </div>
           <div class="flex items-center gap-2 text-[11px] text-slate-400"><span class="flex-1 border-t border-slate-200"></span>or<span class="flex-1 border-t border-slate-200"></span></div>` : ''}
@@ -4483,8 +4484,8 @@
             </div>
             <div class="flex items-center gap-2">
               <span class="font-mono font-black text-navy text-sm">Rs. ${Number(b.amount_npr).toLocaleString('en-IN')}</span>
-              <button type="button" onclick="openAuthPdf('${b.pdf_url}', this)" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-700 font-semibold text-[11px]">Bill PDF</button>
-              ${b.status === 'DUE' ? `<button type="button" onclick="payBillNow(${b.id}, ${b.amount_npr}, '${escapeHtml(b.bill_number)}')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px]">Pay</button>` : ''}
+              <button type="button" onclick="openAuthPdf('${jsArg(b.pdf_url)}', this)" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-700 font-semibold text-[11px]">Bill PDF</button>
+              ${b.status === 'DUE' ? `<button type="button" onclick="payBillNow(${b.id}, ${b.amount_npr}, '${jsArg(b.bill_number)}')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px]">Pay</button>` : ''}
             </div>
           </div>`).join('');
       } catch (e) {
@@ -4717,12 +4718,12 @@
           } else {
             grid.innerHTML = items.map(e => `
               <div class="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
-                ${e.photo_url ? `<img src="${e.photo_url}" alt="${escapeHtml(e.model_name)}" class="w-full h-32 object-cover rounded-lg border border-slate-200">` : ''}
+                ${e.photo_url ? `<img src="${escapeHtml(e.photo_url)}" alt="${escapeHtml(e.model_name)}" class="w-full h-32 object-cover rounded-lg border border-slate-200">` : ''}
                 <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold text-[10px] border border-indigo-200">${escapeHtml(e.equipment_type)}</span>
                 <h4 class="font-bold text-navy text-sm">${escapeHtml(e.model_name)}</h4>
-                <p class="text-[11px] font-mono text-slate-600">${e.capacity_ton}T • ${escapeHtml(e.location_city)} ${e.operator_included ? '• Operator Included' : ''}</p>
+                <p class="text-[11px] font-mono text-slate-600">${escapeHtml(e.capacity_ton)}T • ${escapeHtml(e.location_city)} ${e.operator_included ? '• Operator Included' : ''}</p>
                 <p class="text-xs font-mono text-emerald-700 font-bold">Rs. ${Number(e.daily_rate_npr).toLocaleString()}/day • Rs. ${Number(e.monthly_rate_npr).toLocaleString()}/mo</p>
-                <button type="button" onclick="rentEquipmentQuick(${e.id}, '${escapeHtml(e.model_name)}')" class="w-full py-2 rounded-lg bg-navy hover:bg-slate-800 text-white font-bold text-xs mt-1">
+                <button type="button" onclick="rentEquipmentQuick(${e.id}, '${jsArg(e.model_name)}')" class="w-full py-2 rounded-lg bg-navy hover:bg-slate-800 text-white font-bold text-xs mt-1">
                   Rent Now (Daily / Monthly)
                 </button>
               </div>
@@ -4733,12 +4734,12 @@
           const rentals = await myRes.json();
           tbody.innerHTML = rentals.length ? rentals.map(r => `
             <tr>
-              <td class="p-3 font-mono font-bold text-navy">${r.job_ref}</td>
+              <td class="p-3 font-mono font-bold text-navy">${escapeHtml(r.job_ref)}</td>
               <td class="p-3">${escapeHtml(r.equipment_model)} (${escapeHtml(r.equipment_type)})</td>
               <td class="p-3">${escapeHtml(r.site_address)}</td>
-              <td class="p-3 font-mono">${r.duration_units} ${r.duration_type}</td>
+              <td class="p-3 font-mono">${escapeHtml(r.duration_units)} ${escapeHtml(r.duration_type)}</td>
               <td class="p-3 font-mono font-bold text-emerald-700">Rs. ${Number(r.total_cost_npr).toLocaleString()}${servicePayBadge('EQUIPMENT', r)}</td>
-              <td class="p-3 font-bold">${r.status}</td>
+              <td class="p-3 font-bold">${escapeHtml(r.status)}</td>
             </tr>
           `).join('') : '<tr><td colspan="6" class="p-6 text-center text-slate-400">No machinery rentals yet.</td></tr>';
         }
@@ -5194,7 +5195,7 @@
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="font-mono font-bold text-navy">${escapeHtml(r.ref)}</span>
-                <span class="px-2 py-0.5 rounded text-[10px] font-bold ${cls[r.status] || 'bg-slate-100 text-slate-700'}">${escapeHtml(label[r.status] || r.status)}</span>
+                <span class="px-2 py-0.5 rounded text-[10px] font-bold ${escapeHtml(cls[r.status] || 'bg-slate-100 text-slate-700')}">${escapeHtml(label[r.status] || r.status)}</span>
                 ${r.pass_token ? `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-navy text-white">${escapeHtml(r.pass_token)}</span>` : ''}
               </div>
               <p class="text-slate-700 mt-1"><strong>${escapeHtml(r.goods_description)}</strong> &bull; ${Number(r.quantity).toLocaleString('en-IN')} ${escapeHtml(r.unit_label || 'units')} &bull; ${escapeHtml(r.warehouse_title)}</p>
@@ -5549,7 +5550,7 @@
                 <span><strong>Commodity:</strong> ${escapeHtml(p.commodity_type)} &bull; <strong>Perils:</strong> ${escapeHtml(p.coverage_scope || 'Fire, Flood, Earthquake, Burglary')}</span>
                 <div class="flex items-center gap-2 shrink-0">
                   ${p.payment_status === 'PAYMENT_SUBMITTED' ? '<span class="px-2 py-1 rounded-lg bg-sky-50 text-sky-700 font-bold text-[11px]">Premium payment being verified</span>' : ''}
-                  ${isApproved && !['PAID', 'PAYMENT_SUBMITTED'].includes(p.payment_status) ? `<button type="button" onclick="payClientPolicyPremium(${p.id}, ${Number(p.total_payable_npr || 0)}, '${escapeHtml(p.policy_number || '').replace(/'/g, '')}')" class="px-2.5 py-1 rounded-lg bg-navy hover:bg-slate-800 text-white font-bold text-[11px]">Pay Premium (${Number(p.total_payable_npr || 0).toLocaleString('en-IN')} NPR)</button>` : ''}
+                  ${isApproved && !['PAID', 'PAYMENT_SUBMITTED'].includes(p.payment_status) ? `<button type="button" onclick="payClientPolicyPremium(${p.id}, ${Number(p.total_payable_npr || 0)}, '${jsArg(p.policy_number || '')}')" class="px-2.5 py-1 rounded-lg bg-navy hover:bg-slate-800 text-white font-bold text-[11px]">Pay Premium (${Number(p.total_payable_npr || 0).toLocaleString('en-IN')} NPR)</button>` : ''}
                   ${isApproved ? `<button type="button" onclick="fileClientInsuranceClaim(${p.id})" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px]">File Damage Claim</button>` : ''}
                 </div>
               </div>
@@ -5683,7 +5684,7 @@
           return;
         }
         box.innerHTML = list.map(n => `
-          <div onclick="kwdcOpenNotif(${n.id}, '${String(n.event_type || '').replace(/[^A-Z_]/g, '')}', '${String(n.related_type || '').replace(/[^A-Z_]/g, '')}')" title="Open" style="cursor:pointer" class="py-4 px-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50 rounded-xl ${n.is_read ? 'opacity-75' : 'bg-amber-50/40 px-3'}">
+          <div onclick="kwdcOpenNotif(${n.id}, '${jsArg(String(n.event_type || '').replace(/[^A-Z_]/g, ''))}', '${jsArg(String(n.related_type || '').replace(/[^A-Z_]/g, ''))}')" title="Open" style="cursor:pointer" class="py-4 px-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50 rounded-xl ${n.is_read ? 'opacity-75' : 'bg-amber-50/40 px-3'}">
             <div>
               <div class="flex flex-wrap items-center gap-2">
                 ${!n.is_read ? '<span class="w-2 h-2 rounded-full bg-amber-500"></span>' : ''}
@@ -5739,7 +5740,7 @@
                 <strong class="text-navy">REQ #${r.id} &bull; ${escapeHtml(r.space_text)} in ${escapeHtml(r.location_preference)}</strong>
                 <span class="px-2 py-0.5 rounded text-[10px] font-bold ${r.status === 'APPROVED' || r.status === 'MATCHED' ? 'bg-emerald-100 text-emerald-800' : (r.status === 'REJECTED' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800')}">${escapeHtml(r.status)}</span>
               </div>
-              <p class="text-slate-600 mt-1">Goods: ${escapeHtml(r.goods_type)} &bull; Tenure: ${r.duration_value} ${escapeHtml(r.duration_type)} &bull; Start: ${escapeHtml(r.preferred_start_date || 'Flexible')}</p>
+              <p class="text-slate-600 mt-1">Goods: ${escapeHtml(r.goods_type)} &bull; Tenure: ${escapeHtml(r.duration_value)} ${escapeHtml(r.duration_type)} &bull; Start: ${escapeHtml(r.preferred_start_date || 'Flexible')}</p>
               ${(r.special_needs && r.special_needs.length) ? `<div class="mt-1.5 flex flex-wrap gap-1">${r.special_needs.map(n => `<span class="px-2 py-0.5 rounded bg-white border border-slate-200 text-[10px]">${escapeHtml(n)}</span>`).join('')}</div>` : ''}
               ${r.admin_notes ? `<p class="mt-1 text-indigo-700 font-semibold">Admin Note: ${escapeHtml(r.admin_notes)}</p>` : ''}
             </div>
@@ -5932,7 +5933,7 @@
                 <p class="text-sm font-black text-navy">Rs. ${Number(inv.gross_total_npr).toLocaleString('en-IN')}</p>
                 ${inv.security_deposit_npr > 0 && inv.kind !== 'Monthly rent' ? `<span class="text-[10px] text-sky-700">+ Rs. ${Number(inv.security_deposit_npr).toLocaleString('en-IN')} Refundable Deposit</span>` : ''}
               </div>
-              ${inv.pdf_url ? `<button type="button" onclick="openAuthPdf('${inv.pdf_url}', this)" class="px-3 py-1.5 rounded-lg bg-navy hover:bg-slate-800 text-white font-bold text-[11px]">Download PDF</button>` : ''}
+              ${inv.pdf_url ? `<button type="button" onclick="openAuthPdf('${jsArg(inv.pdf_url)}', this)" class="px-3 py-1.5 rounded-lg bg-navy hover:bg-slate-800 text-white font-bold text-[11px]">Download PDF</button>` : ''}
             </div>
           </div>
         `).join('');
@@ -5992,11 +5993,11 @@
           meta.innerHTML = `
             <div class="flex flex-wrap items-center gap-3">
               <span><strong>SKU:</strong> <span class="font-mono">${escapeHtml(b.sku_code)}</span></span>
-              <span><strong>Qty:</strong> ${b.total_quantity} ${escapeHtml(b.unit_type)}</span>
+              <span><strong>Qty:</strong> ${escapeHtml(b.total_quantity)} ${escapeHtml(b.unit_type)}</span>
               <span><strong>Location:</strong> ${escapeHtml(b.bay_rack_location)}</span>
               <span><strong>Insurance:</strong> ${escapeHtml(b.insurance_status || 'UNINSURED')}</span>
             </div>
-            <span class="font-mono text-[11px] text-purple-800 font-bold">${b.sticker_mode === 'MASTER_BATCH' ? 'Master Batch Sticker (>200 bulk)' : `${pg.total_stickers || 0} Individual Stickers`}</span>
+            <span class="font-mono text-[11px] text-purple-800 font-bold">${b.sticker_mode === 'MASTER_BATCH' ? 'Master Batch Sticker (>200 bulk)' : `${escapeHtml(pg.total_stickers || 0)} Individual Stickers`}</span>
           `;
         }
         const stickers = d.stickers || [];
@@ -6008,13 +6009,13 @@
                 <span class="px-2 py-0.5 rounded bg-navy text-white font-mono font-bold text-[10px]">${escapeHtml(st.label_badge)}</span>
               </div>
               <div class="flex items-center gap-2.5">
-                <img src="${st.qr_data_uri}" alt="${escapeHtml(st.qr_hash)}" class="w-24 h-24 rounded border border-slate-200 bg-white shrink-0" />
+                <img src="${escapeHtml(st.qr_data_uri)}" alt="${escapeHtml(st.qr_hash)}" class="w-24 h-24 rounded border border-slate-200 bg-white shrink-0" />
                 <div class="min-w-0 space-y-0.5 leading-snug">
                   <p class="font-bold text-navy truncate" title="${escapeHtml(st.item_name)}">${escapeHtml(st.item_name)}</p>
                   <p class="font-mono text-[10px] text-slate-700">SKU: <strong>${escapeHtml(st.sku_code)}</strong></p>
                   <p class="text-[10px] text-slate-600 truncate">${escapeHtml(st.warehouse_title)}</p>
                   <p class="text-[10px] font-bold text-purple-800 truncate">${escapeHtml(st.bay_location)}</p>
-                  <p class="font-mono text-[9px] text-slate-500">Wt: ${st.weight_kg}kg &bull; ${escapeHtml(st.status)}</p>
+                  <p class="font-mono text-[9px] text-slate-500">Wt: ${escapeHtml(st.weight_kg)}kg &bull; ${escapeHtml(st.status)}</p>
                 </div>
               </div>
               <div class="pt-1.5 border-t border-slate-200 flex items-center justify-between gap-1 text-[9px] font-mono text-slate-500">
@@ -6026,7 +6027,7 @@
         }
         if (pag) {
           pag.innerHTML = `
-            <span class="text-slate-500">Showing page <strong>${pg.page || 1}</strong> of <strong>${pg.total_pages || 1}</strong> (${pg.total_stickers || 0} total sticker(s))</span>
+            <span class="text-slate-500">Showing page <strong>${escapeHtml(pg.page || 1)}</strong> of <strong>${escapeHtml(pg.total_pages || 1)}</strong> (${escapeHtml(pg.total_stickers || 0)} total sticker(s))</span>
             <div class="flex items-center gap-2">
               <button type="button" ${(pg.page || 1) <= 1 ? 'disabled' : ''} onclick="openStockQrStickersModal(${itemId}, ${(pg.page || 1) - 1})" class="px-3 py-1 rounded-lg border border-slate-300 font-bold text-navy disabled:opacity-40">Prev</button>
               <button type="button" ${(pg.page || 1) >= (pg.total_pages || 1) ? 'disabled' : ''} onclick="openStockQrStickersModal(${itemId}, ${(pg.page || 1) + 1})" class="px-3 py-1 rounded-lg border border-slate-300 font-bold text-navy disabled:opacity-40">Next</button>
@@ -6092,7 +6093,7 @@
   <script src="/static/js/load_vehicle.js?v=20261229a"></script>
   <script src="/static/js/kwdc_load_picker.js?v=20261229a"></script>
   <script src="/static/js/kwdc_stock_flow.js?v=20261229c"></script>
-  <script src="/static/js/kwdc_portal_ui.js?v=20261228a"></script>
+  <script src="/static/js/kwdc_portal_ui.js?v=20261230a"></script>
   <script src="/static/js/kwdc_notify.js?v=20261206a"></script>
   <script src="/static/js/warehouse_search.js?v=20261229a"></script>
   <script src="/static/js/kwdc_verify_email.js?v=20261229a"></script>

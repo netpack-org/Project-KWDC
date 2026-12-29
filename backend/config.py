@@ -50,6 +50,7 @@ class Settings(BaseSettings):
     COMPANY_PAN: str = os.getenv("COMPANY_PAN", "").strip()
     COMPANY_ADDRESS: str = os.getenv("COMPANY_ADDRESS", "Kathmandu, Nepal").strip()
     COMPANY_PHONE: str = os.getenv("COMPANY_PHONE", "").strip()
+    COMPANY_EMAIL: str = os.getenv("COMPANY_EMAIL", "").strip()      # shown on the privacy page
     COMPANY_VAT_REGISTERED: bool = os.getenv("COMPANY_VAT_REGISTERED", "false").lower() in ("true", "1", "yes")
     # Bank account shown to clients for bank transfers (optional)
     COMPANY_BANK_DETAILS: str = os.getenv("COMPANY_BANK_DETAILS", "").strip()

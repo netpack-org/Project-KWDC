@@ -22,7 +22,7 @@ import math
 from datetime import datetime, timedelta
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -638,7 +638,7 @@ class SosRequest(BaseModel):
 
 
 @router.post("/sos")
-def sos(payload: SosRequest, current_user: User = Depends(require_roles(INCHARGE)), db: Session = Depends(get_db)):
+def sos(payload: SosRequest, background: BackgroundTasks, current_user: User = Depends(require_roles(INCHARGE)), db: Session = Depends(get_db)):
     wh = _site(db, current_user, payload.warehouse_id)
     kind = (payload.kind or "OTHER").upper()[:20]
     lat = payload.lat if payload.lat is not None else wh.latitude
@@ -651,10 +651,8 @@ def sos(payload: SosRequest, current_user: User = Depends(require_roles(INCHARGE
                          admin_notified=True)
     db.add(rep)
     db.flush()
-    _alert(db, wh, "SOS", f"SOS at {wh.title}", desc, "INCIDENT", rep.id,
-           email_rows=[("Type", kind), ("In-charge", current_user.full_name), ("Phone", current_user.phone_number),
-                       ("Note", payload.note), ("Map", maps)], tone="#b91c1c")
-    db.commit()
+    _alert(db, wh, "SOS", f"SOS at {wh.title}", desc, "INCIDENT", rep.id)
+    db.commit()      # saved and on everybody's phone before the slower SMS and emails go out
     # Text messages (sandbox outbox until an SMS provider key is set)
     from backend.services.sms_service import send_sms
     phones = {a.phone_number for a in db.query(User).filter(User.role == UserRole.SUPERADMIN).all() if a.phone_number}
@@ -665,6 +663,9 @@ def sos(payload: SosRequest, current_user: User = Depends(require_roles(INCHARGE
             send_sms(db, ph, f"KTM-WDC SOS: {wh.title} - {kind}. In-charge {current_user.full_name} {current_user.phone_number or ''}. {maps}", purpose="SOS")
         except Exception:
             pass
+    from backend.routers.guard import _sos_emails
+    background.add_task(_sos_emails, wh.id, f"SOS at {wh.title}", desc,
+                        [("Type", kind), ("In-charge", current_user.full_name), ("Phone", current_user.phone_number), ("Note", payload.note), ("Map", maps)])
     return {"message": "SOS sent to KTM-WDC admin and the warehouse owner.", "incident_id": rep.id,
             "emergency_numbers": EMERGENCY_NUMBERS}
 

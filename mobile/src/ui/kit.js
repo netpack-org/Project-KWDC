@@ -314,10 +314,21 @@ export function Button({ title, onPress, kind = 'primary', loading, disabled, st
 }
 
 export function Field({ label, hint, style, ...props }) {
+  const [show, setShow] = useState(false);
+  const secret = !!props.secureTextEntry;       // every password and PIN gets the "show" eye
   return (
     <View style={[{ marginBottom: 12 }, style]}>
       {label ? <Text style={s.label}>{tr(label)}</Text> : null}
-      <TextInput placeholderTextColor={C.placeholder} style={[s.input, props.multiline && { minHeight: 80, textAlignVertical: 'top' }]} {...props} placeholder={tr(props.placeholder)} />
+      <View>
+        <TextInput placeholderTextColor={C.placeholder} style={[s.input, props.multiline && { minHeight: 80, textAlignVertical: 'top' }, secret && { paddingRight: 52 }]}
+          {...props} secureTextEntry={secret && !show} placeholder={tr(props.placeholder)} />
+        {secret ? (
+          <Pressable onPress={() => setShow(!show)} accessibilityRole="button" accessibilityLabel={show ? 'Hide' : 'Show'}
+            style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 50, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name={show ? 'eyeOff' : 'eye'} size={22} color={C.muted} />
+          </Pressable>
+        ) : null}
+      </View>
       {hint ? <Text style={s.hint}>{tr(hint)}</Text> : null}
     </View>
   );

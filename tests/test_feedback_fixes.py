@@ -112,7 +112,7 @@ def test_feedback_fixes():
         "emergency_contact_name": "Rama Shah",
         "emergency_contact_phone": "+977-9811112233",
         "is_standby": True,
-        "login_pin": "9999"
+        "login_pin": "9351"
     })
     assert standby_res.status_code == 200, standby_res.text
     assert standby_res.json()["is_standby"] is True

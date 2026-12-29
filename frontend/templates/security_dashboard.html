@@ -20,6 +20,7 @@
       }
     }
   </script>
+  <script src="/static/js/kwdc_safe_ui.js?v=20261230a"></script>
 </head>
 <body class="kwdc-dark bg-[#f8fafc] text-[#0f172a] antialiased font-sans">
   <div id="drawerBackdrop" onclick="toggleDrawer()" class="fixed inset-0 bg-slate-950/70 z-40 hidden lg:hidden"></div>
@@ -393,7 +394,7 @@
     }
 
     function escapeHtml(s) {
-      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
     function switchTab(tabId) {
@@ -569,7 +570,7 @@
   </script>
   <script src="/static/js/kwdc_verify_email.js?v=20261229a"></script>
   <script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script>
-  <script src="/static/js/kwdc_portal_ui.js?v=20261228a"></script>
+  <script src="/static/js/kwdc_portal_ui.js?v=20261230a"></script>
   <script src="/static/js/kwdc_notify.js?v=20261206a"></script>
 </body>
 </html>

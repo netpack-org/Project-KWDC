@@ -44,6 +44,7 @@
       body.kwdc-printing-qr .qr-sticker-card { break-inside: avoid; page-break-inside: avoid; }
     }
   </style>
+  <script src="/static/js/kwdc_safe_ui.js?v=20261230a"></script>
 </head>
 <body class="kwdc-dark bg-[#f8fafc] text-[#0f172a] antialiased font-sans pb-16 lg:pb-0">
   <!-- Mobile Drawer Backdrop -->
@@ -697,7 +698,7 @@
       toast.className = `p-4 rounded-xl shadow-xl border text-sm font-semibold pointer-events-auto transition flex items-center gap-2.5 ${
         isError ? 'bg-red-50 text-red-800 border-red-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200'
       }`;
-      toast.innerHTML = `<i data-lucide="${isError ? 'alert-triangle' : 'check-circle'}" class="w-4 h-4 shrink-0"></i> <span>${cleanMessage}</span>`;
+      toast.innerHTML = `<i data-lucide="${isError ? 'alert-triangle' : 'check-circle'}" class="w-4 h-4 shrink-0"></i> <span>${escapeHtml(cleanMessage)}</span>`;
       container.appendChild(toast);
       lucide.createIcons();
       setTimeout(() => { toast.remove(); }, 4000);
@@ -755,10 +756,10 @@
         <article class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col justify-between">
           <div>
             <div class="flex items-start justify-between gap-2 mb-2">
-              <span class="px-2.5 py-1 rounded-md text-[11px] font-bold bg-emerald-50 text-emerald-700">${w.physical_audit_status || 'Operational'}</span>
-              <span class="font-mono text-xs text-slate-500">${w.municipality || 'Kathmandu Valley'}</span>
+              <span class="px-2.5 py-1 rounded-md text-[11px] font-bold bg-emerald-50 text-emerald-700">${escapeHtml(w.physical_audit_status || 'Operational')}</span>
+              <span class="font-mono text-xs text-slate-500">${escapeHtml(w.municipality || 'Kathmandu Valley')}</span>
             </div>
-            <h4 class="font-bold text-navy text-base">${w.title}</h4>
+            <h4 class="font-bold text-navy text-base">${escapeHtml(w.title)}</h4>
             <div class="grid grid-cols-2 gap-2 mt-4 p-3 rounded-xl bg-slate-50 text-xs text-center font-mono">
               <div><p class="text-[10px] text-slate-400 uppercase">Total Space</p><p class="font-bold text-navy">${Number(w.total_sqft).toLocaleString('en-IN')} sq ft</p></div>
               <div><p class="text-[10px] text-slate-400 uppercase">Available</p><p class="font-bold text-emerald-700">${Number(w.available_sqft).toLocaleString('en-IN')} sq ft</p></div>
@@ -769,7 +770,7 @@
                 ${(w.video_urls || []).map((vu, idx) => `<a href="${vu}" target="_blank" class="px-2 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold hover:underline">▶ Video ${idx + 1} ↗</a>`).join('')}
               </div>
             ` : ''}
-            ${w.physical_audit_notes ? `<p class="mt-2.5 text-[11px] text-slate-600 bg-slate-50 p-2 rounded-lg border border-slate-200">${w.physical_audit_notes}</p>` : ''}
+            ${w.physical_audit_notes ? `<p class="mt-2.5 text-[11px] text-slate-600 bg-slate-50 p-2 rounded-lg border border-slate-200">${escapeHtml(w.physical_audit_notes)}</p>` : ''}
           </div>
           <div class="mt-5 pt-4 border-t border-slate-100 flex flex-col gap-2">
             <button onclick="openInchargeMediaModal(${wid})" class="w-full h-9 rounded-xl bg-sky-600 text-white text-xs font-bold hover:bg-sky-700 transition">
@@ -912,17 +913,17 @@
         }
         tbody.innerHTML = data.map(s => `
           <tr class="hover:bg-slate-50/80 transition">
-            <td class="px-5 py-3"><p class="font-bold text-navy font-mono">${s.sku_code}</p><p class="text-[11px] text-slate-600">${s.item_name}</p></td>
-            <td class="px-5 py-3 text-slate-700">${s.warehouse_title}</td>
-            <td class="px-5 py-3 font-mono"><strong>${s.total_quantity}</strong> checked in &bull; <span class="text-amber-700">${s.reserved_quantity} going out</span>${s.expected_quantity ? `<br><span class="text-sky-700 font-bold">${s.expected_quantity} waiting to be checked in</span>` : ''}</td>
-            <td class="px-5 py-3 font-mono text-slate-600">${s.bay_rack_location}</td>
+            <td class="px-5 py-3"><p class="font-bold text-navy font-mono">${escapeHtml(s.sku_code)}</p><p class="text-[11px] text-slate-600">${escapeHtml(s.item_name)}</p></td>
+            <td class="px-5 py-3 text-slate-700">${escapeHtml(s.warehouse_title)}</td>
+            <td class="px-5 py-3 font-mono"><strong>${escapeHtml(s.total_quantity)}</strong> checked in &bull; <span class="text-amber-700">${escapeHtml(s.reserved_quantity)} going out</span>${s.expected_quantity ? `<br><span class="text-sky-700 font-bold">${escapeHtml(s.expected_quantity)} waiting to be checked in</span>` : ''}</td>
+            <td class="px-5 py-3 font-mono text-slate-600">${escapeHtml(s.bay_rack_location)}</td>
             <td class="px-5 py-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${s.reserved_quantity > 0 ? 'bg-amber-100 text-amber-900' : (s.verification_status === 'VERIFIED_IN_STORAGE' ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800')}">${s.reserved_quantity > 0 ? 'OUTWARD RESERVED' : s.verification_status}</span></td>
             <td class="px-5 py-3 text-right">
               <div class="inline-flex items-center justify-end gap-1.5">
                 <button type="button" onclick="openInchargeQrStickersModal(${s.id}, 1)" class="px-2.5 py-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 font-bold text-[11px]">
-                  QR Stickers (${s.units_count || 1})
+                  QR Stickers (${escapeHtml(s.units_count || 1)})
                 </button>
-                <button onclick="verifyInchargeStock(${s.id}, '${s.bay_rack_location}', ${s.reserved_quantity}, ${s.expected_quantity || 0}, ${!!s.uses_bays})" class="px-3 py-1.5 rounded-lg bg-navy hover:bg-slate-800 text-white font-bold text-[11px]">
+                <button onclick="verifyInchargeStock(${s.id}, '${jsArg(s.bay_rack_location)}', ${s.reserved_quantity}, ${s.expected_quantity || 0}, ${!!s.uses_bays})" class="px-3 py-1.5 rounded-lg bg-navy hover:bg-slate-800 text-white font-bold text-[11px]">
                   ${s.expected_quantity ? 'Count & check in' : s.reserved_quantity > 0 ? 'Clear Outward' : s.uses_bays ? 'Verify & Assign Bay' : 'Verify'}
                 </button>
               </div>
@@ -930,7 +931,7 @@
           </tr>
         `).join('');
       } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-8 text-center text-red-500">${err.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-8 text-center text-red-500">${escapeHtml(err.message)}</td></tr>`;
       }
     }
 
@@ -963,7 +964,7 @@
       const res = await fetch(`/api/warehouses/my-inventory/${itemId}/qr-labels?page=${page}&per_page=24`, { headers: getAuthHeaders() });
       const d = await res.json();
       if (!res.ok) {
-        if (grid) grid.innerHTML = `<div class="col-span-full py-8 text-center text-red-600">${d.detail || 'Failed'}</div>`;
+        if (grid) grid.innerHTML = `<div class="col-span-full py-8 text-center text-red-600">${escapeHtml(d.detail || 'Failed')}</div>`;
         return;
       }
       const b = d.batch || {};
@@ -971,35 +972,35 @@
       document.getElementById('incQrSheetTitle').textContent = `${b.sku_code} — Physical Unit QR Stickers`;
       document.getElementById('incQrSheetSubtitle').textContent = `${b.item_name} • ${b.warehouse_title} (${b.bay_rack_location})`;
       if (meta) {
-        meta.innerHTML = `<span><strong>Client:</strong> ${b.client_name} &bull; <strong>Qty:</strong> ${b.total_quantity} ${b.unit_type} &bull; <strong>Location:</strong> ${b.bay_rack_location}</span><span class="font-mono font-bold text-purple-800">${pg.total_stickers} sticker(s)</span>`;
+        meta.innerHTML = `<span><strong>Client:</strong> ${escapeHtml(b.client_name)} &bull; <strong>Qty:</strong> ${escapeHtml(b.total_quantity)} ${escapeHtml(b.unit_type)} &bull; <strong>Location:</strong> ${escapeHtml(b.bay_rack_location)}</span><span class="font-mono font-bold text-purple-800">${escapeHtml(pg.total_stickers)} sticker(s)</span>`;
       }
       if (grid) {
         grid.innerHTML = (d.stickers || []).map(st => `
           <div class="qr-sticker-card rounded-xl border-2 border-slate-300 bg-white p-3 flex flex-col justify-between gap-2 text-[11px]">
             <div class="flex items-center justify-between border-b border-slate-200 pb-1">
               <span class="font-extrabold text-navy">KTM-WDC</span>
-              <span class="px-2 py-0.5 rounded bg-navy text-white font-mono font-bold text-[10px]">${st.label_badge}</span>
+              <span class="px-2 py-0.5 rounded bg-navy text-white font-mono font-bold text-[10px]">${escapeHtml(st.label_badge)}</span>
             </div>
             <div class="flex items-center gap-2.5">
-              <img src="${st.qr_data_uri}" alt="${st.qr_hash}" class="w-24 h-24 rounded border border-slate-200 shrink-0" />
+              <img src="${escapeHtml(st.qr_data_uri)}" alt="${escapeHtml(st.qr_hash)}" class="w-24 h-24 rounded border border-slate-200 shrink-0" />
               <div class="min-w-0 space-y-0.5">
-                <p class="font-bold text-navy truncate">${st.item_name}</p>
-                <p class="font-mono text-[10px]">SKU: <strong>${st.sku_code}</strong></p>
-                <p class="text-[10px] text-slate-600 truncate">${st.warehouse_title}</p>
-                <p class="text-[10px] font-bold text-purple-800 truncate">${st.bay_location}</p>
-                <p class="font-mono text-[9px] text-slate-500">Wt: ${st.weight_kg}kg &bull; ${st.status}</p>
+                <p class="font-bold text-navy truncate">${escapeHtml(st.item_name)}</p>
+                <p class="font-mono text-[10px]">SKU: <strong>${escapeHtml(st.sku_code)}</strong></p>
+                <p class="text-[10px] text-slate-600 truncate">${escapeHtml(st.warehouse_title)}</p>
+                <p class="text-[10px] font-bold text-purple-800 truncate">${escapeHtml(st.bay_location)}</p>
+                <p class="font-mono text-[9px] text-slate-500">Wt: ${escapeHtml(st.weight_kg)}kg &bull; ${escapeHtml(st.status)}</p>
               </div>
             </div>
             <div class="pt-1 border-t border-slate-200 flex items-center justify-between text-[9px] font-mono text-slate-500">
-              <span class="truncate">${st.qr_hash}</span>
-              <button type="button" onclick="openInchargeQrScanModal('${st.qr_hash}')" class="qr-no-print font-bold text-sky-700 underline">Inspect/Verify</button>
+              <span class="truncate">${escapeHtml(st.qr_hash)}</span>
+              <button type="button" onclick="openInchargeQrScanModal('${jsArg(st.qr_hash)}')" class="qr-no-print font-bold text-sky-700 underline">Inspect/Verify</button>
             </div>
           </div>
         `).join('');
       }
       if (pag) {
         pag.innerHTML = `
-          <span>Page ${pg.page || 1} of ${pg.total_pages || 1}</span>
+          <span>Page ${escapeHtml(pg.page || 1)} of ${escapeHtml(pg.total_pages || 1)}</span>
           <div class="flex gap-2">
             <button type="button" ${(pg.page || 1) <= 1 ? 'disabled' : ''} onclick="openInchargeQrStickersModal(${itemId}, ${(pg.page || 1) - 1})" class="px-3 py-1 rounded border border-slate-300 font-bold disabled:opacity-40">Prev</button>
             <button type="button" ${(pg.page || 1) >= (pg.total_pages || 1) ? 'disabled' : ''} onclick="openInchargeQrStickersModal(${itemId}, ${(pg.page || 1) + 1})" class="px-3 py-1 rounded border border-slate-300 font-bold disabled:opacity-40">Next</button>
@@ -1032,24 +1033,24 @@
       const res = await fetch(`/api/warehouses/qr/inspect?code=${encodeURIComponent(code)}`, { headers: getAuthHeaders() });
       const d = await res.json();
       if (!res.ok) {
-        box.innerHTML = `<div class="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 font-semibold">${d.detail || 'Not found'}</div>`;
+        box.innerHTML = `<div class="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 font-semibold">${escapeHtml(d.detail || 'Not found')}</div>`;
         return;
       }
       box.innerHTML = `
         <div class="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-3">
           <div class="flex items-center gap-3">
-            <img src="${d.qr_data_uri}" class="w-20 h-20 rounded border border-slate-200 bg-white shrink-0" />
+            <img src="${escapeHtml(d.qr_data_uri)}" class="w-20 h-20 rounded border border-slate-200 bg-white shrink-0" />
             <div class="min-w-0">
-              <span class="px-2 py-0.5 rounded bg-navy text-white font-mono font-bold text-[10px]">${d.label_badge}</span>
-              <span class="ml-1 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">${d.unit_status}</span>
-              <p class="font-bold text-navy text-sm mt-1">${d.item_name} (${d.sku_code})</p>
-              <p class="text-[11px] text-slate-600">${d.warehouse_title} &bull; ${d.bay_location}</p>
-              <p class="text-[11px] text-slate-500">Client: ${d.client_name} &bull; Wt: ${d.weight_kg}kg</p>
+              <span class="px-2 py-0.5 rounded bg-navy text-white font-mono font-bold text-[10px]">${escapeHtml(d.label_badge)}</span>
+              <span class="ml-1 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">${escapeHtml(d.unit_status)}</span>
+              <p class="font-bold text-navy text-sm mt-1">${escapeHtml(d.item_name)} (${escapeHtml(d.sku_code)})</p>
+              <p class="text-[11px] text-slate-600">${escapeHtml(d.warehouse_title)} &bull; ${escapeHtml(d.bay_location)}</p>
+              <p class="text-[11px] text-slate-500">Client: ${escapeHtml(d.client_name)} &bull; Wt: ${escapeHtml(d.weight_kg)}kg</p>
             </div>
           </div>
           <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-200">
-            <button type="button" onclick="updateScannedUnitStatus('${d.qr_hash}', 'VERIFIED_IN_STORAGE', ${!!d.uses_bays})" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px]">Verify at Dock</button>
-            <button type="button" onclick="KStock.openProblem({ code: '${d.qr_hash}' })" class="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold text-[11px]">Report a problem</button>
+            <button type="button" onclick="updateScannedUnitStatus('${jsArg(d.qr_hash)}', 'VERIFIED_IN_STORAGE', ${!!d.uses_bays})" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px]">Verify at Dock</button>
+            <button type="button" onclick="KStock.openProblem({ code: '${jsArg(d.qr_hash)}' })" class="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold text-[11px]">Report a problem</button>
             <span class="text-[10px] text-slate-500 self-center">Goods leave only on a going-out gate pass (Load the truck).</span>
           </div>
         </div>
@@ -1110,7 +1111,7 @@
             ${r.documents.length ? `<p class="flex flex-wrap gap-1.5">${r.documents.map(d => `<a href="${e(d.url)}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-navy font-semibold">📄 ${e(d.name)}</a>`).join('')}</p>` : '<p class="text-amber-700">No papers attached.</p>'}
             ${['REQUESTED', 'ACCEPTED'].includes(r.status) ? `<div class="flex flex-wrap gap-2 pt-1">
               ${r.status === 'REQUESTED' ? `<button type="button" onclick="assistAction(${r.id}, 'accept')" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-bold text-[11px]">Accept</button>` : ''}
-              <button type="button" onclick="assistIssuePass(${r.id}, '${e(r.vehicle_plate || '')}', '${e(r.driver_name || '')}', ${Number(r.quantity) || 1})" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px]">Issue Gate Pass</button>
+              <button type="button" onclick="assistIssuePass(${r.id}, '${jsArg(r.vehicle_plate || '')}', '${jsArg(r.driver_name || '')}', ${Number(r.quantity) || 1})" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px]">Issue Gate Pass</button>
               <button type="button" onclick="assistAction(${r.id}, 'reject')" class="px-3 py-1.5 rounded-lg border border-red-200 text-red-700 hover:bg-red-50 font-bold text-[11px]">Return to Client</button>
             </div>` : ''}
           </div>`).join('');
@@ -1165,7 +1166,7 @@
           const st = (gp.status || 'PENDING').toUpperCase();
           const stBadge = st === 'COMPLETED' ? 'bg-emerald-50 text-emerald-700' : (st === 'REJECTED' || st === 'CANCELLED' || st === 'EXPIRED' ? 'bg-slate-200 text-slate-600' : 'bg-amber-50 text-amber-800 border border-amber-200');
           const linkedStr = (gp.linked_stock_entries && gp.linked_stock_entries.length)
-            ? `<div class="text-[10px] font-mono text-purple-700 mt-0.5">Linked: ${gp.linked_stock_entries.map(lk => `${escapeHtml(lk.sku_code)} (${lk.linked_quantity})`).join(', ')}</div>`
+            ? `<div class="text-[10px] font-mono text-purple-700 mt-0.5">Linked: ${gp.linked_stock_entries.map(lk => `${escapeHtml(lk.sku_code)} (${escapeHtml(lk.linked_quantity)})`).join(', ')}</div>`
             : `<div class="text-[10px] text-slate-400 mt-0.5">No stock linked</div>`;
           return `
             <tr class="hover:bg-slate-50/80 transition">
@@ -1177,7 +1178,7 @@
                   ${escapeHtml((gp.pass_type || '').toUpperCase())}
                 </span>
               </td>
-              <td class="px-5 py-3 font-mono font-bold text-navy">${gp.scanned_units_count} ${escapeHtml(gp.unit_type || '')}s${KHandling.badge(gp)}</td>
+              <td class="px-5 py-3 font-mono font-bold text-navy">${escapeHtml(gp.scanned_units_count)} ${escapeHtml(gp.unit_type || '')}s${KHandling.badge(gp)}</td>
               <td class="px-5 py-3 font-mono text-xs text-slate-500">${escapeHtml(gp.issued_at || gp.created_at || '')}</td>
               <td class="px-5 py-3 text-right">
                 <div class="inline-flex items-center gap-1.5 justify-end">
@@ -1200,7 +1201,7 @@
         }).join('');
         lucide.createIcons();
       } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="7" class="px-5 py-8 text-center text-red-500">${err.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="px-5 py-8 text-center text-red-500">${escapeHtml(err.message)}</td></tr>`;
       }
     }
 
@@ -1241,10 +1242,10 @@
 
         tbody.innerHTML = data.map(l => `
           <tr class="hover:bg-slate-50/80 transition">
-            <td class="px-5 py-3 font-mono text-[11px] text-slate-500">${l.timestamp || l.created_at}</td>
-            <td class="px-5 py-3 uppercase text-[10px] font-bold tracking-wider text-slate-600">${l.log_type}</td>
-            <td class="px-5 py-3 font-medium text-navy">${l.summary}</td>
-            <td class="px-5 py-3 text-slate-600 text-xs">${l.detailed_notes}</td>
+            <td class="px-5 py-3 font-mono text-[11px] text-slate-500">${escapeHtml(l.timestamp || l.created_at)}</td>
+            <td class="px-5 py-3 uppercase text-[10px] font-bold tracking-wider text-slate-600">${escapeHtml(l.log_type)}</td>
+            <td class="px-5 py-3 font-medium text-navy">${escapeHtml(l.summary)}</td>
+            <td class="px-5 py-3 text-slate-600 text-xs">${escapeHtml(l.detailed_notes)}</td>
             <td class="px-5 py-3 text-right">
               <span class="px-2 py-0.5 rounded text-[10px] font-bold ${l.admin_reviewed ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}">
                 ${l.admin_reviewed ? 'Reviewed' : 'Sent to Admin'}
@@ -1254,7 +1255,7 @@
         `).join('');
         lucide.createIcons();
       } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="5" class="px-5 py-8 text-center text-red-500">${err.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="5" class="px-5 py-8 text-center text-red-500">${escapeHtml(err.message)}</td></tr>`;
       }
     }
 
@@ -1417,7 +1418,7 @@
   <script src="/static/js/kwdc_handling.js?v=20261227a"></script>
   <script src="/static/js/kwdc_stock_flow.js?v=20261229c"></script>
   <script src="/static/js/kwdc_layout.js?v=20261228d"></script>
-  <script src="/static/js/kwdc_portal_ui.js?v=20261228a"></script>
+  <script src="/static/js/kwdc_portal_ui.js?v=20261230a"></script>
   <script src="/static/js/kwdc_notify.js?v=20261206a"></script>
   <script src="/static/js/kwdc_verify_email.js?v=20261229a"></script>
   <script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script>

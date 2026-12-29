@@ -48,7 +48,7 @@ export default function InchargeHome() {
 function SosButton({ site }) {
   return (
     <SosHold
-      disabled={!site}
+      cannot={site ? null : 'No warehouse is chosen, so no alert was sent. Call now:'}
       sendPath="/api/incharge/sos"
       body={() => ({ warehouse_id: siteId(site) })}
       detailsPath={(id) => `/api/incharge/sos/${id}/details`}

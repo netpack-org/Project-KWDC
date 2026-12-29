@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Privacy policy | {{ app_name }}</title>
+  <style>
+    body { margin: 0; background: #faf8f5; color: #1e293b; font: 16px/1.65 Inter, system-ui, "Segoe UI", sans-serif; }
+    header { background: #0f172a; color: #fff; }
+    header div, main { max-width: 760px; margin: 0 auto; padding: 20px; }
+    header a { color: #fff; font-weight: 700; text-decoration: none; }
+    h1 { font-size: 30px; line-height: 1.2; margin: 24px 0 4px; } h2 { font-size: 19px; margin: 32px 0 6px; }
+    p, ul { margin: 8px 0; } ul { padding-left: 22px; } li { margin: 4px 0; } main { padding-bottom: 64px; }
+    main a { color: #c2410c; } .muted { color: #64748b; font-size: 14px; }
+  </style>
+  <script src="/static/js/kwdc_safe_ui.js?v=20261230a"></script>
+</head>
+<body>
+<header><div><a href="/">KTM-WDC</a></div></header>
+<main>
+  <h1>Privacy policy</h1>
+  <p class="muted">For the KTM-WDC website and the two phone apps (KTM-WDC and KTM-WDC Ops). Last changed: 30 December 2026.</p>
+  <p>KTM-WDC{% if company %} ({{ company }}){% endif %} connects people who need warehouse space, trucks and machines in Nepal with the people who have them. This page says which details we keep, why, and what you can ask us to do.</p>
+
+  <h2>What we keep</h2>
+  <ul>
+    <li><b>Your account:</b> name, mobile number, email, role, and your photo if you add one. Passwords and PINs are stored scrambled; nobody at KTM-WDC can read them.</li>
+    <li><b>Papers to check who you are (KYC):</b> citizenship or company registration, PAN, driving licence, vehicle bluebook, insurance, and bank details for payouts.</li>
+    <li><b>Your business with us:</b> bookings, leases, goods you store, gate passes, trips, bills, payments, messages and reports.</li>
+    <li><b>Location:</b> a driver's position while a trip is running, so the client can follow the goods; and a guard's or in-charge's position at shift start or when they send an SOS. We do not follow anybody at other times.</li>
+    <li><b>Photos and camera:</b> only the photos and QR codes you choose to take or upload.</li>
+    <li><b>Technical details:</b> your internet address when you sign in, to stop people who guess passwords, and a code for your phone so we can send you notices.</li>
+  </ul>
+  <p>Fingerprint and face sign-in happen inside your phone. We never receive your fingerprint or face.</p>
+
+  <h2>Why we use it</h2>
+  <ul>
+    <li>to run your bookings, storage, trips and payments;</li>
+    <li>to check that owners, drivers and clients are who they say they are;</li>
+    <li>to keep goods and people at the warehouses safe;</li>
+    <li>to make the bills and records that Nepal's tax law asks for.</li>
+  </ul>
+  <p>We do not sell your details and we do not show advertisements.</p>
+
+  <h2>Who can see it</h2>
+  <ul>
+    <li><b>The people in the same job:</b> for example, a client sees the driver's name, number and truck for their own trip, and a warehouse in-charge sees the goods stored in that warehouse.</li>
+    <li><b>KTM-WDC officials,</b> as far as their work needs it. They are the ones who check your papers.</li>
+    <li><b>Companies that run the service for us:</b> website and database hosting, file storage, email and SMS sending, maps, phone notices, and the payment company you choose. Some of them keep data outside Nepal.</li>
+    <li><b>Authorities,</b> when the law requires it.</li>
+  </ul>
+
+  <h2>How we protect it</h2>
+  <p>Everything travels over a locked (https) connection. Identity papers open only for people who may see the record, through links that stop working after a short time. Wrong password tries are limited, and a copy of the database is made every day.</p>
+
+  <h2>How long we keep it</h2>
+  <p>As long as you have an account. After that we keep only what we must, such as bills, payments, contracts and stock records, for as long as the law asks. Daily copies are kept for {{ keep }} days.</p>
+
+  <h2 id="delete">Seeing, correcting or deleting your details</h2>
+  <ul>
+    <li><b>See and correct:</b> open your profile on the website or in the app.</li>
+    <li><b>Delete your account:</b> in the KTM-WDC app or KTM-WDC Ops app open <b>Menu</b> and press <b>Delete my account</b>. Or ask us with the contact below, from the mobile number or email of the account. An account with running leases, trips or unpaid bills can be deleted after those are finished.</li>
+    <li>When an account is deleted, your name, contacts, photo and sign-in are removed. Bills and stock records that the law asks us to keep stay without being used for anything else.</li>
+    <li>Drivers, operators and guards who were added by a company can also ask that company.</li>
+  </ul>
+
+  <h2>Children</h2>
+  <p>KTM-WDC is for businesses and adults. It is not meant for anyone under 18.</p>
+
+  <h2>Changes and contact</h2>
+  <p>If we change this page in an important way, we tell you in the app or by email.</p>
+  <p>{% if company %}{{ company }}<br>{% endif %}{{ address }}{% if phone %}<br>Phone: <a href="tel:{{ phone }}">{{ phone }}</a>{% endif %}{% if email %}<br>Email: <a href="mailto:{{ email }}">{{ email }}</a>{% endif %}</p>
+</main>
+</body>
+</html>

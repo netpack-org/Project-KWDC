@@ -49,6 +49,7 @@
       75%, 100% { transform: scale(2.2); opacity: 0; }
     }
   </style>
+  <script src="/static/js/kwdc_safe_ui.js?v=20261230a"></script>
 </head>
 <body class="kwdc-dark bg-[#f8fafc] text-[#0f172a] antialiased font-sans">
   <div class="min-h-screen flex flex-col lg:flex-row">
@@ -209,6 +210,10 @@
 
             <button type="button" onclick="switchTab('stock-health')" id="nav-stock-health" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
               <span class="flex items-center gap-2.5"><i data-lucide="package-check" class="w-4 h-4"></i> <span>Stock problems &amp; health</span></span>
+            </button>
+
+            <button type="button" onclick="switchTab('security')" id="nav-security" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+              <span class="flex items-center gap-2.5"><i data-lucide="shield" class="w-4 h-4"></i> <span>Security &amp; guards</span></span>
             </button>
 
             <button type="button" onclick="switchTab('officials')" id="nav-officials" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
@@ -1847,6 +1852,16 @@
             <div id="goLiveSummary" class="px-5 pt-4"></div>
             <div id="goLiveList" class="p-5 space-y-2 text-sm text-slate-500">Loading…</div>
           </div>
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-lg font-bold text-navy">Backups</h2>
+                <p class="text-xs text-slate-500 mt-1">A copy of all records is made every night and kept for 14 days. Photos and papers are not inside the copy. Download one now and then and keep it on another computer; it holds private details, so do not share it.</p>
+              </div>
+              <button type="button" id="backupBtn" onclick="makeBackup()" class="px-4 py-2 rounded-lg bg-navy hover:opacity-90 text-white text-xs font-bold">Make a backup now</button>
+            </div>
+            <div id="backupList" class="mt-3 text-xs text-slate-600">Loading…</div>
+          </div>
           <div class="bg-white rounded-2xl border border-amber-200 shadow-sm p-5">
             <h2 class="text-lg font-bold text-navy">Test data (before go-live)</h2>
             <p class="text-xs text-slate-500 mt-1">Adds made-up clients, property owners, fleet owners with trucks and drivers, independent drivers, machine owners with machines and operators, independent operators and security agencies with guards. All have drawn photos and SAMPLE papers, and wait in the KYC queue for you to approve. They never get real emails or SMS. Remove them all before go-live.</p>
@@ -1863,6 +1878,53 @@
             <button type="button" id="ucShowBtn" onclick="showUserCleanup()" class="mt-3 px-4 py-2 rounded-lg bg-navy hover:opacity-90 text-white text-xs font-bold">1. Show the list</button>
             <div id="ucBox" class="hidden mt-4 space-y-4 text-sm"></div>
           </div>
+        </section>
+
+        <section id="view-security" class="hidden space-y-4">
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3" id="secTiles"></div>
+          <div id="secSos"></div>
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div>
+                <h2 class="text-lg font-bold text-navy">Guards at each warehouse</h2>
+                <p class="text-xs text-slate-500 mt-0.5">Which security agency looks after which warehouse, and its guards.</p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <input id="secSearch" type="search" oninput="drawSecurity()" placeholder="Search warehouse, agency, guard or phone" class="w-full sm:w-72 px-3 py-2 rounded-lg border border-slate-300 text-sm">
+                <select id="secFilter" onchange="drawSecurity()" class="px-3 py-2 rounded-lg border border-slate-300 text-sm" aria-label="Show">
+                  <option value="">All warehouses</option><option value="with">With guards</option><option value="none">Without a guard</option>
+                </select>
+              </div>
+            </div>
+            <div id="secList" class="mt-4 space-y-3 text-sm text-slate-500">Loading…</div>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="p-5 border-b border-slate-200 flex items-center justify-between">
+              <div>
+                <h3 class="font-bold text-navy text-base">Licensed Security Agencies Verification</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Verify Nepal Home Ministry licenses for warehouse security agencies.</p>
+              </div>
+              <button onclick="loadSecurityAgencies()" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200">Refresh</button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-200 text-[11px]">
+                  <tr>
+                    <th class="px-5 py-3">Agency Name</th>
+                    <th class="px-5 py-3">Home Ministry License</th>
+                    <th class="px-5 py-3">Control Room Phone</th>
+                    <th class="px-5 py-3">Guards</th>
+                    <th class="px-5 py-3">Status</th>
+                    <th class="px-5 py-3 text-right">Verify</th>
+                  </tr>
+                </thead>
+                <tbody id="securityAgenciesTableBody" class="divide-y divide-slate-100">
+                  <tr><td colspan="6" class="px-5 py-6 text-center text-slate-400">No security agencies registered yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
         </section>
 
         <section id="view-officials" class="hidden space-y-4">
@@ -1930,33 +1992,6 @@
                 </thead>
                 <tbody id="usersTableBody" class="divide-y divide-slate-100">
                   <tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">Loading user directory...</td></tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-            <div class="p-5 border-b border-slate-200 flex items-center justify-between">
-              <div>
-                <h3 class="font-bold text-navy text-base">Licensed Security Agencies Verification</h3>
-                <p class="text-xs text-slate-500 mt-0.5">Verify Nepal Home Ministry licenses for warehouse security agencies.</p>
-              </div>
-              <button onclick="loadSecurityAgencies()" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200">Refresh</button>
-            </div>
-            <div class="overflow-x-auto">
-              <table class="w-full text-left text-xs">
-                <thead class="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-200 text-[11px]">
-                  <tr>
-                    <th class="px-5 py-3">Agency Name</th>
-                    <th class="px-5 py-3">Home Ministry License</th>
-                    <th class="px-5 py-3">Control Room Phone</th>
-                    <th class="px-5 py-3">Guards</th>
-                    <th class="px-5 py-3">Status</th>
-                    <th class="px-5 py-3 text-right">Verify</th>
-                  </tr>
-                </thead>
-                <tbody id="securityAgenciesTableBody" class="divide-y divide-slate-100">
-                  <tr><td colspan="6" class="px-5 py-6 text-center text-slate-400">No security agencies registered yet.</td></tr>
                 </tbody>
               </table>
             </div>
@@ -2481,7 +2516,7 @@
     }
 
     function escapeHtml(str) {
-      if (!str) return '';
+      if (str === null || str === undefined || str === false) return '';
       return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m]);
     }
 
@@ -2542,6 +2577,7 @@
     const TAB_TITLES = {
       'stock-health': 'Stock problems to approve & stock health',
       'go-live': 'Go-Live Readiness Checklist',
+      security: 'Security: Agencies & Guards',
       finance: 'Finance: Verify Payments, Payouts, Refunds & Ledger',
       overview: 'Executive Governance Console',
       pending: 'Property Audits & Inspection Dispatch',
@@ -2588,7 +2624,7 @@
         };
         summary.innerHTML = data.ready_for_live
           ? '<div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-semibold">All required items are done. Optional items can be added any time.</div>'
-          : `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm font-semibold">${data.blocking_count} required item(s) still need attention before launch.</div>`;
+          : `<div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm font-semibold">${escapeHtml(data.blocking_count)} required item(s) still need attention before launch.</div>`;
         list.innerHTML = data.items.map(it => {
           const [box, dot, word] = style[it.state] || style.optional;
           return `<div class="p-3 rounded-xl border ${box} flex flex-col sm:flex-row sm:items-start justify-between gap-2">
@@ -2616,7 +2652,7 @@
         if (!r.ok) { tb.innerHTML = `<tr><td colspan="6" class="py-4 text-red-600">${escapeHtml(d.detail || 'Could not load.')}</td></tr>`; return; }
         document.getElementById('rwNoPrice').textContent = d.vehicles_without_price ? `${d.vehicles_without_price} approved vehicles have no price yet, so clients cannot book them.` : '';
         tb.innerHTML = d.table.length ? d.table.map(t => `<tr class="border-t border-slate-100">
-            <td class="py-2 pr-3 font-semibold">${escapeHtml(t.label)}</td><td class="pr-3">${escapeHtml(t.fuel_type)}</td><td class="pr-3">${t.cards}</td>
+            <td class="py-2 pr-3 font-semibold">${escapeHtml(t.label)}</td><td class="pr-3">${escapeHtml(t.fuel_type)}</td><td class="pr-3">${escapeHtml(t.cards)}</td>
             <td class="pr-3 font-mono">${rs(t.per_km.lowest)} / <b>${rs(t.per_km.usual)}</b> / ${rs(t.per_km.highest)}</td>
             <td class="pr-3 font-mono">${rs(t.min_fare.lowest)} / <b>${rs(t.min_fare.usual)}</b> / ${rs(t.min_fare.highest)}</td>
             <td class="font-mono">${rs(t.paid_per_km_usual)}</td></tr>`).join('')
@@ -2626,7 +2662,7 @@
           : '<p class="text-slate-400">Nothing unusual.</p>';
         document.getElementById('rwEv').innerHTML = d.ev_vs_fuel.length ? d.ev_vs_fuel.map(e => `<div class="flex justify-between"><span>${escapeHtml(e.label)}</span><span class="font-mono">EV ${rs(e.ev_usual)} · fuel ${rs(e.fuel_usual)}</span></div>`).join('')
           : '<p class="text-slate-400">Not enough electric and fuel vehicles of the same size yet.</p>';
-        document.getElementById('rwTrend').innerHTML = d.trend.length ? d.trend.map(m => `<div class="flex justify-between"><span>${escapeHtml(m.month)}</span><span class="font-mono">${rs(m.usual_per_km)} (${m.changes} changes)</span></div>`).join('') : '<p class="text-slate-400">No changes yet.</p>';
+        document.getElementById('rwTrend').innerHTML = d.trend.length ? d.trend.map(m => `<div class="flex justify-between"><span>${escapeHtml(m.month)}</span><span class="font-mono">${rs(m.usual_per_km)} (${escapeHtml(m.changes)} changes)</span></div>`).join('') : '<p class="text-slate-400">No changes yet.</p>';
         const fmt = (x) => x ? `${rs(x.min_fare_npr)} + ${rs(x.per_km_npr)}/km` : 'first price';
         document.getElementById('rwChanges').innerHTML = d.recent_changes.map(c => `<tr class="border-t border-slate-100">
             <td class="py-2 pr-3 font-mono">${escapeHtml(c.changed_at)}</td><td class="pr-3">${escapeHtml(c.owner_name)}</td><td class="pr-3">${escapeHtml(c.label)}${c.vehicle_id ? ' (one vehicle)' : ''}</td>
@@ -2644,20 +2680,20 @@
         const d = await r.json();
         box.classList.remove('hidden');
         if (!r.ok) { box.textContent = d.detail || 'Could not load the list.'; return; }
-        const list = (groups) => groups.map(g => `<details class="rounded-lg border border-slate-200 bg-white px-3 py-2"><summary class="cursor-pointer font-semibold">${escapeHtml(g.label)}: ${g.count}</summary>
-          <ul class="mt-2 max-h-56 overflow-y-auto text-xs text-slate-600 space-y-1">${g.people.map(p => `<li>${escapeHtml(p.name || '-')}${p.company && p.company !== p.name ? ' · ' + escapeHtml(p.company) : ''} · ${escapeHtml(p.email)}${p.test ? ' · <b>test</b>' : ''}${p.warehouses ? ` · ${p.warehouses} warehouse${p.warehouses > 1 ? 's' : ''}` : ''}</li>`).join('')}</ul></details>`).join('');
+        const list = (groups) => groups.map(g => `<details class="rounded-lg border border-slate-200 bg-white px-3 py-2"><summary class="cursor-pointer font-semibold">${escapeHtml(g.label)}: ${escapeHtml(g.count)}</summary>
+          <ul class="mt-2 max-h-56 overflow-y-auto text-xs text-slate-600 space-y-1">${g.people.map(p => `<li>${escapeHtml(p.name || '-')}${p.company && p.company !== p.name ? ' · ' + escapeHtml(p.company) : ''} · ${escapeHtml(p.email)}${p.test ? ' · <b>test</b>' : ''}${p.warehouses ? ` · ${escapeHtml(p.warehouses)} warehouse${p.warehouses > 1 ? 's' : ''}` : ''}</li>`).join('')}</ul></details>`).join('');
         const none = !d.delete_users && !d.records.length;
         box.innerHTML = `<div class="grid md:grid-cols-2 gap-4">
-            <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-4 space-y-2"><p class="font-bold text-emerald-900">Stays: ${d.keep_users} accounts and ${d.warehouses_kept} warehouses</p>${list(d.keep)}</div>
-            <div class="rounded-xl bg-red-50 border border-red-200 p-4 space-y-2"><p class="font-bold text-red-900">Deleted: ${d.delete_users} accounts</p>${list(d.delete)}
-              <p class="text-xs text-red-900 pt-1">${d.records.map(x => `${escapeHtml(x.label)}: <b>${x.count}</b>`).join(' · ')}${d.other_records ? ` · Other linked records: <b>${d.other_records}</b>` : ''}</p></div>
+            <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-4 space-y-2"><p class="font-bold text-emerald-900">Stays: ${escapeHtml(d.keep_users)} accounts and ${escapeHtml(d.warehouses_kept)} warehouses</p>${list(d.keep)}</div>
+            <div class="rounded-xl bg-red-50 border border-red-200 p-4 space-y-2"><p class="font-bold text-red-900">Deleted: ${escapeHtml(d.delete_users)} accounts</p>${list(d.delete)}
+              <p class="text-xs text-red-900 pt-1">${d.records.map(x => `${escapeHtml(x.label)}: <b>${escapeHtml(x.count)}</b>`).join(' · ')}${d.other_records ? ` · Other linked records: <b>${escapeHtml(d.other_records)}</b>` : ''}</p></div>
           </div>
           ${none ? '<p class="font-semibold">There is nothing to delete.</p>' : `<div class="space-y-3">
             <button type="button" id="ucBackupBtn" onclick="backupUserCleanup()" class="px-4 py-2 rounded-lg bg-navy hover:opacity-90 text-white text-xs font-bold">2. Download the backup file</button>
             <p class="text-xs text-slate-500">Keep this file private: it has names, phone numbers and papers. It is a record only; the system cannot load it back.</p>
             <label class="block text-xs font-semibold" for="ucConfirm">3. Type DELETE in capital letters</label>
             <div class="flex flex-wrap gap-2"><input id="ucConfirm" autocomplete="off" oninput="ucReady()" class="px-3 py-2 rounded-lg border border-slate-300 text-sm">
-            <button type="button" id="ucGoBtn" disabled onclick="runUserCleanup()" class="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-40 text-white text-xs font-bold">4. Delete ${d.delete_users} accounts for ever</button></div></div>`}`;
+            <button type="button" id="ucGoBtn" disabled onclick="runUserCleanup()" class="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-40 text-white text-xs font-bold">4. Delete ${escapeHtml(d.delete_users)} accounts for ever</button></div></div>`}`;
         box.dataset.code = d.code;
       } catch (e) { showToast('Network error: ' + e.message, true); }
       finally { btn.disabled = false; btn.textContent = '1. Show the list again'; }
@@ -2751,7 +2787,7 @@
     const ADMIN_SCOPE_TITLES = { LEASING: 'Leasing / Client Relations Officer', OPERATIONS: 'Property & Operations Manager', FINANCE: 'Finance Officer' };
     const ADMIN_SCOPE_TABS = {
       LEASING: ['overview', 'client-requests', 'bookings', 'expiring-leases', 'feature-requests', 'clients', 'owners', 'warehouses', 'notifications'],
-      OPERATIONS: ['overview', 'pending', 'warehouses', 'maintenance-holds', 'incharges', 'logs', 'owners', 'clients', 'users', 'feature-requests',
+      OPERATIONS: ['overview', 'pending', 'warehouses', 'maintenance-holds', 'incharges', 'security', 'logs', 'owners', 'clients', 'users', 'feature-requests',
                    'fleet-radar', 'vehicles', 'machineries', 'rate-watch', 'notifications'],
       FINANCE: ['overview', 'finance', 'payouts', 'invoices', 'insurance', 'lien-auctions', 'stock-health', 'bookings', 'clients', 'owners', 'notifications']
     };
@@ -2864,7 +2900,7 @@
     function switchTab(tabId) {
       if (!adminTabAllowed(tabId)) tabId = 'overview';
       currentAdminTab = tabId || 'overview';
-      const tabs = ['overview', 'pending', 'warehouses', 'bookings', 'client-requests', 'feature-requests', 'expiring-leases', 'owners', 'clients', 'notifications', 'incharges', 'logs', 'fleet-radar', 'vehicles', 'machineries', 'payouts', 'invoices', 'tariff-margin', 'rate-watch', 'maintenance-holds', 'lien-auctions', 'insurance', 'stock-health', 'officials', 'users', 'go-live', 'finance'];
+      const tabs = ['overview', 'pending', 'warehouses', 'bookings', 'client-requests', 'feature-requests', 'expiring-leases', 'owners', 'clients', 'notifications', 'incharges', 'logs', 'fleet-radar', 'vehicles', 'machineries', 'payouts', 'invoices', 'tariff-margin', 'rate-watch', 'maintenance-holds', 'lien-auctions', 'insurance', 'stock-health', 'security', 'officials', 'users', 'go-live', 'finance'];
       tabs.forEach(t => {
         const view = document.getElementById(`view-${t}`);
         const nav = document.getElementById(`nav-${t}`);
@@ -2881,7 +2917,10 @@
         document.getElementById('leftDrawer').classList.add('-translate-x-full');
       }
 
-      if (tabId === 'officials') {
+      if (tabId === 'security') {
+        loadSecurity();
+        loadSecurityAgencies();
+      } else if (tabId === 'officials') {
         loadOfficials();
       } else if (tabId === 'stock-health') {
         if (window.KStock) KStock.renderAdminStock(document.getElementById('adminStockHealthBox'));
@@ -2931,13 +2970,13 @@
       } else if (tabId === 'go-live') {
         loadGoLiveReadiness();
         loadTestDataStatus();
+        loadBackups();
       } else if (tabId === 'finance') {
         KHandling.mine(document.getElementById('finHandlingBox'));
         loadFinance();
       } else if (tabId === 'users') {
         loadUsers();
-        loadSecurityAgencies();
-        loadSmsOutbox();
+        if (!ADMIN_SCOPE) loadSmsOutbox();      // holds sign-in codes: Super Admin only
       }
 
       lucide.createIcons();
@@ -2966,7 +3005,7 @@
         tbody.innerHTML = data.map(w => {
           const ownerRate = Number(w.owner_rate_per_sqft || w.monthly_rate_per_sqft || 0);
           const clientRate = Number(w.client_rate_per_sqft || ownerRate);
-          const safeTitle = escapeHtml(w.title).replace(/'/g, "\\'");
+          const safeTitle = w.title;
           return `
           <tr class="hover:bg-slate-50/80 transition">
             <td class="px-5 py-3">
@@ -2988,15 +3027,15 @@
             <td class="px-5 py-3 font-mono">
               <p class="text-xs text-slate-600">Owner: <strong>Rs. ${ownerRate}</strong>/sq ft</p>
               <p class="text-xs text-emerald-700 font-bold">Client Tariff: Rs. ${clientRate}/sq ft</p>
-              <button type="button" onclick="openAdminTariffModal(${w.id}, '${safeTitle}', ${ownerRate}, ${clientRate})" class="mt-1 text-[10px] font-sans font-bold text-indigo-600 hover:underline">Edit Client Rate</button>
+              <button type="button" onclick="openAdminTariffModal(${w.id}, '${jsArg(safeTitle)}', ${ownerRate}, ${clientRate})" class="mt-1 text-[10px] font-sans font-bold text-indigo-600 hover:underline">Edit Client Rate</button>
             </td>
             <td class="px-5 py-3 text-[11px] text-slate-600">${w.road_access_ft ? w.road_access_ft + ' ft road' : 'Pickup access'} &bull; ${escapeHtml(w.space_type)}</td>
             <td class="px-5 py-3 text-right">
               <div class="flex flex-col sm:flex-row items-end sm:items-center justify-end gap-1.5">
-                <button type="button" onclick="openAdminAssignInchargeModal(${w.id}, '${safeTitle}', ${w.assigned_incharge_id || 'null'})" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-sm transition flex items-center gap-1.5">
+                <button type="button" onclick="openAdminAssignInchargeModal(${w.id}, '${jsArg(safeTitle)}', ${w.assigned_incharge_id || 'null'})" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-sm transition flex items-center gap-1.5">
                   <i data-lucide="user-check" class="w-3.5 h-3.5"></i> ${w.assigned_incharge_name ? 'Reassign Incharge' : 'Assign Incharge'}
                 </button>
-                <button type="button" onclick="approveWarehouse(${w.id}, '${safeTitle}')" class="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs shadow-sm transition flex items-center gap-1.5" title="Execute Master Commercial Contract and publish">
+                <button type="button" onclick="approveWarehouse(${w.id}, '${jsArg(safeTitle)}')" class="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs shadow-sm transition flex items-center gap-1.5" title="Execute Master Commercial Contract and publish">
                   <i data-lucide="check" class="w-3.5 h-3.5"></i> Approve Contract
                 </button>
               </div>
@@ -3006,7 +3045,7 @@
         }).join('');
         lucide.createIcons();
       } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-8 text-center text-red-500">${err.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-8 text-center text-red-500">${escapeHtml(err.message)}</td></tr>`;
       }
       await loadAdminEquipment();
     }
@@ -3099,7 +3138,7 @@
       }
 
       tbody.innerHTML = rows.map(w => {
-        const safeTitle = escapeHtml(w.title).replace(/'/g, "\\'");
+        const safeTitle = w.title;
         const tags = (w.status_tags || []).map(tag => {
           const map = {
             verified: ['Verified', 'bg-emerald-100 text-emerald-800 border-emerald-200'],
@@ -3108,7 +3147,7 @@
             on_hold: ['On Hold', 'bg-amber-100 text-amber-900 border-amber-300'],
             pending_audit: ['Pending Audit', 'bg-rose-100 text-rose-800 border-rose-200']
           }[tag] || [tag, 'bg-slate-100 text-slate-700 border-slate-200'];
-          return `<span class="px-2 py-0.5 rounded text-[10px] font-bold border ${map[1]}">${map[0]}</span>`;
+          return `<span class="px-2 py-0.5 rounded text-[10px] font-bold border ${escapeHtml(map[1])}">${escapeHtml(map[0])}</span>`;
         }).join(' ');
 
         return `
@@ -3141,25 +3180,25 @@
               <div class="w-28 h-1.5 bg-slate-200 rounded-full overflow-hidden mt-1">
                 <div class="h-full bg-emerald-600" style="width: ${Math.min(100, w.occupancy_percent || 0)}%"></div>
               </div>
-              <p class="text-[10px] text-slate-500 mt-0.5">${w.occupancy_percent}% leased</p>
+              <p class="text-[10px] text-slate-500 mt-0.5">${escapeHtml(w.occupancy_percent)}% leased</p>
               ${w.places?.places ? `<p class="text-[10px] text-slate-500">Pallet places: ${Number(w.places.places_leased).toLocaleString('en-IN')} of ${Number(w.places.places).toLocaleString('en-IN')} leased</p>` : ''}
             </td>
             <td class="px-5 py-3 font-mono">
-              <p class="text-[11px] text-slate-600">Owner: <strong>Rs. ${w.owner_rate_per_sqft}</strong>/sqft</p>
-              <p class="text-xs text-emerald-700 font-bold">Client Tariff: Rs. ${w.client_rate_per_sqft}/sqft</p>
-              ${w.uses_bays ? `<p class="text-[11px] text-slate-600">${[['place', w.price_per_place], ['bay', w.price_per_bay], ['building', w.price_whole_building]].filter(x => x[1]).map(x => `Rs. ${Number(x[1]).toLocaleString('en-IN')}/${x[0]}`).join(' &bull; ') || '<span class="text-orange-700 font-bold">No pallet place price yet</span>'}</p>` : ''}
+              <p class="text-[11px] text-slate-600">Owner: <strong>Rs. ${escapeHtml(w.owner_rate_per_sqft)}</strong>/sqft</p>
+              <p class="text-xs text-emerald-700 font-bold">Client Tariff: Rs. ${escapeHtml(w.client_rate_per_sqft)}/sqft</p>
+              ${w.uses_bays ? `<p class="text-[11px] text-slate-600">${[['place', w.price_per_place], ['bay', w.price_per_bay], ['building', w.price_whole_building]].filter(x => x[1]).map(x => `Rs. ${Number(x[1]).toLocaleString('en-IN')}/${escapeHtml(x[0])}`).join(' &bull; ') || '<span class="text-orange-700 font-bold">No pallet place price yet</span>'}</p>` : ''}
             </td>
             <td class="px-5 py-3">
               <div class="flex flex-wrap gap-1">${tags}</div>
             </td>
             <td class="px-5 py-3 text-right">
               <div class="flex flex-wrap items-center justify-end gap-1.5">
-                <button type="button" onclick="openAdminTariffModal(${w.id}, '${safeTitle}', ${w.owner_rate_per_sqft}, ${w.client_rate_per_sqft}, ${w.uses_bays ? `{place: ${w.price_per_place}, bay: ${w.price_per_bay}, building: ${w.price_whole_building}, area: ${w.rack_area_sqft}}` : 'null'})" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold">Edit Tariff</button>
-                <button type="button" onclick="openAdminAssignInchargeModal(${w.id}, '${safeTitle}', ${w.assigned_incharge_id || 'null'})" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-[11px] font-bold">Assign Incharge</button>
+                <button type="button" onclick="openAdminTariffModal(${w.id}, '${jsArg(safeTitle)}', ${w.owner_rate_per_sqft}, ${w.client_rate_per_sqft}, ${w.uses_bays ? `{place: ${Number(w.price_per_place) || 'null'}, bay: ${Number(w.price_per_bay) || 'null'}, building: ${Number(w.price_whole_building) || 'null'}, area: ${Number(w.rack_area_sqft) || 'null'}}` : 'null'})" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold">Edit Tariff</button>
+                <button type="button" onclick="openAdminAssignInchargeModal(${w.id}, '${jsArg(safeTitle)}', ${w.assigned_incharge_id || 'null'})" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-[11px] font-bold">Assign Incharge</button>
                 <button type="button" onclick="KHandling.edit(${w.id}, cachedAllAdminWarehouses.find(x => x.id === ${w.id}).title)" class="px-2.5 py-1 rounded-lg bg-orange-50 hover:bg-orange-100 text-orange-900 border border-orange-200 text-[11px] font-bold">Loading prices</button>
                 ${w.space_type === 'RACKED_WAREHOUSE' ? `<button type="button" onclick="KLayout.open(${w.id})" class="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-[11px] font-bold">Layout &amp; map</button>` : ''}
                 <button type="button" onclick="adminToggleWarehouseHold(${w.id}, ${w.is_on_maintenance_hold})" class="px-2.5 py-1 rounded-lg ${w.is_on_maintenance_hold ? 'bg-slate-800 text-white' : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200'} text-[11px] font-bold">${w.is_on_maintenance_hold ? 'Release Hold' : 'Hold'}</button>
-                ${!w.is_approved ? `<button type="button" onclick="approveWarehouse(${w.id}, '${safeTitle}')" class="px-2.5 py-1 rounded-lg bg-navy hover:bg-slate-800 text-white text-[11px] font-bold">Approve</button>` : ''}
+                ${!w.is_approved ? `<button type="button" onclick="approveWarehouse(${w.id}, '${jsArg(safeTitle)}')" class="px-2.5 py-1 rounded-lg bg-navy hover:bg-slate-800 text-white text-[11px] font-bold">Approve</button>` : ''}
               </div>
             </td>
           </tr>
@@ -3307,7 +3346,7 @@
           <tr class="hover:bg-slate-50/80 transition">
             <td class="px-5 py-3 font-bold text-navy">${escapeHtml(e.model_name)} <span class="text-[10px] font-mono text-indigo-600">(${escapeHtml(e.equipment_type)})</span></td>
             <td class="px-5 py-3 text-xs">${escapeHtml(e.owner_name)}<br/><span class="text-slate-400 font-mono">${escapeHtml(e.owner_phone)}</span></td>
-            <td class="px-5 py-3 font-mono text-xs">${e.capacity_ton}T • ${escapeHtml(e.location_city)}</td>
+            <td class="px-5 py-3 font-mono text-xs">${escapeHtml(e.capacity_ton)}T • ${escapeHtml(e.location_city)}</td>
             <td class="px-5 py-3 font-mono text-xs">Rs. ${Number(e.daily_rate_npr).toLocaleString()} / Rs. ${Number(e.monthly_rate_npr).toLocaleString()}</td>
             <td class="px-5 py-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${e.is_approved ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${e.is_approved ? 'APPROVED' : 'PENDING'}</span></td>
             <td class="px-5 py-3 text-right">
@@ -3388,7 +3427,7 @@
             <p class="font-bold text-navy font-mono">${escapeHtml(v.license_plate)}</p>
             <p class="text-[11px] text-slate-500">${escapeHtml(v.model_name)}</p>
           </td>
-          <td class="px-5 py-3 font-mono text-xs">${escapeHtml(v.category)}<br/><span class="text-slate-400">${v.payload_capacity_tons}T (${Number(v.payload_capacity_kg).toLocaleString('en-IN')} kg)</span></td>
+          <td class="px-5 py-3 font-mono text-xs">${escapeHtml(v.category)}<br/><span class="text-slate-400">${escapeHtml(v.payload_capacity_tons)}T (${Number(v.payload_capacity_kg).toLocaleString('en-IN')} kg)</span></td>
           <td class="px-5 py-3 text-xs">
             <p class="font-semibold text-navy">${escapeHtml(v.partner_name)} <span class="text-[10px] font-mono text-indigo-600">(${escapeHtml(v.operator_type)})</span></p>
             <p class="text-[11px] text-slate-500">${escapeHtml(v.assigned_drivers)}</p>
@@ -3483,7 +3522,7 @@
             <p class="font-semibold text-navy">${escapeHtml(e.owner_name)}</p>
             <p class="text-[11px] text-slate-500 font-mono">${escapeHtml(e.owner_phone)} • ${escapeHtml(e.operator_type || 'COMMERCIAL_FLEET')}</p>
           </td>
-          <td class="px-5 py-3 font-mono text-xs">${e.capacity_ton}T &bull; ${escapeHtml(e.location_city)}<br/><span class="text-[10px] text-slate-400">${e.operator_included ? 'Operator Included' : 'Dry Lease'}</span></td>
+          <td class="px-5 py-3 font-mono text-xs">${escapeHtml(e.capacity_ton)}T &bull; ${escapeHtml(e.location_city)}<br/><span class="text-[10px] text-slate-400">${e.operator_included ? 'Operator Included' : 'Dry Lease'}</span></td>
           <td class="px-5 py-3 font-mono text-xs">Rs. ${Number(e.hourly_rate_npr || 0).toLocaleString('en-IN')}/hr<br/>Rs. ${Number(e.daily_rate_npr || 0).toLocaleString('en-IN')}/d • Rs. ${Number(e.monthly_rate_npr || 0).toLocaleString('en-IN')}/mo</td>
           <td class="px-5 py-3 text-xs space-y-1">
             <span class="inline-block px-2 py-0.5 rounded text-[10px] font-bold ${e.is_approved ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${e.is_approved ? 'APPROVED' : 'PENDING'}</span>
@@ -3581,7 +3620,7 @@ Locks physical specs and dispatches contract.`)) return;
         `; }).join('');
         lucide.createIcons();
       } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="7" class="px-5 py-8 text-center text-red-500">${err.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="px-5 py-8 text-center text-red-500">${escapeHtml(err.message)}</td></tr>`;
       }
     }
 
@@ -3681,7 +3720,7 @@ Locks physical specs and dispatches contract.`)) return;
             <td class="px-5 py-3"><p class="font-medium text-slate-800">${escapeHtml(r.client_name)}</p><p class="text-[11px] font-mono text-slate-500">${escapeHtml(r.client_phone)}</p></td>
             <td class="px-5 py-3">
               <p class="font-bold text-navy">${escapeHtml(r.space_text)} &bull; ${escapeHtml(r.location_preference)}</p>
-              <p class="text-[11px] text-slate-500">Term: ${r.duration_value} ${escapeHtml(r.duration_type)} &bull; Start: ${escapeHtml(r.preferred_start_date || 'Flexible')}</p>
+              <p class="text-[11px] text-slate-500">Term: ${escapeHtml(r.duration_value)} ${escapeHtml(r.duration_type)} &bull; Start: ${escapeHtml(r.preferred_start_date || 'Flexible')}</p>
               ${r.matched_warehouse_title ? `<p class="text-[11px] text-emerald-700 font-semibold mt-0.5">Matched: ${escapeHtml(r.matched_warehouse_title)}</p>` : ''}
             </td>
             <td class="px-5 py-3 text-[11px] text-slate-600">
@@ -3695,7 +3734,7 @@ Locks physical specs and dispatches contract.`)) return;
             <td class="px-5 py-3 text-right">
               <div class="inline-flex flex-wrap gap-1.5 justify-end">
                 ${!['BOOKED', 'CLOSED', 'REJECTED'].includes(stUpper) ? `
-                  <button type="button" onclick="openMatchBookModal(${r.id}, '${escapeHtml(r.space_text)}', '${escapeHtml(r.duration_type || 'MONTHLY')}', ${Number(r.duration_value || 3)}, '${escapeHtml(r.location_preference || '')}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold shadow-sm">Match &amp; Book</button>
+                  <button type="button" onclick="openMatchBookModal(${r.id}, '${jsArg(r.space_text)}', '${jsArg(r.duration_type || 'MONTHLY')}', ${Number(r.duration_value || 3)}, '${jsArg(r.location_preference || '')}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold shadow-sm">Match &amp; Book</button>
                 ` : ''}
                 <select onchange="if(this.value) processAdminScheduleReq(${r.id}, this.value); this.value='';" class="px-2 py-1 rounded border border-slate-300 bg-white text-[10px] font-semibold">
                   <option value="">Set Status...</option>
@@ -3753,7 +3792,7 @@ Locks physical specs and dispatches contract.`)) return;
           ? `📍 Distances from <b>${escapeHtml(d.place.name)}</b> ${d.lease_unit === 'AREA' ? ` · best space ${fmt(d.best_range[0])}–${fmt(d.best_range[1])} sq ft` : ''}`
           : `📍 Place "${escapeHtml(d.place_text || '')}" not recognised: same-area warehouses first`;
         sel.innerHTML = rows.length
-          ? rows.map(w => `<option value="${w.warehouse_id}">${escapeHtml(w.label)}: ${escapeHtml(w.title)} (${escapeHtml(w.place || '')} • Free: ${escapeHtml(w.free_text)} • Rs.${w.price})</option>`).join('')
+          ? rows.map(w => `<option value="${w.warehouse_id}">${escapeHtml(w.label)}: ${escapeHtml(w.title)} (${escapeHtml(w.place || '')} • Free: ${escapeHtml(w.free_text)} • Rs.${escapeHtml(w.price)})</option>`).join('')
           : '<option value="">No approved warehouses with available capacity</option>';
         const badge = { 1: 'bg-emerald-600 text-white', 2: 'bg-sky-600 text-white', 3: 'bg-slate-200 text-slate-700', 4: 'bg-red-100 text-red-700' };
         const top = rows.filter(r => r.group <= 3).slice(0, 8);
@@ -3762,11 +3801,11 @@ Locks physical specs and dispatches contract.`)) return;
           <div data-mb-card="${w.warehouse_id}" class="p-3 rounded-xl border ${i === 0 ? 'border-emerald-400' : 'border-slate-200'} bg-white flex items-start gap-3">
             <div class="flex-1 min-w-0">
               <div class="flex flex-wrap items-center gap-1.5">
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-black ${badge[w.group]}">${w.group === 1 ? '⭐ ' : ''}${escapeHtml(w.label)}</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-black ${escapeHtml(badge[w.group])}">${w.group === 1 ? '⭐ ' : ''}${escapeHtml(w.label)}</span>
                 <b class="text-navy text-[13px]">${escapeHtml(w.title)}</b>
               </div>
-              <div class="text-slate-500 mt-0.5">${escapeHtml(w.place || '')}${w.distance_km !== null && w.distance_km !== undefined ? ` · <b class="text-slate-700">${w.distance_km} km away</b>` : ''}</div>
-              <div class="mt-1 text-slate-700">Free <b>${escapeHtml(w.free_text)}</b>${w.is_shared ? '' : ' (leased whole)'} · Rs.${w.price}${({ PLACE: '/pallet place', BAY: '/bay' })[d.lease_unit] || '/sq ft'}${w.group === 4 ? ` · <span class="text-red-600 font-bold">can give only ${fmt(w.can_give)}</span>` : ''}</div>
+              <div class="text-slate-500 mt-0.5">${escapeHtml(w.place || '')}${w.distance_km !== null && w.distance_km !== undefined ? ` · <b class="text-slate-700">${escapeHtml(w.distance_km)} km away</b>` : ''}</div>
+              <div class="mt-1 text-slate-700">Free <b>${escapeHtml(w.free_text)}</b>${w.is_shared ? '' : ' (leased whole)'} · Rs.${escapeHtml(w.price)}${({ PLACE: '/pallet place', BAY: '/bay' })[d.lease_unit] || '/sq ft'}${w.group === 4 ? ` · <span class="text-red-600 font-bold">can give only ${fmt(w.can_give)}</span>` : ''}</div>
               ${(d.requested_features || []).length ? `<div class="mt-1"><span class="font-bold ${w.feature_pct >= 100 ? 'text-emerald-700' : w.feature_pct >= 60 ? 'text-orange-700' : 'text-red-600'}">${w.features_have.length} of ${d.requested_features.length} features ✓</span>${w.features_missing.length ? ` <span class="text-slate-500">· missing: ${w.features_missing.map(escapeHtml).join(', ')}</span>` : ''}</div>` : ''}
             </div>
             <button type="button" onclick="pickMatchBookWarehouse(${w.warehouse_id})" class="shrink-0 px-3 py-1.5 rounded-lg bg-navy hover:bg-slate-800 text-white font-bold">Select</button>
@@ -3791,7 +3830,7 @@ Locks physical specs and dispatches contract.`)) return;
         const units = row.offers.length ? row.offers : [{ unit: 'AREA', price_text: `Rs. ${row.rate_per_sqft} / sq ft / month` }];
         const names = { AREA: 'Sq ft', PLACE: 'Pallet places', BAY: 'Bays', BUILDING: 'Whole building' };
         const sel = document.getElementById('matchBookUnit');
-        sel.innerHTML = units.map(o => `<option value="${o.unit}">${names[o.unit]} (${escapeHtml(o.price_text)})</option>`).join('');
+        sel.innerHTML = units.map(o => `<option value="${escapeHtml(o.unit)}">${escapeHtml(names[o.unit])} (${escapeHtml(o.price_text)})</option>`).join('');
         if (units.some(o => o.unit === window._matchBookAsk.unit)) sel.value = window._matchBookAsk.unit;
         onMatchBookUnit();
       }
@@ -3907,7 +3946,7 @@ Locks physical specs and dispatches contract.`)) return;
               <td class="px-5 py-3 text-slate-600">${escapeHtml(r.location)}</td>
               <td class="px-5 py-3 font-mono font-bold text-navy">${escapeHtml(r.space_text)}</td>
               <td class="px-5 py-3 font-mono font-bold text-rose-700">${escapeHtml(r.lease_end_date)}</td>
-              <td class="px-5 py-3"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${dayBadge}">${r.days_remaining}d left</span></td>
+              <td class="px-5 py-3"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${dayBadge}">${escapeHtml(r.days_remaining)}d left</span></td>
               <td class="px-5 py-3 text-right">
                 <div class="inline-flex gap-1.5">
                   <button type="button" onclick="contactExpiringClient(${r.booking_id})" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-navy text-[10px] font-bold">Contact</button>
@@ -4000,7 +4039,7 @@ Locks physical specs and dispatches contract.`)) return;
                 <td class="px-5 py-3 font-mono text-[11px]"><p class="text-slate-700">${escapeHtml(u.email)}</p><p class="text-slate-500">${escapeHtml(u.phone_number)}</p></td>
                 <td class="px-5 py-3 text-slate-600">${escapeHtml(u.operating_location)}</td>
                 <td class="px-5 py-3"><span class="px-2 py-0.5 rounded border text-[10px] font-bold ${kycCls}">${escapeHtml(u.kyc_status)}</span></td>
-                <td class="px-5 py-3 font-mono font-bold text-navy">${isOwner ? `${u.spaces_count} space(s)` : `${u.active_leases_count} active`}</td>
+                <td class="px-5 py-3 font-mono font-bold text-navy">${isOwner ? `${escapeHtml(u.spaces_count)} space(s)` : `${escapeHtml(u.active_leases_count)} active`}</td>
                 <td class="px-5 py-3 font-mono text-[11px] text-slate-500">${escapeHtml(u.created_at)}</td>
                 <td class="px-5 py-3 text-right">
                   <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${u.is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-700'}">${u.is_active ? 'Active' : 'Suspended'}</span>
@@ -4012,7 +4051,7 @@ Locks physical specs and dispatches contract.`)) return;
 
         if (pagEl) {
           pagEl.innerHTML = `
-            <span>Showing page <strong>${data.page}</strong> of <strong>${data.total_pages}</strong> (${data.total} total)</span>
+            <span>Showing page <strong>${escapeHtml(data.page)}</strong> of <strong>${escapeHtml(data.total_pages)}</strong> (${escapeHtml(data.total)} total)</span>
             <div class="inline-flex gap-2">
               <button type="button" ${data.page <= 1 ? 'disabled' : ''} onclick="dirPage['${roleKey}']=${data.page - 1}; loadAdminRoleDirectory('${roleKey}')" class="px-3 py-1 rounded border border-slate-300 bg-white disabled:opacity-40 font-semibold">Prev</button>
               <button type="button" ${data.page >= data.total_pages ? 'disabled' : ''} onclick="dirPage['${roleKey}']=${data.page + 1}; loadAdminRoleDirectory('${roleKey}')" class="px-3 py-1 rounded border border-slate-300 bg-white disabled:opacity-40 font-semibold">Next</button>
@@ -4067,7 +4106,7 @@ Locks physical specs and dispatches contract.`)) return;
           ${spacesHtml}
           ${leasesHtml}
           <div class="pt-3 border-t border-slate-200 flex justify-end gap-2">
-            <button type="button" onclick="document.getElementById('adminUserDetailModal').close(); openAdminKycModal(${d.user_id}, '${escapeHtml(d.full_name).replace(/'/g, "\\'")}', '${d.role}', '${d.kyc_status}', '${escapeHtml(d.email)}', '${escapeHtml(d.phone_number)}')" class="px-4 py-2 rounded-lg bg-navy text-white font-bold">Open Full KYC Dossier</button>
+            <button type="button" onclick="document.getElementById('adminUserDetailModal').close(); openAdminKycModal(${d.user_id}, '${jsArg(d.full_name)}', '${jsArg(d.role)}', '${jsArg(d.kyc_status)}', '${jsArg(d.email)}', '${jsArg(d.phone_number)}')" class="px-4 py-2 rounded-lg bg-navy text-white font-bold">Open Full KYC Dossier</button>
           </div>
         `;
       } catch (e) {
@@ -4088,10 +4127,10 @@ Locks physical specs and dispatches contract.`)) return;
         tbody.innerHTML = rows.map(r => `
           <tr class="hover:bg-slate-50/80 transition">
             <td class="px-5 py-3 font-mono font-bold text-navy">#FR-${r.id}</td>
-            <td class="px-5 py-3"><p class="font-medium text-slate-800">${r.client_name}</p><p class="text-[11px] text-navy font-semibold">${r.warehouse_title} (Lease #${r.booking_id})</p></td>
-            <td class="px-5 py-3 font-semibold text-navy">${(r.requested_features || []).join(', ')}</td>
-            <td class="px-5 py-3 text-[11px] text-slate-600">${r.notes || '-'}${r.estimated_addon_charge_npr > 0 ? `<span class="block font-mono font-bold text-emerald-700">Separate Bill: Rs. ${Number(r.estimated_addon_charge_npr).toLocaleString('en-IN')}</span>` : ''}</td>
-            <td class="px-5 py-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-50 text-sky-800">${r.status}</span></td>
+            <td class="px-5 py-3"><p class="font-medium text-slate-800">${escapeHtml(r.client_name)}</p><p class="text-[11px] text-navy font-semibold">${escapeHtml(r.warehouse_title)} (Lease #${r.booking_id})</p></td>
+            <td class="px-5 py-3 font-semibold text-navy">${escapeHtml((r.requested_features || []).join(', '))}</td>
+            <td class="px-5 py-3 text-[11px] text-slate-600">${escapeHtml(r.notes || '-')}${r.estimated_addon_charge_npr > 0 ? `<span class="block font-mono font-bold text-emerald-700">Separate Bill: Rs. ${Number(r.estimated_addon_charge_npr).toLocaleString('en-IN')}</span>` : ''}</td>
+            <td class="px-5 py-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-50 text-sky-800">${escapeHtml(r.status)}</span></td>
             <td class="px-5 py-3 text-right">
               ${r.status === 'PENDING_REVIEW' ? `
                 <div class="inline-flex gap-1.5">
@@ -4227,7 +4266,7 @@ Locks physical specs and dispatches contract.`)) return;
             feed.innerHTML = `<div class="px-5 py-8 text-center text-xs text-slate-400">${filterMode === 'unread' ? 'All notifications have been read.' : 'No platform notifications yet.'}</div>`;
           } else {
             feed.innerHTML = filteredList.map(n => `
-              <div onclick="kwdcOpenNotif(${n.id}, '${String(n.event_type || '').replace(/[^A-Z_]/g, '')}', '${String(n.related_type || '').replace(/[^A-Z_]/g, '')}')" title="Open" style="cursor:pointer" class="px-5 py-3.5 flex items-start justify-between gap-3 ${n.is_read ? 'bg-white' : 'bg-orange-50/40'} hover:bg-slate-50 transition">
+              <div onclick="kwdcOpenNotif(${n.id}, '${jsArg(String(n.event_type || '').replace(/[^A-Z_]/g, ''))}', '${jsArg(String(n.related_type || '').replace(/[^A-Z_]/g, ''))}')" title="Open" style="cursor:pointer" class="px-5 py-3.5 flex items-start justify-between gap-3 ${n.is_read ? 'bg-white' : 'bg-orange-50/40'} hover:bg-slate-50 transition">
                 <div class="min-w-0">
                   <div class="flex items-center gap-2 flex-wrap">
                     ${!n.is_read ? '<span class="w-2 h-2 rounded-full bg-[#f97316] shrink-0"></span>' : ''}
@@ -4299,7 +4338,7 @@ Locks physical specs and dispatches contract.`)) return;
               </div>
             </td>
             <td class="px-5 py-3 font-mono font-bold text-navy">
-              ${inc.logs_count} shift reports
+              ${escapeHtml(inc.logs_count)} shift reports
             </td>
             <td class="px-5 py-3">
               <span class="px-2 py-0.5 rounded text-[10px] font-bold ${inc.is_active ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-red-50 text-red-700 border border-red-200'}">
@@ -4311,7 +4350,7 @@ Locks physical specs and dispatches contract.`)) return;
                 <button onclick="openInchargeWarehouses(${inc.id})" title="Change warehouses" class="px-2 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 text-[11px] font-bold transition inline-flex items-center gap-1">
                   <i data-lucide="building-2" class="w-3.5 h-3.5"></i> Warehouses
                 </button>
-                <button onclick="setInchargePin(${inc.id}, '${escapeHtml(inc.full_name.replace(/['\\]/g, ''))}')" title="Set Ops app PIN" class="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 transition">
+                <button onclick="setInchargePin(${inc.id}, '${jsArg(inc.full_name.replace(/['\\]/g, ''))}')" title="Set Ops app PIN" class="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 transition">
                   <i data-lucide="key-round" class="w-3.5 h-3.5"></i>
                 </button>
                 <button onclick="toggleInchargeStatus(${inc.id})" title="Toggle Active/Suspended" class="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 transition">
@@ -4323,7 +4362,7 @@ Locks physical specs and dispatches contract.`)) return;
         `).join('');
         lucide.createIcons();
       } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-8 text-center text-red-500">${err.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-8 text-center text-red-500">${escapeHtml(err.message)}</td></tr>`;
       }
     }
 
@@ -4491,8 +4530,8 @@ Locks physical specs and dispatches contract.`)) return;
           provisionedCredentialsRaw = `KTM-WDC WAREHOUSE INCHARGE CREDENTIALS\nStaff: ${data.full_name}\nWarehouses: ${data.assigned_facility_name}\nPortal Login: ${data.login_portal_url}\nUsername: ${data.email}\nTemporary Password: ${data.temporary_password}\n${data.login_pin ? `Ops App: ${data.phone_number} + PIN ${data.login_pin}\n` : ''}(Strictly Confidential - Do not share)`;
 
           document.getElementById('provisionedDetailsText').innerHTML = `
-            <p><strong>Username / Email:</strong> ${data.email}</p>
-            <p><strong>Temporary Password:</strong> <span class="bg-amber-100 text-amber-900 px-1 py-0.5 rounded font-bold">${data.temporary_password}</span></p>
+            <p><strong>Username / Email:</strong> ${escapeHtml(data.email)}</p>
+            <p><strong>Temporary Password:</strong> <span class="bg-amber-100 text-amber-900 px-1 py-0.5 rounded font-bold">${escapeHtml(data.temporary_password)}</span></p>
             <p><strong>Warehouses:</strong> ${escapeHtml(data.assigned_facility_name)}</p>
             ${data.login_pin ? `<p><strong>Ops App:</strong> ${escapeHtml(data.phone_number)} + PIN <span class="bg-amber-100 text-amber-900 px-1 py-0.5 rounded font-bold">${escapeHtml(data.login_pin)}</span></p>` : ''}
             <p class="text-slate-500 mt-1">Copy and dispatch these credentials to the staff member via SMS or WhatsApp.</p>
@@ -4549,18 +4588,18 @@ Locks physical specs and dispatches contract.`)) return;
 
         tbody.innerHTML = data.map(v => `
           <tr class="hover:bg-slate-50/80 transition">
-            <td class="px-5 py-3 font-mono font-bold text-navy">${v.license_plate}</td>
-            <td class="px-5 py-3 text-slate-700">${v.vehicle_category} &bull; <span class="font-mono">${v.payload_capacity_tons} Tons</span></td>
+            <td class="px-5 py-3 font-mono font-bold text-navy">${escapeHtml(v.license_plate)}</td>
+            <td class="px-5 py-3 text-slate-700">${escapeHtml(v.vehicle_category)} &bull; <span class="font-mono">${escapeHtml(v.payload_capacity_tons)} Tons</span></td>
             <td class="px-5 py-3">
-              <p class="font-medium text-slate-800">${v.driver_name}</p>
-              <p class="text-[11px] text-slate-500 font-mono">${v.driver_phone}</p>
+              <p class="font-medium text-slate-800">${escapeHtml(v.driver_name)}</p>
+              <p class="text-[11px] text-slate-500 font-mono">${escapeHtml(v.driver_phone)}</p>
             </td>
-            <td class="px-5 py-3 text-slate-600">${v.current_node}</td>
-            <td class="px-5 py-3 font-mono font-bold text-cyan-700">${v.speed_kmh} km/h</td>
+            <td class="px-5 py-3 text-slate-600">${escapeHtml(v.current_node)}</td>
+            <td class="px-5 py-3 font-mono font-bold text-cyan-700">${escapeHtml(v.speed_kmh)} km/h</td>
             <td class="px-5 py-3">
               <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold ${v.is_active ? 'bg-cyan-50 text-cyan-800 border border-cyan-200' : 'bg-slate-100 text-slate-600'}">
                 <span class="w-1.5 h-1.5 rounded-full ${v.is_active ? 'bg-cyan-500 animate-pulse' : 'bg-slate-400'}"></span>
-                ${v.telemetry_status}
+                ${escapeHtml(v.telemetry_status)}
               </span>
             </td>
           </tr>
@@ -4571,13 +4610,13 @@ Locks physical specs and dispatches contract.`)) return;
           data.forEach(v => {
             const icon = L.divIcon({ className: '', html: '<div class="radar-pin"></div>', iconSize: [14, 14], iconAnchor: [7, 7] });
             const marker = L.marker([v.latitude, v.longitude], { icon }).addTo(fleetMap)
-              .bindPopup(`<strong>${v.license_plate}</strong><br>${v.vehicle_category} • Driver: ${v.driver_name}<br>Speed: ${v.speed_kmh} km/h<br>Node: ${v.current_node}`);
+              .bindPopup(`<strong>${escapeHtml(v.license_plate)}</strong><br>${escapeHtml(v.vehicle_category)} • Driver: ${escapeHtml(v.driver_name)}<br>Speed: ${escapeHtml(v.speed_kmh)} km/h<br>Node: ${escapeHtml(v.current_node)}`);
             fleetMarkers.push(marker);
           });
         }
         lucide.createIcons();
       } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-8 text-center text-red-500">${err.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-8 text-center text-red-500">${escapeHtml(err.message)}</td></tr>`;
       }
     }
 
@@ -4627,8 +4666,8 @@ Locks physical specs and dispatches contract.`)) return;
             <td class="px-5 py-3 font-mono font-bold">${npr(r.amount_npr)}</td>
             <td class="px-5 py-3 font-mono text-[11px]">${escapeHtml(r.reference || '-')}</td>
             <td class="px-5 py-3 text-right whitespace-nowrap">
-              <button onclick="finVerify('${r.kind}', ${r.id}, true)" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Received</button>
-              <button onclick="finVerify('${r.kind}', ${r.id}, false)" class="px-2.5 py-1.5 rounded-lg border border-red-200 text-red-700 hover:bg-red-50 text-xs font-semibold">Not found</button>
+              <button onclick="finVerify('${jsArg(r.kind)}', ${r.id}, true)" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Received</button>
+              <button onclick="finVerify('${jsArg(r.kind)}', ${r.id}, false)" class="px-2.5 py-1.5 rounded-lg border border-red-200 text-red-700 hover:bg-red-50 text-xs font-semibold">Not found</button>
             </td></tr>`).join('')
           : '<tr><td colspan="5" class="px-5 py-6 text-center text-slate-400">Nothing to verify. 👍</td></tr>';
       } catch (err) { tb.innerHTML = `<tr><td colspan="5" class="px-5 py-6 text-center text-red-500">${escapeHtml(err.message)}</td></tr>`; }
@@ -4653,7 +4692,7 @@ Locks physical specs and dispatches contract.`)) return;
         const rows = await finFetch('/api/finance/payouts?status=DUE');
         tb.innerHTML = rows.length ? rows.map(p => `<tr>
             <td class="px-5 py-3"><input type="checkbox" class="fin-payout-cb" value="${p.id}"></td>
-            <td class="px-5 py-3"><p class="font-mono font-bold text-navy">${p.lease_number}</p><p class="text-[11px] text-slate-500">${escapeHtml(p.period_label || '')} · ${escapeHtml(p.warehouse_title || '')}</p></td>
+            <td class="px-5 py-3"><p class="font-mono font-bold text-navy">${escapeHtml(p.lease_number)}</p><p class="text-[11px] text-slate-500">${escapeHtml(p.period_label || '')} · ${escapeHtml(p.warehouse_title || '')}</p></td>
             <td class="px-5 py-3">${escapeHtml(p.owner_name)}<span class="block text-[10px] font-mono text-slate-500">${escapeHtml(p.owner_bank || 'No bank details on file')}</span></td>
             <td class="px-5 py-3 font-mono">${npr(p.gross_base_rent)}</td>
             <td class="px-5 py-3 font-mono text-amber-700">${npr(p.platform_fee)}</td>
@@ -4710,8 +4749,8 @@ Locks physical specs and dispatches contract.`)) return;
             <td class="px-5 py-3">${escapeHtml(r.client_name)}</td>
             <td class="px-5 py-3 font-mono">${npr(r.amount_due_npr)}</td>
             <td class="px-5 py-3 font-mono">${npr(r.deduction_npr)}<span class="block text-[10px] text-slate-500 font-sans">${escapeHtml(r.deduction_reason || '')}</span></td>
-            <td class="px-5 py-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${r.status === 'PAID' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}">${r.status}</span>${r.status === 'PAID' ? `<span class="block text-[10px] font-mono text-slate-500">${npr(r.amount_paid_npr)} · ${escapeHtml(r.reference || '')}</span>` : ''}</td>
-            <td class="px-5 py-3 text-right">${r.status === 'DUE' ? `<button onclick="payRefund(${r.id}, ${r.amount_due_npr}, ${r.deduction_npr || 0}, '${escapeHtml(r.deduction_reason || '').replace(/'/g, '')}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Pay refund</button>` : ''}</td></tr>`).join('')
+            <td class="px-5 py-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${r.status === 'PAID' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}">${escapeHtml(r.status)}</span>${r.status === 'PAID' ? `<span class="block text-[10px] font-mono text-slate-500">${npr(r.amount_paid_npr)} · ${escapeHtml(r.reference || '')}</span>` : ''}</td>
+            <td class="px-5 py-3 text-right">${r.status === 'DUE' ? `<button onclick="payRefund(${r.id}, ${r.amount_due_npr}, ${r.deduction_npr || 0}, '${jsArg(r.deduction_reason || '')}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Pay refund</button>` : ''}</td></tr>`).join('')
           : '<tr><td colspan="6" class="px-5 py-6 text-center text-slate-400">No refunds.</td></tr>';
       } catch (err) { tb.innerHTML = `<tr><td colspan="6" class="px-5 py-6 text-center text-red-500">${escapeHtml(err.message)}</td></tr>`; }
     }
@@ -4742,7 +4781,7 @@ Locks physical specs and dispatches contract.`)) return;
         const rows = await finFetch('/api/finance/ledger?' + qs.toString());
         tb.innerHTML = rows.length ? rows.map(e => `<tr>
             <td class="px-4 py-2 font-mono">${escapeHtml(e.date)}</td>
-            <td class="px-4 py-2"><span class="font-bold ${e.direction === 'IN' ? 'text-emerald-700' : 'text-red-700'}">${e.direction}</span></td>
+            <td class="px-4 py-2"><span class="font-bold ${e.direction === 'IN' ? 'text-emerald-700' : 'text-red-700'}">${escapeHtml(e.direction)}</span></td>
             <td class="px-4 py-2">${escapeHtml(e.category.replace(/_/g, ' '))}</td>
             <td class="px-4 py-2 font-mono font-bold">${npr(e.amount_npr)}</td>
             <td class="px-4 py-2">${escapeHtml(e.party)}</td>
@@ -4810,14 +4849,14 @@ Locks physical specs and dispatches contract.`)) return;
 
         tbody.innerHTML = data.map(p => `
           <tr class="hover:bg-slate-50/80 transition">
-            <td class="px-5 py-3 font-mono font-bold text-navy">${p.lease_number}<span class="block text-[10px] font-normal text-slate-500">${escapeHtml(p.period_label || '')}</span></td>
+            <td class="px-5 py-3 font-mono font-bold text-navy">${escapeHtml(p.lease_number)}<span class="block text-[10px] font-normal text-slate-500">${escapeHtml(p.period_label || '')}</span></td>
             <td class="px-5 py-3">
-              <p class="font-medium text-slate-800">${p.warehouse_title}</p>
-              <p class="text-[11px] text-slate-500">${p.warehouse_location}</p>
+              <p class="font-medium text-slate-800">${escapeHtml(p.warehouse_title)}</p>
+              <p class="text-[11px] text-slate-500">${escapeHtml(p.warehouse_location)}</p>
             </td>
             <td class="px-5 py-3">
-              <p class="font-medium text-slate-700">${p.owner_name}</p>
-              <p class="text-[11px] text-slate-500 font-mono">${p.owner_phone}</p>
+              <p class="font-medium text-slate-700">${escapeHtml(p.owner_name)}</p>
+              <p class="text-[11px] text-slate-500 font-mono">${escapeHtml(p.owner_phone)}</p>
             </td>
             <td class="px-5 py-3 font-mono font-bold text-navy">${escapeHtml(p.space_text)}</td>
             <td class="px-5 py-3 font-mono text-slate-600">Rs. ${Number(p.monthly_gross_rent).toLocaleString('en-IN')}</td>
@@ -4825,11 +4864,11 @@ Locks physical specs and dispatches contract.`)) return;
             <td class="px-5 py-3">
               <span class="px-2.5 py-1 rounded-md text-[10px] font-bold ${
                 p.payout_status === 'DISBURSED' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'
-              }">${p.payout_status}</span>
+              }">${escapeHtml(p.payout_status)}</span>
             </td>
             <td class="px-5 py-3 text-right">
               ${p.payout_status !== 'DISBURSED' ? `
-                <button onclick="openDisburseModal(${p.booking_id}, '${p.lease_number}', '${escapeHtml(p.owner_name).replace(/'/g, '')}', ${p.net_owner_payout_90pct}, ${p.payout_id})" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-sm transition flex items-center gap-1.5 ml-auto">
+                <button onclick="openDisburseModal(${p.booking_id}, '${jsArg(p.lease_number)}', '${jsArg(p.owner_name)}', ${p.net_owner_payout_90pct}, ${p.payout_id})" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-sm transition flex items-center gap-1.5 ml-auto">
                   <i data-lucide="check" class="w-3.5 h-3.5"></i> Disburse Payout
                 </button>
               ` : `<span class="text-xs text-slate-400 font-medium">Paid ${escapeHtml(p.paid_at || '')}<span class="block font-mono text-[10px]">${escapeHtml(p.reference || '')}</span></span>`}
@@ -4838,7 +4877,7 @@ Locks physical specs and dispatches contract.`)) return;
         `).join('');
         lucide.createIcons();
       } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="8" class="px-5 py-8 text-center text-red-500">${err.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" class="px-5 py-8 text-center text-red-500">${escapeHtml(err.message)}</td></tr>`;
       }
     }
 
@@ -4894,13 +4933,13 @@ Locks physical specs and dispatches contract.`)) return;
         } else {
           tbody.innerHTML = data.map(h => `
             <tr class="hover:bg-slate-50/80 transition">
-              <td class="px-5 py-3 font-bold text-navy">${h.warehouse_title}</td>
+              <td class="px-5 py-3 font-bold text-navy">${escapeHtml(h.warehouse_title)}</td>
               <td class="px-5 py-3">
-                <p class="font-medium text-slate-800">${h.owner_name}</p>
-                <p class="text-[11px] text-slate-500 font-mono">${h.owner_phone}</p>
+                <p class="font-medium text-slate-800">${escapeHtml(h.owner_name)}</p>
+                <p class="text-[11px] text-slate-500 font-mono">${escapeHtml(h.owner_phone)}</p>
               </td>
               <td class="px-5 py-3 font-mono font-bold text-navy">${Number(h.total_sqft).toLocaleString('en-IN')} sq ft</td>
-              <td class="px-5 py-3 text-xs text-slate-700 max-w-xs">${h.hold_reason_note}</td>
+              <td class="px-5 py-3 text-xs text-slate-700 max-w-xs">${escapeHtml(h.hold_reason_note)}</td>
               <td class="px-5 py-3">
                 <span class="px-2 py-0.5 rounded text-[10px] font-bold ${h.is_on_maintenance_hold ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-emerald-50 text-emerald-800 border border-emerald-200'}">
                   ${h.is_on_maintenance_hold ? 'FROZEN FOR REPAIRS' : 'ACTIVE / RELEASED'}
@@ -4922,7 +4961,7 @@ Locks physical specs and dispatches contract.`)) return;
         }
         lucide.createIcons();
       } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-8 text-center text-red-500">${err.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-8 text-center text-red-500">${escapeHtml(err.message)}</td></tr>`;
       }
       await loadOwnerChangeRequests();
     }
@@ -4953,27 +4992,27 @@ Locks physical specs and dispatches contract.`)) return;
           return `
             <tr class="hover:bg-slate-50/80 transition">
               <td class="px-5 py-3">
-                <p class="font-bold text-navy">${r.warehouse_title}</p>
-                <p class="text-[11px] text-slate-500">${r.owner_name}</p>
+                <p class="font-bold text-navy">${escapeHtml(r.warehouse_title)}</p>
+                <p class="text-[11px] text-slate-500">${escapeHtml(r.owner_name)}</p>
               </td>
               <td class="px-5 py-3 font-mono text-xs font-bold text-slate-700">${r.request_type.replace(/_/g, ' ')}</td>
               <td class="px-5 py-3 text-xs">
-                ${r.requested_rate_per_sqft ? `<span class="font-mono font-bold text-blue-700">NPR ${r.requested_rate_per_sqft}/sqft</span>` : '<span class="text-slate-400">—</span>'}
+                ${r.requested_rate_per_sqft ? `<span class="font-mono font-bold text-blue-700">NPR ${escapeHtml(r.requested_rate_per_sqft)}/sqft</span>` : '<span class="text-slate-400">—</span>'}
                 ${r.effective_after ? `<p class="text-[10px] text-slate-400">Effective: ${r.effective_after.slice(0, 10)}</p>` : ''}
               </td>
-              <td class="px-5 py-3 text-xs text-slate-700 max-w-xs">${r.reason_note}</td>
-              <td class="px-5 py-3"><span class="px-2 py-0.5 rounded border text-[10px] font-bold ${badge}">${r.status}</span></td>
+              <td class="px-5 py-3 text-xs text-slate-700 max-w-xs">${escapeHtml(r.reason_note)}</td>
+              <td class="px-5 py-3"><span class="px-2 py-0.5 rounded border text-[10px] font-bold ${badge}">${escapeHtml(r.status)}</span></td>
               <td class="px-5 py-3 text-right space-x-1">
                 ${r.status === 'PENDING' ? `
                   <button onclick="processOwnerChangeRequest(${r.id}, 'APPROVED')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs">Approve</button>
                   <button onclick="processOwnerChangeRequest(${r.id}, 'REJECTED')" class="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white font-semibold text-xs">Reject</button>
-                ` : `<span class="text-[11px] text-slate-400 italic">${r.admin_notes || 'Processed'}</span>`}
+                ` : `<span class="text-[11px] text-slate-400 italic">${escapeHtml(r.admin_notes || 'Processed')}</span>`}
               </td>
             </tr>
           `;
         }).join('');
       } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-8 text-center text-red-500">${err.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-8 text-center text-red-500">${escapeHtml(err.message)}</td></tr>`;
       }
     }
 
@@ -5145,21 +5184,21 @@ Locks physical specs and dispatches contract.`)) return;
         tbody.innerHTML = data.map(u => `
           <tr class="hover:bg-slate-50/80 transition">
             <td class="px-5 py-3">
-              <p class="font-bold text-navy">${u.full_name}</p>
-              <p class="text-[11px] text-slate-500">${u.operating_location || 'Kathmandu'}</p>
+              <p class="font-bold text-navy">${escapeHtml(u.full_name)}</p>
+              <p class="text-[11px] text-slate-500">${escapeHtml(u.operating_location || 'Kathmandu')}</p>
             </td>
             <td class="px-5 py-3 text-slate-700">
-              <p class="font-medium text-slate-800">${u.email}</p>
+              <p class="font-medium text-slate-800">${escapeHtml(u.email)}</p>
               <div class="flex items-center gap-1.5 mt-1">
-                <span class="text-[11px] text-slate-500 font-mono">${u.phone_number}</span>
+                <span class="text-[11px] text-slate-500 font-mono">${escapeHtml(u.phone_number)}</span>
                 <span class="px-1.5 py-0.2 rounded text-[9px] font-bold ${u.is_verified ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-300 animate-pulse'}">
                   ${u.is_verified ? '✓ Verified' : '⚠ OTP Pending'}
                 </span>
                 ${!u.is_verified ? `
-                  <button type="button" onclick="adminVerifyEmail(${u.id}, '${escapeHtml(u.email).replace(/'/g, "\\'")}')" title="Manually verify email" class="text-[10px] font-bold text-sky-600 hover:text-sky-800 hover:underline">
+                  <button type="button" onclick="adminVerifyEmail(${u.id}, '${jsArg(u.email)}')" title="Manually verify email" class="text-[10px] font-bold text-sky-600 hover:text-sky-800 hover:underline">
                     Activate
                   </button>
-                  <button type="button" onclick="adminResendOtp(${u.id}, '${escapeHtml(u.email).replace(/'/g, "\\'")}')" title="Resend OTP code" class="text-[10px] font-bold text-amber-600 hover:text-amber-800 hover:underline">
+                  <button type="button" onclick="adminResendOtp(${u.id}, '${jsArg(u.email)}')" title="Resend OTP code" class="text-[10px] font-bold text-amber-600 hover:text-amber-800 hover:underline">
                     Resend
                   </button>
                 ` : ''}
@@ -5174,7 +5213,7 @@ Locks physical specs and dispatches contract.`)) return;
                 'bg-emerald-50 text-emerald-700 border border-emerald-200'
               }">${u.role.replace('_', ' ')}</span>
             </td>
-            <td class="px-5 py-3 text-slate-600">${u.operating_location || 'Nepal'}</td>
+            <td class="px-5 py-3 text-slate-600">${escapeHtml(u.operating_location || 'Nepal')}</td>
             <td class="px-5 py-3">
               <div class="flex items-center gap-2">
                 ${u.role === 'superadmin' ? `
@@ -5192,9 +5231,9 @@ Locks physical specs and dispatches contract.`)) return;
                     u.kyc_status === 'UNDER_REVIEW' ? 'bg-yellow-50 text-yellow-800 border border-yellow-300' :
                     'bg-amber-50 text-amber-700 border border-amber-200'
                   }">
-                    ${u.kyc_status}
+                    ${escapeHtml(u.kyc_status)}
                   </span>
-                  <button type="button" onclick="openAdminKycModal(${u.id}, '${escapeHtml(u.full_name).replace(/'/g, "\\'")}', '${u.role}', '${u.kyc_status}', '${escapeHtml(u.email).replace(/'/g, "\\'")}', '${escapeHtml(u.phone_number || '').replace(/'/g, "\\'")}')" class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 transition flex items-center gap-1">
+                  <button type="button" onclick="openAdminKycModal(${u.id}, '${jsArg(u.full_name)}', '${jsArg(u.role)}', '${jsArg(u.kyc_status)}', '${jsArg(u.email)}', '${jsArg(u.phone_number || '')}')" class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 transition flex items-center gap-1">
                     <i data-lucide="shield-check" class="w-3 h-3"></i> Review
                   </button>
                 `}
@@ -5209,7 +5248,7 @@ Locks physical specs and dispatches contract.`)) return;
         `).join('');
         lucide.createIcons();
       } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-8 text-center text-red-500">${err.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-8 text-center text-red-500">${escapeHtml(err.message)}</td></tr>`;
       }
     }
 
@@ -5535,7 +5574,7 @@ Locks physical specs and dispatches contract.`)) return;
               <h5 class="font-bold text-navy text-xs uppercase tracking-wider">Machines (${data.machines.length})${data.equipment_operator_type === 'INDEPENDENT_OPERATOR' ? ' &bull; independent operator' : ''}</h5>
               ${data.machines.map(m => `
                 <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-2">
-                  <div class="flex flex-wrap justify-between gap-2 text-xs"><strong>${escapeHtml(m.model_name)} (${escapeHtml(m.equipment_type)}, ${m.capacity_ton} t)</strong>
+                  <div class="flex flex-wrap justify-between gap-2 text-xs"><strong>${escapeHtml(m.model_name)} (${escapeHtml(m.equipment_type)}, ${escapeHtml(m.capacity_ton)} t)</strong>
                     <span class="font-mono">${escapeHtml(m.registration_no || '')} &bull; Rs ${Number(m.daily_rate_npr || 0).toLocaleString('en-IN')}/day ${m.is_approved ? '&bull; approved' : '&bull; waiting for approval'}</span></div>
                   ${renderKycDocCard('Machine Photo', m.photo_url, 'text-amber-700')}
                 </div>`).join('')}
@@ -5544,7 +5583,7 @@ Locks physical specs and dispatches contract.`)) return;
             : (ag && ag.guards && ag.guards.length) ? { title: 'Guards', list: ag.guards.map(g => ({ n: g.guard_name, ph: g.phone_number, x: (g.shift_type || '') + ' shift', img: g.profile_photo_url })) } : null;
           const pplBlock = people ? `
             <div class="p-4 rounded-xl border border-slate-200 bg-white space-y-2">
-              <h5 class="font-bold text-navy text-xs uppercase tracking-wider">${people.title} (${people.list.length})</h5>
+              <h5 class="font-bold text-navy text-xs uppercase tracking-wider">${escapeHtml(people.title)} (${people.list.length})</h5>
               ${people.list.map(x => `<div class="flex items-center gap-3 p-2 rounded-lg bg-slate-50 border border-slate-200">
                 ${x.img ? `<img src="${escapeHtml(x.img)}" alt="" class="w-10 h-10 rounded-full object-cover" onerror="this.style.display='none'">` : ''}
                 <div><strong class="text-navy text-xs">${escapeHtml(x.n)}</strong><span class="block text-[11px] text-slate-500 font-mono">${escapeHtml(x.ph)} ${escapeHtml(x.x)}</span></div></div>`).join('')}
@@ -5562,7 +5601,7 @@ Locks physical specs and dispatches contract.`)) return;
         container.innerHTML = html;
         lucide.createIcons();
       } catch (err) {
-        container.innerHTML = `<div class="p-4 bg-red-50 border border-red-200 text-red-700 rounded-xl">${err.message}</div>`;
+        container.innerHTML = `<div class="p-4 bg-red-50 border border-red-200 text-red-700 rounded-xl">${escapeHtml(err.message)}</div>`;
       }
     }
 
@@ -5646,21 +5685,21 @@ Locks physical specs and dispatches contract.`)) return;
             <td class="px-5 py-3 font-mono font-bold text-navy">Rs. ${Number(inv.gross_total_npr).toLocaleString()}</td>
             <td class="px-5 py-3">
               <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${inv.payment_status === 'PAID' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}">
-                ${inv.payment_status}
+                ${escapeHtml(inv.payment_status)}
               </span>
             </td>
             <td class="px-5 py-3 text-right">
               <a href="/invoice?id=${inv.id}" target="_blank" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-navy/5 text-navy hover:bg-navy hover:text-white text-xs font-semibold transition">
                 <i data-lucide="eye" class="w-3.5 h-3.5"></i> View
               </a>
-              ${inv.pdf_url ? `<button onclick="openAdminPdf('${inv.pdf_url}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-navy text-white text-xs font-semibold">PDF</button>` : ''}
+              ${inv.pdf_url ? `<button onclick="openAdminPdf('${jsArg(inv.pdf_url)}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-navy text-white text-xs font-semibold">PDF</button>` : ''}
               ${inv.is_provisional ? '<span class="block text-[10px] text-amber-700 mt-0.5">Provisional</span>' : ''}
             </td>
           </tr>
         `).join('');
         lucide.createIcons();
       } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="8" class="px-5 py-8 text-center text-rose-500 font-semibold">${err.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" class="px-5 py-8 text-center text-rose-500 font-semibold">${escapeHtml(err.message)}</td></tr>`;
       }
     }
 
@@ -5699,19 +5738,19 @@ Locks physical specs and dispatches contract.`)) return;
               <td class="px-5 py-3">
                 <p class="font-medium text-navy">${escapeHtml(p.warehouse_title)}</p>
                 <p class="text-[11px] text-slate-500">${escapeHtml(p.commodity_type)}</p>
-                <p class="flex gap-2 text-[11px]">${[['Invoice', p.invoice_document_ref], ['Packing list', p.packing_list_doc_url]].filter(x => /^(\/|https?:)/i.test(x[1] || '')).map(x => `<a href="${escapeHtml(x[1])}" target="_blank" rel="noopener" class="font-bold text-sky-700 underline">${x[0]}</a>`).join('')}</p>
+                <p class="flex gap-2 text-[11px]">${[['Invoice', p.invoice_document_ref], ['Packing list', p.packing_list_doc_url]].filter(x => /^(\/|https?:)/i.test(x[1] || '')).map(x => `<a href="${escapeHtml(x[1])}" target="_blank" rel="noopener" class="font-bold text-sky-700 underline">${escapeHtml(x[0])}</a>`).join('')}</p>
               </td>
               <td class="px-5 py-3 font-mono font-bold text-emerald-700">Rs. ${Number(p.declared_valuation_npr).toLocaleString('en-IN')}</td>
               <td class="px-5 py-3 text-slate-700 text-xs">${escapeHtml(p.underwriter_name || 'Shikhar Insurance')}</td>
               <td class="px-5 py-3 font-mono text-slate-800 font-bold">Rs. ${Number(p.total_payable_npr).toLocaleString('en-IN')}</td>
               <td class="px-5 py-3">
                 <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold ${badgeClass}">
-                  ${p.status}
+                  ${escapeHtml(p.status)}
                 </span>
               </td>
               <td class="px-5 py-3 text-right">
                 ${p.status !== 'ACTIVE_INSURED' ? `
-                  <button onclick="openProcessInsuranceModal(${p.id}, '${escapeHtml(p.client_name).replace(/'/g, "\\'")}', ${p.declared_valuation_npr}, '${escapeHtml(p.commodity_type).replace(/'/g, "\\'")}')" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-sm">
+                  <button onclick="openProcessInsuranceModal(${p.id}, '${jsArg(p.client_name)}', ${p.declared_valuation_npr}, '${jsArg(p.commodity_type)}')" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-sm">
                     <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> Underwrite
                   </button>
                 ` : `
@@ -5725,7 +5764,7 @@ Locks physical specs and dispatches contract.`)) return;
         }).join('');
         lucide.createIcons();
       } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="8" class="px-5 py-8 text-center text-rose-500 font-semibold">${err.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" class="px-5 py-8 text-center text-rose-500 font-semibold">${escapeHtml(err.message)}</td></tr>`;
       }
       loadInsuranceClaims();
     }
@@ -5770,6 +5809,98 @@ Locks physical specs and dispatches contract.`)) return;
       if (res.ok) { showToast(d.message); loadInsuranceClaims(); } else showToast(d.detail || 'Claim update failed', true);
     }
 
+    // ---- Security: warehouse -> agency -> guards
+    let secData = null;
+    async function loadSecurity() {
+      const box = document.getElementById('secList');
+      try {
+        const res = await fetch('/api/admin/security-overview', { headers: getAuthHeaders() });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.detail || 'Could not load the guards.');
+        secData = d;
+        drawSecurity();
+      } catch (e) { box.textContent = e.message; }
+    }
+    const secDate = (v) => v ? new Date(v + 'Z').toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'never';
+    const secPhone = (p) => p ? `<a href="tel:${escapeHtml(p)}" class="font-mono text-sky-700 hover:underline">${escapeHtml(p)}</a>` : '-';
+    function secGuard(g) {
+      return `<div class="flex flex-wrap items-center gap-x-4 gap-y-1 py-2 border-t border-slate-100 text-xs">
+        <b class="text-navy w-40">${escapeHtml(g.name)}</b><span class="w-28">${secPhone(g.phone)}</span>
+        <span class="w-20">${escapeHtml(g.shift || '-')}</span>
+        <span class="${g.is_active ? 'text-emerald-700' : 'text-red-700'} font-semibold">${g.is_active ? 'Working' : 'Switched off'}</span>
+        <span class="text-slate-500">${g.has_pin ? `App sign-in: ${secDate(g.last_sign_in)}` : 'No app PIN yet'}</span>
+        <span class="ml-auto flex gap-2">
+          <select onchange="postGuard(${g.id}, { warehouse_id: Number(this.value) })" class="px-2 py-1 rounded border border-slate-300 max-w-[11rem]" aria-label="Move ${escapeHtml(g.name)} to another warehouse">
+            <option value="">Move to…</option>${secData.warehouses.map(w => `<option value="${w.id}">${escapeHtml(w.title)}</option>`).join('')}
+          </select>
+          <button type="button" onclick="postGuard(${g.id}, { is_active: ${!g.is_active} })" class="px-2 py-1 rounded border border-slate-300 font-semibold">${g.is_active ? 'Switch off' : 'Switch on'}</button>
+        </span></div>`;
+    }
+    function secGroups(guards) {
+      const by = new Map();
+      guards.forEach(g => { const k = g.agency_id || 0; if (!by.has(k)) by.set(k, []); by.get(k).push(g); });
+      return [...by.values()].map(list => {
+        const a = list[0];
+        const head = a.agency
+          ? `<b class="text-navy">${escapeHtml(a.agency)}</b> <span class="px-2 py-0.5 rounded text-[11px] font-bold ${a.agency_verified ? 'bg-emerald-50 text-emerald-700' : 'bg-orange-50 text-orange-800'}">${a.agency_verified ? 'Licence checked' : 'Licence not checked'}</span> <span class="text-xs">${secPhone(a.agency_phone)}</span>`
+          : '<b class="text-navy">In-house guards</b> <span class="text-xs text-slate-500">(no agency)</span>';
+        return `<div class="mt-3"><div class="flex flex-wrap items-center gap-2 pb-1">${head}</div>${list.map(secGuard).join('')}</div>`;
+      }).join('');
+    }
+    function drawSecurity() {
+      if (!secData) return;
+      const q = document.getElementById('secSearch').value.trim().toLowerCase();
+      const f = document.getElementById('secFilter').value;
+      const all = secData.warehouses.flatMap(w => w.guards).concat(secData.unposted);
+      const none = secData.warehouses.filter(w => !w.guards.some(g => g.is_active)).length;
+      const tile = (n, t, warn) => `<div class="bg-white rounded-xl border border-slate-200 p-4"><p class="text-2xl font-bold ${warn && n ? 'text-orange-700' : 'text-navy'}">${n}</p><p class="text-xs text-slate-500">${t}</p></div>`;
+      document.getElementById('secTiles').innerHTML = tile(all.filter(g => g.is_active).length, 'Working guards') + tile(new Set(all.map(g => g.agency_id).filter(Boolean)).size, 'Agencies with guards')
+        + tile(none, 'Warehouses without a guard', true) + tile(secData.unposted.length, 'Guards without a warehouse', true);
+      document.getElementById('secSos').innerHTML = secData.sos.length ? `<details class="bg-white rounded-2xl border border-red-200 p-5"><summary class="cursor-pointer font-bold text-red-700">SOS alerts (last ${secData.sos.length})</summary>
+        ${secData.sos.map(s => `<div class="border-t border-slate-100 mt-2 pt-2 text-xs"><b class="text-navy">${escapeHtml(s.warehouse)}</b> &bull; ${escapeHtml(s.kind)} &bull; ${secDate(s.at)}<p class="text-slate-600 break-words">${escapeHtml(s.text)}</p></div>`).join('')}</details>` : '';
+      const hit = (w, g) => [w && w.title, w && w.place, g && g.name, g && g.phone, g && g.agency].filter(Boolean).join(' ').toLowerCase().includes(q);
+      const rows = secData.warehouses.filter(w => (f === 'with' ? w.guards.length : f === 'none' ? !w.guards.some(g => g.is_active) : true) && (!q || hit(w) || w.guards.some(g => hit(w, g))));
+      rows.sort((a, b) => (b.guards.length > 0) - (a.guards.length > 0));
+      const loose = f ? [] : secData.unposted.filter(g => !q || hit(null, g));
+      document.getElementById('secList').innerHTML = (loose.length ? `<div class="rounded-xl border border-orange-200 bg-orange-50/50 p-4 text-slate-700"><b class="text-orange-800">Not posted at any warehouse</b>${secGroups(loose)}</div>` : '')
+        + rows.map(w => `<div class="rounded-xl border border-slate-200 p-4 text-slate-700">
+            <div class="flex flex-wrap items-baseline justify-between gap-2"><div><b class="text-navy text-base">${escapeHtml(w.title)}</b> <span class="text-xs text-slate-500">${escapeHtml(w.place)}</span></div>
+              <span class="text-xs text-slate-500">In-charge: ${w.incharges.length ? w.incharges.map(i => `${escapeHtml(i.name)} ${secPhone(i.phone)}`).join(', ') : 'none'}</span></div>
+            ${w.guards.length ? secGroups(w.guards) : '<p class="mt-2 text-xs font-semibold text-orange-800">No guard here.</p>'}</div>`).join('')
+        || '<p>Nothing found.</p>';
+    }
+    async function postGuard(id, body) {
+      if ('warehouse_id' in body && !body.warehouse_id) return;
+      const res = await fetch(`/api/security/guards/${id}/assign-warehouse`, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(body) });
+      const d = await res.json();
+      showToast(res.ok ? d.message : d.detail || 'Could not save.', !res.ok);
+      loadSecurity();
+    }
+
+    // ---- Backups
+    async function loadBackups() {
+      const box = document.getElementById('backupList');
+      const res = await fetch('/api/admin/backups', { headers: getAuthHeaders() });
+      const d = await res.json();
+      if (!res.ok) { box.textContent = d.detail || 'Could not load the backups.'; return; }
+      box.innerHTML = !d.ready ? 'File storage is not set up here, so no backups are made.' : !d.rows.length ? 'No backup yet. Press the button to make the first one.'
+        : d.rows.map(b => `<div class="flex items-center justify-between gap-3 py-2 border-t border-slate-100"><span>${secDate(b.made_at)}${b.size ? ` &bull; ${(b.size / 1024 / 1024).toFixed(2)} MB` : ''}</span><button type="button" onclick="openBackup('${jsArg(b.name)}')" class="px-3 py-1 rounded border border-slate-300 font-semibold">Download</button></div>`).join('');
+    }
+    async function makeBackup() {
+      const btn = document.getElementById('backupBtn');
+      btn.disabled = true; btn.textContent = 'Making…';
+      try {
+        const res = await fetch('/api/admin/backups', { method: 'POST', headers: getAuthHeaders() });
+        const d = await res.json();
+        showToast(res.ok ? d.message : d.detail || 'The backup was not made.', !res.ok);
+      } finally { btn.disabled = false; btn.textContent = 'Make a backup now'; loadBackups(); }
+    }
+    async function openBackup(name) {
+      const res = await fetch(`/api/admin/backups/${name}/link`, { method: 'POST', headers: getAuthHeaders() });
+      const d = await res.json();
+      if (res.ok) window.location.href = d.url; else showToast(d.detail || 'Could not open it.', true);
+    }
+
     async function loadSecurityAgencies() {
       const sBody = document.getElementById('securityAgenciesTableBody');
       if (!sBody) return;
@@ -5782,7 +5913,7 @@ Locks physical specs and dispatches contract.`)) return;
             <td class="px-5 py-3 font-bold text-navy">${escapeHtml(a.agency_name)}<span class="block text-[10px] text-slate-500">${escapeHtml(a.owner_name)}</span></td>
             <td class="px-5 py-3 font-mono">${escapeHtml(a.home_ministry_license_no)}</td>
             <td class="px-5 py-3 font-mono">${escapeHtml(a.emergency_contact_phone)}</td>
-            <td class="px-5 py-3 font-mono">${a.guard_count}</td>
+            <td class="px-5 py-3 font-mono">${escapeHtml(a.guard_count)}</td>
             <td class="px-5 py-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${a.is_verified ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${a.is_verified ? 'VERIFIED' : 'PENDING'}</span></td>
             <td class="px-5 py-3 text-right">
               <button onclick="verifyAdminSecurityAgency(${a.id}, ${!a.is_verified})" class="px-2.5 py-1 rounded ${a.is_verified ? 'bg-rose-100 text-rose-700' : 'bg-emerald-600 text-white'} text-[11px] font-bold">
@@ -5991,9 +6122,9 @@ Locks physical specs and dispatches contract.`)) return;
 
       tbody.innerHTML = sims.map(s => `
         <tr class="hover:bg-slate-50 transition">
-          <td class="px-5 py-3 font-sans font-bold text-navy">${s.category_label}</td>
-          <td class="px-5 py-3 text-slate-600 font-sans">${(s.weight_kg / 1000).toFixed(1)} Tonnes (${s.weight_kg} kg)</td>
-          <td class="px-5 py-3 text-slate-500 text-[11px] font-mono">${s.formula_breakdown}</td>
+          <td class="px-5 py-3 font-sans font-bold text-navy">${escapeHtml(s.category_label)}</td>
+          <td class="px-5 py-3 text-slate-600 font-sans">${(s.weight_kg / 1000).toFixed(1)} Tonnes (${escapeHtml(s.weight_kg)} kg)</td>
+          <td class="px-5 py-3 text-slate-500 text-[11px] font-mono">${escapeHtml(s.formula_breakdown)}</td>
           <td class="px-5 py-3 font-bold text-navy">Rs. ${s.benchmark_fare_npr.toLocaleString('en-IN')}</td>
           <td class="px-5 py-3 text-amber-600 font-bold">Rs. ${s.platform_revenue_npr.toLocaleString('en-IN')}</td>
           <td class="px-5 py-3 text-emerald-600 font-black">Rs. ${s.driver_payout_npr.toLocaleString('en-IN')}</td>
@@ -6124,7 +6255,7 @@ Locks physical specs and dispatches contract.`)) return;
               <td class="px-4 py-3 font-semibold">${escapeHtml(h.warehouse_title)}</td>
               <td class="px-4 py-3">${escapeHtml(h.client_name)} (${escapeHtml(h.client_phone)})</td>
               <td class="px-4 py-3 font-mono text-rose-600 font-bold">${escapeHtml(h.lease_end_date)}</td>
-              <td class="px-4 py-3 text-right font-mono font-bold text-amber-800">${h.remaining_units} units</td>
+              <td class="px-4 py-3 text-right font-mono font-bold text-amber-800">${escapeHtml(h.remaining_units)} units</td>
             </tr>
           `).join('') : '<tr><td colspan="5" class="px-4 py-5 text-center text-slate-400">Zero expired leases with remaining holdover stock.</td></tr>';
         }
@@ -6144,7 +6275,7 @@ Locks physical specs and dispatches contract.`)) return;
                 <span class="px-2 py-0.5 rounded text-[10px] font-bold font-mono ${l.advance_payment_status === 'PAID' ? 'bg-emerald-100 text-emerald-800' : (l.is_forfeited ? 'bg-purple-100 text-purple-800' : 'bg-amber-100 text-amber-800')}">
                   ${escapeHtml(l.advance_payment_status)}
                 </span>
-                ${l.notifications_count > 0 ? `<span class="block text-[10px] text-slate-400 mt-0.5">${l.notifications_count} alert(s) dispatched</span>` : ''}
+                ${l.notifications_count > 0 ? `<span class="block text-[10px] text-slate-400 mt-0.5">${escapeHtml(l.notifications_count)} alert(s) dispatched</span>` : ''}
               </td>
               <td class="px-4 py-3 font-mono text-[11px]">
                 ${l.is_gate_frozen ? '<span class="text-red-600 font-bold">🔒 FROZEN</span>' : '<span class="text-emerald-600">OPEN</span>'}
@@ -6313,7 +6444,7 @@ Locks physical specs and dispatches contract.`)) return;
                   <td class="px-4 py-3.5 text-slate-500 font-mono text-[11px]">${escapeHtml(dt)}</td>
                   <td class="px-4 py-3.5"><span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold ${statusCls}">${escapeHtml(item.status)}</span></td>
                   <td class="px-5 py-3.5 text-right">
-                    <button type="button" onclick="switchTab('${escapeHtml(item.tab || 'pending')}')" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition">Review</button>
+                    <button type="button" onclick="switchTab('${jsArg(item.tab || 'pending')}')" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition">Review</button>
                   </td>
                 </tr>
               `;
@@ -6467,7 +6598,7 @@ Locks physical specs and dispatches contract.`)) return;
   <script src="/static/js/kwdc_layout.js?v=20261228d"></script>
   <script src="/static/js/kwdc_partner.js?v=20261227a"></script>
   <script src="/static/js/kwdc_commission.js?v=20261228b"></script>
-  <script src="/static/js/kwdc_portal_ui.js?v=20261228a"></script>
+  <script src="/static/js/kwdc_portal_ui.js?v=20261230a"></script>
   <script src="/static/js/kwdc_notify.js?v=20261206a"></script>
   <script src="/static/js/kwdc_verify_email.js?v=20261229a"></script>
   <script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script>

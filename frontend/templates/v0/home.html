@@ -68,6 +68,7 @@
   @media (max-width: 400px) { .otp { width: 2.5rem; height: 3rem; font-size: 1.25rem; } }
   @media (prefers-reduced-motion: reduce) { .pin-pulse { animation: none; } html { scroll-behavior: auto; } #signup[open] { animation: none; } }
 </style>
+  <script src="/static/js/kwdc_safe_ui.js?v=20261230a"></script>
 </head>
 <body class="bg-[#FAF9F6] text-[#1E293B] antialiased">
 
@@ -487,7 +488,7 @@
   </div>
   <div class="mx-auto max-w-7xl px-4 sm:px-6 py-6 border-t border-[#F0EAE1] flex flex-col sm:flex-row gap-3 justify-between text-xs text-[#64748B]">
     <p>© 2026 KTM-WDC · Warehouse &amp; Distribution Connect. All rights reserved.</p>
-    <p>Kathmandu, Nepal &bull; 13% IRD VAT Auditing</p>
+    <p><a href="/privacy" class="underline hover:text-[#EA580C]">Privacy policy</a> &bull; Kathmandu, Nepal &bull; 13% IRD VAT Auditing</p>
   </div>
 </footer>
 
@@ -603,6 +604,7 @@
     <button type="submit" class="mt-1 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 font-semibold text-white shadow-sm hover:bg-emerald-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-300">
       <i data-lucide="send" class="h-4 w-4"></i> Partner With Us (Send OTP)
     </button>
+    <p class="text-center text-xs text-slate-500">How we use your details: <a href="/privacy" target="_blank" class="underline">Privacy policy</a></p>
     <p class="text-center text-xs text-slate-500">No setup fees. Rs. 0 holding liability &mdash; you only pay or earn when space is rented.</p>
     <p class="text-center text-sm text-slate-600">Already have an account? <a href="#" onclick="openSignInModal(); return false;" class="font-semibold text-emerald-700 hover:underline"><span data-i18n="btn_signin">Sign In</span></a></p>
   </form>
@@ -854,7 +856,7 @@
       const city = [w.municipality, w.district].filter(Boolean).join(', ') || 'Nepal';
       L.marker([lat, lng], { icon, title: `${w.title}, ${city}`, keyboard: true }).addTo(landingMarkersLayer).bindPopup(`
         <p style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#64748b;margin:0">${city}</p>
-        <p style="font-weight:700;font-size:14px;color:#0f172a;margin:4px 0 8px">${w.title}</p>
+        <p style="font-weight:700;font-size:14px;color:#0f172a;margin:4px 0 8px">${escapeHomeHtml(w.title)}</p>
         <div style="height:6px;border-radius:9px;background:#e2e8f0;overflow:hidden"><div style="height:100%;width:${pct}%;background:${full ? '#94a3b8' : '#ea580c'}"></div></div>
         <p style="font-size:12px;color:#334155;margin:8px 0 0">${full ? 'Fully booked' : `<b style="color:#ea580c">${fmt(avail)} sq ft</b> free of ${fmt(total)}`}</p>`);
     });
@@ -1504,7 +1506,7 @@
                 ${tags.length ? `<div class="flex flex-wrap gap-1.5 mt-3">${tags.join('')}</div>` : ''}
               </div>
               <div class="mt-5 pt-4 border-t border-[#F0EAE1]">
-                <button type="button" onclick="bookStorageSpace('WH-${w.id}', '${safeTitleArg}', 0, 0)" class="w-full h-11 rounded-full bg-[#EA580C] hover:bg-[#C2410C] text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-sm transition">
+                <button type="button" onclick="bookStorageSpace('WH-${w.id}', '${jsArg(safeTitleArg)}', 0, 0)" class="w-full h-11 rounded-full bg-[#EA580C] hover:bg-[#C2410C] text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-sm transition">
                   <i data-lucide="calendar-check" class="w-4 h-4"></i> Book this warehouse
                 </button>
               </div>

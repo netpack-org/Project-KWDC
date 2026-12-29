@@ -103,6 +103,7 @@ def run_tests():
         if r_rp.status_code == 200:
             r_login_new = client.post("/api/auth/login", json={"email": fleet_email, "password": "NewPassword456"})
             if r_login_new.status_code == 200:
+                fleet_headers = {"Authorization": f"Bearer {r_login_new.json()['access_token']}"}      # the old sign-in ended
                 ok("Email Forgot/Reset Password", "OTP verified and login succeeded with new password")
             else:
                 fail("Email Forgot/Reset Password Login", r_login_new.text)
@@ -143,7 +144,7 @@ def run_tests():
         "license_number": f"DL-REC-{sfx}",
         "citizenship_no": f"CTZ-REC-{sfx}",
         "assigned_vehicle_id": veh_id,
-        "login_pin": "2222"
+        "login_pin": "2739"
     })
     assert r_drv.status_code == 200, r_drv.text
 
@@ -158,11 +159,11 @@ def run_tests():
         r_drp = client.post("/api/fleet/driver/reset-pin-otp", json={
             "phone_number": drv_phone,
             "otp_code": d_otp,
-            "new_pin": "7890",
-            "confirm_pin": "7890"
+            "new_pin": "7391",
+            "confirm_pin": "7391"
         })
         if r_drp.status_code == 200:
-            r_dlogin = client.post("/api/fleet/driver/login", json={"phone_number": drv_phone, "pin": "7890"})
+            r_dlogin = client.post("/api/fleet/driver/login", json={"phone_number": drv_phone, "pin": "7391"})
             if r_dlogin.status_code == 200:
                 ok("Driver Forgot/Reset PIN via OTP", "Driver authenticated with new PIN 7890")
             else:
@@ -211,13 +212,13 @@ def run_tests():
     r_op_add = client.post("/api/equipment/operators", headers=eq_headers, json={
         "full_name": "Crane Op Test",
         "phone_number": op_phone,
-        "login_pin": "3333",
+        "login_pin": "3861",
         "assigned_equipment_id": eq_id
     })
     assert r_op_add.status_code == 200, r_op_add.text
     op_id = r_op_add.json()["operator_id"]
 
-    r_op_owner_reset = client.post(f"/api/equipment/operators/{op_id}/reset-pin", headers=eq_headers, json={"new_pin": "4444"})
+    r_op_owner_reset = client.post(f"/api/equipment/operators/{op_id}/reset-pin", headers=eq_headers, json={"new_pin": "4826"})
     assert r_op_owner_reset.status_code == 200, r_op_owner_reset.text
     ok("Owner Reset Operator PIN", "Updated to 4444")
 

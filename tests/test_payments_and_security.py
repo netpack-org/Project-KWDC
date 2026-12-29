@@ -177,6 +177,7 @@ def test_payments_and_security():
     r = client.post("/api/auth/change-password", headers=client_hdrs, json={
         "current_password": "Password@123", "new_password": "NewPass@2026", "confirm_password": "NewPass@2026"})
     assert r.status_code == 200, r.text
+    client_hdrs = {"Authorization": f"Bearer {r.json()['access_token']}"}      # the old sign-in ended with the old password
     assert client.post("/api/auth/login", json={"email": f"client_pay_{rid}@kwdc.com.np", "password": "NewPass@2026"}).status_code == 200
 
     # Go-Live readiness (admin only, no secrets)

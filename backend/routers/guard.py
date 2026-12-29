@@ -31,7 +31,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import jwt
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from jwt.exceptions import PyJWTError
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -83,6 +83,9 @@ def require_guard(request: Request, token: Optional[str] = Depends(oauth2_scheme
     g = db.query(GuardPersonnel).filter(GuardPersonnel.id == int(gid)).first()
     if not g or not g.is_active:
         raise HTTPException(status_code=403, detail="Your guard account is switched off. Ask your supervisor.")
+    from backend.auth_utils import still_signed_in
+    if not still_signed_in(g, payload):
+        raise HTTPException(status_code=401, detail="Your PIN was changed. Please sign in with the new PIN.")
     return g
 
 
@@ -380,12 +383,50 @@ class GuardSosIn(BaseModel):
     lng: Optional[float] = None
 
 
+def _sos_emails(warehouse_id: int, title: str, desc: str, rows: list) -> None:
+    from backend.database import SessionLocal
+    from backend.services import notification_emails as em
+    db = SessionLocal()
+    try:
+        em.site_alert(db, db.get(Warehouse, warehouse_id), f"[KTM-WDC] {title}", title, desc, rows, tone="#b91c1c")
+    except Exception as e:
+        print("SOS email not sent:", e)
+    finally:
+        db.close()
+
+
+def _sos_without_site(db: Session, g: GuardPersonnel, payload: GuardSosIn) -> dict:
+    """A guard who is not posted at a warehouse still gets help: the admins and the agency are told."""
+    from backend.routers.incharge_tools import EMERGENCY_NUMBERS
+    from backend.services.notification_sla_service import create_client_notification, notify_superadmins
+    from backend.services.sms_service import send_sms
+    where = f" Location: https://maps.google.com/?q={payload.lat},{payload.lng}" if payload.lat is not None else " Location not known."
+    desc = f"SOS from security guard {g.guard_name} ({g.phone_number}), not posted at a warehouse. {(payload.note or '').strip()}{where}"
+    notify_superadmins(db, "SOS", f"SOS from guard {g.guard_name}", desc)
+    phones = {a.phone_number for a in db.query(User).filter(User.role == UserRole.SUPERADMIN).all() if a.phone_number}
+    ag = db.query(SecurityAgency).filter(SecurityAgency.id == g.agency_id).first() if g.agency_id else None
+    if ag:
+        create_client_notification(db, ag.user_id, "SOS", f"SOS from guard {g.guard_name}", desc)
+        if ag.emergency_contact_phone:
+            phones.add(ag.emergency_contact_phone)
+    db.commit()
+    for ph in phones:
+        try:
+            send_sms(db, ph, f"KTM-WDC {desc}"[:300], purpose="SOS")
+        except Exception:
+            pass
+    return {"message": "SOS sent to KTM-WDC admin" + (" and your agency." if ag else "."), "incident_id": None,
+            "emergency_numbers": EMERGENCY_NUMBERS}
+
+
 @router.post("/sos")
-def guard_sos(payload: GuardSosIn, g: GuardPersonnel = Depends(require_guard), db: Session = Depends(get_db)):
+def guard_sos(payload: GuardSosIn, background: BackgroundTasks, g: GuardPersonnel = Depends(require_guard), db: Session = Depends(get_db)):
     from backend.routers.incharge_tools import EMERGENCY_NUMBERS, _alert
     from backend.services.notification_sla_service import create_client_notification
     from backend.services.sms_service import send_sms
-    wh = _site(db, g)
+    wh = db.query(Warehouse).filter(Warehouse.id == g.assigned_warehouse_id).first() if g.assigned_warehouse_id else None
+    if not wh:
+        return _sos_without_site(db, g, payload)
     kind = (payload.kind or "OTHER").upper()
     kind = kind if kind in SOS_KINDS else "OTHER"
     lat = payload.lat if payload.lat is not None else wh.latitude
@@ -397,9 +438,7 @@ def guard_sos(payload: GuardSosIn, g: GuardPersonnel = Depends(require_guard), d
                          description=desc, action_taken="SOS held for 3 seconds in the Ops app (guard)", admin_notified=True)
     db.add(rep)
     db.flush()
-    _alert(db, wh, "SOS", f"SOS at {wh.title} (guard)", desc, "INCIDENT", rep.id,
-           email_rows=[("Type", kind), ("Guard", g.guard_name), ("Phone", g.phone_number), ("Note", payload.note), ("Map", maps)],
-           tone="#b91c1c")
+    _alert(db, wh, "SOS", f"SOS at {wh.title} (guard)", desc, "INCIDENT", rep.id)
     phones = {a.phone_number for a in db.query(User).filter(User.role == UserRole.SUPERADMIN).all() if a.phone_number}
     if wh.owner and wh.owner.phone_number:
         phones.add(wh.owner.phone_number)
@@ -416,12 +455,14 @@ def guard_sos(payload: GuardSosIn, g: GuardPersonnel = Depends(require_guard), d
                 phones.add(ag.emergency_contact_phone)
             create_client_notification(db, ag.user_id, "SOS", f"SOS at {wh.title} (guard)", desc, "INCIDENT", rep.id)
     db.add(GuardGateLog(guard_id=g.id, warehouse_id=wh.id, action="SOS", note=f"{kind} {(payload.note or '')}".strip()[:500]))
-    db.commit()
+    db.commit()      # saved and on everybody's phone before the slower SMS and emails go out
     for ph in phones:
         try:
             send_sms(db, ph, f"KTM-WDC SOS: {wh.title} - {kind}. Guard {g.guard_name} {g.phone_number}. {maps}", purpose="SOS")
         except Exception:
             pass
+    background.add_task(_sos_emails, wh.id, f"SOS at {wh.title} (guard)", desc,
+                        [("Type", kind), ("Guard", g.guard_name), ("Phone", g.phone_number), ("Note", payload.note), ("Map", maps)])
     return {"message": "SOS sent to the in-charge, warehouse owner and KTM-WDC admin.", "incident_id": rep.id,
             "emergency_numbers": EMERGENCY_NUMBERS}
 

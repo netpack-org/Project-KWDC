@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Alert, View } from 'react-native';
-import { post } from '../../api/client';
+import { loadSession, post, saveSession } from '../../api/client';
 import { useApp } from '../../context';
 import { forgetBiometric } from '../../biometric';
 import { Badge, Button, Card, Field, Muted, Row, Screen } from '../../ui/kit';
@@ -79,6 +79,8 @@ export function ChangePassword() {
     setBusy(true);
     try {
       const d = await post('/api/auth/change-password', { current_password: cur, new_password: nw, confirm_password: nw2 });
+      const now = await loadSession(); // the old sign-in ended with the old password
+      if (now && d.access_token) await saveSession({ ...now, token: d.access_token });
       await forgetBiometric(); // the saved sign-in no longer fits
       Alert.alert('Saved', d.message || 'Password changed.');
       pop();

@@ -44,6 +44,7 @@
       100% { transform: scale(2.2); opacity: 0; }
     }
   </style>
+  <script src="/static/js/kwdc_safe_ui.js?v=20261230a"></script>
 </head>
 <body class="kwdc-dark bg-[#f8fafc] text-[#0f172a] antialiased font-sans pb-16 lg:pb-0">
   <!-- Mobile Drawer Backdrop -->
@@ -209,7 +210,7 @@
           <div class="flex items-center gap-2.5 shrink-0">
             <div class="px-3 py-1.5 rounded-xl bg-white border border-amber-300 font-mono text-xs font-bold text-navy flex items-center gap-1.5 shadow-sm">
               <i data-lucide="lock" class="w-3.5 h-3.5 text-amber-600"></i>
-              <span>Cab PIN: <strong id="ownerCabPinDisplay" class="text-amber-600 tracking-wider">1234</strong></span>
+              <span>Cab PIN: <strong class="text-amber-600">the PIN you chose</strong></span>
             </div>
             <a href="/driver" target="_blank" class="px-4 py-2 rounded-xl bg-navy hover:bg-slate-800 text-white font-bold text-xs shadow flex items-center gap-1.5 transition">
               <i data-lucide="smartphone" class="w-4 h-4 text-amber-400"></i> Launch Cab Terminal ↗
@@ -776,8 +777,8 @@
           <strong id="appModalDriverPhone" class="text-navy">-</strong>
         </div>
         <div class="flex justify-between items-center">
-          <span class="text-slate-500">Generated Cab PIN:</span>
-          <strong id="appModalDriverPin" class="text-lg text-indigo-700 bg-white px-2.5 py-0.5 rounded border border-indigo-300 tracking-widest">----</strong>
+          <span class="text-slate-500">Cab PIN:</span>
+          <strong id="appModalDriverPin" class="text-xs text-right text-indigo-700 max-w-[60%]">----</strong>
         </div>
       </div>
 
@@ -1566,7 +1567,7 @@
                 </div>
                 <div class="flex justify-between">
                   <span class="text-slate-400">Total Distance:</span>
-                  <span>${j.total_distance_km} KM Corridor</span>
+                  <span>${escapeHtml(j.total_distance_km)} KM Corridor</span>
                 </div>
                 <div class="flex justify-between">
                   <span class="text-slate-400">Net Cargo Weight:</span>
@@ -1597,7 +1598,7 @@
                     <i data-lucide="check" class="w-3.5 h-3.5 text-amber-400"></i> Accept at Rs. ${tripFare.toLocaleString('en-IN')}
                   </button>
                 ` : ((st === 'IN_TRANSIT' || st === 'ASSIGNED' || st === 'PICKUP_IN_PROGRESS') ? `
-                  <button onclick="openBreakdownModal(${j.id}, '${escapeHtml(j.order_number)}', '${escapeHtml(j.pickup_address)}', '${escapeHtml(j.delivery_address)}')" class="px-3 py-2 rounded-xl bg-red-100 hover:bg-red-200 text-red-700 font-bold text-xs shadow-sm transition flex items-center gap-1.5" title="Vehicle Breakdown Emergency Reassignment">
+                  <button onclick="openBreakdownModal(${j.id}, '${jsArg(j.order_number)}', '${jsArg(j.pickup_address)}', '${jsArg(j.delivery_address)}')" class="px-3 py-2 rounded-xl bg-red-100 hover:bg-red-200 text-red-700 font-bold text-xs shadow-sm transition flex items-center gap-1.5" title="Vehicle Breakdown Emergency Reassignment">
                     <i data-lucide="alert-triangle" class="w-3.5 h-3.5 text-red-600"></i> Breakdown / Reassign
                   </button>
                   <button onclick="updateJobStatus(${j.id}, 'delivered')" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow transition flex items-center gap-1.5">
@@ -1708,10 +1709,6 @@
         document.getElementById('hudActiveDrivers').textContent = data.drivers.length;
 
         if (data.drivers && data.drivers.length > 0) {
-          const pinEl = document.getElementById('ownerCabPinDisplay');
-          if (pinEl && data.drivers[0].login_pin) {
-            pinEl.textContent = data.drivers[0].login_pin;
-          }
         }
 
         drawFleet();
@@ -1762,7 +1759,7 @@
                 <p class="text-xs text-slate-600 mt-1">${escapeHtml(v.model_name)} • ${escapeHtml(v.category.replace('_', ' '))}</p>
                 <div class="mt-2 font-mono text-[11px] text-slate-500">
                   <p>Bluebook: <strong>${escapeHtml(v.bluebook_number)}</strong></p>
-                  <p>Payload: <strong>${v.payload_capacity_kg} KG</strong></p>
+                  <p>Payload: <strong>${escapeHtml(v.payload_capacity_kg)} KG</strong></p>
                   <p>Driver: <strong>${escapeHtml(driverOf(v.id) || 'None')}</strong></p>
                   ${(v.bluebook_photo_urls || []).map((u, i) => `<a href="${escapeHtml(u)}" target="_blank" rel="noopener" class="inline-block mt-1 mr-2 text-sky-700 font-bold underline">Bluebook ${i + 1} ↗</a>`).join('')}${(v.insurance_photo_urls || []).map((u, i) => `<a href="${escapeHtml(u)}" target="_blank" rel="noopener" class="inline-block mt-1 mr-2 text-sky-700 font-bold underline">Insurance ${i + 1} ↗</a>`).join('')}
                 </div>
@@ -1837,9 +1834,9 @@
                 <!-- Driver App PIN & Quick Access -->
                 <div class="mt-2.5 p-2 rounded-lg bg-indigo-50/80 border border-indigo-100 flex items-center justify-between text-[11px]">
                   <span class="text-indigo-900 font-bold flex items-center gap-1.5">
-                    <i data-lucide="key" class="w-3.5 h-3.5 text-indigo-600"></i> PIN: <span class="font-mono text-indigo-800 bg-white px-2 py-0.5 rounded border border-indigo-200 tracking-wider">${escapeHtml(d.login_pin || '1234')}</span>
+                    <i data-lucide="key" class="w-3.5 h-3.5 text-indigo-600"></i> App PIN: ${d.has_pin ? 'set (kept secret)' : 'not set yet'}
                   </span>
-                  <button onclick="promptResetPin(${d.id}, '${escapeHtml(d.full_name)}')" class="text-[10px] text-indigo-600 hover:text-indigo-900 font-bold underline">Reset PIN</button>
+                  <button onclick="promptResetPin(${d.id}, '${jsArg(d.full_name)}')" class="text-[10px] text-indigo-600 hover:text-indigo-900 font-bold underline">Reset PIN</button>
                 </div>
               </div>
 
@@ -1847,7 +1844,7 @@
                 <span class="text-emerald-700 flex items-center gap-1 font-semibold">
                   <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> Cleared
                 </span>
-                <button type="button" onclick="openDriverAppLinkModal('${escapeHtml(d.phone_number)}', '${escapeHtml(d.login_pin || '1234')}')" class="text-indigo-600 hover:text-indigo-900 font-bold flex items-center gap-1">
+                <button type="button" onclick="openDriverAppLinkModal('${jsArg(d.phone_number)}')" class="text-indigo-600 hover:text-indigo-900 font-bold flex items-center gap-1">
                   <span>Cab App &amp; Store Links</span> <i data-lucide="external-link" class="w-3 h-3"></i>
                 </button>
               </div>
@@ -1943,15 +1940,15 @@
 
         tbody.innerHTML = settlements.map(s => `
           <tr class="hover:bg-slate-50 transition">
-            <td class="p-3.5 font-bold text-navy font-sans">${s.period}</td>
-            <td class="p-3.5">${s.trips}</td>
+            <td class="p-3.5 font-bold text-navy font-sans">${escapeHtml(s.period)}</td>
+            <td class="p-3.5">${escapeHtml(s.trips)}</td>
             <td class="p-3.5">Rs. ${Number(s.gross_fare).toLocaleString('en-IN')}</td>
             <td class="p-3.5 text-amber-700">Rs. ${Number(s.platform_fee).toLocaleString('en-IN')}</td>
             <td class="p-3.5 text-emerald-700 font-bold">Rs. ${Number(s.net_payout).toLocaleString('en-IN')}</td>
-            <td class="p-3.5 font-sans text-slate-600">${s.payout_method}</td>
+            <td class="p-3.5 font-sans text-slate-600">${escapeHtml(s.payout_method)}</td>
             <td class="p-3.5">
               <span class="px-2 py-0.5 rounded text-[10px] font-bold ${s.status === 'PROCESSING' ? 'bg-yellow-100 text-yellow-800' : 'bg-emerald-100 text-emerald-800'}">
-                ${s.status}
+                ${escapeHtml(s.status)}
               </span>
             </td>
           </tr>
@@ -2128,7 +2125,7 @@
     function openDriverAppLinkModal(phone, pin) {
       const url = `${window.location.origin}/driver`;
       document.getElementById('appModalDriverPhone').textContent = phone || '-';
-      document.getElementById('appModalDriverPin').textContent = pin || '1234';
+      document.getElementById('appModalDriverPin').textContent = pin || 'The PIN you gave the driver. Forgotten? Use Reset PIN.';
       document.getElementById('driverWebAppUrlInput').value = url;
       document.getElementById('driverAppLinkModal')?.showModal();
       lucide.createIcons();
@@ -2433,7 +2430,7 @@
           vSel.innerHTML = '<option value="">No standby vehicles available</option>';
         } else {
           vSel.innerHTML = '<option value="">-- Select Rescue Vehicle --</option>' + cachedVehicles.map(v => `
-            <option value="${v.id}">${escapeHtml(v.license_plate)} (${escapeHtml(v.model_name)} - ${v.payload_capacity_kg}KG)</option>
+            <option value="${v.id}">${escapeHtml(v.license_plate)} (${escapeHtml(v.model_name)} - ${escapeHtml(v.payload_capacity_kg)}KG)</option>
           `).join('');
         }
       }
@@ -2780,7 +2777,7 @@
     });
   </script>
   <script src="/static/js/kwdc_commission.js?v=20261228b"></script>
-  <script src="/static/js/kwdc_portal_ui.js?v=20261228a"></script>
+  <script src="/static/js/kwdc_portal_ui.js?v=20261230a"></script>
   <script src="/static/js/kwdc_notify.js?v=20261206a"></script>
   <script src="/static/js/kwdc_verify_email.js?v=20261229a"></script>
   <script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script>

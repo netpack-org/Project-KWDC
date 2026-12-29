@@ -26,6 +26,7 @@
       }
     };
   </script>
+  <script src="/static/js/kwdc_safe_ui.js?v=20261230a"></script>
 </head>
 <body class="kwdc-dark bg-[#f8fafc] text-[#0f172a] font-sans antialiased">
   <div class="min-h-screen flex flex-col">
@@ -312,7 +313,7 @@
       <input type="tel" id="eqOpPhone" required placeholder="Mobile Phone (98XXXXXXXX) *" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono">
       <div class="grid grid-cols-2 gap-3">
         <input type="text" id="eqOpCert" placeholder="Heavy License / Cert #" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono">
-        <input type="text" id="eqOpPin" required value="1234" maxlength="6" placeholder="4-Digit PIN" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono">
+        <input type="text" id="eqOpPin" required minlength="4" maxlength="6" inputmode="numeric" placeholder="4-6 digits, not 1234" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono">
       </div>
       <select id="eqOpAssignMachine" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
         <option value="">Assigned Machine (Optional Standby)</option>
@@ -449,11 +450,11 @@
           opGrid.innerHTML = window.cachedEqOperators.map(o => `
             <div class="p-4 rounded-xl border border-slate-200 bg-slate-50 text-xs space-y-1.5">
               <div class="flex items-center justify-between gap-2">
-                <p class="font-bold text-navy">${o.full_name}</p>
-                <button type="button" onclick="resetEqOperatorPin(${o.id}, '${String(o.full_name).replace(/'/g, "\\'")}')" class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold hover:bg-indigo-100">Reset PIN</button>
+                <p class="font-bold text-navy">${escapeHtml(o.full_name)}</p>
+                <button type="button" onclick="resetEqOperatorPin(${o.id}, '${jsArg(o.full_name)}')" class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold hover:bg-indigo-100">Reset PIN</button>
               </div>
-              <p class="font-mono text-slate-600">${o.phone_number} &bull; PIN: <span class="bg-white px-1.5 py-0.5 rounded border font-bold">${o.login_pin}</span></p>
-              <p class="text-[11px] text-slate-500">Machine: ${o.assigned_equipment_name} &bull; Cert: ${o.certification_no || 'Verified'}</p>
+              <p class="font-mono text-slate-600">${escapeHtml(o.phone_number)}</p>
+              <p class="text-[11px] text-slate-500">Machine: ${escapeHtml(o.assigned_equipment_name)} &bull; Cert: ${escapeHtml(o.certification_no || 'Verified')}</p>
             </div>
           `).join('');
         }
@@ -465,15 +466,15 @@
       } else {
         grid.innerHTML = data.equipment.map(e => `
           <div class="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
-            ${e.photo_url ? `<img src="${e.photo_url}" alt="${e.model_name}" class="w-full h-32 object-cover rounded-lg border border-slate-200">` : ''}
+            ${e.photo_url ? `<img src="${escapeHtml(e.photo_url)}" alt="${escapeHtml(e.model_name)}" class="w-full h-32 object-cover rounded-lg border border-slate-200">` : ''}
             <div class="flex items-center justify-between">
-              <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold text-[10px] border border-indigo-200">${e.equipment_type}</span>
+              <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold text-[10px] border border-indigo-200">${escapeHtml(e.equipment_type)}</span>
               <span class="px-2 py-0.5 rounded text-[10px] font-bold ${e.is_approved ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
                 ${e.is_approved ? 'APPROVED' : 'PENDING AUDIT'}
               </span>
             </div>
-            <h4 class="font-bold text-navy text-sm">${e.model_name}</h4>
-            <p class="text-[11px] font-mono text-slate-600">${e.capacity_ton}T • ${e.registration_no} • ${e.location_city}</p>
+            <h4 class="font-bold text-navy text-sm">${escapeHtml(e.model_name)}</h4>
+            <p class="text-[11px] font-mono text-slate-600">${escapeHtml(e.capacity_ton)}T • ${escapeHtml(e.registration_no)} • ${escapeHtml(e.location_city)}</p>
             <div class="pt-2 border-t border-slate-200 flex justify-between text-[11px] font-mono">
               <span>Daily: <strong>Rs. ${Number(e.daily_rate_npr).toLocaleString('en-IN')}</strong></span>
               <span>Monthly: <strong>Rs. ${Number(e.monthly_rate_npr).toLocaleString('en-IN')}</strong></span>
@@ -488,15 +489,15 @@
       } else {
         tbody.innerHTML = data.jobs.map(j => `
           <tr>
-            <td class="px-5 py-3 font-mono font-bold text-navy">${j.job_ref}</td>
-            <td class="px-5 py-3 font-semibold">${j.equipment_model} (${j.equipment_type})</td>
+            <td class="px-5 py-3 font-mono font-bold text-navy">${escapeHtml(j.job_ref)}</td>
+            <td class="px-5 py-3 font-semibold">${escapeHtml(j.equipment_model)} (${escapeHtml(j.equipment_type)})</td>
             <td class="px-5 py-3">
-              <p>${j.site_address}</p>
-              <p class="text-[10px] text-slate-500 font-mono">Op: ${j.operator_name || 'Unassigned'}</p>
+              <p>${escapeHtml(j.site_address)}</p>
+              <p class="text-[10px] text-slate-500 font-mono">Op: ${escapeHtml(j.operator_name || 'Unassigned')}</p>
             </td>
-            <td class="px-5 py-3 font-mono">${j.duration_units} ${j.duration_type}</td>
+            <td class="px-5 py-3 font-mono">${escapeHtml(j.duration_units)} ${escapeHtml(j.duration_type)}</td>
             <td class="px-5 py-3 font-mono font-bold text-emerald-700">Rs. ${Number(j.total_cost_npr).toLocaleString('en-IN')}</td>
-            <td class="px-5 py-3 font-bold">${j.status}</td>
+            <td class="px-5 py-3 font-bold">${escapeHtml(j.status)}</td>
             <td class="px-5 py-3 text-right space-x-1">
               ${window.cachedEqOperators && window.cachedEqOperators.length && j.status !== 'COMPLETED' ? `<button onclick="assignEqOperatorPrompt(${j.id})" class="px-2 py-1 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold text-[10px]">Assign Op</button>` : ''}
               ${j.status === 'CONFIRMED' ? `<button onclick="updateJobStatus(${j.id}, 'IN_PROGRESS')" class="px-2.5 py-1 rounded bg-sky-600 text-white font-bold text-[11px]">Deploy</button>` : ''}
@@ -546,7 +547,7 @@
       const sel = document.getElementById('eqOpAssignMachine');
       if (sel) {
         sel.innerHTML = '<option value="">Standby / Unassigned</option>' + (window.cachedEqMachines || []).map(m =>
-          `<option value="${m.id}">${m.model_name} (${m.equipment_type})</option>`
+          `<option value="${m.id}">${escapeHtml(m.model_name)} (${escapeHtml(m.equipment_type)})</option>`
         ).join('');
       }
       document.getElementById('eqOperatorModal').showModal();
@@ -561,7 +562,7 @@
           full_name: document.getElementById('eqOpName').value.trim(),
           phone_number: document.getElementById('eqOpPhone').value.trim(),
           certification_no: document.getElementById('eqOpCert').value.trim() || 'HEAVY-OP-VERIFIED',
-          login_pin: document.getElementById('eqOpPin').value.trim() || '1234',
+          login_pin: document.getElementById('eqOpPin').value.trim(),
           assigned_equipment_id: mid ? parseInt(mid, 10) : null
         })
       });
@@ -616,8 +617,8 @@
       const list = document.getElementById('eqOpJobsList');
       list.innerHTML = jobs.length ? jobs.map(j => `
         <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-2 text-xs">
-          <div class="flex justify-between font-bold text-navy"><span>${j.job_ref} (${j.status})</span><span class="text-emerald-700 font-mono">Base: Rs. ${Number(j.base_cost_npr || 0).toLocaleString('en-IN')}</span></div>
-          <p class="font-semibold">${j.equipment_model} &bull; ${j.site_address} (${j.duration_units} ${j.duration_type})</p>
+          <div class="flex justify-between font-bold text-navy"><span>${escapeHtml(j.job_ref)} (${escapeHtml(j.status)})</span><span class="text-emerald-700 font-mono">Base: Rs. ${Number(j.base_cost_npr || 0).toLocaleString('en-IN')}</span></div>
+          <p class="font-semibold">${escapeHtml(j.equipment_model)} &bull; ${escapeHtml(j.site_address)} (${escapeHtml(j.duration_units)} ${escapeHtml(j.duration_type)})</p>
           <div class="flex gap-2">
             ${j.status === 'CONFIRMED' ? `<button onclick="opUpdateEqJob(${j.id}, 'IN_PROGRESS')" class="px-3 py-1.5 rounded-lg bg-navy text-white font-bold">Start Site Deployment</button>` : ''}
             ${j.status === 'IN_PROGRESS' ? `<button onclick="opUpdateEqJob(${j.id}, 'COMPLETED')" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold">Complete Site Job</button>` : ''}
@@ -693,7 +694,7 @@
   <script src="/static/js/kwdc_verify_email.js?v=20261229a"></script>
   <script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script>
   <script src="/static/js/kwdc_commission.js?v=20261228b"></script>
-  <script src="/static/js/kwdc_portal_ui.js?v=20261228a"></script>
+  <script src="/static/js/kwdc_portal_ui.js?v=20261230a"></script>
   <script src="/static/js/kwdc_notify.js?v=20261206a"></script>
 </body>
 </html>

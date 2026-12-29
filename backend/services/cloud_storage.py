@@ -24,7 +24,6 @@ from urllib.parse import quote
 import requests
 from backend.config import settings
 
-ALLOWED_MIME_PREFIXES = ("image/", "video/")
 ALLOWED_DOC_MIMES = {
     "application/pdf",
     "text/csv",
@@ -45,6 +44,10 @@ PROBLEM_TEXT = {
     "FOLDER_NOT_MADE": "The storage bucket is missing and Supabase refused to make it.",
     "NO_ANSWER": "Supabase Storage did not answer.",
 }
+
+
+def is_supabase_storage_enabled() -> bool:
+    return bool(settings.SUPABASE_URL and settings.SUPABASE_SERVICE_ROLE_KEY)
 
 
 def get_storage_status() -> Dict[str, Any]:
@@ -71,11 +74,28 @@ def build_storage_path(category: str, filename: str) -> str:
 
 
 def is_allowed_content_type(content_type: str, filename: str = "") -> bool:
+    return safe_type(content_type, filename) is not None
+
+
+_EXT_TYPES = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp", "gif": "image/gif", "heic": "image/heic",
+              "mp4": "video/mp4", "mov": "video/quicktime", "webm": "video/webm", "avi": "video/x-msvideo", "mkv": "video/x-matroska",
+              "pdf": "application/pdf", "csv": "text/csv", "xls": "application/vnd.ms-excel", "doc": "application/msword",
+              "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
+
+
+def safe_type(content_type: Optional[str], filename: str = "") -> Optional[str]:
+    """The type a file is stored and shown with, or None when it is not a photo, video, PDF or Office file.
+    Web pages and SVG pictures can carry code, so they are refused whatever they call themselves."""
     ct = (content_type or "").split(";")[0].strip().lower()
-    if any(ct.startswith(p) for p in ALLOWED_MIME_PREFIXES) or ct in ALLOWED_DOC_MIMES:
-        return True
     ext = (filename or "").lower().rsplit(".", 1)[-1] if "." in (filename or "") else ""
-    return ext in {"jpg", "jpeg", "png", "webp", "gif", "mp4", "mov", "webm", "avi", "mkv", "pdf", "csv", "xls", "xlsx", "doc", "docx"}
+    if ext in ("html", "htm", "svg", "xml", "xhtml", "js"):
+        return None
+    if ct and ct != "application/octet-stream" and re.fullmatch(r"(image|video)/[a-z0-9.+-]+", ct) and "svg" not in ct and "xml" not in ct:
+        return ct
+    if ct in ALLOWED_DOC_MIMES and ct != "application/octet-stream":
+        return ct
+    return _EXT_TYPES.get(ext)
 
 
 def _supabase_headers(content_type: Optional[str] = None) -> Dict[str, str]:
@@ -145,6 +165,59 @@ def ensure_supabase_bucket() -> None:
         _problem("NO_ANSWER", type(exc).__name__)
 
 
+PRIVATE_PROVIDER = "SUPABASE_PRIVATE"
+_PRIVATE_READY = False
+
+
+def private_bucket() -> str:
+    return f"{settings.SUPABASE_STORAGE_BUCKET}-private"
+
+
+def ensure_private_bucket() -> None:
+    """The folder for KYC and other private papers. Files in it have no public address at all."""
+    global _PRIVATE_READY
+    if _PRIVATE_READY:
+        return
+    name, base = private_bucket(), f"{settings.SUPABASE_URL}/storage/v1/bucket"
+    resp = requests.get(f"{base}/{name}", headers=_supabase_headers(), timeout=8)
+    if resp.status_code == 200:
+        if (resp.json() or {}).get("public"):
+            raise RuntimeError(f"The storage bucket {name} is public. Make it private in Supabase.")
+    else:
+        made = requests.post(base, headers=_supabase_headers("application/json"), timeout=8,
+                             json={"id": name, "name": name, "public": False})
+        if made.status_code not in (200, 201) and "already exists" not in made.text.lower():
+            raise RuntimeError(f"Private bucket not made ({made.status_code}): {made.text[:200]}")
+    _PRIVATE_READY = True
+
+
+def put_private(path: str, raw: bytes, content_type: str) -> None:
+    ensure_private_bucket()
+    headers = _supabase_headers(content_type)
+    headers["x-upsert"] = "true"
+    resp = requests.post(f"{settings.SUPABASE_URL}/storage/v1/object/{private_bucket()}/{quote(path, safe='/')}", data=raw, headers=headers, timeout=60)
+    if resp.status_code not in (200, 201):
+        raise RuntimeError(f"Private upload error ({resp.status_code}): {resp.text[:200]}")
+
+
+def delete_object(bucket: str, path: str) -> None:
+    try:
+        requests.delete(f"{settings.SUPABASE_URL}/storage/v1/object/{bucket}/{quote(path, safe='/')}", headers=_supabase_headers(), timeout=15)
+    except Exception as e:
+        print(f"Could not delete {bucket}/{path}: {e}")
+
+
+def private_open_url(path: str, seconds: int = 300, download: str = "") -> Optional[str]:
+    """An address that opens one private file for a few minutes."""
+    try:
+        resp = requests.post(f"{settings.SUPABASE_URL}/storage/v1/object/sign/{private_bucket()}/{quote(path, safe='/')}",
+                             headers=_supabase_headers("application/json"), json={"expiresIn": seconds}, timeout=10)
+        rel = (resp.json() or {}).get("signedURL") if resp.status_code == 200 else None
+        return f"{settings.SUPABASE_URL}/storage/v1{rel}" + (f"&download={quote(download)}" if download else "") if rel else None
+    except Exception:
+        return None
+
+
 def build_public_object_url(storage_path: str) -> str:
     encoded_path = quote(storage_path, safe="/")
     return f"{settings.SUPABASE_URL}/storage/v1/object/public/{settings.SUPABASE_STORAGE_BUCKET}/{encoded_path}"
@@ -159,8 +232,12 @@ def upload_bytes_to_supabase(
     """Uploads raw bytes directly to Supabase Storage via REST API."""
     if not settings.SUPABASE_SERVICE_ROLE_KEY:
         return None
-    ensure_supabase_bucket()
+    from backend.services.private_files import is_private_category
     storage_path = build_storage_path(category, filename)
+    if is_private_category(category):
+        put_private(storage_path, raw_bytes, content_type or "application/octet-stream")
+        return {"storage_provider": PRIVATE_PROVIDER, "storage_path": storage_path, "cloud_url": None}
+    ensure_supabase_bucket()
     encoded_path = quote(storage_path, safe="/")
     upload_endpoint = f"{settings.SUPABASE_URL}/storage/v1/object/{settings.SUPABASE_STORAGE_BUCKET}/{encoded_path}"
 
@@ -188,10 +265,16 @@ def create_supabase_signed_upload_url(
     """
     if not settings.SUPABASE_SERVICE_ROLE_KEY:
         return None
-    ensure_supabase_bucket()
+    from backend.services.private_files import is_private_category
+    private = is_private_category(category)
+    if private:
+        ensure_private_bucket()
+    else:
+        ensure_supabase_bucket()
+    bucket = private_bucket() if private else settings.SUPABASE_STORAGE_BUCKET
     storage_path = build_storage_path(category, filename)
     encoded_path = quote(storage_path, safe="/")
-    sign_endpoint = f"{settings.SUPABASE_URL}/storage/v1/object/upload/sign/{settings.SUPABASE_STORAGE_BUCKET}/{encoded_path}"
+    sign_endpoint = f"{settings.SUPABASE_URL}/storage/v1/object/upload/sign/{bucket}/{encoded_path}"
 
     resp = requests.post(
         sign_endpoint,
@@ -210,7 +293,7 @@ def create_supabase_signed_upload_url(
         signed_put_url = f"{settings.SUPABASE_URL}/storage/v1{rel_url}" if not rel_url.startswith("/storage/v1") else f"{settings.SUPABASE_URL}{rel_url}"
     else:
         token = data.get("token", "")
-        signed_put_url = f"{settings.SUPABASE_URL}/storage/v1/object/upload/sign/{settings.SUPABASE_STORAGE_BUCKET}/{encoded_path}?token={token}"
+        signed_put_url = f"{settings.SUPABASE_URL}/storage/v1/object/upload/sign/{bucket}/{encoded_path}?token={token}"
 
     return {
         "provider": "SUPABASE_STORAGE",
@@ -218,6 +301,6 @@ def create_supabase_signed_upload_url(
         "method": "PUT",
         "upload_url": signed_put_url,
         "storage_path": storage_path,
-        "cloud_url": build_public_object_url(storage_path),
+        "cloud_url": "" if private else build_public_object_url(storage_path),
         "content_type": content_type,
     }

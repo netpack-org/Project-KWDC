@@ -82,7 +82,9 @@ def incharge_set_own_pin(
     """In-charge sets their own app PIN (confirms with their portal password)."""
     if not verify_password(payload.current_password or "", current_user.hashed_password):
         raise HTTPException(status_code=401, detail="Current password is wrong.")
+    keep = current_user.sign_in_valid_from
     current_user.login_pin_hash = get_password_hash(validate_login_pin(payload.pin))
+    current_user.sign_in_valid_from = keep      # they are changing it themselves: this phone stays signed in
     db.commit()
     return {"message": "App PIN saved. Use your mobile number + this PIN in the KTM-WDC Ops app."}
 

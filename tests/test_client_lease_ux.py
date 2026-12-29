@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 from fastapi.testclient import TestClient
 
 from backend.main import app
+from tests.papers import paper
 
 client = TestClient(app)
 
@@ -111,7 +112,7 @@ def test_inbound_handled_by_incharge():
 
     body = {"warehouse_id": wh_id, "goods_description": "300 cartons noodles", "quantity": 300, "expected_date": "2026-12-10",
             "supplier_name": "CG Foods", "supplier_phone": "9800000001",
-            "documents": [{"name": "Invoice", "url": "/api/uploads/media/1"}]}
+            "documents": [{"name": "Invoice", "url": paper(1)}]}
     # Not leased -> refused; first inbound without insurance -> refused.
     assert client.post("/api/inbound-assist", headers=cli_hdr, json={**body, "warehouse_id": other_id}).status_code == 400
     assert client.post("/api/inbound-assist", headers=cli_hdr, json=body).status_code == 409

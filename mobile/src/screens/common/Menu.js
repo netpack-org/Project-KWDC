@@ -68,12 +68,11 @@ export default function Menu({ title = 'Menu', rows = [], facts, onBack }) {
           { icon: 'moon', title: 'Dark look', text: 'Easier on the eyes at night', on: dark, onChange: setDark },
         ]} />
 
-        {canDelete || !IS_OPS ? (
-          <ListGroup title="Help and account" rows={[
-            !IS_OPS && { icon: 'info', title: 'Open the full website', text: 'All reports and settings', onPress: () => Linking.openURL('https://ktmwdc.vercel.app/login') },
-            canDelete && { icon: 'trash', title: 'Delete my account', text: 'Close your account for good', danger: true, onPress: () => push('DeleteAccount', { title: 'Delete my account' }) },
-          ]} />
-        ) : null}
+        <ListGroup title="Help and account" rows={[
+          !IS_OPS && { icon: 'info', title: 'Open the full website', text: 'All reports and settings', onPress: () => Linking.openURL('https://ktmwdc.vercel.app/login') },
+          { icon: 'shield', title: 'Privacy policy', text: 'What we keep and who can see it', onPress: () => Linking.openURL('https://ktmwdc.vercel.app/privacy') },
+          canDelete && { icon: 'trash', title: 'Delete my account', text: 'Close your account for good', danger: true, onPress: () => push('DeleteAccount', { title: 'Delete my account' }) },
+        ]} />
 
         <Button title={t('signOut')} kind="danger" onPress={leave} style={{ alignSelf: 'center', width: '66%', height: 56, marginTop: 8 }} />
 

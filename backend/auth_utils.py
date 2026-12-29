@@ -37,6 +37,42 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
     to_encode.update({"exp": expire, "iat": now})
     return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
+def still_signed_in(record, payload: dict) -> bool:
+    """False for a sign-in made before the password or PIN was last changed."""
+    return int(payload.get("iat") or 0) >= int(getattr(record, "sign_in_valid_from", None) or 0)
+
+
+def pin_matches(record, pin: str) -> bool:
+    """Driver / machine operator PIN. An old PIN that is still stored readable works once more and is hashed then."""
+    stored, pin = (record.login_pin or "").strip(), (pin or "").strip()
+    if stored.startswith("$2"):
+        return verify_password(pin, stored)
+    if stored in ("", "1234"):
+        if pin == "1234":
+            raise HTTPException(status_code=403, detail="1234 is no longer allowed as a PIN. Tap 'Forgot PIN', or ask your manager for a new one.")
+        return False
+    if stored != pin:
+        return False
+    keep = record.sign_in_valid_from
+    record.login_pin = pin
+    record.sign_in_valid_from = keep      # the same PIN: other phones stay signed in
+    from sqlalchemy.orm import object_session
+    object_session(record).commit()
+    return True
+
+
+def hash_old_pins(db: Session) -> int:
+    """Daily: PINs saved readable before 2026-12-30 become hashed. Nobody is signed out by this."""
+    from backend.models import Driver, EquipmentOperator
+    n = 0
+    for model in (Driver, EquipmentOperator):
+        for i, pin in db.query(model.id, model.login_pin).filter(model.login_pin.isnot(None), ~model.login_pin.like("$2%")).limit(300).all():
+            db.query(model).filter(model.id == i).update({"login_pin": get_password_hash(pin) if pin not in ("", "1234") else None}, synchronize_session=False)
+            n += 1
+    db.commit()
+    return n
+
+
 def get_current_user(
     request: Request,
     token: Optional[str] = Depends(oauth2_scheme),
@@ -126,7 +162,7 @@ def get_current_user(
             except Exception:
                 user = None
 
-    if not user or not user.is_active:
+    if not user or not user.is_active or not still_signed_in(user, payload):
         return None
     # Admin officials (Leasing / Operations / Finance) may change only what their job covers.
     from backend.services.official_scope import enforce
@@ -219,11 +255,11 @@ def issue_pin_reset_otp(
     role_label: str,
 ) -> dict:
     """Generates a 6-digit PIN reset OTP and dispatches via SMS (and owner email if available)."""
-    import random
+    import secrets
     from backend.services.sms_service import send_sms
     from backend.services.email_service import send_email_via_brevo
 
-    reset_otp = f"{random.randint(100000, 999999)}"
+    reset_otp = f"{100000 + secrets.randbelow(900000)}"
     now = datetime.now(timezone.utc)
     record.pin_reset_otp = reset_otp
     record.pin_reset_expires_at = now + timedelta(minutes=15)
@@ -282,7 +318,7 @@ def verify_pin_reset_otp(
         if datetime.now(timezone.utc) > exp:
             raise HTTPException(status_code=400, detail="PIN reset OTP has expired. Request a new code.")
 
-    record.login_pin = new_pin.strip()
+    record.login_pin = validate_login_pin(new_pin)
     record.pin_reset_otp = None
     record.pin_reset_expires_at = None
     db.commit()

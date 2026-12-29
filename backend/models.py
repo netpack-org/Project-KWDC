@@ -20,11 +20,12 @@ Includes:
 """
 import enum
 import json
+import time
 from datetime import datetime
 from sqlalchemy import (
     Column, Integer, String, Float, Boolean, DateTime, ForeignKey, Text, Enum, UniqueConstraint
 )
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import relationship, validates
 from backend.database import Base
 
 class UserRole(str, enum.Enum):
@@ -111,7 +112,20 @@ class PhysicalAuditStatus(str, enum.Enum):
 # ---------------------------------------------------------------------------
 # Module 1: Identity & RBAC
 # ---------------------------------------------------------------------------
-class User(Base):
+class _PinHolder:
+    """A new password or PIN ends every older sign-in (sign_in_valid_from, in seconds).
+    login_pin (drivers, machine operators) is hashed the moment it is set, so it can never be read back."""
+
+    @validates("hashed_password", "login_pin_hash", "login_pin", include_backrefs=False)
+    def _new_secret(self, key, value):
+        self.sign_in_valid_from = int(time.time())
+        if key == "login_pin" and value and not str(value).startswith("$2"):
+            import bcrypt
+            return bcrypt.hashpw(str(value).strip().encode(), bcrypt.gensalt()).decode()
+        return value
+
+
+class User(_PinHolder, Base):
     __tablename__ = "users"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -121,6 +135,7 @@ class User(Base):
     company_name = Column(String(255), nullable=True)
     operating_location = Column(String(100), default="Kathmandu Valley")
     hashed_password = Column(String(255), nullable=False)
+    sign_in_valid_from = Column(Integer, nullable=True)
     role = Column(Enum(UserRole), default=UserRole.COMMERCIAL_CLIENT, nullable=False)
     fleet_operator_type = Column(String(50), nullable=True, default=None) # "INDEPENDENT_OWNER", "COMMERCIAL_3PL", or None (unconfigured)
     equipment_operator_type = Column(String(50), nullable=True, default=None) # "INDEPENDENT_OPERATOR", "COMMERCIAL_FLEET", or None
@@ -491,7 +506,7 @@ class Vehicle(Base):
     dispatches = relationship("DispatchOrder", foreign_keys="[DispatchOrder.vehicle_id]", back_populates="vehicle")
 
 
-class Driver(Base):
+class Driver(_PinHolder, Base):
     """
     Individual driver employed or rostered by a Fleet Partner.
     """
@@ -519,7 +534,8 @@ class Driver(Base):
     emergency_contact_phone = Column(String(50), nullable=True)
     has_clean_traffic_record = Column(Boolean, default=True)
     is_standby = Column(Boolean, default=False)
-    login_pin = Column(String(255), default="1234") # 4-digit access PIN for Driver Run Interface
+    login_pin = Column(String(255), nullable=True)   # stored hashed, see _PinHolder
+    sign_in_valid_from = Column(Integer, nullable=True)
     pin_reset_otp = Column(String(10), nullable=True)
     pin_reset_expires_at = Column(DateTime, nullable=True)
     kyc_status = Column(Enum(KycStatus), default=KycStatus.PENDING_SUBMISSION, nullable=False)
@@ -908,7 +924,7 @@ class HeavyEquipment(Base):
     jobs = relationship("EquipmentJob", back_populates="equipment")
 
 
-class EquipmentOperator(Base):
+class EquipmentOperator(_PinHolder, Base):
     """Operator/driver for Forklifts, Cranes, Reach-Stackers & Excavators (Independent vs Commercial Rental Fleet)."""
     __tablename__ = "equipment_operators"
 
@@ -919,7 +935,8 @@ class EquipmentOperator(Base):
     phone_number = Column(String(50), unique=True, nullable=False)
     certification_no = Column(String(100), nullable=True)
     profile_photo_url = Column(String(500), nullable=True)
-    login_pin = Column(String(20), default="1234")
+    login_pin = Column(String(255), nullable=True)   # stored hashed, see _PinHolder
+    sign_in_valid_from = Column(Integer, nullable=True)
     pin_reset_otp = Column(String(10), nullable=True)
     pin_reset_expires_at = Column(DateTime, nullable=True)
     is_active = Column(Boolean, default=True)
@@ -995,7 +1012,7 @@ class SecurityAgency(Base):
     guards = relationship("GuardPersonnel", back_populates="agency")
 
 
-class GuardPersonnel(Base):
+class GuardPersonnel(_PinHolder, Base):
     __tablename__ = "guard_personnel"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -1008,6 +1025,7 @@ class GuardPersonnel(Base):
     is_active = Column(Boolean, default=True)
     # KTM-WDC Ops app sign-in (mobile number + PIN, stored hashed)
     login_pin_hash = Column(String(255), nullable=True)
+    sign_in_valid_from = Column(Integer, nullable=True)
     profile_photo_url = Column(String(500), nullable=True)
     added_by_user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
     last_login_at = Column(DateTime, nullable=True)

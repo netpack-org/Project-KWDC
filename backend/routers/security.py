@@ -47,7 +47,7 @@ def get_security_dashboard(
         .limit(25)
         .all()
     )
-    if agency and guard_ids:
+    if agency or current_user.role != UserRole.SUPERADMIN:      # an agency sees only its own guards' and sites' reports
         assigned_wh_ids = {g.assigned_warehouse_id for g in guards if g.assigned_warehouse_id}
         incidents = [i for i in incidents if (i.guard_id in guard_ids) or (i.warehouse_id in assigned_wh_ids)]
 

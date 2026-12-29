@@ -16,7 +16,6 @@ export default function GuardHome() {
   const g = me.data;
   const sos = (
     <SosHold
-      disabled={!g || !g.warehouse}
       sendPath="/api/guard/sos"
       detailsPath={(id) => `/api/guard/sos/${id}/details`}
       calls={helpCalls(g)}

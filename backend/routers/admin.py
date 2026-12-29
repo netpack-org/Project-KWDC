@@ -13,7 +13,7 @@ Governs:
 10. Platform User Directory, RBAC & KYC Governance
 """
 import json
-import random
+import secrets
 import string
 from datetime import datetime, timezone, timedelta
 from typing import Optional, List
@@ -960,7 +960,7 @@ def provision_incharge_staff(
     warehouse = sites[0] if sites else None
 
     # Determine password
-    raw_password = payload.password.strip() if payload.password and payload.password.strip() else f"KTMwdc@{random.randint(1000, 9999)}"
+    raw_password = payload.password.strip() if payload.password and payload.password.strip() else "Kw" + secrets.token_urlsafe(9)
     pin_clean = validate_login_pin(payload.login_pin) if (payload.login_pin or "").strip() else None
 
     incharge_user = User(
@@ -1041,7 +1041,7 @@ def _official_json(u: User) -> dict:
 
 def _temp_password() -> str:
     chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789"
-    return "KWDC@" + "".join(random.SystemRandom().choice(chars) for _ in range(8))
+    return "KWDC@" + "".join(secrets.choice(chars) for _ in range(8))
 
 
 @router.get("/officials")
@@ -1897,7 +1897,7 @@ def admin_resend_user_otp(
     u = db.query(User).filter(User.id == user_id).first()
     if not u:
         raise HTTPException(status_code=404, detail="User not found.")
-    otp_code = f"{random.randint(100000, 999999)}"
+    otp_code = f"{100000 + secrets.randbelow(900000)}"
     now = datetime.now(timezone.utc)
     u.otp_code = otp_code
     u.otp_expires_at = now + timedelta(minutes=15)
@@ -2358,6 +2358,72 @@ def get_admin_security_agencies(
         }
         for a in agencies
     ]
+
+
+@router.get("/security-overview")
+def security_overview(current_user: User = Depends(require_roles([UserRole.SUPERADMIN])), db: Session = Depends(get_db)):
+    """Which agency and which guards look after each warehouse."""
+    from backend.models import GuardPersonnel, IncidentReport, WarehouseInchargeAssignment
+    agencies = {a.id: a for a in db.query(SecurityAgency).all()}
+    whs = db.query(Warehouse.id, Warehouse.title, Warehouse.municipality, Warehouse.district, Warehouse.is_approved).order_by(Warehouse.title).all()
+    titles = {w.id: w.title for w in whs}
+    incharges = {}
+    for wid, name, phone in (db.query(WarehouseInchargeAssignment.warehouse_id, User.full_name, User.phone_number)
+                             .join(User, User.id == WarehouseInchargeAssignment.incharge_id).filter(WarehouseInchargeAssignment.is_active == True)):  # noqa: E712
+        incharges.setdefault(wid, []).append({"name": name, "phone": phone})
+    at = {}
+    for g in db.query(GuardPersonnel).order_by(GuardPersonnel.guard_name).all():
+        ag = agencies.get(g.agency_id)
+        at.setdefault(g.assigned_warehouse_id if g.assigned_warehouse_id in titles else None, []).append({
+            "id": g.id, "name": g.guard_name, "phone": g.phone_number, "shift": g.shift_type, "is_active": bool(g.is_active),
+            "has_pin": bool(g.login_pin_hash), "last_sign_in": g.last_login_at.isoformat() if g.last_login_at else None,
+            "agency_id": g.agency_id, "agency": ag.agency_name if ag else None, "agency_phone": ag.emergency_contact_phone if ag else None,
+            "agency_verified": bool(ag.is_verified) if ag else None})
+    sos = db.query(IncidentReport).filter(IncidentReport.incident_category.like("SOS%")).order_by(IncidentReport.id.desc()).limit(10).all()
+    return {
+        "warehouses": [{"id": w.id, "title": w.title, "place": ", ".join(x for x in (w.municipality, w.district) if x), "is_approved": bool(w.is_approved),
+                        "incharges": incharges.get(w.id, []), "guards": at.get(w.id, [])} for w in whs],
+        "unposted": at.get(None, []),
+        "sos": [{"id": r.id, "warehouse": titles.get(r.warehouse_id, "-"), "kind": r.incident_category[4:].replace("_", " ").title() or "Other",
+                 "text": r.description, "at": r.created_at.isoformat() if r.created_at else None} for r in sos],
+    }
+
+
+@router.get("/backups")
+def list_backups(current_user: User = Depends(require_roles([UserRole.SUPERADMIN]))):
+    from backend.services import backup
+    from backend.services.cloud_storage import is_supabase_storage_enabled
+    if not is_supabase_storage_enabled():
+        return {"ready": False, "rows": [], "keep": backup.KEEP}
+    try:
+        return {"ready": True, "rows": backup.saved(), "keep": backup.KEEP}
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"The file storage did not answer: {str(e)[:150]}")
+
+
+@router.post("/backups")
+def make_backup(current_user: User = Depends(require_roles([UserRole.SUPERADMIN])), db: Session = Depends(get_db)):
+    from backend.services import backup
+    from backend.services.cloud_storage import is_supabase_storage_enabled
+    if not is_supabase_storage_enabled():
+        raise HTTPException(status_code=400, detail="File storage is not set up, so there is no place for a backup.")
+    try:
+        r = backup.make(db)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"The backup was not made: {str(e)[:150]}")
+    return {"message": f"Backup made: {r['rows']} records.", **r}
+
+
+@router.post("/backups/{name}/link")
+def backup_link(name: str, current_user: User = Depends(require_roles([UserRole.SUPERADMIN]))):
+    from backend.services import backup
+    from backend.services.cloud_storage import private_open_url
+    if not backup.NAME.fullmatch(name):
+        raise HTTPException(status_code=404, detail="Backup not found.")
+    url = private_open_url(f"backups/{name}", 300, download=name)
+    if not url:
+        raise HTTPException(status_code=404, detail="Backup not found.")
+    return {"url": url}
 
 
 @router.post("/security-agencies/{agency_id}/verify")

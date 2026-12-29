@@ -10,6 +10,7 @@
     body { font-family: 'Inter', system-ui, sans-serif; }
     .font-mono { font-family: 'JetBrains Mono', monospace; }
   </style>
+  <script src="/static/js/kwdc_safe_ui.js?v=20261230a"></script>
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-screen antialiased py-8 px-4">
   <div class="max-w-xl mx-auto space-y-4">
@@ -62,7 +63,7 @@
 
         card.innerHTML = `
           <div class="flex flex-col sm:flex-row items-center gap-5 pb-5 border-b border-slate-200">
-            <img src="${d.qr_data_uri}" alt="QR Code" class="w-36 h-36 rounded-xl border border-slate-200 p-1.5 bg-white shrink-0" />
+            <img src="${esc(d.qr_data_uri)}" alt="QR Code" class="w-36 h-36 rounded-xl border border-slate-200 p-1.5 bg-white shrink-0" />
             <div class="min-w-0 text-center sm:text-left">
               <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2">
                 <span class="px-2.5 py-0.5 rounded bg-[#0b1326] text-white font-mono font-bold text-xs">${esc(d.label_badge)}</span>
@@ -88,7 +89,7 @@
             <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
               <span class="text-slate-400 font-semibold uppercase text-[10px]">Commercial Client &amp; Weight</span>
               <p class="font-bold text-[#0b1326] mt-0.5">${esc(d.client_name)}</p>
-              <p class="text-slate-500 font-mono">Unit Weight: ${d.weight_kg} kg &bull; Batch Avail: ${d.batch_available_qty}</p>
+              <p class="text-slate-500 font-mono">Unit Weight: ${esc(d.weight_kg)} kg &bull; Batch Avail: ${esc(d.batch_available_qty)}</p>
             </div>
             <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
               <span class="text-slate-400 font-semibold uppercase text-[10px]">Compliance &amp; Gate Pass</span>

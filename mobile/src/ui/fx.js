@@ -261,17 +261,19 @@ export function HoldButton({ seconds = 3, onDone, label = 'SOS', size = 64, colo
     if (fired.current) return;
     const held = Date.now() - started.current;
     stop(true);
-    if (held < 600 && onShortTap) onShortTap();
+    if (started.current && onShortTap) onShortTap(held);      // let go too early: always say so
+    started.current = 0;
   }
   const left = Math.max(0, Math.ceil(seconds - (pct / 100) * seconds));
   return (
     <Pressable
-      onPressIn={begin} onPressOut={end} disabled={disabled}
+      onPressIn={begin} onPressOut={end} disabled={disabled} cancelable={false}
+      hitSlop={14} pressRetentionOffset={{ top: 90, bottom: 90, left: 90, right: 90 }}      // a shaking thumb may slide a little
       accessibilityRole="button" accessibilityLabel={`${label}. Press and hold for ${seconds} seconds.`}
       style={[{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center',
         backgroundColor: color, elevation: 6, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 6 }, style]}
     >
-      <Ring size={size} stroke={5} pct={pct} color="#fff" track="rgba(255,255,255,0.25)" style={StyleSheet.absoluteFill} />
+      <Ring size={size} stroke={5} pct={pct} color="#fff" track="rgba(255,255,255,0.25)" style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]} />
       <Text style={{ color: '#fff', fontWeight: '900', fontSize: size > 90 ? 26 : 15 }}>{pct > 0 ? left : label}</Text>
     </Pressable>
   );

@@ -4,7 +4,7 @@ FastAPI Main Application Entry Point
 """
 import os
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect, Depends, Header, HTTPException
+from fastapi import FastAPI, Request, Depends, Header, HTTPException
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -17,6 +17,7 @@ from backend.services.overdue_monitor import run_overdue_sweep
 from backend.services.sms_service import get_sms_provider_mode
 from backend.services.cloud_storage import get_storage_status
 from backend.services.rate_limit import rate_limit_middleware
+from backend.services.private_files import SafeJson
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -28,10 +29,25 @@ app = FastAPI(
     title=settings.APP_NAME,
     description="Decentralized Commercial Warehousing, Fleet Telemetry & IRD FinTech Exchange for Nepal",
     version="1.0.0",
-    lifespan=lifespan
+    lifespan=lifespan,
+    # The list of every address is for development only
+    **({"docs_url": None, "redoc_url": None, "openapi_url": None} if os.environ.get("VERCEL") else {}),
 )
+app.add_middleware(SafeJson)      # first = innermost: it reads the answers before they are packed
 app.add_middleware(GZipMiddleware, minimum_size=500)
 app.middleware("http")(rate_limit_middleware)
+
+
+@app.middleware("http")
+async def safety_headers(request: Request, call_next):
+    response = await call_next(request)
+    h = response.headers
+    h.setdefault("X-Content-Type-Options", "nosniff")
+    h.setdefault("X-Frame-Options", "SAMEORIGIN")
+    h.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    h.setdefault("Content-Security-Policy", "frame-ancestors 'self'; object-src 'none'; base-uri 'self'")
+    h.setdefault("Permissions-Policy", "camera=(self), geolocation=(self), microphone=()")
+    return response
 
 # Mount Routers
 app.include_router(auth.router)
@@ -98,41 +114,6 @@ except Exception as e:
     print("Static files mount warning (harmless on serverless):", e)
 
 # ---------------------------------------------------------------------------
-# WebSocket Telemetry Stream Manager
-# ---------------------------------------------------------------------------
-class TelemetryManager:
-    def __init__(self):
-        self.active_connections: list[WebSocket] = []
-
-    async def connect(self, websocket: WebSocket):
-        await websocket.accept()
-        self.active_connections.append(websocket)
-
-    def disconnect(self, websocket: WebSocket):
-        if websocket in self.active_connections:
-            self.active_connections.remove(websocket)
-
-    async def broadcast_gps(self, data: dict):
-        for connection in self.active_connections:
-            try:
-                await connection.send_json(data)
-            except Exception:
-                pass
-
-telemetry_manager = TelemetryManager()
-
-@app.websocket("/ws/telemetry")
-async def websocket_telemetry_endpoint(websocket: WebSocket):
-    await telemetry_manager.connect(websocket)
-    try:
-        while True:
-            data = await websocket.receive_json()
-            await telemetry_manager.broadcast_gps(data)
-    except WebSocketDisconnect:
-        telemetry_manager.disconnect(websocket)
-
-
-# ---------------------------------------------------------------------------
 # Frontend Page Renderers (Native v0 Design System & Executive Admin)
 # ---------------------------------------------------------------------------
 @app.get("/", response_class=HTMLResponse)
@@ -189,14 +170,20 @@ def stock_qr_scan_page(qr_hash: str, request: Request):
         context={"app_name": settings.APP_NAME, "qr_hash": qr_hash},
     )
 
-@app.get("/api/cron/overdue-sweep")
-def cron_overdue_sweep(
+@app.get("/privacy", response_class=HTMLResponse)
+@app.get("/delete-account", response_class=HTMLResponse)
+def privacy_page(request: Request):
+    from backend.services.backup import KEEP
+    return templates.TemplateResponse(request=request, name="privacy.html", context={
+        "app_name": settings.APP_NAME, "company": settings.COMPANY_LEGAL_NAME, "address": settings.COMPANY_ADDRESS,
+        "phone": settings.COMPANY_PHONE, "email": settings.COMPANY_EMAIL, "keep": KEEP})
+
+
+def cron_only(
     authorization: str = Header(default=""),
     x_cron_secret: str = Header(default=""),
     user_agent: str = Header(default=""),
-    db: Session = Depends(get_db)
 ):
-    """Scheduled automation endpoint (Vercel Cron / external scheduler) for daily lien & holdover stock checks."""
     if settings.CRON_SECRET:
         provided = x_cron_secret.strip() or authorization.replace("Bearer ", "").strip()
         if provided != settings.CRON_SECRET:
@@ -204,6 +191,31 @@ def cron_overdue_sweep(
     elif os.environ.get("VERCEL") and not user_agent.lower().startswith("vercel-cron"):
         # Without CRON_SECRET only Vercel's own scheduler may trigger the sweep.
         raise HTTPException(status_code=401, detail="Cron sweep is restricted to the Vercel scheduler.")
+
+
+@app.get("/api/cron/backup", dependencies=[Depends(cron_only)])
+def cron_backup(db: Session = Depends(get_db)):
+    """Daily: a copy of the database, old papers into the private folder, old readable PINs hashed."""
+    from backend.auth_utils import hash_old_pins
+    from backend.services import backup
+    from backend.services.notification_sla_service import notify_superadmins
+    out = {}
+    for name, job in (("backup", backup.make), ("pins_hashed", hash_old_pins), ("files_locked", backup.lock_old_files)):
+        try:
+            out[name] = job(db)
+        except Exception as exc:
+            db.rollback()
+            out[name] = {"error": str(exc)[:200]}
+            if name == "backup":
+                notify_superadmins(db, "BACKUP_FAILED", "Today's backup was not made",
+                                   "The daily copy of the database failed. Open Go-Live Readiness and press 'Make a backup now'.")
+                db.commit()
+    return out
+
+
+@app.get("/api/cron/overdue-sweep", dependencies=[Depends(cron_only)])
+def cron_overdue_sweep(db: Session = Depends(get_db)):
+    """Scheduled automation endpoint (Vercel Cron / external scheduler) for daily lien & holdover stock checks."""
     from backend.services.finance_service import run_daily_billing
     try:
         billing = run_daily_billing(db)  # creates due rent bills + marks overdue leases (feeds the lien engine)

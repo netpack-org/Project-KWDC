@@ -29,6 +29,7 @@
       }
     }
   </script>
+  <script src="/static/js/kwdc_safe_ui.js?v=20261230a"></script>
 </head>
 <body class="kwdc-dark bg-[#f8fafc] text-[#0f172a] antialiased font-sans">
   <div id="gmpQuotaBanner" class="hidden bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
@@ -1707,7 +1708,7 @@
     }
 
     function escapeHtml(str) {
-      if (!str) return '';
+      if (str === null || str === undefined || str === false) return '';
       return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m]);
     }
 
@@ -1752,7 +1753,7 @@
       const cleanMsg = formatToastMessage(msg);
       const toast = document.createElement('div');
       toast.className = `p-4 rounded-xl text-white text-xs font-semibold shadow-xl pointer-events-auto transition-all transform duration-300 ${isError ? 'bg-red-600' : 'bg-emerald-600'}`;
-      toast.innerHTML = `<div class="flex items-center gap-2"><i data-lucide="${isError ? 'alert-triangle' : 'check-circle-2'}" class="w-4 h-4 shrink-0"></i><span>${cleanMsg}</span></div>`;
+      toast.innerHTML = `<div class="flex items-center gap-2"><i data-lucide="${isError ? 'alert-triangle' : 'check-circle-2'}" class="w-4 h-4 shrink-0"></i><span>${escapeHtml(cleanMsg)}</span></div>`;
       container.appendChild(toast);
       lucide.createIcons();
       setTimeout(() => {
@@ -1957,22 +1958,22 @@
                   </div>
                   <div class="flex justify-between">
                     <span class="text-slate-400">Structure / Height:</span>
-                    <span class="${isOpenYard ? 'text-amber-700 font-bold' : ''}">${isOpenYard ? 'Open Yard (No Ceiling)' : `${w.clear_ceiling_height_ft} ft clear ceiling`}</span>
+                    <span class="${isOpenYard ? 'text-amber-700 font-bold' : ''}">${isOpenYard ? 'Open Yard (No Ceiling)' : `${escapeHtml(w.clear_ceiling_height_ft)} ft clear ceiling`}</span>
                   </div>
                   <div class="flex justify-between">
                     <span class="text-slate-400">Base Tariff:</span>
-                    <span class="text-emerald-700 font-bold">Rs. ${w.base_rate_per_sqft || w.monthly_rate_per_sqft || 45} / sq ft</span>
+                    <span class="text-emerald-700 font-bold">Rs. ${escapeHtml(w.base_rate_per_sqft || w.monthly_rate_per_sqft || 45)} / sq ft</span>
                   </div>
                   <div class="flex justify-between">
                     <span class="text-slate-400">Truck Road Access:</span>
-                    <span>${w.road_access_width_ft || 20} ft road</span>
+                    <span>${escapeHtml(w.road_access_width_ft || 20)} ft road</span>
                   </div>
                 </div>
 
                 <!-- Occupancy & Realized Revenue Yield Gauge -->
                 <div class="mt-3 p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-[11px] font-mono">
                   <div class="flex justify-between text-navy font-bold">
-                    <span>Occupancy (${w.occupancy_percent || 0}%):</span>
+                    <span>Occupancy (${escapeHtml(w.occupancy_percent || 0)}%):</span>
                     <span>${Number(w.occupied_sqft || 0).toLocaleString('en-IN')} / ${Number(w.total_sqft).toLocaleString('en-IN')} sq ft</span>
                   </div>
                   <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
@@ -2019,17 +2020,17 @@
                   <button onclick="openOwnerContractModal(${w.id})" class="text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 transition flex items-center gap-1">
                     <i data-lucide="file-text" class="w-3.5 h-3.5"></i> Terms &amp; Conditions
                   </button>
-                  <button onclick="openOwnerMediaModal(${w.id}, '${escapeHtml(w.title).replace(/'/g, "\\'")}')" class="text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200 transition flex items-center gap-1">
+                  <button onclick="openOwnerMediaModal(${w.id}, '${jsArg(w.title)}')" class="text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200 transition flex items-center gap-1">
                     <i data-lucide="camera" class="w-3.5 h-3.5"></i> Media / Docs
                   </button>
                 </div>
                 <div class="flex flex-wrap items-center gap-1.5">
                   ${w.is_approved ? `
-                    <button onclick="openChangeRequestModal(${w.id}, '${escapeHtml(w.title).replace(/'/g, "\\'")}', ${w.monthly_rate_per_sqft || 45})" class="text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-slate-100 text-navy hover:bg-slate-200 transition flex items-center gap-1">
+                    <button onclick="openChangeRequestModal(${w.id}, '${jsArg(w.title)}', ${w.monthly_rate_per_sqft || 45})" class="text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-slate-100 text-navy hover:bg-slate-200 transition flex items-center gap-1">
                       <i data-lucide="file-edit" class="w-3 h-3"></i> Revise / Delist
                     </button>
                   ` : '<span class="text-[10px] text-amber-700 bg-amber-50 border border-amber-200 px-2 py-1 rounded font-mono">Pending audit</span>'}
-                  <button onclick="openMaintenanceModal(${w.id}, '${escapeHtml(w.title).replace(/'/g, "\\'")}', ${w.is_on_maintenance_hold})" class="text-[11px] font-bold px-2.5 py-1.5 rounded-lg ${w.is_on_maintenance_hold ? 'bg-slate-800 text-white hover:bg-slate-700' : 'bg-amber-100 text-amber-900 hover:bg-amber-200'} transition flex items-center gap-1">
+                  <button onclick="openMaintenanceModal(${w.id}, '${jsArg(w.title)}', ${w.is_on_maintenance_hold})" class="text-[11px] font-bold px-2.5 py-1.5 rounded-lg ${w.is_on_maintenance_hold ? 'bg-slate-800 text-white hover:bg-slate-700' : 'bg-amber-100 text-amber-900 hover:bg-amber-200'} transition flex items-center gap-1">
                     <i data-lucide="wrench" class="w-3 h-3"></i> ${w.is_on_maintenance_hold ? 'Release Hold' : 'Maintenance Hold'}
                   </button>
                 </div>
@@ -2489,7 +2490,7 @@
           const g = await res.json();
           _currentRateGuidance = g;
           if (hint) {
-            hint.innerHTML = `Suggested range (${escapeHtml(g.district)}): <strong>Rs. ${g.min_rate} – Rs. ${g.max_rate}/sq ft</strong> (${g.source === 'MARKET_DATA' ? 'Market aligned' : 'KTM-WDC standard'}). <em>${escapeHtml(g.hint)}</em>`;
+            hint.innerHTML = `Suggested range (${escapeHtml(g.district)}): <strong>Rs. ${escapeHtml(g.min_rate)} – Rs. ${escapeHtml(g.max_rate)}/sq ft</strong> (${g.source === 'MARKET_DATA' ? 'Market aligned' : 'KTM-WDC standard'}). <em>${escapeHtml(g.hint)}</em>`;
           }
           evaluateOwnerRateWarning();
         }
@@ -2697,10 +2698,10 @@
               <div class="flex items-center gap-2">
                 <span class="text-xs font-bold text-navy">${escapeHtml(l.warehouse_title)}</span>
                 <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">${escapeHtml(l.status)}</span>
-                <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-100 text-slate-700">${escapeHtml(l.booking_duration_type || 'MONTHLY')} (${l.duration_value || 3})</span>
+                <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-100 text-slate-700">${escapeHtml(l.booking_duration_type || 'MONTHLY')} (${escapeHtml(l.duration_value || 3)})</span>
               </div>
               <p class="text-xs text-slate-500 mt-1 font-mono">
-                Leased: <strong>${escapeHtml(l.space_text)}</strong> • ${l.lease_unit === 'AREA' ? `Base Tariff: Rs. ${l.rate_per_sqft || 45}/sq ft` : escapeHtml(l.price_text)}
+                Leased: <strong>${escapeHtml(l.space_text)}</strong> • ${l.lease_unit === 'AREA' ? `Base Tariff: Rs. ${escapeHtml(l.rate_per_sqft || 45)}/sq ft` : escapeHtml(l.price_text)}
               </p>
               <p class="text-[11px] text-slate-400 font-mono mt-0.5">
                 Contract Window: ${escapeHtml(l.lease_start_date || 'Pending')} to ${escapeHtml(l.lease_end_date || '-')}
@@ -2847,7 +2848,7 @@
           return;
         }
         box.innerHTML = list.map(n => `
-          <div onclick="kwdcOpenNotif(${n.id}, '${String(n.event_type || '').replace(/[^A-Z_]/g, '')}', '${String(n.related_type || '').replace(/[^A-Z_]/g, '')}')" title="Open" style="cursor:pointer" class="p-4 flex items-start justify-between gap-3 hover:bg-slate-50 ${n.is_read ? 'bg-white' : 'bg-orange-50/40'}">
+          <div onclick="kwdcOpenNotif(${n.id}, '${jsArg(String(n.event_type || '').replace(/[^A-Z_]/g, ''))}', '${jsArg(String(n.related_type || '').replace(/[^A-Z_]/g, ''))}')" title="Open" style="cursor:pointer" class="p-4 flex items-start justify-between gap-3 hover:bg-slate-50 ${n.is_read ? 'bg-white' : 'bg-orange-50/40'}">
             <div class="min-w-0">
               <div class="flex items-center gap-2 flex-wrap">
                 ${!n.is_read ? '<span class="w-2 h-2 rounded-full bg-[#f97316] shrink-0"></span>' : ''}
@@ -2970,24 +2971,24 @@
           <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div>
               <div class="flex items-center gap-2">
-                <h4 class="font-bold text-navy text-sm">${w.title}</h4>
+                <h4 class="font-bold text-navy text-sm">${escapeHtml(w.title)}</h4>
                 ${w.is_on_maintenance_hold ? 
                   '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">ON HOLD</span>' :
                   '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">ACTIVE & VERIFIED</span>'
                 }
               </div>
               <p class="text-xs text-slate-500 font-mono mt-1">
-                ${Number(w.total_sqft).toLocaleString('en-IN')} sq ft • ${w.municipality || 'Kathmandu'}, ${w.district}
+                ${Number(w.total_sqft).toLocaleString('en-IN')} sq ft • ${escapeHtml(w.municipality || 'Kathmandu')}, ${escapeHtml(w.district)}
               </p>
               ${w.is_on_maintenance_hold ? `
                 <p class="text-xs text-amber-900 bg-amber-50 rounded-lg p-2 mt-2 border border-amber-200">
-                  <strong>Hold Explanation:</strong> ${w.hold_reason_note || 'Active structural maintenance.'}
+                  <strong>Hold Explanation:</strong> ${escapeHtml(w.hold_reason_note || 'Active structural maintenance.')}
                 </p>
               ` : ''}
             </div>
 
             <div class="shrink-0">
-              <button onclick="openMaintenanceModal(${w.id}, '${escapeHtml(w.title).replace(/'/g, "\\'")}', ${w.is_on_maintenance_hold})" class="px-4 py-2 rounded-xl text-xs font-bold shadow transition flex items-center gap-1.5 ${w.is_on_maintenance_hold ? 'bg-slate-800 text-white hover:bg-slate-700' : 'bg-amber-500 text-white hover:bg-amber-600'}">
+              <button onclick="openMaintenanceModal(${w.id}, '${jsArg(w.title)}', ${w.is_on_maintenance_hold})" class="px-4 py-2 rounded-xl text-xs font-bold shadow transition flex items-center gap-1.5 ${w.is_on_maintenance_hold ? 'bg-slate-800 text-white hover:bg-slate-700' : 'bg-amber-500 text-white hover:bg-amber-600'}">
                 <i data-lucide="${w.is_on_maintenance_hold ? 'unlock' : 'lock'}" class="w-3.5 h-3.5"></i>
                 ${w.is_on_maintenance_hold ? 'Release Maintenance Hold' : 'Trigger Maintenance Hold'}
               </button>
@@ -3223,7 +3224,7 @@
   <script src="/static/js/kwdc_layout.js?v=20261228d"></script>
   <script src="/static/js/kwdc_handling.js?v=20261227a"></script>
   <script src="/static/js/kwdc_partner.js?v=20261227a"></script>
-  <script src="/static/js/kwdc_portal_ui.js?v=20261228a"></script>
+  <script src="/static/js/kwdc_portal_ui.js?v=20261230a"></script>
   <script src="/static/js/kwdc_notify.js?v=20261206a"></script>
   <script src="/static/js/kwdc_verify_email.js?v=20261229a"></script>
   <script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script>

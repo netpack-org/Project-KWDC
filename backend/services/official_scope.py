@@ -70,6 +70,8 @@ _COMMON_WRITES = [
 
 # Pages only the Super Admin may even look at.
 _SUPER_ONLY_READS = [
+    r"/api/admin/sms-outbox",                 # holds sign-in and reset codes
+    r"/api/admin/backups(/.*)?",
     r"/api/admin/officials(/.*)?",
     r"/api/admin/test-data(/.*)?",
     r"/api/admin/user-cleanup(/.*)?",

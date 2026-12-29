@@ -15,6 +15,7 @@ from backend.auth_utils import get_password_hash
 from backend.config import settings
 from backend.services import cloud_storage, sms_service
 import backend.models as models
+from tests.papers import paper
 
 client = TestClient(app)
 
@@ -361,9 +362,9 @@ def test_individual_driver_kyc_bluebook_and_job_gate():
                 "phone_number": f"98491{rnd}",
                 "license_number": f"DL-{rnd}",
                 "citizenship_no": f"CTZ-{rnd}",
-                "id_doc_front_url": "/api/uploads/media/1",
-                "id_doc_back_url": "/api/uploads/media/2",
-                "license_photo_front_url": "/api/uploads/media/3",
+                "id_doc_front_url": paper(1),
+                "id_doc_back_url": paper(2),
+                "license_photo_front_url": paper(3),
                 "is_self_driver": True,
                 "login_pin": "5566",
             },
@@ -379,16 +380,16 @@ def test_individual_driver_kyc_bluebook_and_job_gate():
                 "phone_number": f"98491{rnd}",
                 "license_number": f"DL-{rnd}",
                 "citizenship_no": f"CTZ-{rnd}",
-                "id_doc_front_url": "/api/uploads/media/1",
-                "id_doc_back_url": "/api/uploads/media/2",
-                "license_photo_front_url": "/api/uploads/media/3",
+                "id_doc_front_url": paper(1),
+                "id_doc_back_url": paper(2),
+                "license_photo_front_url": paper(3),
                 "is_self_driver": True,
                 "login_pin": "5566",
                 "vehicle_category": "mini_truck",
                 "vehicle_model_name": "Tata Ace Gold",
                 "vehicle_license_plate": f"BA-2-KHA-{rnd}",
                 "bluebook_number": f"BB-{rnd}",
-                "bluebook_photo_url": "/api/uploads/media/4",
+                "bluebook_photo_url": paper(4),
                 "payload_capacity_kg": 1500.0,
             },
         )
@@ -411,8 +412,8 @@ def test_individual_driver_kyc_bluebook_and_job_gate():
         dossier = client.get(f"/api/admin/users/{ind_id}/kyc", headers=adm_h)
         assert dossier.status_code == 200, dossier.text
         dj = dossier.json()
-        assert len(dj["vehicles"]) == 1 and dj["vehicles"][0]["bluebook_photo_url"] == "/api/uploads/media/4"
-        assert len(dj["drivers"]) == 1 and dj["drivers"][0]["license_photo_front_url"] == "/api/uploads/media/3"
+        assert len(dj["vehicles"]) == 1 and dj["vehicles"][0]["bluebook_photo_url"] .startswith(paper(4))
+        assert len(dj["drivers"]) == 1 and dj["drivers"][0]["license_photo_front_url"].startswith(paper(3))
 
         ver = client.post(
             f"/api/admin/users/{ind_id}/kyc-verify",

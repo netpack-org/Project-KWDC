@@ -34,7 +34,7 @@ class EquipmentOperatorCreate(BaseModel):
     full_name: str = Field(..., min_length=2)
     phone_number: str = Field(..., min_length=6)
     certification_no: Optional[str] = "HEAVY-OP-VERIFIED"
-    login_pin: str = Field(default="1234", min_length=4, max_length=6)
+    login_pin: str = Field("", max_length=6)
     assigned_equipment_id: Optional[int] = None
 
 
@@ -155,7 +155,6 @@ def get_my_equipment_fleet(
                 "full_name": op.full_name,
                 "phone_number": op.phone_number,
                 "certification_no": op.certification_no,
-                "login_pin": op.login_pin,
                 "assigned_equipment_id": op.assigned_equipment_id,
                 "assigned_equipment_name": op.assigned_equipment.model_name if op.assigned_equipment else "Standby"
             }
@@ -494,7 +493,6 @@ def list_equipment_operators(
             "full_name": o.full_name,
             "phone_number": o.phone_number,
             "certification_no": o.certification_no,
-            "login_pin": o.login_pin,
             "assigned_equipment_id": o.assigned_equipment_id,
             "assigned_equipment_name": o.assigned_equipment.model_name if o.assigned_equipment else "Standby"
         }
@@ -508,6 +506,8 @@ def register_equipment_operator(
     current_user: User = Depends(require_user),
     db: Session = Depends(get_db)
 ):
+    from backend.auth_utils import validate_login_pin
+    pin = validate_login_pin(payload.login_pin)
     phone_clean = payload.phone_number.strip()
     existing = db.query(EquipmentOperator).filter(EquipmentOperator.phone_number == phone_clean).first()
     if existing:
@@ -515,7 +515,7 @@ def register_equipment_operator(
             raise HTTPException(status_code=400, detail="An operator with this phone number is already registered.")
         existing.full_name = payload.full_name.strip()
         existing.certification_no = payload.certification_no or existing.certification_no
-        existing.login_pin = payload.login_pin.strip()
+        existing.login_pin = pin
         existing.assigned_equipment_id = payload.assigned_equipment_id
         db.commit()
         db.refresh(existing)
@@ -527,7 +527,7 @@ def register_equipment_operator(
             full_name=payload.full_name.strip(),
             phone_number=phone_clean,
             certification_no=(payload.certification_no or "HEAVY-OP-VERIFIED").strip(),
-            login_pin=payload.login_pin.strip(),
+            login_pin=pin,
             is_active=True
         )
         db.add(op)
@@ -535,10 +535,10 @@ def register_equipment_operator(
         db.refresh(op)
 
     return {
-        "message": f"Heavy equipment operator '{op.full_name}' activated with PIN {op.login_pin}.",
+        "message": f"Heavy equipment operator '{op.full_name}' activated with PIN {pin}.",
         "operator_id": op.id,
         "phone_number": op.phone_number,
-        "login_pin": op.login_pin
+        "login_pin": pin
     }
 
 
@@ -555,12 +555,14 @@ def owner_reset_equipment_operator_pin(
         raise HTTPException(status_code=404, detail="Equipment operator not found.")
     if op.owner_id != current_user.id and current_user.role != UserRole.SUPERADMIN:
         raise HTTPException(status_code=403, detail="Unauthorized to modify this operator's PIN.")
-    op.login_pin = payload.new_pin.strip()
+    from backend.auth_utils import validate_login_pin
+    pin = validate_login_pin(payload.new_pin)
+    op.login_pin = pin
     db.commit()
     return {
-        "message": f"Access PIN for operator '{op.full_name}' updated to {op.login_pin}.",
+        "message": f"Access PIN for operator '{op.full_name}' updated to {pin}.",
         "operator_id": op.id,
-        "login_pin": op.login_pin
+        "login_pin": pin
     }
 
 
@@ -638,6 +640,9 @@ def require_equipment_operator(
     op = db.query(EquipmentOperator).filter(EquipmentOperator.id == op_id).first()
     if not op or not op.is_active:
         raise HTTPException(status_code=403, detail="Operator inactive or not found.")
+    from backend.auth_utils import still_signed_in
+    if not still_signed_in(op, payload):
+        raise HTTPException(status_code=401, detail="Your PIN was changed. Please sign in with the new PIN.")
     return op
 
 
@@ -651,8 +656,8 @@ def login_equipment_operator(
     op = find_record_by_phone(db, EquipmentOperator, phone_clean)
     if not op:
         raise HTTPException(status_code=401, detail="Equipment operator with this phone is not registered.")
-    # No universal demo PIN: it would let anyone sign in as any operator.
-    if op.login_pin != pin_clean:
+    from backend.auth_utils import pin_matches
+    if not pin_matches(op, pin_clean):
         raise HTTPException(status_code=401, detail="Incorrect Operator PIN.")
 
     owner = op.owner

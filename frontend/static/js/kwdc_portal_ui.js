@@ -177,7 +177,9 @@
             const d = data.detail;
             showMsg(Array.isArray(d) ? (d[0] && d[0].msg) || 'Invalid input.' : d || 'Could not change password.', false);
           } else {
-            showMsg('Password changed. Use the new password next time you sign in.', true);
+            // The old sign-in ended with the old password: this browser goes on with the new one.
+            if (data.access_token) ['kwdc_token', 'kwdc_admin_token'].forEach((k) => { if (localStorage.getItem(k)) localStorage.setItem(k, data.access_token); });
+            showMsg('Password changed. Other phones and browsers were signed out.', true);
             document.getElementById('kwdcChangePwForm').reset();
             setTimeout(() => dlg.close(), 1600);
           }

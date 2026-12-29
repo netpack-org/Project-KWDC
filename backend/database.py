@@ -107,7 +107,7 @@ def ensure_db_schema_extensions():
         add_col_if_missing("drivers", "emergency_contact_phone", "VARCHAR(50)")
         add_col_if_missing("drivers", "has_clean_traffic_record", "BOOLEAN DEFAULT 1" if is_sqlite else "BOOLEAN DEFAULT TRUE")
         add_col_if_missing("drivers", "is_standby", "BOOLEAN DEFAULT 0" if is_sqlite else "BOOLEAN DEFAULT FALSE")
-        add_col_if_missing("drivers", "login_pin", "VARCHAR(255) DEFAULT '1234'")
+        add_col_if_missing("drivers", "login_pin", "VARCHAR(255)")
         add_col_if_missing("drivers", "pin_reset_otp", "VARCHAR(10)")
         add_col_if_missing("drivers", "pin_reset_expires_at", "TIMESTAMP")
         add_col_if_missing("equipment_operators", "pin_reset_otp", "VARCHAR(10)")
@@ -253,6 +253,15 @@ def ensure_db_schema_extensions():
             add_col_if_missing(_t, "profile_photo_url", "VARCHAR(500)")
         add_col_if_missing("users", "login_pin_hash", "VARCHAR(255)")
         add_col_if_missing("users", "admin_scope", "VARCHAR(20)")
+        for t in ("users", "drivers", "equipment_operators", "guard_personnel"):
+            add_col_if_missing(t, "sign_in_valid_from", "INTEGER")
+        if not is_sqlite and "equipment_operators" in existing_tables:      # a hashed PIN is longer
+            try:
+                with engine.begin() as conn:
+                    conn.execute(text("ALTER TABLE equipment_operators ALTER COLUMN login_pin TYPE VARCHAR(255), ALTER COLUMN login_pin DROP DEFAULT"))
+                    conn.execute(text("ALTER TABLE drivers ALTER COLUMN login_pin DROP DEFAULT"))
+            except Exception as e:
+                print("[DATABASE] login_pin columns not changed:", e)
         add_col_if_missing("guard_personnel", "login_pin_hash", "VARCHAR(255)")
         add_col_if_missing("guard_personnel", "profile_photo_url", "VARCHAR(500)")
         add_col_if_missing("guard_personnel", "added_by_user_id", "INTEGER")

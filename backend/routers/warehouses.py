@@ -2153,6 +2153,7 @@ def inspect_stock_qr_unit(
     if not raw:
         raise HTTPException(status_code=400, detail="Provide a valid QR hash, scan URL, or serial number.")
 
+    # A serial number can be guessed, the code in the QR cannot: without signing in only the QR itself opens the page.
     unit = (
         db.query(InventoryUnit)
         .filter(
@@ -2167,6 +2168,13 @@ def inspect_stock_qr_unit(
         raise HTTPException(status_code=404, detail=f"No stored box/pallet QR matching '{raw}'.")
 
     item = unit.stock_item
+    if not current_user and raw.upper() != (unit.qr_code_hash or "").upper():
+        raise HTTPException(status_code=401, detail="Please sign in to search by box number, or scan the QR on the box.")
+    from backend.routers.incharge import incharge_site_ids
+    full = bool(current_user and item and (
+        current_user.role == UserRole.SUPERADMIN or item.client_id == current_user.id
+        or (item.warehouse and item.warehouse.owner_id == current_user.id and item.warehouse.run_by_partner)
+        or (current_user.role == UserRole.WAREHOUSE_INCHARGE and item.warehouse_id in incharge_site_ids(db, current_user))))
     wh = item.warehouse if item else None
     client_obj = db.query(User).filter(User.id == item.client_id).first() if item else None
     all_units = (
@@ -2195,7 +2203,7 @@ def inspect_stock_qr_unit(
     alloc_scope = "BAY_RACK" if (item and item.in_bays) else "WHOLE_SPACE"
     display_loc = unit.place
     wh_title = wh.title if wh else (f"Warehouse #{item.warehouse_id}" if item else "KTM-WDC Facility")
-    client_name = client_obj.full_name if client_obj else "Verified Commercial Client"
+    client_name = client_obj.full_name if (client_obj and full) else "KTM-WDC client"
 
     sticker = generate_unit_sticker_data(
         unit_type=unit.unit_type.value if hasattr(unit.unit_type, "value") else str(unit.unit_type),
@@ -2238,15 +2246,15 @@ def inspect_stock_qr_unit(
         "batch_reserved_qty": int(getattr(item, "reserved_quantity", 0) or 0) if item else 0,
         "batch_dispatched_qty": int(getattr(item, "dispatched_quantity", 0) or 0) if item else 0,
         "verification_status": item.verification_status if item else "PENDING",
-        "packing_list_doc_url": item.packing_list_doc_url if item else None,
+        "packing_list_doc_url": item.packing_list_doc_url if full else None,
         "inward_date": item.inward_date.strftime("%Y-%m-%d %H:%M") if (item and item.inward_date) else "",
         "warehouse_id": item.warehouse_id if item else None,
         "warehouse_title": wh_title,
         "warehouse_location": ", ".join([p for p in [getattr(wh, "municipality", None), getattr(wh, "district", None)] if p]) if wh else "",
         "client_name": client_name,
         "insurance_status": ins.status if ins else "UNINSURED",
-        "insurance_policy_no": ins.policy_number if ins else None,
-        "locked_by_pass_token": lock_info["pass_token"],
+        "insurance_policy_no": ins.policy_number if (ins and full) else None,
+        "locked_by_pass_token": lock_info["pass_token"] if full else None,
         "locked_by_pass_status": lock_info["pass_status"],
         "qr_data_uri": sticker["qr_data_uri"],
         "qr_payload": sticker["qr_payload"],
@@ -2757,6 +2765,7 @@ def get_owner_facility_health_feed(
     """
     warehouses = db.query(Warehouse).filter(Warehouse.owner_id == current_user.id).all()
     warehouse_ids = [w.id for w in warehouses]
+    titles = {w.id: w.title for w in warehouses}
     if not warehouse_ids:
         return {"activity_logs": [], "incidents": []}
 
@@ -2783,7 +2792,7 @@ def get_owner_facility_health_feed(
         "incidents": [
             {
                 "id": i.id,
-                "warehouse_title": i.warehouse.title if i.warehouse else f"Warehouse #{i.warehouse_id}",
+                "warehouse_title": titles.get(i.warehouse_id, f"Warehouse #{i.warehouse_id}"),
                 "category": i.incident_category,
                 "severity": i.severity.value if hasattr(i.severity, "value") else str(i.severity),
                 "description": i.description,

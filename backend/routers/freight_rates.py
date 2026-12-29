@@ -79,7 +79,8 @@ def require_rate_owner(request: Request, db: Session = Depends(get_db),
         did = p.get("driver_id")
         if did:
             d = db.query(Driver).filter(Driver.id == int(did)).first()
-            if not d or not d.is_active:
+            from backend.auth_utils import still_signed_in
+            if not d or not d.is_active or not still_signed_in(d, p):
                 raise HTTPException(status_code=401, detail="Please sign in again.")
             owner = d.fleet_partner
             if not owner or getattr(owner, "fleet_operator_type", None) != "INDEPENDENT_OWNER":

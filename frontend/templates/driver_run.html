@@ -40,6 +40,7 @@
       50% { opacity: .5; transform: scale(1.08); }
     }
   </style>
+  <script src="/static/js/kwdc_safe_ui.js?v=20261230a"></script>
 </head>
 <body class="kwdc-dark bg-[#f8fafc] text-[#0f172a] min-h-screen flex flex-col justify-between selection:bg-[#f97316] selection:text-white">
 
@@ -511,7 +512,7 @@
       const container = document.getElementById('toastContainer');
       const toast = document.createElement('div');
       toast.className = `p-3.5 rounded-2xl text-white text-xs font-bold shadow-2xl pointer-events-auto transition-all transform duration-300 flex items-center gap-2 ${isError ? 'bg-red-600' : 'bg-emerald-600'}`;
-      toast.innerHTML = `<i data-lucide="${isError ? 'alert-circle' : 'check-circle-2'}" class="w-4 h-4 shrink-0"></i><span>${msg}</span>`;
+      toast.innerHTML = `<i data-lucide="${isError ? 'alert-circle' : 'check-circle-2'}" class="w-4 h-4 shrink-0"></i><span>${escapeHtml(msg)}</span>`;
       container.appendChild(toast);
       lucide.createIcons();
       setTimeout(() => {
@@ -733,8 +734,8 @@
               stops.map(s => `
                 <div class="p-2.5 rounded-[6px] bg-[#f8fafc] border border-[#e2e8f0] flex items-center justify-between gap-2 text-[11px]">
                   <div>
-                    <p class="font-bold text-[#0f172a]">#${s.stop_sequence}: ${s.destination_address}</p>
-                    <p class="text-[#64748b]">${s.consignee_name} (${s.consignee_phone})</p>
+                    <p class="font-bold text-[#0f172a]">#${escapeHtml(s.stop_sequence)}: ${escapeHtml(s.destination_address)}</p>
+                    <p class="text-[#64748b]">${escapeHtml(s.consignee_name)} (${escapeHtml(s.consignee_phone)})</p>
                   </div>
                   ${s.is_completed ? '<span class="px-2 py-0.5 rounded bg-[#ecfdf5] border border-[#a7f3d0] text-[#059669] font-bold">Done ✓</span>' :
                     `<button onclick="completeStopItem(${trip.id}, ${s.id})" class="px-2.5 py-1 rounded bg-[#0284c7] text-white font-bold">Complete Drop</button>`}
@@ -793,7 +794,7 @@
         if (!data.can_bid && !(data.jobs || []).length) {
           if (data.kyc_required) {
             box.classList.remove('hidden');
-            list.innerHTML = `<div class="p-4 rounded-2xl bg-amber-950/60 border border-amber-500/40 text-xs text-amber-200 font-semibold">${data.message || 'KYC Verification Required before viewing available jobs.'}</div>`;
+            list.innerHTML = `<div class="p-4 rounded-2xl bg-amber-950/60 border border-amber-500/40 text-xs text-amber-200 font-semibold">${escapeHtml(data.message || 'KYC Verification Required before viewing available jobs.')}</div>`;
           } else {
             box.classList.add('hidden');
           }
@@ -808,11 +809,11 @@
         list.innerHTML = jobs.map(j => `
           <div class="bg-white border border-[#e2e8f0] rounded-[8px] p-3.5 space-y-2.5 text-xs shadow-sm">
             <div class="flex items-center justify-between gap-2">
-              <span class="font-mono font-bold text-[#ea580c]">${j.order_number}</span>
+              <span class="font-mono font-bold text-[#ea580c]">${escapeHtml(j.order_number)}</span>
               <span class="font-mono font-bold text-[#059669] bg-[#ecfdf5] border border-[#a7f3d0] px-2 py-0.5 rounded-[2px]">Trip Fare: Rs. ${Number(j.agreed_fare_npr).toLocaleString('en-IN')}</span>
             </div>
-            <p class="font-bold text-[#0f172a] text-sm">${j.cargo_description}</p>
-            <p class="text-[11px] text-[#334155]">${j.pickup_address} &rarr; ${j.delivery_address} <span class="text-[#0284c7] font-mono font-semibold">(${j.total_distance_km} KM)</span></p>
+            <p class="font-bold text-[#0f172a] text-sm">${escapeHtml(j.cargo_description)}</p>
+            <p class="text-[11px] text-[#334155]">${escapeHtml(j.pickup_address)} &rarr; ${escapeHtml(j.delivery_address)} <span class="text-[#0284c7] font-mono font-semibold">(${escapeHtml(j.total_distance_km)} KM)</span></p>
             <p class="text-[10px] text-[#64748b] font-mono">Net Retained after 10% Commission: <span class="text-[#059669] font-bold">Rs. ${Number(j.net_retained_npr).toLocaleString('en-IN')}</span></p>
             ${j.offered_to_me ? `<p class="text-[11px] font-bold text-[#b45309]">${data.can_accept_bookings ? 'The client picked your vehicle. Accept' : 'The client picked your vehicle. Your manager must accept'} within ${Math.ceil((j.offer_seconds_left || 0) / 60)} min.</p>` : ''}
             ${j.accept_stopped ? `<p class="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-[11px] font-semibold text-red-800">${data.commission_limit ? 'Pay the commission to accept rides.' : 'Your company must pay the commission before rides can be accepted.'}</p>` : ''}
