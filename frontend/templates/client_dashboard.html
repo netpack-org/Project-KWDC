@@ -277,14 +277,14 @@
             <div class="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
               <div class="flex-1 relative">
                 <i data-lucide="map-pin" class="w-4 h-4 text-amber-500 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-                <input type="text" id="filterAreaInput" placeholder="Search by location, landmark or corridor (e.g. Balaju, Kalanki, Birgunj)..." class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-navy/20">
+                <input type="text" id="filterAreaInput" oninput="showCatalog()" autocomplete="off" aria-describedby="catalogSearchNote" placeholder="Search by place, name or type (e.g. Kalanki, cold, godown)..." class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-navy/20">
               </div>
 
               <div class="flex flex-wrap items-center gap-2">
                 <div class="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 text-xs">
                   <i data-lucide="radar" class="w-4 h-4 text-sky-600"></i>
                   <span class="font-bold text-navy">Radius:</span>
-                  <select id="filterRadiusKm" class="bg-transparent font-medium text-slate-700 outline-none">
+                  <select id="filterRadiusKm" onchange="userGps ? loadCatalog() : showCatalog()" class="bg-transparent font-medium text-slate-700 outline-none">
                     <option value="0" selected>All Distances</option>
                     <option value="5">Within 5 km</option>
                     <option value="10">Within 10 km</option>
@@ -299,6 +299,8 @@
                 </button>
               </div>
             </div>
+
+            <p id="catalogSearchNote" role="status" class="hidden text-xs font-semibold text-slate-700"></p>
 
             <!-- Structured Filter Bar: Type, Min/Max Size, Max VAT-Inclusive Price, Feature Toggle, View Mode -->
             <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-3 text-xs pt-2 border-t border-slate-100">
@@ -2659,13 +2661,13 @@
           bComp.classList.remove('bg-white', 'text-navy', 'font-bold', 'shadow-xs');
         }
       }
-      renderCatalogCards(allWarehousesCache);
+      showCatalog();
     }
 
     function toggleCatalogRowDetails(id) {
       if (expandedCatalogIds.has(id)) expandedCatalogIds.delete(id);
       else expandedCatalogIds.add(id);
-      renderCatalogCards(allWarehousesCache);
+      showCatalog();
     }
 
     function resetCatalogFilters() {
@@ -2711,7 +2713,7 @@
       const input = document.getElementById('filterAreaInput');
       if (input) {
         input.value = areaName;
-        loadCatalog();
+        showCatalog();
       }
     }
 
@@ -2724,10 +2726,28 @@
       document.getElementById('catalogKycBtn').classList.toggle('hidden', waiting);
     }
 
+    // The list is filtered here with every letter; the server is asked again only for the other filters.
+    let searchPlaces = null;
+    function showCatalog() {
+      const text = document.getElementById('filterAreaInput')?.value || '';
+      if (!searchPlaces) {
+        searchPlaces = {};
+        fetch('/api/warehouses/places').then(r => (r.ok ? r.json() : null)).then(p => { if (p) { searchPlaces = p; showCatalog(); } else searchPlaces = null; }).catch(() => { searchPlaces = null; });
+      }
+      const radius = userGps ? 0 : parseFloat(document.getElementById('filterRadiusKm')?.value) || 0;
+      const found = WarehouseSearch.search(allWarehousesCache, text, searchPlaces || {}, { radius });
+      const n = found.items.length;
+      const sumEl = document.getElementById('catalogCountSummary');
+      if (sumEl) sumEl.textContent = `${n} warehouse(s) ${text.trim() ? 'found' : 'available'}`;
+      const note = document.getElementById('catalogSearchNote');
+      note.textContent = !found.place ? '' : found.far ? `No warehouse in ${found.place} yet. These are the nearest ones.` : `Showing ${found.place} and places near it.`;
+      note.classList.toggle('hidden', !found.place);
+      renderCatalogCards(found.items.map(w => (w.near_km === undefined ? w : { ...w, distance_km: w.near_km })));
+    }
+
     async function loadCatalog() {
       const grid = document.getElementById('catalogGrid');
       try {
-        const area = document.getElementById('filterAreaInput')?.value?.trim() || '';
         const radius = document.getElementById('filterRadiusKm')?.value || '0';
         const type = document.getElementById('filterType')?.value || 'ALL';
         const minSqft = parseFloat(document.getElementById('filterMinSqft')?.value) || 0;
@@ -2739,7 +2759,6 @@
         if (minSqft > 0) params.append('min_sqft', minSqft);
         if (maxSqft > 0) params.append('max_sqft', maxSqft);
         if (maxPrice > 0) params.append('max_price', maxPrice);
-        if (area) params.append('area', area);
         if (selectedCatalogFeatures.size > 0) {
           params.append('features', Array.from(selectedCatalogFeatures).join(','));
         }
@@ -2747,7 +2766,7 @@
           params.append('lat', userGps.lat);
           params.append('lng', userGps.lng);
         }
-        if (radius && radius !== '0' && radius !== 'ALL') {
+        if (userGps && radius && radius !== '0' && radius !== 'ALL') {
           params.append('radius_km', radius);
         }
 
@@ -2764,10 +2783,8 @@
 
         allWarehousesCache = await res.json();
         document.getElementById('badgeCatalogCount').textContent = allWarehousesCache.length;
-        const sumEl = document.getElementById('catalogCountSummary');
-        if (sumEl) sumEl.textContent = `${allWarehousesCache.length} warehouse(s) available`;
         populateWarehouseSelect();
-        renderCatalogCards(allWarehousesCache);
+        showCatalog();
       } catch (err) {
         console.error(err);
         if (grid) grid.innerHTML = `<div class="p-8 text-center bg-white rounded-2xl border border-red-200 text-red-600 text-xs">Network error loading catalog.</div>`;
@@ -2831,7 +2848,8 @@
       favBtn.setAttribute('aria-pressed', onlyFavourites);
       favBtn.classList.toggle('bg-orange-100', onlyFavourites);
       favBtn.classList.toggle('border-orange-400', onlyFavourites);
-      warehouses = onlyFavourites ? favs : [...favs, ...warehouses.filter(w => !w.saved)];     // favourites come first
+      const searching = document.getElementById('filterAreaInput')?.value.trim();
+      warehouses = onlyFavourites ? favs : searching ? warehouses : [...favs, ...warehouses.filter(w => !w.saved)];     // favourites first, best match first while searching
       if (onlyFavourites && !favs.length) {
         grid.className = 'space-y-3';
         grid.innerHTML = '<div class="p-12 text-center bg-white rounded-2xl border border-slate-200 text-sm text-slate-600">No favourites yet. Press the star on a warehouse to keep it here.</div>';
@@ -3245,14 +3263,14 @@
         if (!res.ok) { showToast(formatToastMessage(d.detail), true); return false; }
         const w = allWarehousesCache.find(x => x.id === id);
         if (w) { w.saved = saved; w.saved_plan = saved ? (plan || w.saved_plan) : null; }
-        renderCatalogCards(allWarehousesCache);
+        showCatalog();
         return true;
       } catch (err) { showToast('Network error: ' + err.message, true); return false; }
     }
 
     function toggleFavourites() {
       onlyFavourites = !onlyFavourites;
-      renderCatalogCards(allWarehousesCache);
+      showCatalog();
     }
 
     // -------------------------------------------------------------
@@ -6089,6 +6107,8 @@
   <script src="/static/js/kwdc_stock_flow.js?v=20261228a"></script>
   <script src="/static/js/kwdc_portal_ui.js?v=20261228a"></script>
   <script src="/static/js/kwdc_notify.js?v=20261206a"></script>
+  <script src="/static/js/warehouse_search.js?v=20261229a"></script>
+  <script src="/static/js/kwdc_verify_email.js?v=20261229a"></script>
   <script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script>
 </body>
 </html>

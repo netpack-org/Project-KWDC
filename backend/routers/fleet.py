@@ -26,7 +26,7 @@ from backend.models import (
     FreightCounterOffer, PlatformConfig, DriverDismissedOrder, UserKycProfile
 )
 from backend.schemas import (
-    VehicleCreate, DriverCreate, ClientDispatchOrderCreate,
+    VehicleCreate, VehicleUpdate, DriverCreate, DriverUpdate, ClientDispatchOrderCreate,
     DriverLoginRequest, DriverResetPinRequest, EmergencyReassignRequest,
     OperatorTypeUpdateRequest, DeliveryCompleteRequest,
     CounterOfferCreate, CounterOfferAcceptRequest,
@@ -34,7 +34,7 @@ from backend.schemas import (
 )
 from backend.auth_utils import (
     require_user, require_roles, create_access_token, oauth2_scheme,
-    find_record_by_phone, find_records_by_phone, issue_pin_reset_otp, verify_pin_reset_otp, clean_photo_url
+    find_record_by_phone, find_records_by_phone, phone_key, issue_pin_reset_otp, verify_pin_reset_otp, clean_photo_url, clean_paper_url, demo_code_ok
 )
 from backend.services.vat_service import generate_ird_tax_invoice
 from backend.services.fare_service import calculate_freight_benchmark, get_platform_config
@@ -75,6 +75,185 @@ def normalize_vehicle_category(val) -> VehicleCategory:
     }
     return mapping.get(s, VehicleCategory.SIX_WHEELER)
 
+MAX_PAGES = 8
+
+
+def _pages(urls, single=None) -> list:
+    """Clean photo links of a paper with several pages. Older apps send one link only (single)."""
+    links = [u for u in (clean_paper_url(x) for x in (urls if urls is not None else [single])) if u]
+    if len(links) > MAX_PAGES:
+        raise HTTPException(status_code=400, detail=f"Please add at most {MAX_PAGES} pages.")
+    return list(dict.fromkeys(links))
+
+
+def _free_plate(db: Session, plate: str, keep_id: Optional[int] = None) -> None:
+    """Stops when the plate is in use. A removed vehicle gives its plate back (the truck was sold or added again)."""
+    v = db.query(Vehicle).filter(func.upper(Vehicle.license_plate) == plate.upper(), Vehicle.id != (keep_id or 0)).first()
+    if v and not v.removed_at:
+        raise HTTPException(status_code=400, detail="Vehicle with this license plate already registered.")
+    if v:
+        v.license_plate = f"{v.license_plate[:35]} (old {v.id})"
+        db.flush()
+
+
+def _free_driver(db: Session, phone: Optional[str] = None, licence: Optional[str] = None, keep_id: Optional[int] = None) -> None:
+    """Stops when the mobile or licence belongs to a working driver. A removed driver gives them back,
+    so the person can join another company."""
+    held = find_records_by_phone(db, Driver, phone) if phone else []
+    if licence:
+        held = held + db.query(Driver).filter(func.upper(Driver.license_number) == licence.upper()).all()
+    for d in held:
+        if d.id == keep_id:
+            continue
+        if d.is_active:
+            what = "driving license number" if licence and (d.license_number or "").upper() == licence.upper() else "mobile number"
+            raise HTTPException(status_code=400, detail=f"A driver with this {what} is already registered.")
+        d.phone_number, d.license_number = f"left-{d.id}", f"left-{d.id}"
+        db.flush()
+
+
+ON_THE_ROAD = [FreightStatus.ASSIGNED, FreightStatus.PICKUP_IN_PROGRESS, FreightStatus.IN_TRANSIT]
+
+
+def _my_vehicle(db: Session, user: User, vehicle_id: int) -> Vehicle:
+    v = db.query(Vehicle).filter(Vehicle.id == vehicle_id, Vehicle.fleet_partner_id == user.id, Vehicle.removed_at.is_(None)).first()
+    if not v:
+        raise HTTPException(status_code=404, detail="Vehicle not found.")
+    return v
+
+
+def _my_driver(db: Session, user: User, driver_id: int) -> Driver:
+    d = db.query(Driver).filter(Driver.id == driver_id, Driver.fleet_partner_id == user.id, Driver.is_active == True).first()  # noqa: E712
+    if not d:
+        raise HTTPException(status_code=404, detail="Driver not found.")
+    return d
+
+
+def _tell_admin_papers_changed(db: Session, user: User, what: str, names: list) -> None:
+    from backend.services.notification_sla_service import notify_superadmins
+    notify_superadmins(db, event_type="FLEET_PAPERS_CHANGED", title="Fleet details changed: please check",
+                       message=f"{user.company_name or user.full_name} changed {', '.join(names)} of {what}.",
+                       related_type="KYC", related_id=user.id)
+
+
+@router.put("/vehicles/{vehicle_id}")
+def update_vehicle(vehicle_id: int, payload: VehicleUpdate, current_user: User = Depends(require_fleet_partner), db: Session = Depends(get_db)):
+    """The owner corrects a vehicle's details or adds new papers (e.g. after the yearly tax renewal)."""
+    v = _my_vehicle(db, current_user, vehicle_id)
+    sent = payload.model_dump(exclude_unset=True)
+    text = {k: (sent[k] or "").strip() for k in ("model_name", "license_plate", "bluebook_number") if k in sent}
+    if any(not x for x in text.values()):
+        raise HTTPException(status_code=400, detail="Model, number plate and bluebook number cannot be empty.")
+    kg = sent.get("payload_capacity_kg")
+    if "payload_capacity_kg" in sent and not (kg and kg > 0):
+        raise HTTPException(status_code=400, detail="Enter how many kg it can carry.")
+    cat = normalize_vehicle_category(sent["category"]) if sent.get("category") else v.category
+    new_plate = text.get("license_plate", v.license_plate)
+    if new_plate != v.license_plate or cat != v.category:
+        if db.query(DispatchOrder.id).filter(DispatchOrder.vehicle_id == v.id, DispatchOrder.status.in_(ON_THE_ROAD)).first():
+            raise HTTPException(status_code=409, detail="This vehicle is on a trip. Change the number plate or type after the trip.")
+        _free_plate(db, new_plate, v.id)
+    changed = [n for n, is_new in (
+        ("the number plate", new_plate != v.license_plate), ("the type", cat != v.category),
+        ("the bluebook number", text.get("bluebook_number", v.bluebook_number) != v.bluebook_number)) if is_new]
+    v.category = cat
+    for k, x in text.items():
+        setattr(v, k, x)
+    if kg:
+        v.payload_capacity_kg = kg
+    if "bluebook_photo_urls" in sent:
+        pages = _pages(sent["bluebook_photo_urls"] or [])
+        if pages != v.bluebook_pages:
+            changed.append("the bluebook photos")
+            v.bluebook_pages = pages
+    if "insurance_photo_urls" in sent:
+        pages = _pages(sent["insurance_photo_urls"] or [])
+        if pages != v.insurance_pages:
+            changed.append("the insurance papers")
+            v.insurance_pages = pages
+    db.commit()
+    if changed:
+        _tell_admin_papers_changed(db, current_user, f"vehicle {v.license_plate}", changed)
+    return {"message": f"{v.license_plate} saved.", "vehicle_id": v.id}
+
+
+@router.delete("/vehicles/{vehicle_id}")
+def remove_vehicle(vehicle_id: int, current_user: User = Depends(require_fleet_partner), db: Session = Depends(get_db)):
+    """Takes a vehicle out of the fleet. Its old trips and bills stay."""
+    v = _my_vehicle(db, current_user, vehicle_id)
+    if db.query(DispatchOrder.id).filter(DispatchOrder.vehicle_id == v.id, DispatchOrder.status.in_(ON_THE_ROAD)).first():
+        raise HTTPException(status_code=409, detail="This vehicle is on a trip. Finish the trip or change its vehicle first.")
+    if db.query(DispatchOrder.id).filter(DispatchOrder.offered_vehicle_id == v.id, DispatchOrder.status == FreightStatus.REQUESTED).first():
+        raise HTTPException(status_code=409, detail="A client is waiting for this vehicle. Accept or decline that booking first.")
+    v.removed_at = datetime.utcnow()
+    v.is_available = False
+    v.current_lat = v.current_lng = None
+    db.query(Driver).filter(Driver.assigned_vehicle_id == v.id).update({Driver.assigned_vehicle_id: None}, synchronize_session=False)
+    db.query(FreightCounterOffer).filter(FreightCounterOffer.vehicle_id == v.id, FreightCounterOffer.status == "PENDING").update(
+        {FreightCounterOffer.status: "WITHDRAWN"}, synchronize_session=False)
+    db.commit()
+    return {"message": f"{v.license_plate} was removed from your fleet."}
+
+
+@router.put("/drivers/{driver_id}")
+def update_driver(driver_id: int, payload: DriverUpdate, current_user: User = Depends(require_fleet_partner), db: Session = Depends(get_db)):
+    d = _my_driver(db, current_user, driver_id)
+    sent = payload.model_dump(exclude_unset=True)
+    need = {k: (sent[k] or "").strip() for k in ("full_name", "phone_number", "license_number", "citizenship_no") if k in sent}
+    if any(not x for x in need.values()):
+        raise HTTPException(status_code=400, detail="Name, mobile, licence number and citizenship number cannot be empty.")
+    phone = need.get("phone_number", d.phone_number)
+    if phone_key(phone) != phone_key(d.phone_number):
+        if len(phone_key(phone)) < 7:
+            raise HTTPException(status_code=400, detail="Enter a correct mobile number.")
+        if _is_self_driver(d):
+            raise HTTPException(status_code=400, detail="This is your own driver account. Ask KTM-WDC to change its mobile number.")
+        _free_driver(db, phone=phone, keep_id=d.id)
+    else:
+        need.pop("phone_number", None)      # same number, only typed differently
+    lic = need.get("license_number", d.license_number)
+    if lic != d.license_number:
+        _free_driver(db, licence=lic, keep_id=d.id)
+    if sent.get("assigned_vehicle_id"):
+        _my_vehicle(db, current_user, sent["assigned_vehicle_id"])
+    changed = [n for k, n in (("full_name", "the name"), ("license_number", "the licence number"), ("citizenship_no", "the citizenship number"))
+               if k in need and need[k] != getattr(d, k)]
+    for k, x in need.items():
+        setattr(d, k, x)
+    if "assigned_vehicle_id" in sent:
+        d.assigned_vehicle_id = sent["assigned_vehicle_id"]
+    photos = {k: (clean_photo_url if k == "profile_photo_url" and sent[k] != d.profile_photo_url else clean_paper_url)(sent[k]) for k in ("license_photo_front_url", "license_photo_back_url", "id_doc_front_url", "id_doc_back_url",
+                                                    "profile_photo_url") if k in sent}
+    for k, x in photos.items():
+        if x != getattr(d, k) and k != "profile_photo_url" and "the papers" not in changed:
+            changed.append("the papers")
+        setattr(d, k, x)
+    if "license_photo_front_url" in photos:
+        d.license_photo_url = photos["license_photo_front_url"]
+    if "id_doc_front_url" in photos:
+        d.citizenship_photo_url = photos["id_doc_front_url"]
+    db.commit()
+    if changed:
+        _tell_admin_papers_changed(db, current_user, f"driver {d.full_name}", changed)
+    return {"message": f"{d.full_name} saved.", "driver_id": d.id}
+
+
+@router.delete("/drivers/{driver_id}")
+def remove_driver(driver_id: int, current_user: User = Depends(require_fleet_partner), db: Session = Depends(get_db)):
+    """The driver left: they are signed out at once. Their old trips stay."""
+    d = _my_driver(db, current_user, driver_id)
+    if _is_self_driver(d):
+        raise HTTPException(status_code=409, detail="This is your own driver account, so it cannot be removed here.")
+    if db.query(DispatchOrder.id).filter(DispatchOrder.driver_id == d.id, DispatchOrder.status.in_(ON_THE_ROAD)).first():
+        raise HTTPException(status_code=409, detail="This driver is on a trip. Finish the trip or change its driver first.")
+    d.is_active = False
+    d.assigned_vehicle_id = None
+    db.query(FreightCounterOffer).filter(FreightCounterOffer.driver_id == d.id, FreightCounterOffer.status == "PENDING").update(
+        {FreightCounterOffer.status: "WITHDRAWN"}, synchronize_session=False)
+    db.commit()
+    return {"message": f"{d.full_name} was removed. They can no longer sign in to the Ops app."}
+
+
 @router.post("/vehicles")
 def register_vehicle(
     payload: VehicleCreate,
@@ -82,9 +261,8 @@ def register_vehicle(
     db: Session = Depends(get_db)
 ):
     """Registers a vehicle under the Fleet Partner's account with verified Bluebook."""
-    existing = db.query(Vehicle).filter(Vehicle.license_plate == payload.license_plate).first()
-    if existing:
-        raise HTTPException(status_code=400, detail="Vehicle with this license plate already registered.")
+    pages, insurance = _pages(payload.bluebook_photo_urls, payload.bluebook_photo_url), _pages(payload.insurance_photo_urls)
+    _free_plate(db, payload.license_plate)
 
     cat = normalize_vehicle_category(payload.category)
     vehicle = Vehicle(
@@ -93,12 +271,12 @@ def register_vehicle(
         model_name=payload.model_name,
         license_plate=payload.license_plate,
         bluebook_number=payload.bluebook_number,
-        bluebook_photo_url=(payload.bluebook_photo_url or "").strip() or None,
         payload_capacity_kg=payload.payload_capacity_kg,
         volume_capacity_cft=payload.volume_capacity_cft,
         is_verified=(current_user.kyc_status == KycStatus.VERIFIED),
         is_available=True
     )
+    vehicle.bluebook_pages, vehicle.insurance_pages = pages, insurance
     db.add(vehicle)
     db.commit()
     db.refresh(vehicle)
@@ -113,8 +291,8 @@ def get_operator_profile(
     raw_op_type = getattr(current_user, 'fleet_operator_type', None)
     needs_onboarding = (raw_op_type is None or raw_op_type == "UNCONFIGURED" or raw_op_type == "")
     op_type = raw_op_type if (raw_op_type in ("INDEPENDENT_OWNER", "COMMERCIAL_3PL")) else "COMMERCIAL_3PL"
-    vehicles_count = db.query(Vehicle).filter(Vehicle.fleet_partner_id == current_user.id).count()
-    drivers_count = db.query(Driver).filter(Driver.fleet_partner_id == current_user.id).count()
+    vehicles_count = db.query(Vehicle).filter(Vehicle.fleet_partner_id == current_user.id, Vehicle.removed_at.is_(None)).count()
+    drivers_count = db.query(Driver).filter(Driver.fleet_partner_id == current_user.id, Driver.is_active == True).count()
     self_driver = db.query(Driver).filter(
         Driver.fleet_partner_id == current_user.id,
         Driver.phone_number == current_user.phone_number
@@ -175,8 +353,8 @@ def get_my_fleet(
     current_user: User = Depends(require_fleet_partner),
     db: Session = Depends(get_db)
 ):
-    vehicles = db.query(Vehicle).filter(Vehicle.fleet_partner_id == current_user.id).all()
-    drivers = db.query(Driver).filter(Driver.fleet_partner_id == current_user.id).all()
+    vehicles = db.query(Vehicle).filter(Vehicle.fleet_partner_id == current_user.id, Vehicle.removed_at.is_(None)).all()
+    drivers = db.query(Driver).filter(Driver.fleet_partner_id == current_user.id, Driver.is_active == True).all()
 
     return {
         "operator_type": getattr(current_user, 'fleet_operator_type', 'COMMERCIAL_3PL') or 'COMMERCIAL_3PL',
@@ -187,7 +365,10 @@ def get_my_fleet(
                 "model_name": v.model_name,
                 "license_plate": v.license_plate,
                 "bluebook_number": v.bluebook_number,
-                "bluebook_photo_url": getattr(v, 'bluebook_photo_url', None),
+                "bluebook_photo_url": v.bluebook_photo_url,
+                "bluebook_photo_urls": v.bluebook_pages,
+                "insurance_photo_urls": v.insurance_pages,
+                "is_verified": bool(v.is_verified),
                 "payload_capacity_kg": v.payload_capacity_kg,
                 "is_available": v.is_available,
                 "current_lat": v.current_lat,
@@ -260,14 +441,8 @@ def register_driver(
             Driver.phone_number == payload.phone_number.strip()
         ).first()
 
-    # Check collisions on phone or license for distinct records
-    phone_conflict = db.query(Driver).filter(Driver.phone_number == payload.phone_number.strip()).first()
-    if phone_conflict and (not existing_self or phone_conflict.id != existing_self.id):
-        raise HTTPException(status_code=400, detail="A driver with this mobile number is already registered.")
-
-    lic_conflict = db.query(Driver).filter(Driver.license_number == lic_num).first()
-    if lic_conflict and (not existing_self or lic_conflict.id != existing_self.id):
-        raise HTTPException(status_code=400, detail="A driver with this driving license number is already registered.")
+    _free_driver(db, payload.phone_number.strip(), lic_num, existing_self.id if existing_self else None)
+    bluebook, insurance = _pages(payload.bluebook_photo_urls, payload.bluebook_photo_url), _pages(payload.insurance_photo_urls)
 
     # Handle inline Vehicle + Bluebook registration for Individual Drivers
     assigned_veh_id = payload.assigned_vehicle_id
@@ -275,12 +450,15 @@ def register_driver(
     inline_bluebook = (payload.bluebook_number or "").strip()
     if inline_plate and inline_bluebook:
         existing_veh = db.query(Vehicle).filter(Vehicle.license_plate == inline_plate).first()
-        if existing_veh and existing_veh.fleet_partner_id != current_user.id:
-            raise HTTPException(status_code=400, detail="Vehicle with this license plate is already registered.")
+        if existing_veh and (existing_veh.fleet_partner_id != current_user.id or existing_veh.removed_at):
+            _free_plate(db, inline_plate)
+            existing_veh = None
         if existing_veh:
             existing_veh.bluebook_number = inline_bluebook
-            if payload.bluebook_photo_url:
-                existing_veh.bluebook_photo_url = payload.bluebook_photo_url.strip()
+            if bluebook:
+                existing_veh.bluebook_pages = bluebook
+            if insurance:
+                existing_veh.insurance_pages = insurance
             if payload.vehicle_model_name:
                 existing_veh.model_name = payload.vehicle_model_name.strip()
             assigned_veh_id = existing_veh.id
@@ -292,11 +470,11 @@ def register_driver(
                 model_name=(payload.vehicle_model_name or "Commercial Vehicle").strip(),
                 license_plate=inline_plate,
                 bluebook_number=inline_bluebook,
-                bluebook_photo_url=(payload.bluebook_photo_url or "").strip() or None,
                 payload_capacity_kg=float(payload.payload_capacity_kg or 1500.0),
                 is_verified=(current_user.kyc_status == KycStatus.VERIFIED),
                 is_available=True,
             )
+            new_veh.bluebook_pages, new_veh.insurance_pages = bluebook, insurance
             db.add(new_veh)
             db.commit()
             db.refresh(new_veh)
@@ -304,7 +482,7 @@ def register_driver(
 
     is_ind_mode = (getattr(current_user, "fleet_operator_type", None) == "INDEPENDENT_OWNER") or bool(payload.is_self_driver)
     if is_ind_mode and current_user.kyc_status != KycStatus.VERIFIED:
-        has_veh = assigned_veh_id or (db.query(Vehicle).filter(Vehicle.fleet_partner_id == current_user.id).count() > 0)
+        has_veh = assigned_veh_id or (db.query(Vehicle).filter(Vehicle.fleet_partner_id == current_user.id, Vehicle.removed_at.is_(None)).count() > 0)
         if not has_veh:
             raise HTTPException(
                 status_code=400,
@@ -381,7 +559,7 @@ def register_driver(
         profile.fleet_operator_reg_no = f"LIC:{lic_num}" + (f" | PLATE:{inline_plate}" if inline_plate else "")
         if inline_bluebook:
             profile.fleet_operator_pan_vat = f"BB:{inline_bluebook}"
-        profile.fleet_operator_doc_url = payload.bluebook_photo_url or lic_front
+        profile.fleet_operator_doc_url = bluebook[0] if bluebook else lic_front
         profile.kyc_status = KycStatus.UNDER_REVIEW
         current_user.kyc_status = KycStatus.UNDER_REVIEW
         db.commit()
@@ -485,7 +663,7 @@ def get_dispatch_orders(
 
     from backend.routers import freight_rates as fr
     fr.advance_expired_offers(db)
-    my_vids = [v.id for v in db.query(Vehicle).filter(Vehicle.fleet_partner_id == current_user.id).all()]
+    my_vids = [v.id for v in db.query(Vehicle).filter(Vehicle.fleet_partner_id == current_user.id, Vehicle.removed_at.is_(None)).all()]
     orders = db.query(DispatchOrder).filter(
         (DispatchOrder.fleet_partner_id == current_user.id) |
         (DispatchOrder.status == FreightStatus.REQUESTED)
@@ -591,7 +769,7 @@ def accept_dispatch_order(
     from backend.routers import freight_rates as fr
     rate_card = order.pricing_mode == "RATE_CARD"
     if rate_card:
-        my_vids = [v.id for v in db.query(Vehicle).filter(Vehicle.fleet_partner_id == current_user.id).all()]
+        my_vids = [v.id for v in db.query(Vehicle).filter(Vehicle.fleet_partner_id == current_user.id, Vehicle.removed_at.is_(None)).all()]
         if not fr.is_offered_to(order, my_vids):
             raise HTTPException(status_code=403, detail="This booking is for another vehicle, or its 10 minutes are over.")
         vehicle_id = order.offered_vehicle_id
@@ -603,11 +781,11 @@ def accept_dispatch_order(
     veh_id = vehicle_id
     drv_id = driver_id
     if not veh_id:
-        v = db.query(Vehicle).filter(Vehicle.fleet_partner_id == current_user.id).first()
+        v = db.query(Vehicle).filter(Vehicle.fleet_partner_id == current_user.id, Vehicle.removed_at.is_(None)).first()
         if v:
             veh_id = v.id
     if not drv_id:
-        d = db.query(Driver).filter(Driver.fleet_partner_id == current_user.id).first()
+        d = db.query(Driver).filter(Driver.fleet_partner_id == current_user.id, Driver.is_active == True).first()
         if d:
             drv_id = d.id
 
@@ -660,11 +838,11 @@ def submit_counter_offer(
     veh_id = payload.vehicle_id
     drv_id = payload.driver_id
     if not veh_id:
-        v = db.query(Vehicle).filter(Vehicle.fleet_partner_id == current_user.id).first()
+        v = db.query(Vehicle).filter(Vehicle.fleet_partner_id == current_user.id, Vehicle.removed_at.is_(None)).first()
         if v:
             veh_id = v.id
     if not drv_id:
-        d = db.query(Driver).filter(Driver.fleet_partner_id == current_user.id).first()
+        d = db.query(Driver).filter(Driver.fleet_partner_id == current_user.id, Driver.is_active == True).first()
         if d:
             drv_id = d.id
 
@@ -902,7 +1080,7 @@ def assign_order_vehicle_and_driver(
 
     veh = db.query(Vehicle).filter(Vehicle.id == vehicle_id).first()
     drv = db.query(Driver).filter(Driver.id == driver_id).first()
-    if not veh or not drv:
+    if not veh or not drv or veh.removed_at or not drv.is_active:
         raise HTTPException(status_code=400, detail="Specified vehicle or driver does not exist.")
 
     order.vehicle_id = veh.id
@@ -938,11 +1116,11 @@ def emergency_reassign_trip(
         raise HTTPException(status_code=403, detail="Unauthorized to reassign this order.")
 
     new_veh = db.query(Vehicle).filter(Vehicle.id == payload.new_vehicle_id).first()
-    if not new_veh:
+    if not new_veh or new_veh.removed_at:
         raise HTTPException(status_code=404, detail="Rescue vehicle not found.")
 
     new_drv = db.query(Driver).filter(Driver.id == payload.new_driver_id).first()
-    if not new_drv:
+    if not new_drv or not new_drv.is_active:
         raise HTTPException(status_code=404, detail="Rescue driver not found.")
 
     # Record previous breakdown history
@@ -1032,7 +1210,9 @@ class IndependentSignupRequest(BaseModel):
     vehicle_license_plate: str
     vehicle_model_name: str
     bluebook_number: str
-    bluebook_photo_url: str
+    bluebook_photo_url: Optional[str] = None
+    bluebook_photo_urls: Optional[List[str]] = None
+    insurance_photo_urls: Optional[List[str]] = None
     payload_capacity_kg: Optional[float] = None
 
 
@@ -1062,12 +1242,12 @@ def independent_driver_signup(payload: IndependentSignupRequest, db: Session = D
         raise HTTPException(status_code=400, detail="Enter your full name, mobile number and a valid email.")
     pin = validate_login_pin(payload.pin)
     for label, url in (("licence photo", payload.license_photo_front_url), ("citizenship photo", payload.id_doc_front_url),
-                       ("bluebook photo", payload.bluebook_photo_url)):
+                       ("bluebook photo", (_pages(payload.bluebook_photo_urls, payload.bluebook_photo_url) or [None])[0])):
         if not clean_photo_url(url):
             raise HTTPException(status_code=400, detail=f"Please add your {label}.")
     if db.query(User).filter(User.email == email).first():
         raise HTTPException(status_code=400, detail="An account with this email already exists.")
-    if db.query(User).filter(User.phone_number == phone).first() or db.query(Driver).filter(Driver.phone_number == phone).first():
+    if db.query(User).filter(User.phone_number == phone).first() or any(d.is_active for d in find_records_by_phone(db, Driver, phone)):
         raise HTTPException(status_code=400, detail="This mobile number is already registered. Sign in instead.")
 
     otp = f"{random.randint(100000, 999999)}"
@@ -1089,7 +1269,8 @@ def independent_driver_signup(payload: IndependentSignupRequest, db: Session = D
             profile_photo_url=payload.profile_photo_url or None, is_self_driver=True, login_pin=pin,
             vehicle_category=payload.vehicle_category, vehicle_model_name=payload.vehicle_model_name,
             vehicle_license_plate=payload.vehicle_license_plate, bluebook_number=payload.bluebook_number,
-            bluebook_photo_url=payload.bluebook_photo_url, payload_capacity_kg=payload.payload_capacity_kg,
+            bluebook_photo_url=payload.bluebook_photo_url, bluebook_photo_urls=payload.bluebook_photo_urls,
+            insurance_photo_urls=payload.insurance_photo_urls, payload_capacity_kg=payload.payload_capacity_kg,
         ), current_user=user, db=db)
     except Exception:
         db.rollback()
@@ -1129,7 +1310,7 @@ def independent_verify(payload: IndependentVerifyRequest, db: Session = Depends(
         raise HTTPException(status_code=404, detail="No sign-up found for this number.")
     if not user.is_verified:
         code = (payload.otp_code or "").strip()
-        demo = settings.ALLOW_DEMO_SHORTCUTS and code == "123456"
+        demo = demo_code_ok(code)
         exp = user.otp_expires_at
         if exp is not None and exp.tzinfo is None:
             exp = exp.replace(tzinfo=timezone.utc)

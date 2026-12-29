@@ -12,6 +12,7 @@ import random
 from typing import Optional
 from pydantic import BaseModel, Field
 from datetime import datetime, timezone, timedelta
+from fastapi.responses import JSONResponse
 from fastapi import APIRouter, Depends, HTTPException, status, Response, Request
 from sqlalchemy.orm import Session
 from backend.database import get_db
@@ -23,7 +24,7 @@ from backend.schemas import (
 )
 from backend.auth_utils import (
     verify_password, get_password_hash, create_access_token,
-    get_current_user, require_user, require_roles, clean_photo_url
+    get_current_user, require_user, require_roles, clean_photo_url, demo_code_ok
 )
 from backend.services.email_service import send_otp_email, send_email_via_brevo
 from backend.services.sms_service import send_sms
@@ -102,6 +103,26 @@ def register_user(payload: UserRegister, db: Session = Depends(get_db)):
         "role": new_user.role.value
     }
 
+def _code_still_good(user: User) -> bool:
+    exp = user.otp_expires_at
+    if not user.otp_code or not exp:
+        return False
+    return (exp if exp.tzinfo else exp.replace(tzinfo=timezone.utc)) > datetime.now(timezone.utc)
+
+
+def _ask_for_email_code(db: Session, user: User) -> JSONResponse:
+    """Right password, but the email was never confirmed: no sign-in until the 6-digit code is typed.
+    needs_code tells the apps and the website to open the code page."""
+    if not _code_still_good(user):          # a code sent a moment ago still works; do not send one per try
+        user.otp_code = f"{random.randint(100000, 999999)}"
+        user.otp_expires_at = datetime.now(timezone.utc) + timedelta(minutes=15)
+        db.commit()
+        send_otp_email(to_email=user.email, to_name=user.full_name, otp_code=user.otp_code)
+        send_sms(db=db, phone_number=user.phone_number, message=f"KTM-WDC Verification OTP: {user.otp_code}. Valid for 15 minutes.", purpose="OTP")
+    return JSONResponse(status_code=403, content={
+        "detail": f"Please confirm your email first. Enter the 6-digit code we sent to {user.email}.", "needs_code": True, "email": user.email})
+
+
 @router.post("/resend-otp")
 def resend_otp(payload: dict, db: Session = Depends(get_db)):
     """Resends a new 6-digit OTP verification code via email & SMS."""
@@ -153,9 +174,11 @@ def verify_otp(payload: VerifyOtpRequest, response: Response, db: Session = Depe
         raise HTTPException(status_code=400, detail="This account is already verified. Please sign in with your password.")
 
     # Check OTP match (test bypass only enabled when ALLOW_DEMO_SHORTCUTS=True)
-    demo_bypass = settings.ALLOW_DEMO_SHORTCUTS and payload.otp_code == "123456"
-    if user.otp_code != payload.otp_code and not demo_bypass:
-        raise HTTPException(status_code=400, detail="Invalid OTP verification code. Please check your email or SMS.")
+    if not demo_code_ok(payload.otp_code):
+        if not user.otp_code or user.otp_code != payload.otp_code.strip():
+            raise HTTPException(status_code=400, detail="Invalid OTP verification code. Please check your email or SMS.")
+        if not _code_still_good(user):
+            raise HTTPException(status_code=400, detail="This code is older than 15 minutes. Press 'Send the code again'.")
 
     # Mark verified
     user.is_verified = True
@@ -184,6 +207,8 @@ def login_user(payload: UserLogin, response: Response, request: Request, db: Ses
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email address or password."
         )
+    if not user.is_verified:
+        return _ask_for_email_code(db, user)
 
     token = create_access_token(data={
         "sub": str(user.id),
@@ -426,7 +451,6 @@ def admin_verify_kyc(
         msg = f"KYC for {user.full_name} ({user.role.value}) has been VERIFIED."
     else:
         user.kyc_status = KycStatus.REJECTED
-        user.is_verified = False
         if profile:
             profile.kyc_status = KycStatus.REJECTED
             if admin_notes:

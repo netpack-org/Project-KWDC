@@ -55,7 +55,16 @@ export default function ClientLogin() {
 
   const doSignIn = () => wrap(async () => {
     if (!cleanEmail || !password) throw new Error('Enter your email and password.');
-    const d = await post('/api/auth/login', { email: cleanEmail, password });
+    let d;
+    try {
+      d = await post('/api/auth/login', { email: cleanEmail, password });
+    } catch (e) {
+      if (!e.data || !e.data.needs_code) throw e;
+      setCode('');
+      setMode('verify');       // the email was never confirmed: the code page comes first
+      Alert.alert('Confirm your email', e.message);
+      return;
+    }
     await offerBiometric(cleanEmail, d.full_name, { email: cleanEmail, password });
     await finish(d);
   });
@@ -65,6 +74,11 @@ export default function ClientLogin() {
       const login = await readBiometric();
       if (login) await finish(await post('/api/auth/login', login));
     } catch (e) {
+      if (e.data && e.data.needs_code) {
+        setEmail(e.data.email);
+        setMode('verify');
+        throw e;
+      }
       if (e.status === 401) { // the password was changed since
         await forgetBiometric();
         setBio(null);

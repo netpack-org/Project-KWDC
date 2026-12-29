@@ -137,3 +137,55 @@ export function PhotoField({ label, value, onChange, category = 'GENERAL', round
     </View>
   );
 }
+
+/** A paper with several pages, e.g. a bluebook. value: list of links. names: what the first pages should show. */
+export function PhotoPages({ label, hint, value, onChange, names = [], max = 8, category = 'KYC_DOCUMENT' }) {
+  const [busy, setBusy] = useState(false);
+  const pages = value || [];
+  async function add() {
+    setBusy(true);
+    try {
+      const links = await addPhotos({ category, limit: max - pages.length });
+      if (links.length) onChange([...pages, ...links].slice(0, max));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const nameOf = (i) => (names[i] ? tr(names[i]) : `${tr('Page')} ${i + 1}`);
+  const box = { width: 98, height: 78, borderRadius: 12, borderWidth: 1, borderColor: C.inputBorder, backgroundColor: C.inputBg, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' };
+  return (
+    <View style={{ marginBottom: 16 }}>
+      <Text style={{ fontSize: 14, fontWeight: '500', color: C.text, marginBottom: 4 }}>{tr(label)}</Text>
+      {hint ? <Text style={{ color: C.muted, fontSize: 13, lineHeight: 18, marginBottom: 8 }}>{tr(hint)}</Text> : null}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+        {pages.map((u, i) => (
+          <View key={u} style={{ width: 98 }}>
+            <View style={box}><Image source={{ uri: absoluteUrl(u) }} style={{ width: '100%', height: '100%' }} accessibilityLabel={nameOf(i)} /></View>
+            <Text style={{ color: C.text, fontSize: 12.5, marginTop: 4 }}>{nameOf(i)}</Text>
+            <Pressable onPress={() => onChange(pages.filter((x) => x !== u))} hitSlop={6} accessibilityRole="button" style={{ paddingVertical: 6 }}>
+              <Text style={{ color: C.red, fontSize: 13, fontWeight: '600' }}>{tr('Remove')}</Text>
+            </Pressable>
+          </View>
+        ))}
+        {pages.length < max ? (
+          <Pressable onPress={add} disabled={busy} accessibilityRole="button" style={[box, { borderStyle: 'dashed', padding: 6 }]}>
+            {busy ? <ActivityIndicator color={C.primary} />
+              : <Text style={{ color: C.text, fontSize: 13, fontWeight: '600', textAlign: 'center' }}>{`+ ${pages.length < names.length ? nameOf(pages.length) : tr('Add page')}`}</Text>}
+          </Pressable>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+/** The two papers of a vehicle. f: the form, set(key) => (value) => ... */
+export function VehiclePapers({ f, set, category }) {
+  return (
+    <>
+      <PhotoPages label="Bluebook photos" hint="Add the page with the vehicle details and the page that shows the tax date." names={['Vehicle details', 'Tax page']}
+        value={f.bluebook_photo_urls} onChange={set('bluebook_photo_urls')} category={category} />
+      <PhotoPages label="Vehicle insurance (optional)" hint="Not required. Add the policy pages if you have them."
+        value={f.insurance_photo_urls} onChange={set('insurance_photo_urls')} category={category} />
+    </>
+  );
+}

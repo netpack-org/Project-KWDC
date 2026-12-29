@@ -129,6 +129,7 @@ export async function api(path, { method = 'GET', body, query, auth = true, time
     if (res.status === 401 && auth && memo.token && onUnauthorized) onUnauthorized();
     const err = new Error(errorText(data, res.status));
     err.status = res.status;
+    err.data = data;
     throw err;
   }
   return data;

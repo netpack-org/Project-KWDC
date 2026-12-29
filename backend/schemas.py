@@ -382,8 +382,33 @@ class VehicleCreate(BaseModel):
     license_plate: str
     bluebook_number: str
     bluebook_photo_url: Optional[str] = None
+    bluebook_photo_urls: Optional[List[str]] = None    # all pages; the first one is the details page
+    insurance_photo_urls: Optional[List[str]] = None   # optional
     payload_capacity_kg: float
     volume_capacity_cft: float = 0.0
+
+class VehicleUpdate(BaseModel):
+    """Only the fields that are sent are changed."""
+    category: Optional[str] = None
+    model_name: Optional[str] = None
+    license_plate: Optional[str] = None
+    bluebook_number: Optional[str] = None
+    bluebook_photo_urls: Optional[List[str]] = None
+    insurance_photo_urls: Optional[List[str]] = None
+    payload_capacity_kg: Optional[float] = None
+
+class DriverUpdate(BaseModel):
+    """Only the fields that are sent are changed. assigned_vehicle_id null = no vehicle."""
+    full_name: Optional[str] = None
+    phone_number: Optional[str] = None
+    license_number: Optional[str] = None
+    citizenship_no: Optional[str] = None
+    assigned_vehicle_id: Optional[int] = None
+    license_photo_front_url: Optional[str] = None
+    license_photo_back_url: Optional[str] = None
+    id_doc_front_url: Optional[str] = None
+    id_doc_back_url: Optional[str] = None
+    profile_photo_url: Optional[str] = None
 
 class DriverCreate(BaseModel):
     full_name: str
@@ -415,6 +440,8 @@ class DriverCreate(BaseModel):
     vehicle_license_plate: Optional[str] = None
     bluebook_number: Optional[str] = None
     bluebook_photo_url: Optional[str] = None
+    bluebook_photo_urls: Optional[List[str]] = None
+    insurance_photo_urls: Optional[List[str]] = None
     payload_capacity_kg: Optional[float] = None
 
     @model_validator(mode="after")

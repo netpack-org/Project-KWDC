@@ -800,6 +800,13 @@ NEPAL_AREA_COORDINATES = {
     "dhulikhel": (27.6253, 85.5561),
 }
 
+@router.get("/places")
+def search_places():
+    """Place names and their map points, so the search box can also find warehouses near a place."""
+    from backend.services.space_match import PLACES
+    return PLACES
+
+
 @router.get("/catalog")
 def get_public_catalog(
     space_type: Optional[str] = None,

@@ -176,7 +176,7 @@ def get_admin_overview_summary(
     return {
         "pending_audits": db.query(func.count(Warehouse.id)).filter(Warehouse.is_approved == False).scalar() or 0,
         "pending_kyc": db.query(func.count(User.id)).filter(User.kyc_status == KycStatus.UNDER_REVIEW).scalar() or 0,
-        "pending_vehicles": db.query(func.count(Vehicle.id)).filter(Vehicle.is_verified == False).scalar() or 0,  # noqa: E712
+        "pending_vehicles": db.query(func.count(Vehicle.id)).filter(Vehicle.is_verified == False, Vehicle.removed_at.is_(None)).scalar() or 0,  # noqa: E712
         "pending_machineries": db.query(func.count(HeavyEquipment.id)).filter(HeavyEquipment.is_approved == False).scalar() or 0,  # noqa: E712
         "total_warehouses": db.query(func.count(Warehouse.id)).scalar() or 0,
         "bookings_count": db.query(func.count(WarehouseRequest.id)).scalar() or 0,
@@ -1310,7 +1310,7 @@ def get_fleet_telemetry_radar(
     """
     Returns all registered fleet vehicles and live GPS telemetry metrics for SuperAdmin central dispatch.
     """
-    vehicles = db.query(Vehicle).all()
+    vehicles = db.query(Vehicle).filter(Vehicle.removed_at.is_(None)).all()
     results = []
 
     hubs = [
@@ -1363,6 +1363,7 @@ def get_all_admin_vehicles(
     vehicles = (
         db.query(Vehicle)
         .options(joinedload(Vehicle.fleet_partner), joinedload(Vehicle.drivers))
+        .filter(Vehicle.removed_at.is_(None))
         .order_by(Vehicle.id.desc())
         .all()
     )
@@ -1382,6 +1383,8 @@ def get_all_admin_vehicles(
             "volume_capacity_cft": v.volume_capacity_cft or 0.0,
             "bluebook_number": v.bluebook_number,
             "bluebook_photo_url": v.bluebook_photo_url,
+            "bluebook_photo_urls": v.bluebook_pages,
+            "insurance_photo_urls": v.insurance_pages,
             "is_verified": bool(v.is_verified),
             "is_available": bool(v.is_available),
             "fleet_partner_id": v.fleet_partner_id,
@@ -1631,18 +1634,20 @@ def get_user_kyc_dossier(
     fleet_vehicles = []
     fleet_drivers = []
     if u.role == UserRole.FLEET_PARTNER:
-        for v in db.query(Vehicle).filter(Vehicle.fleet_partner_id == u.id).all():
+        for v in db.query(Vehicle).filter(Vehicle.fleet_partner_id == u.id, Vehicle.removed_at.is_(None)).all():
             fleet_vehicles.append({
                 "id": v.id,
                 "category": v.category.value if hasattr(v.category, "value") else str(v.category),
                 "model_name": v.model_name,
                 "license_plate": v.license_plate,
                 "bluebook_number": v.bluebook_number,
-                "bluebook_photo_url": getattr(v, "bluebook_photo_url", None),
+                "bluebook_photo_url": v.bluebook_photo_url,
+                "bluebook_photo_urls": v.bluebook_pages,
+                "insurance_photo_urls": v.insurance_pages,
                 "payload_capacity_kg": v.payload_capacity_kg,
                 "is_verified": bool(v.is_verified),
             })
-        for d in db.query(Driver).filter(Driver.fleet_partner_id == u.id).all():
+        for d in db.query(Driver).filter(Driver.fleet_partner_id == u.id, Driver.is_active == True).all():
             fleet_drivers.append({
                 "id": d.id,
                 "full_name": d.full_name,
@@ -1807,7 +1812,6 @@ def set_user_kyc_status(
         )
     elif status_upper == "REJECTED":
         u.kyc_status = KycStatus.REJECTED
-        u.is_verified = False
         if profile:
             profile.kyc_status = KycStatus.REJECTED
             profile.resubmission_fields_json = None
@@ -2370,7 +2374,8 @@ def verify_security_agency(
     approve = bool(payload.get("approve", True))
     agency.is_verified = approve
     if agency.user:
-        agency.user.is_verified = approve
+        if approve:
+            agency.user.is_verified = True
         agency.user.kyc_status = KycStatus.VERIFIED if approve else KycStatus.REJECTED
     db.commit()
     return {

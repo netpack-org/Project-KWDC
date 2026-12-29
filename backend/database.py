@@ -95,6 +95,9 @@ def ensure_db_schema_extensions():
 
         add_col_if_missing("drivers", "license_category", "VARCHAR(255) DEFAULT 'Category B (Van / Pickup / Light 4-Wheeler)'")
         add_col_if_missing("drivers", "id_document_type", "VARCHAR(50) DEFAULT 'CITIZENSHIP'")
+        add_col_if_missing("vehicles", "bluebook_pages_json", "TEXT")
+        add_col_if_missing("vehicles", "insurance_pages_json", "TEXT")
+        add_col_if_missing("vehicles", "removed_at", "TIMESTAMP")
         add_col_if_missing("drivers", "license_photo_front_url", "VARCHAR(500)")
         add_col_if_missing("drivers", "license_photo_back_url", "VARCHAR(500)")
         add_col_if_missing("drivers", "id_doc_front_url", "VARCHAR(500)")

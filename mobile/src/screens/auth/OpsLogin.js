@@ -3,7 +3,7 @@ import { Alert, View } from 'react-native';
 import { post } from '../../api/client';
 import { useApp } from '../../context';
 import { Banner, Button, Choice, Field, Muted } from '../../ui/kit';
-import { PhotoField } from '../../ui/photo';
+import { PhotoField, VehiclePapers } from '../../ui/photo';
 import { forgetBiometric, offerBiometric, readBiometric, savedBiometric } from '../../biometric';
 import { AuthButton, AuthField, AuthShell, Link, LinkLine } from './shared';
 
@@ -196,7 +196,7 @@ function IndependentSignup({ onBack, onSent }) {
       ['pin', 'a PIN'], ['license_number', 'your licence number'], ['license_photo_front_url', 'a licence photo'],
       ['citizenship_no', 'your citizenship number'], ['id_doc_front_url', 'a citizenship photo'],
       ['vehicle_license_plate', 'the number plate'], ['vehicle_model_name', 'the vehicle model'],
-      ['bluebook_number', 'the bluebook number'], ['bluebook_photo_url', 'a bluebook photo'],
+      ['bluebook_number', 'the bluebook number'], ['bluebook_photo_urls', 'a bluebook photo'],
     ];
     const missing = need.find(([k]) => !String(f[k] || '').trim());
     if (missing) { Alert.alert('Missing', `Please add ${missing[1]}.`); return; }
@@ -240,7 +240,7 @@ function IndependentSignup({ onBack, onSent }) {
       <Field label="Model" value={f.vehicle_model_name} onChangeText={set('vehicle_model_name')} placeholder="e.g. Honda Shine, Tata Ace" />
       <Field label="Load it can carry (kg, optional)" value={f.payload_capacity_kg} onChangeText={set('payload_capacity_kg')} keyboardType="numeric" />
       <Field label="Bluebook number" value={f.bluebook_number} onChangeText={set('bluebook_number')} />
-      <PhotoField label="Bluebook photo" value={f.bluebook_photo_url} onChange={set('bluebook_photo_url')} category="KYC" />
+      <VehiclePapers f={f} set={set} category="KYC" />
 
       <AuthButton title="Sign up" onPress={submit} loading={busy} />
     </AuthShell>

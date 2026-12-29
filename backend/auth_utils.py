@@ -163,6 +163,23 @@ def clean_photo_url(value: Optional[str]) -> Optional[str]:
     return v
 
 
+def clean_paper_url(value: Optional[str]) -> Optional[str]:
+    """A photo or PDF of a paper: a web link, or a file on this website (starts with one /). None for blank."""
+    v = (value or "").strip()
+    if not v:
+        return None
+    if len(v) > 500 or not (v.startswith(("https://", "http://")) or (v.startswith("/") and v[1:2] not in ("/", "\\"))):
+        raise HTTPException(status_code=400, detail="Please add the paper again as a photo or PDF.")
+    return v
+
+
+def demo_code_ok(code: str) -> bool:
+    """123456 works as an email code on the practice database only. On the live database it would let anybody
+    confirm an email address that is not theirs."""
+    from backend.database import get_db_info
+    return bool(settings.ALLOW_DEMO_SHORTCUTS and (code or "").strip() == "123456" and get_db_info().get("is_sqlite"))
+
+
 def validate_login_pin(pin: str) -> str:
     """4-6 digit PIN, not trivially guessable."""
     p = (pin or "").strip()
@@ -254,7 +271,7 @@ def verify_pin_reset_otp(
         raise HTTPException(status_code=400, detail="PINs do not match.")
 
     otp_clean = (otp_code or "").strip()
-    demo_bypass = settings.ALLOW_DEMO_SHORTCUTS and otp_clean == "123456"
+    demo_bypass = demo_code_ok(otp_clean)
     if getattr(record, "pin_reset_otp", None) != otp_clean and not demo_bypass:
         raise HTTPException(status_code=400, detail="Invalid PIN reset OTP code.")
 

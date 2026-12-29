@@ -19,6 +19,7 @@ Includes:
 - Granular Incident Reporting (Minor Rat/Pest damage to Major structural breaches)
 """
 import enum
+import json
 from datetime import datetime
 from sqlalchemy import (
     Column, Integer, String, Float, Boolean, DateTime, ForeignKey, Text, Enum, UniqueConstraint
@@ -449,8 +450,11 @@ class Vehicle(Base):
     model_name = Column(String(100), nullable=False) # e.g. "Honda Dio 110", "Tata Ace HT", "Bolero Camper", "Eicher Pro 3015"
     license_plate = Column(String(50), unique=True, index=True, nullable=False)
     bluebook_number = Column(String(100), nullable=False)
-    bluebook_photo_url = Column(String(500), nullable=True)
-    
+    bluebook_photo_url = Column(String(500), nullable=True)   # the first page
+    bluebook_pages_json = Column(Text, nullable=True)          # every page: details page, tax page, ...
+    insurance_pages_json = Column(Text, nullable=True)         # vehicle insurance papers (optional)
+    removed_at = Column(DateTime, nullable=True)               # taken out of the fleet; old trips still show it
+
     payload_capacity_kg = Column(Float, nullable=False) # e.g. 30kg for bike, 10000kg for hauler
     volume_capacity_cft = Column(Float, default=0.0)
     fuel_type = Column(String(20), default="DIESEL")   # PETROL, DIESEL, EV, CNG
@@ -466,6 +470,24 @@ class Vehicle(Base):
 
     fleet_partner = relationship("User", back_populates="fleet_vehicles")
     drivers = relationship("Driver", foreign_keys="[Driver.assigned_vehicle_id]", back_populates="assigned_vehicle")
+
+    @property
+    def bluebook_pages(self) -> list:
+        return json.loads(self.bluebook_pages_json) if self.bluebook_pages_json else [u for u in [self.bluebook_photo_url] if u]
+
+    @bluebook_pages.setter
+    def bluebook_pages(self, urls):
+        self.bluebook_pages_json = json.dumps(list(urls)) if urls else None
+        self.bluebook_photo_url = urls[0] if urls else None
+
+    @property
+    def insurance_pages(self) -> list:
+        return json.loads(self.insurance_pages_json) if self.insurance_pages_json else []
+
+    @insurance_pages.setter
+    def insurance_pages(self, urls):
+        self.insurance_pages_json = json.dumps(list(urls)) if urls else None
+
     dispatches = relationship("DispatchOrder", foreign_keys="[DispatchOrder.vehicle_id]", back_populates="vehicle")
 
 

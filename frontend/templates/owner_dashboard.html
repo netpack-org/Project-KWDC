@@ -3155,7 +3155,7 @@
           loadActiveLeases();
           loadOwnerKyc();
         } else {
-          showToast(data.detail || 'Invalid verification code. Use test code 123456.', true);
+          showToast(data.detail || 'Invalid verification code. Please check your email.', true);
         }
       } catch (err) {
         btn.disabled = false;
@@ -3225,6 +3225,7 @@
   <script src="/static/js/kwdc_partner.js?v=20261227a"></script>
   <script src="/static/js/kwdc_portal_ui.js?v=20261228a"></script>
   <script src="/static/js/kwdc_notify.js?v=20261206a"></script>
+  <script src="/static/js/kwdc_verify_email.js?v=20261229a"></script>
   <script src="/static/js/kwdc_auth_recovery.js?v=20261205a"></script>
 </body>
 </html>

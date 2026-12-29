@@ -122,7 +122,7 @@ def _card_json(c: FreightRateCard) -> dict:
 
 
 def _vehicles_of(db: Session, owner: Owner) -> List[Vehicle]:
-    return db.query(Vehicle).filter(Vehicle.fleet_partner_id == owner.user.id).all()
+    return db.query(Vehicle).filter(Vehicle.fleet_partner_id == owner.user.id, Vehicle.removed_at.is_(None)).all()
 
 
 @router.get("/api/freight/rates/mine")
@@ -272,7 +272,7 @@ def vehicle_options(db: Session, need_cat: str, weight_kg: float, km: float, loa
                         .filter(DispatchOrder.client_rating.isnot(None), DispatchOrder.vehicle_id.isnot(None)).all()):
         ratings.setdefault(vid, []).append(avg)
     out = []
-    for v in db.query(Vehicle).filter(Vehicle.is_verified == True, Vehicle.is_available == True).all():  # noqa: E712
+    for v in db.query(Vehicle).filter(Vehicle.is_verified == True, Vehicle.is_available == True, Vehicle.removed_at.is_(None)).all():  # noqa: E712
         if v.id in busy or v.id in exclude:
             continue
         have = _size(v.category)

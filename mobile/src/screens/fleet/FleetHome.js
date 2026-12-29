@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, View } from 'react-native';
-import { get, post } from '../../api/client';
+import { del, get, post, put } from '../../api/client';
 import Menu from '../common/Menu';
 import { useApp } from '../../context';
 import {
   Badge, Banner, Button, Card, Choice, Field, FormModal, H2, LoadState, Muted, P, Row, Screen, Tabs, confirm, money, useLoad,
 } from '../../ui/kit';
-import { PhotoField } from '../../ui/photo';
+import { PhotoField, VehiclePapers } from '../../ui/photo';
 import { CommissionCard } from '../../ui/commission';
 
 const VEHICLES = [
@@ -187,6 +187,11 @@ function FleetTab({ fleet }) {
   const d = fleet.data || {};
   const vehicles = d.vehicles || [];
   const drivers = d.drivers || [];
+  const plate = (id) => (vehicles.find((v) => v.id === id) || {}).license_plate || 'No vehicle';
+  async function remove(path, title, text) {
+    if (!(await confirm(title, text))) return;
+    try { const r = await del(path); Alert.alert('Removed', r.message); fleet.reload(); } catch (e) { Alert.alert('Could not remove', e.message); }
+  }
   return (
     <Screen onRefresh={fleet.reload} refreshing={fleet.loading}>
       <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
@@ -202,6 +207,12 @@ function FleetTab({ fleet }) {
             <Badge text={v.is_available === false ? 'IN_PROGRESS' : 'AVAILABLE'} />
           </View>
           <Muted>{v.model_name} · {String(v.category || '').replace(/_/g, ' ')} · {v.payload_capacity_kg} kg</Muted>
+          <Row label="Bluebook photos" value={(v.bluebook_photo_urls || []).length || 'Not added'} />
+          <Row label="Insurance" value={(v.insurance_photo_urls || []).length ? 'Added' : 'Not added (optional)'} />
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
+            <Button small kind="light" title="Edit" onPress={() => push('NewVehicle', { title: 'Edit vehicle', vehicle: v, onCreated: fleet.reload })} style={{ flex: 1 }} />
+            <Button small kind="light" title="Remove" onPress={() => remove(`/api/fleet/vehicles/${v.id}`, `Remove ${v.license_plate}?`, 'It gets no more bookings. Old trips and bills stay.')} style={{ flex: 1 }} />
+          </View>
         </Card>
       ))}
       {drivers.length ? <H2 style={{ marginTop: 6 }}>Drivers</H2> : null}
@@ -213,7 +224,12 @@ function FleetTab({ fleet }) {
           </View>
           <Row label="Mobile" value={dr.phone_number} />
           <Row label="Licence" value={dr.license_number} />
-          <Button small kind="light" title="Set new app PIN" onPress={() => setPinFor(dr)} />
+          <Row label="Vehicle" value={plate(dr.assigned_vehicle_id)} />
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
+            <Button small kind="light" title="Edit" onPress={() => push('NewDriver', { title: 'Edit driver', driver: dr, vehicles, onCreated: fleet.reload })} style={{ flex: 1 }} />
+            <Button small kind="light" title="New PIN" onPress={() => setPinFor(dr)} style={{ flex: 1 }} />
+            <Button small kind="light" title="Remove" onPress={() => remove(`/api/fleet/drivers/${dr.id}`, `Remove ${dr.full_name}?`, 'They are signed out of the Ops app at once. Old trips stay.')} style={{ flex: 1 }} />
+          </View>
         </Card>
       ))}
       <FormModal
@@ -294,10 +310,15 @@ function FleetMore() {
   );
 }
 
-/* ---------------- Add vehicle ---------------- */
-export function NewVehicle({ onCreated }) {
+/* ---------------- Add or edit a vehicle ---------------- */
+export function NewVehicle({ vehicle, onCreated }) {
   const { pop } = useApp();
-  const [f, setF] = useState({ category: 'MINI_TRUCK', model_name: '', license_plate: '', bluebook_number: '', payload_capacity_kg: '', bluebook_photo_url: '' });
+  const v = vehicle || {};
+  const [f, setF] = useState({
+    category: String(v.category || 'MINI_TRUCK').toUpperCase(), model_name: v.model_name || '', license_plate: v.license_plate || '',
+    bluebook_number: v.bluebook_number || '', payload_capacity_kg: v.payload_capacity_kg ? String(v.payload_capacity_kg) : '',
+    bluebook_photo_urls: v.bluebook_photo_urls || [], insurance_photo_urls: v.insurance_photo_urls || [],
+  });
   const [busy, setBusy] = useState(false);
   const set = (k) => (v) => setF((c) => ({ ...c, [k]: v }));
   async function submit() {
@@ -306,11 +327,12 @@ export function NewVehicle({ onCreated }) {
     }
     setBusy(true);
     try {
-      const r = await post('/api/fleet/vehicles', { ...f, payload_capacity_kg: parseFloat(f.payload_capacity_kg), bluebook_photo_url: f.bluebook_photo_url || undefined });
-      Alert.alert('Added', r.message || 'Vehicle added.');
+      const body = { ...f, payload_capacity_kg: parseFloat(f.payload_capacity_kg) };
+      const r = vehicle ? await put(`/api/fleet/vehicles/${vehicle.id}`, body) : await post('/api/fleet/vehicles', body);
+      Alert.alert(vehicle ? 'Saved' : 'Added', r.message || 'Vehicle added.');
       if (onCreated) onCreated();
       pop();
-    } catch (e) { Alert.alert('Could not add', e.message); } finally { setBusy(false); }
+    } catch (e) { Alert.alert(vehicle ? 'Could not save' : 'Could not add', e.message); } finally { setBusy(false); }
   }
   return (
     <Screen>
@@ -320,20 +342,25 @@ export function NewVehicle({ onCreated }) {
         <Field label="Number plate *" value={f.license_plate} onChangeText={set('license_plate')} autoCapitalize="characters" placeholder="e.g. Ba 2 Kha 1234" />
         <Field label="Bluebook number *" value={f.bluebook_number} onChangeText={set('bluebook_number')} autoCapitalize="characters" />
         <Field label="Load capacity (kg) *" value={f.payload_capacity_kg} onChangeText={set('payload_capacity_kg')} keyboardType="numeric" />
-        <PhotoField label="Bluebook photo" value={f.bluebook_photo_url} onChange={set('bluebook_photo_url')} category="KYC_DOCUMENT" />
-        <Button title="Add vehicle" onPress={submit} loading={busy} />
+        <VehiclePapers f={f} set={set} />
+        <Button title={vehicle ? 'Save changes' : 'Add vehicle'} onPress={submit} loading={busy} />
       </Card>
     </Screen>
   );
 }
 
-/* ---------------- Add driver ---------------- */
-export function NewDriver({ vehicles = [], onCreated, selfDriver }) {
+/* ---------------- Add or edit a driver ---------------- */
+export function NewDriver({ driver, vehicles = [], onCreated, selfDriver }) {
   const { pop, session } = useApp();
   const me = session.user || {};
   const [f, setF] = useState({
     full_name: selfDriver ? (me.full_name || '') : '', phone_number: selfDriver ? (me.phone_number || '') : '', license_number: '', citizenship_no: '', login_pin: '', assigned_vehicle_id: undefined,
     license_photo_front_url: '', id_doc_front_url: '', profile_photo_url: '',
+    ...(driver ? {
+      full_name: driver.full_name || '', phone_number: driver.phone_number || '', license_number: driver.license_number || '', citizenship_no: driver.citizenship_no || '',
+      assigned_vehicle_id: driver.assigned_vehicle_id || null, license_photo_front_url: driver.license_photo_front_url || '',
+      id_doc_front_url: driver.id_doc_front_url || '', profile_photo_url: driver.profile_photo_url || '',
+    } : {}),
   });
   const [busy, setBusy] = useState(false);
   const set = (k) => (v) => setF((c) => ({ ...c, [k]: v }));
@@ -341,10 +368,18 @@ export function NewDriver({ vehicles = [], onCreated, selfDriver }) {
     if (!f.full_name.trim() || !f.phone_number.trim() || !f.license_number.trim() || !f.citizenship_no.trim()) {
       return Alert.alert('Missing details', 'Fill in name, mobile, licence number and citizenship number.');
     }
-    if (!/^\d{4,6}$/.test(f.login_pin.trim())) return Alert.alert('PIN', 'Choose a 4-6 digit PIN for the driver.');
+    if (!driver && !/^\d{4,6}$/.test(f.login_pin.trim())) return Alert.alert('PIN', 'Choose a 4-6 digit PIN for the driver.');
     if (!f.license_photo_front_url || !f.id_doc_front_url) return Alert.alert('Photos needed', 'Add a photo of the licence and the citizenship.');
     setBusy(true);
     try {
+      if (driver) {
+        const { login_pin: unused, ...body } = f;       // the PIN has its own button
+        const saved = await put(`/api/fleet/drivers/${driver.id}`, body);
+        Alert.alert('Saved', saved.message);
+        if (onCreated) onCreated();
+        pop();
+        return;
+      }
       const r = await post('/api/fleet/drivers', {
         ...f,
         is_self_driver: !!selfDriver,
@@ -356,7 +391,7 @@ export function NewDriver({ vehicles = [], onCreated, selfDriver }) {
       Alert.alert('Driver added', `${r.message || 'Saved.'}\n\nThe driver signs in to KTM-WDC Ops with ${f.phone_number.trim()} and PIN ${f.login_pin.trim()}.`);
       if (onCreated) onCreated();
       pop();
-    } catch (e) { Alert.alert('Could not add', e.message); } finally { setBusy(false); }
+    } catch (e) { Alert.alert(driver ? 'Could not save' : 'Could not add', e.message); } finally { setBusy(false); }
   }
   return (
     <Screen>
@@ -365,15 +400,15 @@ export function NewDriver({ vehicles = [], onCreated, selfDriver }) {
         <Field label="Mobile number *" value={f.phone_number} onChangeText={set('phone_number')} keyboardType="phone-pad" />
         <Field label="Driving licence number *" value={f.license_number} onChangeText={set('license_number')} autoCapitalize="characters" />
         <Field label="Citizenship number *" value={f.citizenship_no} onChangeText={set('citizenship_no')} />
-        <Field label="App PIN for the driver (4-6 digits) *" value={f.login_pin} onChangeText={set('login_pin')} keyboardType="number-pad" maxLength={6} />
-        {vehicles.length ? <Choice label="Vehicle (optional)" value={f.assigned_vehicle_id} onChange={set('assigned_vehicle_id')} options={vehicles.map((v) => ({ value: v.id, label: v.license_plate }))} /> : null}
+        {driver ? null : <Field label="App PIN for the driver (4-6 digits) *" value={f.login_pin} onChangeText={set('login_pin')} keyboardType="number-pad" maxLength={6} />}
+        {vehicles.length ? <Choice label="Vehicle (optional)" value={f.assigned_vehicle_id} onChange={set('assigned_vehicle_id')} options={[...(driver ? [{ value: null, label: 'No vehicle' }] : []), ...vehicles.map((v) => ({ value: v.id, label: v.license_plate }))]} /> : null}
       </Card>
       <Card>
         <PhotoField label="Driver photo (optional)" value={f.profile_photo_url} onChange={set('profile_photo_url')} category="PROFILE_PHOTO" round />
         <PhotoField label="Licence photo *" value={f.license_photo_front_url} onChange={set('license_photo_front_url')} category="KYC_DOCUMENT" />
         <PhotoField label="Citizenship photo *" value={f.id_doc_front_url} onChange={set('id_doc_front_url')} category="KYC_DOCUMENT" />
       </Card>
-      <Button title="Add driver" onPress={submit} loading={busy} />
+      <Button title={driver ? 'Save changes' : 'Add driver'} onPress={submit} loading={busy} />
     </Screen>
   );
 }

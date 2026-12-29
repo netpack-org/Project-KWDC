@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Linking, ScrollView, View } from 'react-native';
 import { get, post } from '../../api/client';
 import Menu from '../common/Menu';
@@ -14,6 +14,7 @@ import { ArrowCircle, Facts } from '../../ui/brand';
 import { FavStar } from './Booking';
 import { KycCard } from '../owner/OwnerToday';
 import { freeText, spaceText } from '../../ui/space';
+import { search } from '../../search';
 
 export default function ClientHome() {
   const { t } = useApp();
@@ -54,22 +55,25 @@ export function WaysToLease({ w }) {
 function StorageTab() {
   const { push, session } = useApp();
   const [show, setShow] = useState('ALL');
-  const [area, setArea] = useState('');
-  const [search, setSearch] = useState('');
-  const q = useLoad(() => get('/api/warehouses/catalog', { area: search || undefined }), [search]);
-  const all = Array.isArray(q.data) ? q.data : [];
+  const [text, setText] = useState('');
+  const [most, setMost] = useState(20);        // cards drawn at once: keeps typing quick on small phones
+  const q = useLoad(() => get('/api/warehouses/catalog'));
+  const places = useLoad(() => get('/api/warehouses/places')).data;
+  // The whole list is on the phone already, so it is searched here with every letter.
+  const found = useMemo(() => search(Array.isArray(q.data) ? q.data : [], text, places), [q.data, text, places]);
+  const all = found.items;
   const favs = all.filter((w) => w.saved);
-  const list = show === 'FAV' ? favs : [...favs, ...all.filter((w) => !w.saved)];     // favourites come first
+  // favourites come first, but while searching the best match does
+  const list = show === 'FAV' ? favs : text.trim() ? all : [...favs, ...all.filter((w) => !w.saved)];
   return (
     <Screen onRefresh={q.reload} refreshing={q.loading}>
       <KycCard status={session.user.kyc_status || 'PENDING_SUBMISSION'} why="You can look at all warehouses. To book one, KTM-WDC must approve your KYC first." />
-      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
-        <Field style={{ flex: 1 }} placeholder="Area e.g. Balaju, Teku" value={area} onChangeText={setArea} returnKeyType="search" onSubmitEditing={() => setSearch(area.trim())} />
-        <Button small title="Search" onPress={() => setSearch(area.trim())} style={{ marginTop: 0, height: 52 }} />
-      </View>
+      <Field placeholder="Search place, name or type, e.g. Kalanki, cold" value={text} onChangeText={(x) => { setText(x); setMost(20); }} returnKeyType="search" autoCorrect={false} autoCapitalize="none"
+        clearButtonMode="while-editing" accessibilityLabel="Search warehouses" />
+      {found.place ? <Muted style={{ marginBottom: 10 }}>{found.far ? `No warehouse in ${found.place} yet. These are the nearest ones.` : `Showing ${found.place} and places near it.`}</Muted> : null}
       <Choice value={show} onChange={setShow} options={[{ value: 'ALL', label: 'All warehouses' }, { value: 'FAV', label: favs.length ? `Favourites (${favs.length})` : 'Favourites' }]} />
-      <LoadState q={q} empty={!list.length} emptyText={show === 'FAV' ? 'No favourites yet. Press the star on a warehouse to keep it here.' : 'No storage space found. Try another area.'} />
-      {list.map((w) => (
+      <LoadState q={q} empty={!list.length} emptyText={show === 'FAV' ? 'No favourites yet. Press the star on a warehouse to keep it here.' : 'No warehouse found. Try another place or a shorter word.'} />
+      {list.slice(0, most).map((w) => (
         <Card key={w.id} onPress={() => push('WarehouseDetail', { title: w.title, warehouse: w, onChanged: q.reload })}>
           <Thumb url={w.cover_photo_url || (w.photos && w.photos[0] && (w.photos[0].url || w.photos[0]))} style={{ marginBottom: 10 }} />
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -79,10 +83,12 @@ function StorageTab() {
             <ArrowCircle size={32} />
           </View>
           <Muted>{[w.neighborhood_landmark, w.municipality, w.district].filter(Boolean).join(', ')}</Muted>
+          {w.near_km !== undefined ? <Row label={`From ${found.place}`} value={`${w.near_km} km`} /> : null}
           {w.my_lease ? <Row label="Your lease ends" value={w.my_lease.lease_end_date ? shortDate(w.my_lease.lease_end_date) : 'Date pending'} strong /> : null}
           <WaysToLease w={w} />
         </Card>
       ))}
+      {list.length > most ? <Button kind="light" title="Show more" onPress={() => setMost(most + 20)} /> : null}
     </Screen>
   );
 }
