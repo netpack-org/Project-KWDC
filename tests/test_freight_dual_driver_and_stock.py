@@ -128,9 +128,9 @@ def test_freight_dual_driver_and_stock_flow():
         # Logistics driver blocked from self-accepting
         assert client.post(f"/api/fleet/driver/jobs/{o_match_id}/accept", headers=corp_drv_h).status_code == 403
 
-        # Independent driver can raise fare (counter-offer) OR decline OR accept -> test counter-offer + decline
+        # No bargaining: a driver accepts the fare or skips the job
         bid_res = client.post(f"/api/fleet/driver/jobs/{o_match_id}/counter-offer", headers=ind_drv_h, json={"offered_fare_npr": 2700.0})
-        assert bid_res.status_code == 200
+        assert bid_res.status_code == 400
         dec_res = client.post(f"/api/fleet/driver/jobs/{o_match_id}/decline", headers=ind_drv_h)
         assert dec_res.status_code == 200
         ind_after_dec = client.get("/api/fleet/driver/available-jobs", headers=ind_drv_h).json()["jobs"]

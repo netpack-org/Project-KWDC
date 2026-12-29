@@ -1021,6 +1021,8 @@
                       </div>
                     </div>
                     <div>
+                      <label for="directWeightKg" class="block text-[11px] font-bold text-navy mb-1">Weight of goods (kg)</label>
+                      <input type="text" inputmode="decimal" id="directWeightKg" placeholder="e.g. 800" class="w-full px-3 py-2 mb-2 rounded-lg border border-slate-300 text-xs bg-white">
                       <label class="block text-[11px] font-bold text-navy mb-1" data-i18n="label_vehicle_req">Transport Vehicle Category *</label>
                       <select id="directVehCat" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white font-medium">
                         <option value="MINI_TRUCK">Mini truck (Tata Ace / Bolero, about 1.5 t)</option>
@@ -1031,7 +1033,7 @@
                         <option value="TEN_WHEELER">10-wheeler+ (16-20 t)</option>
                         <option value="CONTAINER_TRAILER">Trailer / container (20/40 ft)</option>
                       </select>
-                      <p class="text-[10px] text-slate-500 mt-1">You will also see bigger vehicles that fit, if they are cheaper.</p>
+                      
                     </div>
                   </div>
 
@@ -1063,21 +1065,19 @@
                 </div>
               </div>
 
-              <!-- Owner-priced vehicles: how it works -->
+              <!-- Request: how it works -->
               <div class="p-5 rounded-2xl bg-navy text-white flex flex-col justify-between shadow-xl">
                 <div>
                   <div class="flex items-center justify-between border-b border-white/10 pb-3">
-                    <span class="text-xs font-mono font-bold text-orange-300 uppercase tracking-widest">Owners set the price</span>
+                    <span class="text-xs font-mono font-bold text-orange-300 uppercase tracking-widest">You ask, they accept</span>
                     <span class="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded font-mono">No freight VAT</span>
                   </div>
                   <ol class="mt-4 space-y-2 text-xs text-slate-200 list-decimal list-inside">
                     <li>Fill in the trip and press the button.</li>
-                    <li>You see every free vehicle that fits, each with its owner's own price.</li>
-                    <li>Pick one. The owner has 10 minutes to accept; if not, the next vehicle at the same price or cheaper is asked.</li>
+                    <li>You see the estimated fare and send your request.</li>
+                    <li>Owners and drivers with a matching vehicle see it. The first to accept gets the job.</li>
                   </ol>
                   <div class="mt-4 space-y-2">
-                    <label class="block text-[11px] font-bold text-slate-200">Weight of goods (kg, approx.)</label>
-                    <input type="number" id="directWeightKg" min="0" step="1" placeholder="e.g. 800" class="w-full px-3 py-2 rounded-lg border border-white/20 bg-white/10 text-white font-mono text-xs placeholder:text-slate-400">
                     <p class="text-[11px] font-bold text-slate-200 pt-1">Extras (optional)</p>
                     <label class="flex items-center gap-2 text-xs cursor-pointer"><input type="checkbox" id="directXLoading" class="rounded"> Loading help</label>
                     <label class="flex items-center gap-2 text-xs cursor-pointer"><input type="checkbox" id="directXNight" class="rounded"> Night trip</label>
@@ -1087,7 +1087,7 @@
 
                 <div class="pt-6">
                   <button type="submit" id="btnSubmitDirectHaul" class="w-full py-2.5 rounded-xl bg-amber hover:bg-amber-400 text-navy font-bold text-xs shadow transition flex items-center justify-center gap-2">
-                    <i data-lucide="search" class="w-4 h-4"></i> <span>See vehicles and prices</span>
+                    <i data-lucide="search" class="w-4 h-4"></i> <span>See estimated fare</span>
                   </button>
                 </div>
               </div>
@@ -1402,6 +1402,11 @@
         </div>
       </div>
 
+      <div>
+        <label for="whDispWeight" class="block font-bold text-navy mb-1">Weight of all goods (kg)</label>
+        <input type="text" inputmode="decimal" id="whDispWeight" placeholder="e.g. 800" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
+      </div>
+
       <div class="space-y-2">
         <div class="flex items-center justify-between">
           <label class="font-bold text-navy">Vehicles Needed *</label>
@@ -1421,7 +1426,7 @@
       <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">
         <button type="button" onclick="document.getElementById('warehouseDispatchModal').close()" class="px-3.5 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold" data-i18n="btn_cancel">Cancel</button>
         <button type="submit" id="btnSubmitWhDisp" class="px-4 py-2 rounded-xl bg-navy hover:bg-slate-800 text-white font-bold shadow flex items-center gap-1.5">
-          <i data-lucide="search" class="w-4 h-4 text-emerald-400"></i> See vehicles and prices
+          <i data-lucide="search" class="w-4 h-4 text-emerald-400"></i> See estimated fare
         </button>
       </div>
     </form>
@@ -1845,9 +1850,13 @@
           <div>
             <label class="block font-bold text-navy mb-1">Vehicle Class</label>
             <select id="stkDispVehCat" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
-              <option value="mini_truck">Mini Truck</option>
-              <option value="medium_pickup">Medium Pickup</option>
-              <option value="six_wheeler">6-Wheeler Heavy</option>
+              <option value="two_wheeler">Bike</option>
+              <option value="three_wheeler">Tempo</option>
+              <option value="mini_truck" selected>Mini truck</option>
+              <option value="medium_pickup">Pickup</option>
+              <option value="six_wheeler">6-wheeler</option>
+              <option value="ten_wheeler">10-wheeler</option>
+              <option value="container_trailer">Container</option>
             </select>
           </div>
           <div>
@@ -3288,8 +3297,20 @@
       if (col) col.classList.toggle('hidden', val !== 'OTHER');
     }
 
-    // Prices now come from each vehicle owner's rate card (see KStock.pickVehicle); nothing to pre-calculate.
+    // The fare is worked out on the server (see KStock.requestVehicle); nothing to pre-calculate.
     function calcDirectTariff() {}
+
+    // The vehicle that fits the weight is chosen by itself (kwdc_load_picker.js)
+    let directLoad = { kg: () => undefined, refresh() {} };
+    document.addEventListener('DOMContentLoaded', () => {
+      const el = id => document.getElementById(id);
+      directLoad = LoadPicker.attach({ select: el('directVehCat'), weight: el('directWeightKg'), goods: () => (el('directCargoType').value === 'OTHER' ? el('directCargoOther').value : '') });
+      ['directCargoOther', 'directCargoType'].forEach(id => el(id).addEventListener('input', () => directLoad.refresh()));
+      mvLoad = LoadPicker.attach({ select: el('mvKtmTruck'), goods: () => el('mvKtmCargo').value });
+      el('mvKtmCargo').addEventListener('input', () => mvLoad.refresh());
+      LoadPicker.attach({ select: el('stkDispVehCat') });
+    });
+    let mvLoad = directLoad;
 
     function handleDirectHaulSubmit(e) {
       e.preventDefault();
@@ -3301,7 +3322,7 @@
         cargo_description: rawCargo,
         cargo_description_other: (rawCargo === 'OTHER') ? cargoOther : undefined,
         required_vehicle_category: document.getElementById('directVehCat').value,
-        cargo_weight_kg: parseFloat(document.getElementById('directWeightKg')?.value) || undefined,
+        cargo_weight_kg: directLoad.kg(),
         pickup_address: document.getElementById('directPickupAddr').value.trim(),
         pickup_contact_name: document.getElementById('directPickupName').value.trim(),
         pickup_contact_phone: document.getElementById('directPickupPhone').value.trim(),
@@ -3318,19 +3339,30 @@
         full_day: !!document.getElementById('directXFullDay')?.checked
       };
       if (!window.KStock) { showToast('Page is still loading. Please try again.', true); return; }
-      KStock.pickVehicle({ order, extras, title: 'Pick a vehicle', onDone: () => { e.target.reset(); loadClientOrders(); } });
+      if (!order.cargo_weight_kg) { showToast('Type the weight of the goods, so the right vehicles see your request.', true); return; }
+      KStock.requestVehicle({ order, extras, onDone: () => { e.target.reset(); loadClientOrders(); } });
     }
 
-    function repickFreightVehicle(orderId) {
-      if (!window.KStock) return;
-      KStock.pickVehicle({ orderId, title: 'Pick another vehicle', onDone: () => loadClientOrders() });
+    async function freightRequestAction(orderId, action) {
+      if (action === 'cancel-request' && !confirm('Cancel this request?')) return;
+      try {
+        const res = await fetch(`/api/freight/orders/${orderId}/${action}`, { method: 'POST', headers: getAuthHeaders() });
+        const data = await res.json();
+        showToast(res.ok ? data.message : (data.detail || 'Could not save.'), !res.ok);
+      } catch (err) { showToast('No connection. Please try again.', true); }
+      loadClientOrders();
     }
 
     function openWarehouseDispatchModal() {
       const select = document.getElementById('whDispWarehouseSelect');
       if (select) select.innerHTML = contractedWarehouseOptions('Choose Contracted Warehouse...');
       const vehBox = document.getElementById('whDispVehRows');
-      if (vehBox) { vehBox.innerHTML = ''; addWhDispVehicleRow(); }
+      if (vehBox) { vehBox.innerHTML = ''; addWhDispVehicleRow();
+        // The first vehicle follows the weight; vehicles added by hand are the client's own choice.
+        whLoad = LoadPicker.attach({ select: vehBox.querySelector('select'), weight: document.getElementById('whDispWeight'),
+          goods: () => (document.getElementById('whDispCargoType').value === 'OTHER' ? document.getElementById('whDispCargoOther').value : '') });
+        document.getElementById('whDispCargoOther').oninput = () => whLoad.refresh();
+      }
       document.getElementById('warehouseDispatchModal').showModal();
       lucide.createIcons();
     }
@@ -3383,6 +3415,7 @@
       if (window.lucide) lucide.createIcons();
     }
 
+    let whLoad = { kg: () => undefined, refresh() {} };
     function getWhDispVehicles() {
       const out = [];
       document.querySelectorAll('#whDispVehRows .whDispVehRow').forEach(row => {
@@ -3399,7 +3432,7 @@
       const el = document.getElementById('whDispVehSummary');
       if (el) el.textContent = `${n} vehicle${n === 1 ? '' : 's'} in total. Next you pick ${n === 1 ? 'the vehicle' : 'each vehicle'} from the owners' own prices; each becomes its own freight order.`;
       const btn = document.getElementById('btnSubmitWhDisp');
-      if (btn && !btn.disabled) btn.innerHTML = `<i data-lucide="search" class="w-4 h-4 text-emerald-400"></i> See vehicles and prices`;
+      if (btn && !btn.disabled) btn.innerHTML = `<i data-lucide="search" class="w-4 h-4 text-emerald-400"></i> See estimated fare`;
       if (window.lucide) lucide.createIcons();
     }
 
@@ -3454,22 +3487,22 @@
       btn.disabled = false;
       updateWhDispVehSummary();
       if (!window.KStock) { showToast('Page is still loading. Please try again.', true); return; }
+      if (!whLoad.kg()) { showToast('Type the weight of the goods, so the right vehicles see your request.', true); return; }
       document.getElementById('warehouseDispatchModal').close();
-      const picked = [];
+      const totalKg = whLoad.kg();       // several vehicles: the load is shared between them
       let i = 0;
       const next = () => {
         if (i >= vehicles.length) {
           KStock.close();
-          showToast(picked.length === 1 ? 'Booking sent. The owner has 10 minutes to accept.' : `${picked.length} bookings sent. Each owner has 10 minutes to accept.`);
+          showToast(i === 1 ? 'Request sent. We tell you when a vehicle accepts.' : `${i} requests sent. We tell you when vehicles accept.`);
           e.target.reset();
           return;
         }
         const v = vehicles[i];
-        KStock.pickVehicle({
-          order: Object.assign({}, basePayload, { required_vehicle_category: v.cat }),
-          title: vehicles.length > 1 ? `Pick vehicle ${i + 1} of ${vehicles.length}` : 'Pick a vehicle',
-          skip: picked,
-          onPicked: (r, opt) => { if (opt) picked.push(opt.vehicle_id); i++; loadClientOrders(); next(); }
+        KStock.requestVehicle({
+          order: Object.assign({}, basePayload, { required_vehicle_category: v.cat, cargo_weight_kg: totalKg ? Math.round(totalKg / vehicles.length) : undefined }),
+          title: vehicles.length > 1 ? `Estimated fare: vehicle ${i + 1} of ${vehicles.length}` : 'Estimated fare',
+          onSent: () => { i++; loadClientOrders(); next(); }
         });
       };
       next();
@@ -3516,15 +3549,18 @@
                   ${String(o.status).toUpperCase() === 'REQUESTED' && o.offer_state === 'NONE_ACCEPTED' ? `
                     <div class="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] font-semibold text-orange-800 bg-orange-50 border border-orange-200 rounded-lg px-2 py-1">
                       The vehicles you chose could not take this trip.
-                      <button onclick="repickFreightVehicle(${o.id})" class="px-2.5 py-1 rounded-lg bg-orange-400 hover:bg-orange-500 text-slate-900 font-bold">Pick another vehicle</button>
+                      <button onclick="freightRequestAction(${o.id}, 'open')" class="px-2.5 py-1 rounded-lg bg-orange-400 hover:bg-orange-500 text-slate-900 font-bold">Show it to all matching vehicles</button>
                     </div>` : ''}
+                  ${String(o.status).toUpperCase() === 'REQUESTED' && o.pricing_mode === 'OPEN_FARE' ? `
+                    <p class="mt-1.5 text-[11px] font-semibold text-sky-800 bg-sky-50 border border-sky-200 rounded-lg px-2 py-1">Waiting for an owner or driver to accept. The first to accept gets the job.</p>` : ''}
                 </div>
                 <div class="text-right shrink-0">
-                  <span class="text-[10px] text-slate-400 uppercase font-mono">Agreed / Offered Fare</span>
+                  <span class="text-[10px] text-slate-400 uppercase font-mono">${o.status === 'REQUESTED' ? 'Estimated fare' : 'Fare'}</span>
                   <p class="text-sm font-black text-navy font-mono">Rs. ${Number(o.agreed_fare_npr || o.total_fare_npr).toLocaleString('en-IN')}</p>
-                  <span class="text-[10px] text-emerald-600 font-medium block">Matched Net Trip Fare • Zero VAT</span>
+                  <span class="text-[10px] text-emerald-600 font-medium block">No VAT</span>
                   ${servicePayBadge('FREIGHT', o)}
                   <div class="mt-2 flex flex-wrap justify-end gap-1.5">
+                    ${o.status === 'REQUESTED' ? `<button onclick="freightRequestAction(${o.id}, 'cancel-request')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-bold">Cancel request</button>` : ''}
                     ${(o.status === 'IN_TRANSIT' || o.status === 'ASSIGNED' || o.status === 'PICKUP_IN_PROGRESS') ? `
                       <button onclick="openLiveTrackingModal(${o.id})" class="px-2.5 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-[11px] font-bold flex items-center gap-1 shadow-xs">
                         <i data-lucide="radio" class="w-3 h-3"></i> Track GPS
@@ -3539,39 +3575,6 @@
                 </div>
               </div>
 
-              ${(o.pricing_mode !== 'RATE_CARD' && o.counter_offers && o.counter_offers.length > 0 && (o.status === 'REQUESTED' || o.status === 'requested')) ? `
-                <div class="mt-2 p-3.5 bg-amber-50/80 border border-amber-200 rounded-xl space-y-2">
-                  <div class="flex items-center justify-between text-xs font-bold text-navy">
-                    <span class="flex items-center gap-1.5"><i data-lucide="handshake" class="w-3.5 h-3.5 text-amber-600"></i> Incoming Driver Counter-Offers (${o.counter_offers.length})</span>
-                    <span class="text-[10px] text-amber-700 font-mono font-semibold">InDrive Live Negotiation</span>
-                  </div>
-                  <div class="space-y-2">
-                    ${o.counter_offers.map(off => `
-                      <div class="p-2.5 bg-white rounded-lg border border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 shadow-xs">
-                        <div>
-                          <div class="flex items-center gap-2">
-                            <strong class="text-xs text-navy">${escapeHtml(off.fleet_partner_name)}</strong>
-                            <span class="text-[10px] text-slate-500 font-mono">(${escapeHtml(off.vehicle_plate)} • ${escapeHtml(off.driver_name)})</span>
-                          </div>
-                          ${off.counter_note ? `<p class="text-[11px] text-slate-600 italic mt-0.5 font-sans">"${escapeHtml(off.counter_note)}"</p>` : ''}
-                        </div>
-                        <div class="flex items-center gap-3 shrink-0 w-full sm:w-auto justify-between sm:justify-end">
-                          <span class="font-mono font-black text-sm text-navy">Rs. ${Number(off.offered_fare_npr).toLocaleString('en-IN')}</span>
-                          ${off.status === 'PENDING' ? `
-                            <button onclick="acceptClientCounterOffer(${off.id}, '${escapeHtml(o.order_number)}', ${off.offered_fare_npr})" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs flex items-center gap-1 transition">
-                              <i data-lucide="check" class="w-3.5 h-3.5"></i> Accept Deal
-                            </button>
-                          ` : `
-                            <span class="text-[10px] font-bold uppercase font-mono px-2 py-0.5 rounded ${off.status === 'ACCEPTED' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}">
-                              ${escapeHtml(off.status)}
-                            </span>
-                          `}
-                        </div>
-                      </div>
-                    `).join('')}
-                  </div>
-                </div>
-              ` : ''}
             </div>
           `).join('');
         }
@@ -3600,25 +3603,6 @@
         lucide.createIcons();
       } catch (err) {
         console.error("Failed to load client freight orders:", err);
-      }
-    }
-
-    async function acceptClientCounterOffer(offerId, orderNumber, fare) {
-      if (!confirm(`Accept carrier offer of Rs. ${Number(fare).toLocaleString('en-IN')} for order #${orderNumber}? This will lock the freight haul.`)) return;
-      try {
-        const res = await fetch(`/api/fleet/counter-offers/${offerId}/accept`, {
-          method: 'POST',
-          headers: getAuthHeaders()
-        });
-        const data = await res.json();
-        if (res.ok) {
-          showToast(data.message || "Counter-offer accepted! Trip locked.");
-          loadClientOrders();
-        } else {
-          showToast(data.detail || "Failed to accept counter-offer.", true);
-        }
-      } catch (err) {
-        showToast("Network error accepting counter-offer: " + err.message, true);
       }
     }
 
@@ -5255,6 +5239,7 @@
             linked_stock_entries: checkedLinks.length ? checkedLinks : undefined,
             declared_value_npr: numOrUndef('mvKtmValue'),
             required_vehicle_category: document.getElementById('mvKtmTruck').value,
+            cargo_weight_kg: mvLoad.kg(),
             estimated_distance_km: numOrUndef('mvKtmDistance'),
             client_offered_fare_npr: numOrUndef('mvKtmFare')
           })
@@ -6104,7 +6089,9 @@
     });
   </script>
   <script src="/static/js/kwdc_handling.js?v=20261227a"></script>
-  <script src="/static/js/kwdc_stock_flow.js?v=20261228a"></script>
+  <script src="/static/js/load_vehicle.js?v=20261229a"></script>
+  <script src="/static/js/kwdc_load_picker.js?v=20261229a"></script>
+  <script src="/static/js/kwdc_stock_flow.js?v=20261229c"></script>
   <script src="/static/js/kwdc_portal_ui.js?v=20261228a"></script>
   <script src="/static/js/kwdc_notify.js?v=20261206a"></script>
   <script src="/static/js/warehouse_search.js?v=20261229a"></script>

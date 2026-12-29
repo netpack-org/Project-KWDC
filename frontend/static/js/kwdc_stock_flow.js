@@ -221,8 +221,10 @@
         const t = picked().reduce((a, x) => a + x.value_npr, 0);
         body.querySelector('[data-total]').textContent = t ? `Total value ${money(t)}` : '';
         if (hand) hand.refresh();
+        if (load) load.refresh();
       };
       const handEl = body.querySelector('[data-handling]');
+      let load = null;        // weight and truck size, only for a KTM-WDC truck
       let hand = null;
       const drawHandling = () => { hand = KHandling.choice(handEl, +bkSel.selectedOptions[0].dataset.wh, 'in', picked); };
       const drawLines = () => {
@@ -241,7 +243,8 @@
       const drawTruck = () => {
         const m = body.querySelector('input[name=ksMode]:checked').value;
         handEl.classList.toggle('hidden', m === 'ASSIST');   // the in-charge arranges it and settles who unloads
-        goBtn.textContent = m === 'OWN' ? 'Make gate pass + stickers' : m === 'KTM' ? 'Next: pick a truck' : 'Send to the in-charge';
+        goBtn.textContent = m === 'OWN' ? 'Make gate pass + stickers' : m === 'KTM' ? 'Next: estimated fare' : 'Send to the in-charge';
+        load = null;
         truckEl.innerHTML = m === 'OWN' ? `
           <div class="grid grid-cols-2 gap-2"><input data-t="vehicle_plate" class="${inputCls}" placeholder="Truck number *"><input data-t="driver_name" class="${inputCls}" placeholder="Driver name *"></div>
           <div class="grid grid-cols-2 gap-2"><input data-t="driver_phone" class="${inputCls}" placeholder="Driver phone"><input data-t="arriving" class="${inputCls}" placeholder="Arriving, e.g. Today 2-4 pm"></div>`
@@ -250,12 +253,13 @@
           <div class="grid grid-cols-3 gap-2"><input data-t="pickup_phone" class="${inputCls}" placeholder="Phone at pickup">
             <select data-t="truck" class="${inputCls}">${TRUCKS.map(([v, l]) => `<option value="${v}" ${v === 'MINI_TRUCK' ? 'selected' : ''}>${l}</option>`).join('')}</select>
             <input data-t="distance" type="number" class="${inputCls}" placeholder="Distance km"></div>
-          <p class="text-xs text-slate-500">Next you pick a truck; each owner sets their own price.</p>`
+          <p class="text-xs text-slate-500">Next you see the estimated fare. Then owners and drivers with a matching vehicle can accept your job.</p>`
           : `
           <p class="text-xs text-slate-500">No time? The in-charge arranges it with your supplier and makes the gate pass. Stickers are ready now.</p>
           <div class="grid grid-cols-2 gap-2"><input data-t="supplier_name" class="${inputCls}" placeholder="Supplier name"><input data-t="supplier_phone" class="${inputCls}" placeholder="Supplier phone"></div>
           <div class="grid grid-cols-2 gap-2"><input data-t="supplier_address" class="${inputCls}" placeholder="Supplier address"><input data-t="expected_date" type="date" class="${inputCls}"></div>
           <textarea data-t="notes" class="${inputCls}" placeholder="Note for the in-charge"></textarea>`;
+        if (m === 'KTM') load = LoadPicker.attach({ select: truckEl.querySelector('[data-t=truck]'), guess: () => LoadVehicle.estimateItems(picked().map((x) => ({ name: x.item_name, quantity: x.quantity, unit_type: x.unit_type }))) });
       };
       const coverEl = body.querySelector('[data-cover]');
       const loadCover = async () => {
@@ -300,12 +304,12 @@
         if (onDone) onDone();
         if (r.next && r.next.pick_vehicle) {
           const user = JSON.parse(localStorage.getItem('kwdc_user') || '{}');
-          pickTruck({
+          requestTruck({
             movement_type: 'DIRECT_HAUL', warehouse_id: +opt.dataset.wh, cargo_description: r.next.cargo_description, required_vehicle_category: tv.truck || 'MINI_TRUCK',
             pickup_address: tv.pickup_address, pickup_contact_name: user.full_name || 'Client', pickup_contact_phone: tv.pickup_phone || user.phone_number || '-',
             destination_address: r.next.destination_address, dest_lat: r.next.dest_lat || undefined, dest_lng: r.next.dest_lng || undefined,
             consignee_name: 'Warehouse in-charge', consignee_phone: user.phone_number || '-', estimated_distance_km: num(tv.distance) || undefined,
-            cargo_weight_kg: r.next.cargo_weight_kg,
+            cargo_weight_kg: (load && load.kg()) || r.next.cargo_weight_kg,
           }, r.next.gate_pass_id, r.message, onDone);
           return;
         }
@@ -338,74 +342,60 @@
     window.open(i >= 0 ? r.url.slice(i) : r.url, '_blank');
   }
 
-  /* KTM-WDC truck: owners' own prices; the truck is put on the gate pass. */
-  function pickTruck(order, gatePassId, intro, onDone) {
-    return pickVehicle({ order, gatePassId, intro, title: 'Pick a truck', onDone,
-      emptyText: 'No free vehicle of this size right now. Your gate pass is kept: try again from Freight later.' });
+  /* KTM-WDC truck: the vehicle that accepts is put on the gate pass. */
+  function requestTruck(order, gatePassId, intro, onDone) {
+    return requestVehicle({ order, gatePassId, intro, onDone });
   }
 
   /**
-   * The client sees vehicles that fit, each priced by its own owner, and picks one (same as the apps).
-   * New booking: { order, extras:{loading_help,night,full_day}, gatePassId? }. Picking again: { orderId }.
-   * skip: vehicle ids already picked in this round (several vehicles for one job).
-   * onPicked(result, option) runs after a booking is sent; onDone() when the picker closes after success.
+   * The client says what they need and sees the estimated fare (same as the apps). Every matching owner and driver
+   * sees the request; the first to accept gets the job. No picking, no bargaining.
+   * { order, extras:{loading_help,night,full_day}, gatePassId?, title?, intro? }
+   * onSent(result) runs after a request is sent and keeps the window open; onDone(result) runs after it closes.
    */
-  const SORTS = [['cheapest', 'Cheapest'], ['rating', 'Best rated'], ['nearest', 'Nearest']];
-  const FUEL = { EV: 'Electric', PETROL: 'Petrol', DIESEL: 'Diesel', CNG: 'CNG' };
-  async function pickVehicle(cfg) {
-    const ex = cfg.extras || {};
-    const skip = new Set(cfg.skip || []);
-    let sort = 'cheapest';
-    const body = open(cfg.title || 'Pick a vehicle', '<p class="text-slate-500">Finding vehicles and prices...</p>', true);
+  async function requestVehicle(cfg) {
+    const o = cfg.order;
+    const ex = { loading_help: !!(cfg.extras || {}).loading_help, night: !!(cfg.extras || {}).night, full_day: !!(cfg.extras || {}).full_day };
+    const body = open(cfg.title || 'Estimated fare', '');
     const load = async () => {
-      body.innerHTML = '<p class="text-slate-500">Finding vehicles and prices...</p>';
+      body.innerHTML = '<p class="text-slate-500">Working out the fare...</p>';
       let q;
       try {
-        if (cfg.orderId) q = await api('GET', `/api/freight/orders/${cfg.orderId}/options?sort=${sort}`);
-        else {
-          const o = cfg.order;
-          q = await api('POST', '/api/freight/quote', {
-            required_vehicle_category: o.required_vehicle_category, cargo_weight_kg: o.cargo_weight_kg, distance_km: o.estimated_distance_km,
-            pickup_address: o.pickup_address, destination_address: o.destination_address, pickup_lat: o.pickup_lat, pickup_lng: o.pickup_lng,
-            dest_lat: o.dest_lat, dest_lng: o.dest_lng, loading_help: !!ex.loading_help, night: !!ex.night, full_day: !!ex.full_day, sort,
-          });
-        }
+        q = await api('POST', '/api/freight/estimate', {
+          required_vehicle_category: o.required_vehicle_category, cargo_weight_kg: o.cargo_weight_kg, distance_km: o.estimated_distance_km,
+          pickup_address: o.pickup_address, destination_address: o.destination_address, pickup_lat: o.pickup_lat, pickup_lng: o.pickup_lng,
+          dest_lat: o.dest_lat, dest_lng: o.dest_lng, ...ex,
+        });
       } catch (e) {
         body.innerHTML = `<p class="text-red-600">${esc(e.message)}</p>${cfg.gatePassId ? '<p class="text-slate-500 mt-2">Your gate pass is kept.</p>' : ''}`;
         return;
       }
-      const opts = (q.options || []).filter((o) => !skip.has(o.vehicle_id));
+      const more = [ex.loading_help && 'Loading help', ex.night && 'Night trip', ex.full_day && 'Full-day hire'].filter(Boolean).join(', ');
+      const row = (k, v) => `<div class="flex justify-between gap-4 py-1.5 border-b border-slate-100"><span class="text-slate-500">${k}</span><b class="text-right text-slate-900">${esc(v)}</b></div>`;
       body.innerHTML = `
         ${cfg.intro ? `<p class="text-slate-700 font-bold mb-2">${esc(cfg.intro)}</p>` : ''}
-        <p class="text-slate-500 mb-3">${q.distance_km ? `Trip about <b>${esc(q.distance_km)} km</b>. ` : ''}Prices are set by each vehicle owner. Waiting time is extra by the hour. Freight has no VAT.</p>
-        <div class="flex flex-wrap gap-2 mb-3">${SORTS.map(([v, l]) => `<button type="button" data-sort="${v}" class="px-3 py-1.5 rounded-full text-xs font-bold border ${v === sort ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300'}">${l}</button>`).join('')}</div>
-        ${opts.length ? '' : `<div class="p-3 rounded-xl bg-orange-50 text-orange-900">${esc(cfg.emptyText || 'No free vehicle of this size right now. Try a bigger size or again a little later.')}</div>`}
-        <div class="grid gap-2">${opts.map((o, i) => `
-          <div class="p-3 rounded-xl border ${i === 0 ? 'border-orange-400 border-2' : 'border-slate-200'}">
-            <div class="flex items-start justify-between gap-3">
-              <div class="min-w-0">
-                <div class="font-black text-slate-900">${esc(o.model_name || o.label)} ${o.exact_size ? '' : '<span class="ml-1 px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 text-[10px] font-bold align-middle">BIGGER VEHICLE</span>'}</div>
-                <div class="text-xs text-slate-500">${esc(o.label)} · ${esc(FUEL[o.fuel_type] || o.fuel_type)}${o.capacity_kg ? ` · up to ${Math.round(o.capacity_kg).toLocaleString('en-IN')} kg` : ''}${o.plate_hint ? ` · ...${esc(o.plate_hint)}` : ''}</div>
-                <div class="text-xs text-slate-700 mt-1">${o.is_independent ? 'Driver-owner' : 'Company'}: <b>${esc(o.owner_name)}</b> · ${o.rating ? `★ ${o.rating} (${o.ratings_count})` : 'New'}${o.distance_to_pickup_km != null ? ` · ${o.distance_to_pickup_km} km from pickup` : ''}</div>
-                ${o.rate ? `<div class="text-[11px] text-slate-500 mt-1">${money(o.rate.min_fare_npr)} for the first ${esc(o.rate.min_km)} km, then ${money(o.rate.per_km_npr)}/km · waiting ${money(o.rate.waiting_per_hour_npr)}/hour</div>` : ''}
-              </div>
-              <button type="button" data-v="${o.vehicle_id}" class="${btnCls} ${i === 0 ? 'bg-orange-400 text-slate-900' : 'bg-slate-100 text-slate-800'} shrink-0">Book ${money(o.price_npr)}</button>
-            </div>
-          </div>`).join('')}</div>
-        ${opts.length ? '<div class="mt-3 p-3 rounded-xl bg-sky-50 text-sky-900 text-xs">The owner has 10 minutes to accept. If they do not, we ask the next vehicle at the same price or cheaper.</div>' : ''}`;
-      body.querySelectorAll('[data-sort]').forEach((b) => b.addEventListener('click', () => { sort = b.dataset.sort; load(); }));
-      body.querySelectorAll('[data-v]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
-        const vid = +b.dataset.v;
+        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-center">
+          <div class="text-xs font-bold text-slate-500">Estimated fare</div>
+          <div class="text-3xl font-black text-slate-900">${money(q.estimated_fare_npr)}</div>
+          <div class="text-xs text-slate-500 mt-1">No VAT on freight. Waiting time is extra.</div>
+        </div>
+        <div class="mt-3 text-sm">
+          ${row('Vehicle', q.vehicle_label)}${row('Weight', `${Number(q.cargo_weight_kg).toLocaleString('en-IN')} kg`)}${row('Distance', `${q.distance_km} km`)}
+          ${row('From', o.pickup_address)}${row('To', o.destination_address)}${more ? row('Extras', more) : ''}
+          ${row('Matching vehicles', `${q.free_now} free now, ${q.on_trip} on trip`)}
+        </div>
+        ${q.free_now ? '' : '<div class="mt-3 p-3 rounded-xl bg-orange-50 text-orange-900 text-xs">No matching vehicle is free this minute. Your request stays open until one is.</div>'}
+        <div class="mt-3 p-3 rounded-xl bg-sky-50 text-sky-900 text-xs">Owners and drivers with a matching vehicle see your request. The first to accept gets the job at this fare.</div>
+        <button type="button" data-send class="${btnCls} bg-orange-400 text-slate-900 w-full py-3 mt-3 text-base">Send request</button>`;
+      const btn = body.querySelector('[data-send]');
+      btn.addEventListener('click', () => busy(btn, async () => {
         let r;
         try {
-          r = cfg.orderId
-            ? await api('POST', `/api/freight/orders/${cfg.orderId}/choose-vehicle`, { vehicle_id: vid, sort })
-            : await api('POST', '/api/freight/book', { vehicle_id: vid, sort, loading_help: !!ex.loading_help, night: !!ex.night, full_day: !!ex.full_day, order: cfg.order, gate_pass_id: cfg.gatePassId || undefined });
+          r = await api('POST', '/api/freight/request', { order: o, ...ex, shown_fare_npr: q.estimated_fare_npr, gate_pass_id: cfg.gatePassId || undefined });
         } catch (e) { toast(e.message, true); load(); return; }
-        const opt = opts.find((x) => x.vehicle_id === vid);
-        if (cfg.onPicked) { cfg.onPicked(r, opt); return; }
+        if (cfg.onSent) { cfg.onSent(r); return; }
         close(); toast(r.message); if (cfg.onDone) cfg.onDone(r);
-      })));
+      }));
     };
     load();
   }
@@ -445,21 +435,26 @@
       const whSel = body.querySelector('[data-wh]');
       if (whSel) whSel.addEventListener('change', () => { wh = +whSel.value; draw(); });
       body.querySelectorAll('[data-all]').forEach((b) => b.addEventListener('click', () => {
-        const el = body.querySelector(`[data-q="${b.dataset.all}"]`); el.value = el.dataset.max; hand.refresh();
+        const el = body.querySelector(`[data-q="${b.dataset.all}"]`); el.value = el.dataset.max; hand.refresh(); if (load) load.refresh();
       }));
       const hand = KHandling.choice(body.querySelector('[data-handling]'), wh, 'out',
         () => [...body.querySelectorAll('[data-q]')].map((el) => ({ quantity: int(el.value), unit_type: items.find((i) => i.id === +el.dataset.q).unit_type })));
-      body.querySelectorAll('[data-q]').forEach((el) => el.addEventListener('input', hand.refresh));
+      body.querySelectorAll('[data-q]').forEach((el) => el.addEventListener('input', () => { hand.refresh(); if (load) load.refresh(); }));
+      let load = null;        // weight and truck size, only for a KTM-WDC truck
       const truckEl = body.querySelector('[data-truck]');
       const drawTruck = () => {
         const m = body.querySelector('input[name=ksOut]:checked').value;
-        body.querySelector('[data-go]').textContent = m === 'OWN' ? 'Make gate pass' : 'Next: pick a truck';
+        body.querySelector('[data-go]').textContent = m === 'OWN' ? 'Make gate pass' : 'Next: estimated fare';
+        load = null;
         truckEl.innerHTML = m === 'OWN' ? `
           <div class="grid grid-cols-3 gap-2"><input data-t="vehicle_plate" class="${inputCls}" placeholder="Truck number *"><input data-t="driver_name" class="${inputCls}" placeholder="Driver name *"><input data-t="driver_phone" class="${inputCls}" placeholder="Driver phone"></div>`
           : `
           <input data-t="destination_address" class="${inputCls}" placeholder="Deliver to (address) *">
           <div class="grid grid-cols-2 gap-2"><input data-t="consignee_name" class="${inputCls}" placeholder="Receiver name *"><input data-t="consignee_phone" class="${inputCls}" placeholder="Receiver phone *"></div>
           <div class="grid grid-cols-2 gap-2"><select data-t="truck" class="${inputCls}">${TRUCKS.map(([v, l]) => `<option value="${v}" ${v === 'MINI_TRUCK' ? 'selected' : ''}>${l}</option>`).join('')}</select><input data-t="distance" type="number" class="${inputCls}" placeholder="Distance km"></div>`;
+        if (m === 'KTM') load = LoadPicker.attach({ select: truckEl.querySelector('[data-t=truck]'), guess: () => LoadVehicle.estimateItems(
+          [...body.querySelectorAll('[data-q]')].map((el) => ({ it: items.find((i) => i.id === +el.dataset.q), quantity: int(el.value) })).filter((x) => x.quantity > 0)
+            .map((x) => ({ name: x.it.item_name, quantity: x.quantity, unit_type: x.it.unit_type }))) });
       };
       body.querySelectorAll('input[name=ksOut]').forEach((r) => r.addEventListener('change', drawTruck));
       drawTruck();
@@ -482,11 +477,11 @@
         if (onDone) onDone();
         if (r.next && r.next.pick_vehicle) {
           const user = JSON.parse(localStorage.getItem('kwdc_user') || '{}');
-          pickTruck({
+          requestTruck({
             movement_type: 'WAREHOUSE_DISPATCH', warehouse_id: wh, cargo_description: r.next.cargo_description, required_vehicle_category: tv.truck || 'MINI_TRUCK',
             pickup_address: r.next.pickup_address, pickup_lat: r.next.pickup_lat || undefined, pickup_lng: r.next.pickup_lng || undefined,
             pickup_contact_name: 'Warehouse in-charge', pickup_contact_phone: user.phone_number || '-', destination_address: tv.destination_address,
-            consignee_name: tv.consignee_name, consignee_phone: tv.consignee_phone, estimated_distance_km: num(tv.distance) || undefined, cargo_weight_kg: r.next.cargo_weight_kg,
+            consignee_name: tv.consignee_name, consignee_phone: tv.consignee_phone, estimated_distance_km: num(tv.distance) || undefined, cargo_weight_kg: (load && load.kg()) || r.next.cargo_weight_kg,
           }, r.next.gate_pass_id, r.message, onDone);
           return;
         }
@@ -746,5 +741,5 @@
     }));
   }
 
-  window.KStock = { openRegister, renderSteps, openStatement, onInsurance: (fn) => { goInsurance = fn; }, openSendIn, openSendOut, openJourney, openProblem, openPassGoods, renderAdminStock, journeyBar, insBadge, stageOf, close, pickVehicle };
+  window.KStock = { openRegister, renderSteps, openStatement, onInsurance: (fn) => { goInsurance = fn; }, openSendIn, openSendOut, openJourney, openProblem, openPassGoods, renderAdminStock, journeyBar, insBadge, stageOf, close, requestVehicle };
 })();

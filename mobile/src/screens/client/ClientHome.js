@@ -241,8 +241,7 @@ function FreightTab() {
             <Badge text={o.status} />
           </View>
           <Muted numberOfLines={1}>{o.pickup_address} → {o.destination_address}</Muted>
-          <Facts pairs={[['Fare', money(o.agreed_fare_npr || o.total_fare_npr || o.client_offered_fare_npr)], ['Payment', freightPayStatus(o)]]} />
-          {o.counter_offers_count ? <Banner kind="warn">{o.counter_offers_count} carrier offer(s) — tap to review</Banner> : null}
+          <Facts pairs={[[o.status === 'REQUESTED' ? 'Estimated fare' : 'Fare', money(o.agreed_fare_npr || o.total_fare_npr || o.client_offered_fare_npr)], ['Payment', o.status === 'REQUESTED' ? 'After a vehicle accepts' : freightPayStatus(o)]]} />
         </Card>
       ))}
     </Screen>

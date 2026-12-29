@@ -114,7 +114,7 @@ def test_commission_limit():
     r = client.post(f"/api/fleet/dispatch-orders/{open_o.id}/accept", headers=H)
     assert r.status_code == 403 and "5,001" in r.json()["detail"]
     r = client.post(f"/api/fleet/dispatch-orders/{open_o.id}/counter-offer", headers=H, json={"offered_fare_npr": 2500})
-    assert r.status_code == 403
+    assert r.status_code == 400      # no bargaining for anybody
     comp = client.post("/api/fleet/driver/login", json={"phone_number": "9811150009", "pin": "4826"}).json()["access_token"]
     jobs = client.get("/api/fleet/driver/available-jobs", headers={"Authorization": f"Bearer {comp}"}).json()
     assert jobs["not_bookable"] == "COMPANY_FEE_DUE" and "commission_limit" not in jobs    # no amounts for company drivers

@@ -6,7 +6,7 @@ import Profile, { ChangePassword, ChangePin, DeleteAccount, MyDetails } from './
 import Kyc from './common/Kyc';
 import Notifications from './common/Notifications';
 import RateCards from './common/RateCards';
-import PickVehicle from './client/PickVehicle';
+import FreightRequest from './client/FreightRequest';
 import ClientHome from './client/ClientHome';
 import { SpaceMap, Track } from './client/ClientToday';
 import StockStatement from './common/StockStatement';
@@ -41,7 +41,7 @@ export const SCREENS = {
   Kyc,
   Notifications,
   RateCards,
-  PickVehicle,
+  FreightRequest,
   WarehouseDetail,
   BookingReview,
   Track,

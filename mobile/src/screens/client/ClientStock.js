@@ -4,6 +4,8 @@ import { Text } from '../../ui/text';
 import { absoluteUrl, del, get, post } from '../../api/client';
 import { useApp } from '../../context';
 import { PhotoField } from '../../ui/photo';
+import { LoadPicker, loadKg } from '../../ui/load';
+import { estimateItems } from '../../load';
 import { ChargeLine, WhoLoads, useWhoLoads } from '../../ui/handling';
 import {
   Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, P, Row, Screen, Section, confirm, money, useLoad, tr,
@@ -594,10 +596,11 @@ export function Inbound({ warehouseId, onDone }) {
   const picked = ready.filter((i) => !off[i.stock_item_id]);
   const [mode, setMode] = useState('OWN');
   const [t, setT] = useState({ vehicle_plate: '', driver_name: '', driver_phone: '', arriving: '', pickup_address: '', pickup_contact_phone: '',
-    truck: 'MINI_TRUCK', distance: '', expected_date: '', supplier_name: '', supplier_phone: '', supplier_address: '', notes: '', doc1: '', doc2: '' });
+    truck: 'MINI_TRUCK', weight: '', distance: '', expected_date: '', supplier_name: '', supplier_phone: '', supplier_address: '', notes: '', doc1: '', doc2: '' });
   const setTk = (k) => (v) => setT((cur) => ({ ...cur, [k]: v }));
   const cs = cover.data;
   const total = picked.reduce((a, i) => a + i.value_npr, 0);
+  const guess = estimateItems(picked.map((i) => ({ name: i.item_name, quantity: i.quantity, unit_type: i.unit_type })));
   const user = (session && session.user) || {};
   const who = useWhoLoads(b && b.warehouse_id, 'in');
 
@@ -627,9 +630,9 @@ export function Inbound({ warehouseId, onDone }) {
           required_vehicle_category: t.truck, pickup_address: t.pickup_address.trim(), pickup_contact_name: user.full_name || 'Client',
           pickup_contact_phone: t.pickup_contact_phone.trim() || user.phone_number || '-', destination_address: r.next.destination_address,
           dest_lat: r.next.dest_lat || undefined, dest_lng: r.next.dest_lng || undefined, consignee_name: 'Warehouse in-charge',
-          consignee_phone: user.phone_number || '-', estimated_distance_km: num(t.distance), cargo_weight_kg: r.next.cargo_weight_kg,
+          consignee_phone: user.phone_number || '-', estimated_distance_km: num(t.distance), cargo_weight_kg: loadKg(t.weight, '', guess) || r.next.cargo_weight_kg,
         };
-        push('PickVehicle', { title: 'Pick a truck', booking: { order, gate_pass_id: r.next.gate_pass_id, loading_help: false, night: false, full_day: false }, onDone });
+        push('FreightRequest', { title: 'Estimated fare', booking: { order, gate_pass_id: r.next.gate_pass_id, loading_help: false, night: false, full_day: false }, onDone });
       } else {
         const first = (r.items || [])[0];
         Alert.alert('Done', r.message, first ? [{ text: 'OK' }, { text: 'Print stickers', onPress: () => push('StockLabels', {
@@ -693,9 +696,9 @@ export function Inbound({ warehouseId, onDone }) {
                 <AddressPicker onPick={(a) => setT((cur) => ({ ...cur, pickup_address: a.address, pickup_contact_phone: a.contact_phone || cur.pickup_contact_phone }))} />
                 <Field label="Pick up from *" value={t.pickup_address} onChangeText={setTk('pickup_address')} autoCapitalize="sentences" />
                 <Field label="Contact phone at pickup" value={t.pickup_contact_phone} onChangeText={setTk('pickup_contact_phone')} keyboardType="phone-pad" />
-                <Choice label="Truck size" value={t.truck} onChange={setTk('truck')} options={TRUCKS} />
+                <LoadPicker label="Truck size" guess={guess} weight={t.weight} onWeight={setTk('weight')} value={t.truck} onChange={setTk('truck')} options={TRUCKS} />
                 <Field label="Distance (km, approx.)" value={t.distance} onChangeText={setTk('distance')} keyboardType="numeric" />
-                <Muted style={{ marginBottom: 8 }}>Next you pick a truck; each owner sets their own price.</Muted>
+                <Muted style={{ marginBottom: 8 }}>Next you see the estimated fare. Then owners and drivers with a matching vehicle can accept your job.</Muted>
               </View>
             ) : (
               <View>
@@ -710,7 +713,7 @@ export function Inbound({ warehouseId, onDone }) {
               </View>
             )}
             {mode !== 'ASSIST' ? <WhoLoads who={who} goods={picked} /> : null}
-            <Button kind="amber" title={mode === 'OWN' ? 'Make gate pass + stickers' : mode === 'KTM' ? 'Next: pick a truck' : 'Send to the in-charge'} onPress={submit} />
+            <Button kind="amber" title={mode === 'OWN' ? 'Make gate pass + stickers' : mode === 'KTM' ? 'Next: estimated fare' : 'Send to the in-charge'} onPress={submit} />
           </Card>
           ) : null}
         </View>
@@ -730,9 +733,10 @@ export function Dispatch({ onDone }) {
   const items = all.filter((i) => i.warehouse_id === w);
   const [qty, setQty] = useState({});
   const [mode, setMode] = useState('OWN');
-  const [f, setF] = useState({ vehicle_plate: '', driver_name: '', driver_phone: '', destination_address: '', consignee_name: '', consignee_phone: '', truck: 'MINI_TRUCK', distance: '' });
+  const [f, setF] = useState({ vehicle_plate: '', driver_name: '', driver_phone: '', destination_address: '', consignee_name: '', consignee_phone: '', truck: 'MINI_TRUCK', weight: '', distance: '' });
   const set = (k) => (v) => setF((cur) => ({ ...cur, [k]: v }));
   const chosen = items.map((i) => ({ i, q: int(qty[i.id]) || 0 })).filter((x) => x.q > 0);
+  const guess = estimateItems(chosen.map((x) => ({ name: x.i.item_name, quantity: x.q, unit_type: x.i.unit_type })));
   const user = (session && session.user) || {};
   const who = useWhoLoads(w, 'out');
   const bump = (i, by) => setQty((c) => ({ ...c, [i.id]: String(Math.max(0, Math.min(Number(i.available_quantity), (int(c[i.id]) || 0) + by))) }));
@@ -757,9 +761,9 @@ export function Dispatch({ onDone }) {
           pickup_address: r.next.pickup_address, pickup_lat: r.next.pickup_lat || undefined, pickup_lng: r.next.pickup_lng || undefined,
           pickup_contact_name: 'Warehouse in-charge', pickup_contact_phone: user.phone_number || '-',
           destination_address: f.destination_address.trim(), consignee_name: f.consignee_name.trim(), consignee_phone: f.consignee_phone.trim(),
-          estimated_distance_km: num(f.distance), cargo_weight_kg: r.next.cargo_weight_kg,
+          estimated_distance_km: num(f.distance), cargo_weight_kg: loadKg(f.weight, '', guess) || r.next.cargo_weight_kg,
         };
-        push('PickVehicle', { title: 'Pick a truck', booking: { order, gate_pass_id: r.next.gate_pass_id, loading_help: false, night: false, full_day: false }, onDone });
+        push('FreightRequest', { title: 'Estimated fare', booking: { order, gate_pass_id: r.next.gate_pass_id, loading_help: false, night: false, full_day: false }, onDone });
       } else {
         Alert.alert('Done', r.message);
       }
@@ -805,13 +809,13 @@ export function Dispatch({ onDone }) {
               <Field label="Deliver to *" value={f.destination_address} onChangeText={set('destination_address')} autoCapitalize="sentences" />
               <Field label="Receiver name *" value={f.consignee_name} onChangeText={set('consignee_name')} autoCapitalize="words" />
               <Field label="Receiver phone *" value={f.consignee_phone} onChangeText={set('consignee_phone')} keyboardType="phone-pad" />
-              <Choice label="Truck size" value={f.truck} onChange={set('truck')} options={TRUCKS} />
+              <LoadPicker label="Truck size" guess={guess} weight={f.weight} onWeight={set('weight')} value={f.truck} onChange={set('truck')} options={TRUCKS} />
               <Field label="Distance (km, approx.)" value={f.distance} onChangeText={set('distance')} keyboardType="numeric" />
             </View>
           )}
           <WhoLoads who={who} goods={chosen.map((x) => ({ unit_type: x.i.unit_type, quantity: x.q }))} />
           <Banner kind="info">The goods go on hold now. They leave when the in-charge has loaded them and the guard lets the truck out.</Banner>
-          <Button title={mode === 'OWN' ? `Make gate pass (${chosen.reduce((a, x) => a + x.q, 0)} units)` : 'Next: pick a truck'} onPress={submit} />
+          <Button title={mode === 'OWN' ? `Make gate pass (${chosen.reduce((a, x) => a + x.q, 0)} units)` : 'Next: estimated fare'} onPress={submit} />
         </Card>
       ) : null}
     </Screen>

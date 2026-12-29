@@ -306,6 +306,7 @@
               </button>
             </div>
 
+            <input type="search" id="fleetVehSearch" oninput="drawFleet()" placeholder="Search number plate, model or driver" aria-label="Search number plate, model or driver" class="hidden mb-4 w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
             <div id="fleetVehiclesGrid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <div class="col-span-full p-8 text-center text-slate-400">
                 <div class="inline-block w-8 h-8 border-2 border-navy border-t-transparent rounded-full animate-spin mb-3"></div>
@@ -328,6 +329,7 @@
               </button>
             </div>
 
+            <input type="search" id="fleetDrvSearch" oninput="drawFleet()" placeholder="Search name, phone, licence or number plate" aria-label="Search name, phone, licence or number plate" class="hidden mb-4 w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
             <div id="fleetDriversGrid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <div class="col-span-full p-8 text-center text-slate-400">
                 <p class="text-xs text-slate-400" data-i18n="no_drivers_msg">No drivers registered yet. Add your licensed drivers to allocate transport jobs.</p>
@@ -436,7 +438,7 @@
           <i data-lucide="truck" class="w-5 h-5"></i>
         </span>
         <div>
-          <h3 class="font-bold text-base text-white" data-i18n="modal_veh_title">Register Commercial Vehicle</h3>
+          <h3 class="font-bold text-base text-white" id="vehModalTitle" data-i18n="modal_veh_title">Register Commercial Vehicle</h3>
           <p class="text-xs text-slate-400" data-i18n="modal_veh_sub">Requires valid Nepal Bluebook verification</p>
         </div>
       </div>
@@ -447,17 +449,15 @@
     <form onsubmit="handleVehicleSubmit(event)" class="p-6 space-y-4 text-sm">
       <div>
         <label class="block text-xs font-bold text-navy mb-1" data-i18n="label_veh_cat">Vehicle Classification *</label>
-        <select id="vehCategory" required onchange="handleVehCategoryChange()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white">
-          <option value="mini_truck">Mini Truck (टाटा एस / बोलेरो - Up to 1.5 MT)</option>
-          <option value="heavy_truck">Heavy Truck (टाटा १६१३ / आयशर - 5-10 MT)</option>
-          <option value="container_trailer">Container Trailer (२०/४० फिट ट्रयाक्टर ट्रेलर्स)</option>
-          <option value="two_wheeler">2-Wheeler Courier Cargo</option>
-          <option value="OTHER">Other Classification (अन्य सवारी वर्ग - खुलाउनुहोस्)...</option>
+        <select id="vehCategory" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white">
+          <option value="two_wheeler">Bike (2-wheeler)</option>
+          <option value="three_wheeler">Tempo (3-wheeler)</option>
+          <option value="mini_truck" selected>Mini truck</option>
+          <option value="medium_pickup">Pickup</option>
+          <option value="six_wheeler">6-wheeler truck</option>
+          <option value="ten_wheeler">10-wheeler truck</option>
+          <option value="container_trailer">Container / trailer</option>
         </select>
-        <div id="vehCategoryOtherCol" class="hidden mt-2">
-          <label class="block text-[11px] font-bold text-navy mb-1">Specify Vehicle Type *</label>
-          <input type="text" id="vehCategoryOther" placeholder="e.g. Electric Delivery Van, Refrigerated Reefer, Flatbed" class="w-full px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50/40 text-xs">
-        </div>
       </div>
       <div class="grid grid-cols-2 gap-3">
         <div>
@@ -489,10 +489,11 @@
         <p class="text-[11px] text-slate-600 mb-1.5">Not required. Add the policy pages if you have them.</p>
         <div id="pages_vehInsurance" class="flex flex-wrap gap-2"></div>
       </div>
+      <p id="vehEditNote" class="hidden text-[11px] text-slate-600">KTM-WDC is told when you change the number plate, size or papers.</p>
       <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-3">
         <button type="button" onclick="document.getElementById('vehicleModal').close()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold text-xs" data-i18n="btn_cancel">Cancel</button>
         <button type="submit" class="px-4 py-2 rounded-xl bg-navy text-white font-bold text-xs shadow flex items-center gap-1.5">
-          <i data-lucide="check" class="w-3.5 h-3.5 text-emerald-400"></i> <span data-i18n="btn_save_vehicle">Register to Fleet</span>
+          <i data-lucide="check" class="w-3.5 h-3.5 text-emerald-400"></i> <span id="vehSaveText" data-i18n="btn_save_vehicle">Register to Fleet</span>
         </button>
       </div>
     </form>
@@ -979,72 +980,24 @@
     </form>
   </dialog>
 
-  <!-- Modal: Submit Counter-Offer (Option A: InDrive Negotiation) -->
-  <dialog id="counterOfferModal" class="rounded-2xl shadow-2xl p-0 w-full max-w-md border border-slate-200 backdrop:bg-slate-950/60">
-    <div class="p-5 border-b border-slate-200 flex items-center justify-between bg-navy text-white rounded-t-2xl">
-      <div class="flex items-center gap-2.5">
-        <span class="w-8 h-8 rounded-lg bg-amber text-navy grid place-items-center font-bold">
-          <i data-lucide="handshake" class="w-5 h-5"></i>
-        </span>
-        <div>
-          <h3 class="font-bold text-base text-white">Freight Counter-Offer (InDrive)</h3>
-          <p class="text-xs text-slate-400">Propose custom rate to commercial client</p>
-        </div>
-      </div>
-      <button onclick="document.getElementById('counterOfferModal').close()" class="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10">
-        <i data-lucide="x" class="w-5 h-5"></i>
-      </button>
-    </div>
-
-    <form onsubmit="handleCounterOfferSubmit(event)" class="p-6 space-y-4 text-xs">
-      <input type="hidden" id="counterOrderId">
-
-      <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 font-mono text-xs">
-        <div class="flex justify-between items-center">
-          <span class="text-slate-400">Order Reference:</span>
-          <span id="counterOrderNum" class="font-bold text-navy bg-white px-2 py-0.5 rounded border border-slate-200">FRT-2083-XXXX</span>
-        </div>
-        <div class="flex justify-between items-center">
-          <span class="text-slate-400">Client Initial Offer:</span>
-          <span id="counterClientOffer" class="font-bold text-navy">Rs. 0</span>
-        </div>
-        <div class="flex justify-between items-center">
-          <span class="text-slate-400">System Formula Benchmark:</span>
-          <span id="counterBenchmark" class="font-bold text-slate-600">Rs. 0</span>
-        </div>
-      </div>
-
+  <!-- Edit a driver -->
+  <dialog id="driverEditModal" class="rounded-2xl shadow-2xl p-0 w-full max-w-md border border-slate-200 backdrop:bg-slate-950/60">
+    <form onsubmit="saveDriverEdit(event)" class="p-6 space-y-3 text-xs">
+      <h3 class="font-bold text-base text-navy">Edit driver</h3>
+      <div><label for="deName" class="block font-bold text-navy mb-1">Full name</label><input id="deName" required class="w-full px-3 py-2 rounded-xl border border-slate-300"></div>
+      <div><label for="dePhone" class="block font-bold text-navy mb-1">Mobile number</label><input id="dePhone" required class="w-full px-3 py-2 rounded-xl border border-slate-300" inputmode="tel"></div>
+      <div><label for="deLicense" class="block font-bold text-navy mb-1">Licence number</label><input id="deLicense" required class="w-full px-3 py-2 rounded-xl border border-slate-300"></div>
+      <div><label for="deCitizen" class="block font-bold text-navy mb-1">Citizenship / NID number</label><input id="deCitizen" required class="w-full px-3 py-2 rounded-xl border border-slate-300"></div>
+      <div><label for="deVehicle" class="block font-bold text-navy mb-1">Vehicle</label>
+        <select id="deVehicle" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"></select></div>
       <div>
-        <label class="block text-xs font-bold text-slate-700 mb-1">Your Proposed Counter Fare (NPR) *</label>
-        <div class="relative">
-          <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-xs text-slate-400 font-mono">Rs.</span>
-          <input type="number" id="counterOfferFareInput" required min="300" step="50" oninput="updateCounterSummary()" class="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-300 font-mono text-base font-bold text-navy focus:border-amber-500 focus:outline-none">
-        </div>
-        <p class="text-[10px] text-slate-500 mt-1">Enter your quote based on road conditions, terrain, or extra loaders.</p>
+        <span class="block font-bold text-navy mb-1">New photos (only what changed)</span>
+        <div id="dePhotos" class="grid grid-cols-2 gap-2"></div>
       </div>
-
-      <div>
-        <label class="block text-xs font-bold text-slate-700 mb-1">Carrier Note / Value-Add (Optional)</label>
-        <input type="text" id="counterOfferNoteInput" maxlength="150" placeholder="e.g. Includes 2 helpers, ready to dispatch immediately" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs focus:border-amber-500 focus:outline-none">
-      </div>
-
-      <!-- Live Yield Breakdown -->
-      <div class="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-1 font-mono text-[11px]">
-        <div class="flex justify-between text-slate-600">
-          <span>KTM-WDC Platform Margin (10%):</span>
-          <span id="counterKtmMargin">Rs. 0</span>
-        </div>
-        <div class="flex justify-between text-emerald-800 font-bold text-xs pt-1 border-t border-amber-200/80">
-          <span>Your Net Fleet Earnings:</span>
-          <span id="counterNetYield">Rs. 0</span>
-        </div>
-      </div>
-
-      <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-3">
-        <button type="button" onclick="document.getElementById('counterOfferModal').close()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold text-xs">Cancel</button>
-        <button type="submit" id="btnSubmitCounter" class="px-5 py-2.5 rounded-2xl bg-amber hover:bg-amber-400 text-navy font-black text-xs shadow-md shadow-amber-500/20 flex items-center gap-1.5 transition">
-          <i data-lucide="send" class="w-3.5 h-3.5"></i> Submit Counter-Offer
-        </button>
+      <p class="text-[11px] text-slate-600">KTM-WDC is told when you change the licence, citizenship or their photos.</p>
+      <div class="pt-3 border-t border-slate-200 flex justify-end gap-3">
+        <button type="button" onclick="document.getElementById('driverEditModal').close()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold">Cancel</button>
+        <button type="submit" id="deSave" class="px-4 py-2 rounded-xl bg-navy text-white font-bold">Save</button>
       </div>
     </form>
   </dialog>
@@ -1423,11 +1376,6 @@
       }, 4000);
     }
 
-    function handleVehCategoryChange() {
-      const val = document.getElementById('vehCategory').value;
-      const col = document.getElementById('vehCategoryOtherCol');
-      if (col) col.classList.toggle('hidden', val !== 'OTHER');
-    }
 
     function handleDrvCategoryChange() {
       const val = document.getElementById('drvCategory').value;
@@ -1574,6 +1522,7 @@
         }
         let jobs = [];
         if (res.ok) jobs = await res.json();
+        window.fleetJobs = jobs;
 
         document.getElementById('badgeJobCount').textContent = jobs.length;
         document.getElementById('hudActiveJobs').textContent = jobs.length;
@@ -1640,21 +1589,12 @@
                   Rs. ${tripFare.toLocaleString('en-IN')}
                   <span class="text-xs text-slate-500 font-normal font-sans">(Due to KTM-WDC: Rs. ${Number(j.kwdc_margin_npr || 0).toLocaleString('en-IN')} &bull; Net: Rs. ${Number(j.net_fleet_earnings_npr || 0).toLocaleString('en-IN')})</span>
                 </p>
-                ${j.benchmark_fare_npr ? `<span class="text-[10px] text-slate-400 font-mono">Benchmark: Rs. ${Number(j.benchmark_fare_npr).toLocaleString('en-IN')}</span>` : ''}
               </div>
 
               <div class="flex flex-wrap items-center gap-2">
                 ${j.accept_stopped ? `<span class="px-3 py-2 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs font-semibold">Pay the commission to accept rides.</span>` : st === 'REQUESTED' ? `
-                  ${j.my_counter_offer ? `
-                    <span class="px-2.5 py-1.5 rounded-xl bg-amber-500/10 text-amber-700 border border-amber-300 font-mono text-xs font-bold flex items-center gap-1">
-                      <i data-lucide="clock" class="w-3.5 h-3.5"></i> Offered: Rs. ${Number(j.my_counter_offer.offered_fare_npr).toLocaleString('en-IN')} (${escapeHtml(j.my_counter_offer.status)})
-                    </span>
-                  ` : ''}
                   <button onclick="acceptFreightJob(${j.id})" class="px-3.5 py-2 rounded-xl bg-navy hover:bg-slate-800 text-white font-bold text-xs shadow transition flex items-center gap-1.5">
                     <i data-lucide="check" class="w-3.5 h-3.5 text-amber-400"></i> Accept at Rs. ${tripFare.toLocaleString('en-IN')}
-                  </button>
-                  <button onclick="openCounterOfferModal(${j.id}, '${escapeHtml(j.order_number)}', ${tripFare}, ${j.benchmark_fare_npr || tripFare})" class="px-3.5 py-2 rounded-xl bg-amber hover:bg-amber-400 text-navy font-black text-xs shadow-sm transition flex items-center gap-1.5">
-                    <i data-lucide="handshake" class="w-3.5 h-3.5"></i> ${j.my_counter_offer ? 'Revise Offer' : 'Counter-Offer'}
                   </button>
                 ` : ((st === 'IN_TRANSIT' || st === 'ASSIGNED' || st === 'PICKUP_IN_PROGRESS') ? `
                   <button onclick="openBreakdownModal(${j.id}, '${escapeHtml(j.order_number)}', '${escapeHtml(j.pickup_address)}', '${escapeHtml(j.delivery_address)}')" class="px-3 py-2 rounded-xl bg-red-100 hover:bg-red-200 text-red-700 font-bold text-xs shadow-sm transition flex items-center gap-1.5" title="Vehicle Breakdown Emergency Reassignment">
@@ -1680,6 +1620,12 @@
       }
     }
 
+    // Only vehicles that can carry this job
+    function canTake(orderId) {
+      const ids = ((window.fleetJobs || []).find(j => j.id === orderId) || {}).matching_vehicle_ids || [];
+      return ids.length ? cachedVehicles.filter(v => ids.includes(v.id)) : cachedVehicles;
+    }
+
     async function acceptFreightJob(id) {
       if (currentOperatorType === 'COMMERCIAL_3PL' && (cachedVehicles.length > 0 || cachedDrivers.length > 0)) {
         document.getElementById('claimOrderId').value = id;
@@ -1687,7 +1633,7 @@
         const dSel = document.getElementById('claimDriverSelect');
         if (vSel) {
           vSel.innerHTML = '<option value="">Auto-assign available vehicle</option>' +
-            cachedVehicles.map(v => `<option value="${v.id}">${escapeHtml(v.license_plate)} (${escapeHtml(v.model_name)})</option>`).join('');
+            canTake(id).map(v => `<option value="${v.id}">${escapeHtml(v.license_plate)} (${escapeHtml(v.model_name)})</option>`).join('');
         }
         if (dSel) {
           dSel.innerHTML = '<option value="">Auto-assign driver</option>' +
@@ -1728,62 +1674,6 @@
       }
     }
 
-    function openCounterOfferModal(orderId, orderNum, clientOffer, benchmark) {
-      document.getElementById('counterOrderId').value = orderId;
-      document.getElementById('counterOrderNum').textContent = orderNum;
-      document.getElementById('counterClientOffer').textContent = 'Rs. ' + Number(clientOffer).toLocaleString('en-IN');
-      document.getElementById('counterBenchmark').textContent = 'Rs. ' + Number(benchmark).toLocaleString('en-IN');
-      document.getElementById('counterOfferFareInput').value = clientOffer;
-      document.getElementById('counterOfferNoteInput').value = '';
-      updateCounterSummary();
-      document.getElementById('counterOfferModal').showModal();
-      lucide.createIcons();
-    }
-
-    function updateCounterSummary() {
-      const fare = parseFloat(document.getElementById('counterOfferFareInput').value) || 0;
-      const margin = Math.round(fare * 0.10);
-      const net = fare - margin;
-      document.getElementById('counterKtmMargin').textContent = 'Rs. ' + margin.toLocaleString('en-IN');
-      document.getElementById('counterNetYield').textContent = 'Rs. ' + net.toLocaleString('en-IN');
-    }
-
-    async function handleCounterOfferSubmit(e) {
-      e.preventDefault();
-      const orderId = document.getElementById('counterOrderId').value;
-      const fare = parseFloat(document.getElementById('counterOfferFareInput').value);
-      const note = document.getElementById('counterOfferNoteInput').value.trim();
-      const btn = document.getElementById('btnSubmitCounter');
-      btn.disabled = true;
-      btn.innerHTML = `<span class="inline-block animate-spin mr-1">↻</span> Submitting...`;
-
-      try {
-        const res = await fetch(`/api/fleet/dispatch-orders/${orderId}/counter-offer`, {
-          method: 'POST',
-          headers: getAuthHeaders(),
-          body: JSON.stringify({
-            offered_fare_npr: fare,
-            counter_note: note || undefined
-          })
-        });
-        if (handleApiAuthError(res)) return;
-        const data = await res.json();
-        if (res.ok) {
-          showToast(data.message || `Counter-offer of Rs. ${fare.toLocaleString('en-IN')} submitted!`);
-          document.getElementById('counterOfferModal').close();
-          loadDispatchOrders();
-        } else {
-          showToast(formatToastMessage(data.detail) || "Failed to submit counter-offer.", true);
-        }
-      } catch (err) {
-        showToast("Network error submitting counter-offer: " + err.message, true);
-      } finally {
-        btn.disabled = false;
-        btn.innerHTML = `<i data-lucide="send" class="w-3.5 h-3.5"></i> Submit Counter-Offer`;
-        lucide.createIcons();
-      }
-    }
-
     async function updateJobStatus(id, newStatus) {
       try {
         const res = await fetch(`/api/fleet/dispatch-orders/${id}/status?status_str=${newStatus}`, {
@@ -1812,9 +1702,6 @@
         cachedVehicles = data.vehicles || [];
         cachedDrivers = data.drivers || [];
 
-        const vList = document.getElementById('fleetVehiclesGrid');
-        const dList = document.getElementById('fleetDriversGrid');
-
         document.getElementById('badgeVehicleCount').textContent = data.vehicles.length;
         document.getElementById('badgeDriverCount').textContent = data.drivers.length;
         document.getElementById('hudActiveVehicles').textContent = data.vehicles.length;
@@ -1827,8 +1714,43 @@
           }
         }
 
-        if (data.vehicles.length > 0) {
-          vList.innerHTML = data.vehicles.map(v => `
+        drawFleet();
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    // The first 3 of each list, "Show all" for the rest, and a search box when the list is long.
+    const FLEET_SHORT = 3;
+    const fleetOpen = { v: false, d: false };
+    const fleetKey = x => String(x || '').toLowerCase().replace(/[\s.\-_]+/g, '');
+    function fleetPart(name, list, inputId, facts) {
+      const input = document.getElementById(inputId);
+      input.classList.toggle('hidden', list.length <= FLEET_SHORT);
+      const text = list.length > FLEET_SHORT ? input.value : '';
+      const words = text.trim().split(/\s+/).map(fleetKey).filter(Boolean);
+      const found = !words.length ? list : list.filter(x => {
+        const all = facts(x).map(fleetKey).join('|');
+        return all.includes(fleetKey(text)) || words.every(w => all.includes(w));
+      });
+      const more = !words.length && list.length > FLEET_SHORT
+        ? `<button type="button" onclick="fleetOpen.${name} = !fleetOpen.${name}; drawFleet()" class="col-span-full py-2.5 rounded-xl border border-slate-300 bg-white text-navy text-xs font-bold">${fleetOpen[name] ? 'Show less' : `Show all (${list.length})`}</button>` : '';
+      return { show: words.length || fleetOpen[name] ? found : found.slice(0, FLEET_SHORT), more: found.length ? more : '<p class="col-span-full p-6 text-center text-xs text-slate-500">Nothing found. Try a shorter word.</p>' };
+    }
+
+    function drawFleet() {
+        const vList = document.getElementById('fleetVehiclesGrid');
+        const dList = document.getElementById('fleetDriversGrid');
+        const driverOf = id => cachedDrivers.filter(d => d.assigned_vehicle_id === id).map(d => d.full_name).join(', ');
+        const plateOf = id => (cachedVehicles.find(v => v.id === id) || {}).license_plate;
+        const vp = fleetPart('v', cachedVehicles, 'fleetVehSearch', v => [v.license_plate, v.model_name, v.category, driverOf(v.id)]);
+        const dp = fleetPart('d', cachedDrivers, 'fleetDrvSearch', d => [d.full_name, d.phone_number, d.license_number, plateOf(d.assigned_vehicle_id)]);
+        const editBtns = (kind, id) => `<div class="mt-3 grid grid-cols-2 gap-2">
+          <button type="button" onclick="${kind === 'v' ? 'openVehicleModal' : 'openDriverEdit'}(${id})" class="py-2 rounded-lg border border-slate-300 bg-white text-navy text-xs font-bold">Edit</button>
+          <button type="button" onclick="removeFromFleet('${kind}', ${id})" class="py-2 rounded-lg border border-slate-300 bg-white text-red-700 text-xs font-bold">Remove</button></div>`;
+
+        if (cachedVehicles.length > 0) {
+          vList.innerHTML = vp.show.map(v => `
             <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 flex flex-col justify-between">
               <div>
                 <div class="flex items-center justify-between">
@@ -1841,6 +1763,7 @@
                 <div class="mt-2 font-mono text-[11px] text-slate-500">
                   <p>Bluebook: <strong>${escapeHtml(v.bluebook_number)}</strong></p>
                   <p>Payload: <strong>${v.payload_capacity_kg} KG</strong></p>
+                  <p>Driver: <strong>${escapeHtml(driverOf(v.id) || 'None')}</strong></p>
                   ${(v.bluebook_photo_urls || []).map((u, i) => `<a href="${escapeHtml(u)}" target="_blank" rel="noopener" class="inline-block mt-1 mr-2 text-sky-700 font-bold underline">Bluebook ${i + 1} ↗</a>`).join('')}${(v.insurance_photo_urls || []).map((u, i) => `<a href="${escapeHtml(u)}" target="_blank" rel="noopener" class="inline-block mt-1 mr-2 text-sky-700 font-bold underline">Insurance ${i + 1} ↗</a>`).join('')}
                 </div>
               </div>
@@ -1848,14 +1771,15 @@
                 <span class="${v.is_available ? 'text-emerald-700' : 'text-amber-700'} font-bold">● ${v.is_available ? 'GPS Active' : 'Standby'}</span>
                 <button onclick="simulateGpsPing()" class="text-slate-500 hover:text-navy font-bold">Ping Telemetry</button>
               </div>
+              ${editBtns('v', v.id)}
             </div>
-          `).join('');
+          `).join('') + vp.more;
         } else {
           vList.innerHTML = `<div class="col-span-full p-8 text-center text-slate-400"><p class="text-xs">No vehicles registered yet. Add commercial vehicles above.</p></div>`;
         }
 
-        if (data.drivers.length > 0) {
-          dList.innerHTML = data.drivers.map(d => `
+        if (cachedDrivers.length > 0) {
+          dList.innerHTML = dp.show.map(d => `
             <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 flex flex-col justify-between">
               <div>
                 <div class="flex flex-wrap items-center justify-between gap-1.5">
@@ -1891,6 +1815,10 @@
                     <span class="text-slate-400">Mobile:</span>
                     <span>${escapeHtml(d.phone_number)}</span>
                   </div>
+                  <div class="flex justify-between">
+                    <span class="text-slate-400">Vehicle:</span>
+                    <span>${escapeHtml(plateOf(d.assigned_vehicle_id) || 'None')}</span>
+                  </div>
                   ${(d.id_doc_front_url || d.license_photo_front_url) ? `
                     <div class="flex flex-wrap gap-1.5 pt-1 border-t border-slate-100">
                       ${d.id_doc_front_url ? `<a href="${escapeHtml(d.id_doc_front_url)}" target="_blank" class="text-[10px] text-sky-700 font-bold underline">ID Front ↗</a>` : ''}
@@ -1923,15 +1851,66 @@
                   <span>Cab App &amp; Store Links</span> <i data-lucide="external-link" class="w-3 h-3"></i>
                 </button>
               </div>
+              ${editBtns('d', d.id)}
             </div>
-          `).join('');
+          `).join('') + dp.more;
           lucide.createIcons();
         } else {
           dList.innerHTML = `<div class="col-span-full p-8 text-center text-slate-400"><p class="text-xs">No drivers registered yet. Add commercial drivers or complete your Individual Driver KYC.</p></div>`;
         }
-      } catch (err) {
-        console.error(err);
-      }
+    }
+
+    async function removeFromFleet(kind, id) {
+      const x = (kind === 'v' ? cachedVehicles : cachedDrivers).find(r => r.id === id);
+      if (!x || !confirm(kind === 'v' ? `Remove ${x.license_plate}? It gets no more jobs. Old trips and bills stay.`
+        : `Remove ${x.full_name}? They are signed out of the driver app at once. Old trips stay.`)) return;
+      try {
+        const res = await fetch(`/api/fleet/${kind === 'v' ? 'vehicles' : 'drivers'}/${id}`, { method: 'DELETE', headers: getAuthHeaders() });
+        if (handleApiAuthError(res)) return;
+        const data = await res.json();
+        showToast(res.ok ? data.message : (formatToastMessage(data.detail) || 'Could not remove.'), !res.ok);
+        if (res.ok) loadMyFleet();
+      } catch (err) { showToast('No connection. Please try again.', true); }
+    }
+
+    const DRIVER_PHOTOS = [['license_photo_front_url', 'Licence front'], ['license_photo_back_url', 'Licence back'], ['id_doc_front_url', 'ID front'], ['id_doc_back_url', 'ID back'], ['profile_photo_url', 'Face photo']];
+    let editDriver = null;
+    let editDriverPhotos = {};
+    function openDriverEdit(id) {
+      editDriver = cachedDrivers.find(d => d.id === id);
+      if (!editDriver) return;
+      editDriverPhotos = {};
+      const set = (el, v) => { document.getElementById(el).value = v || ''; };
+      set('deName', editDriver.full_name); set('dePhone', editDriver.phone_number); set('deLicense', editDriver.license_number); set('deCitizen', editDriver.citizenship_no);
+      document.getElementById('deVehicle').innerHTML = '<option value="">No vehicle</option>' + cachedVehicles.map(v => `<option value="${v.id}" ${v.id === editDriver.assigned_vehicle_id ? 'selected' : ''}>${escapeHtml(v.license_plate)} (${escapeHtml(v.model_name)})</option>`).join('');
+      drawDriverPhotos();
+      document.getElementById('driverEditModal').showModal();
+    }
+    function drawDriverPhotos() {
+      document.getElementById('dePhotos').innerHTML = DRIVER_PHOTOS.map(([k, label]) => `
+        <label class="px-3 py-2 rounded-lg border border-dashed border-slate-400 text-center font-bold cursor-pointer focus-within:ring-2 ${editDriverPhotos[k] ? 'text-emerald-700' : 'text-navy'}">
+          ${editDriverPhotos[k] ? '✓ ' : '+ '}${label}<input type="file" accept="image/*,.pdf" class="sr-only" onchange="addDriverPhoto(this, '${k}')"></label>`).join('');
+    }
+    async function addDriverPhoto(input, key) {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      showToast('Uploading...');
+      try { editDriverPhotos[key] = await uploadPaper(file); drawDriverPhotos(); showToast('Photo added. Press Save.'); } catch (err) { showToast(err.message, true); }
+    }
+    async function saveDriverEdit(e) {
+      e.preventDefault();
+      const val = el => document.getElementById(el).value.trim();
+      const now = { full_name: val('deName'), phone_number: val('dePhone'), license_number: val('deLicense'), citizenship_no: val('deCitizen'), assigned_vehicle_id: +val('deVehicle') || null };
+      const changed = Object.fromEntries(Object.entries(now).filter(([k, v]) => v !== (editDriver[k] ?? (k === 'assigned_vehicle_id' ? null : ''))));
+      const btn = document.getElementById('deSave');
+      btn.disabled = true;
+      try {
+        const res = await fetch(`/api/fleet/drivers/${editDriver.id}`, { method: 'PUT', headers: getAuthHeaders(), body: JSON.stringify({ ...changed, ...editDriverPhotos }) });
+        if (handleApiAuthError(res)) return;
+        const data = await res.json();
+        showToast(res.ok ? data.message : (formatToastMessage(data.detail) || 'Could not save.'), !res.ok);
+        if (res.ok) { document.getElementById('driverEditModal').close(); loadMyFleet(); }
+      } catch (err) { showToast('No connection. Please try again.', true); } finally { btn.disabled = false; }
     }
 
     async function loadFleetEarnings() {
@@ -2050,26 +2029,40 @@
           <input type="file" accept="image/*,.pdf" multiple class="sr-only" onchange="addPages(this, '${key}')"></label>` : '');
     }
 
+    async function uploadPaper(file) {
+      const token = localStorage.getItem('kwdc_token');
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('category', 'KYC_DOCUMENT');
+      const res = await fetch('/api/uploads/file', { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: fd });
+      const d = await res.json();
+      if (!res.ok) throw new Error(formatToastMessage(d.detail) || 'Upload failed');
+      return d.url;
+    }
+
     async function addPages(input, key) {
       const files = Array.from(input.files || []).slice(0, 8 - fleetPages[key].length);
-      const token = localStorage.getItem('kwdc_token');
       for (const [i, file] of files.entries()) {
         showToast(`Uploading ${i + 1} of ${files.length}...`);
         try {
-          const fd = new FormData();
-          fd.append('file', file);
-          fd.append('category', 'KYC_DOCUMENT');
-          const res = await fetch('/api/uploads/file', { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: fd });
-          const d = await res.json();
-          if (!res.ok) throw new Error(formatToastMessage(d.detail) || 'Upload failed');
-          fleetPages[key].push(d.url);
+          fleetPages[key].push(await uploadPaper(file));
           showPages(key);
         } catch (err) { showToast(`${file.name}: ${err.message}`, true); }
       }
     }
 
-    function openVehicleModal() {
-      fleetPages.vehBluebook = []; fleetPages.vehInsurance = [];
+    let editVehicleId = null;
+    function openVehicleModal(id) {
+      const v = id ? cachedVehicles.find(x => x.id === id) : null;
+      editVehicleId = v ? v.id : null;
+      const set = (el, value) => { document.getElementById(el).value = value; };
+      set('vehCategory', v ? String(v.category).toLowerCase() : 'mini_truck');
+      set('vehModel', v ? v.model_name : ''); set('vehPlate', v ? v.license_plate : '');
+      set('vehBluebook', v ? v.bluebook_number : ''); set('vehPayload', v ? v.payload_capacity_kg : 1500);
+      document.getElementById('vehModalTitle').textContent = v ? 'Edit vehicle' : 'Register Commercial Vehicle';
+      document.getElementById('vehSaveText').textContent = v ? 'Save' : 'Register to Fleet';
+      document.getElementById('vehEditNote').classList.toggle('hidden', !v);
+      fleetPages.vehBluebook = v ? [...(v.bluebook_photo_urls || [])] : []; fleetPages.vehInsurance = v ? [...(v.insurance_photo_urls || [])] : [];
       showPages('vehBluebook'); showPages('vehInsurance');
       document.getElementById('vehicleModal').showModal();
       lucide.createIcons();
@@ -2151,11 +2144,8 @@
 
     async function handleVehicleSubmit(e) {
       e.preventDefault();
-      const rawCat = document.getElementById('vehCategory').value;
-      const effectiveCat = (rawCat === 'OTHER') ? (document.getElementById('vehCategoryOther')?.value?.trim() || 'mini_truck') : rawCat;
-
       const payload = {
-        category: effectiveCat,
+        category: document.getElementById('vehCategory').value,
         model_name: document.getElementById('vehModel').value,
         license_plate: document.getElementById('vehPlate').value,
         bluebook_number: document.getElementById('vehBluebook').value,
@@ -2165,15 +2155,15 @@
       };
 
       try {
-        const res = await fetch('/api/fleet/vehicles', {
-          method: 'POST',
+        const res = await fetch(editVehicleId ? `/api/fleet/vehicles/${editVehicleId}` : '/api/fleet/vehicles', {
+          method: editVehicleId ? 'PUT' : 'POST',
           headers: getAuthHeaders(),
           body: JSON.stringify(payload)
         });
         if (handleApiAuthError(res)) return;
         const data = await res.json();
         if (res.ok) {
-          showToast("Vehicle registered with verified Bluebook!");
+          showToast(editVehicleId ? data.message : "Vehicle added. KTM-WDC checks its papers.");
           document.getElementById('vehicleModal').close();
           loadMyFleet();
         } else {

@@ -80,8 +80,8 @@ export default function RateCards() {
       <LoadState q={q} empty={false} />
       {q.data ? (
         <>
-          <Banner kind="info">Clients see your vehicles with these prices and pick one. No bargaining: you accept or decline a booking within 10 minutes.</Banner>
-          {(d.vehicles || []).some((v) => !v.has_price) ? <Banner kind="warn">Vehicles without prices are not shown to clients.</Banner> : null}
+          <Banner kind="info">Clients see one estimated fare: the middle of all owners' prices for that vehicle size. You see the fare and accept the job or leave it. No bargaining.</Banner>
+          {(d.vehicles || []).some((v) => !v.has_price) ? <Banner kind="warn">Set your prices, so the estimated fare is fair for you too.</Banner> : null}
           <Section title="Price per vehicle size">
             {(d.sizes || []).map((s) => (
               <Card key={s.vehicle_category}>

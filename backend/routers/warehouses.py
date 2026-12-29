@@ -2350,9 +2350,7 @@ def dispatch_or_clear_client_stock(
             raise HTTPException(status_code=400, detail="Delivery destination address is required for KTM-WDC freight dispatch.")
         dist_km = max(float(payload.estimated_distance_km or 10.0), 1.0)
         bench = calculate_freight_benchmark(db, payload.required_vehicle_category or "mini_truck", dist_km, max(100.0, total_moved * 25.0))
-        offered = float(payload.client_offered_fare_npr or bench["benchmark_fare_npr"])
         cfg = get_platform_config(db)
-        margin_amt = round(offered * ((cfg.platform_margin_percent or 10.0) / 100.0), 2)
         v_map = {
             "two_wheeler": VehicleCategory.TWO_WHEELER,
             "three_wheeler": VehicleCategory.THREE_WHEELER,
@@ -2363,6 +2361,9 @@ def dispatch_or_clear_client_stock(
             "container_trailer": VehicleCategory.CONTAINER_TRAILER,
         }
         vcat = v_map.get((payload.required_vehicle_category or "mini_truck").lower(), VehicleCategory.MINI_TRUCK)
+        from backend.routers import freight_rates as fr
+        offered = fr.estimate_fare(db, vcat.value, dist_km)
+        margin_amt = round(offered * ((cfg.platform_margin_percent or 10.0) / 100.0), 2)
         order = DispatchOrder(
             client_id=current_user.id,
             cargo_description=f"Warehouse Outward Stock: {manifest_summary}"[:250],
@@ -2378,6 +2379,7 @@ def dispatch_or_clear_client_stock(
             kwdc_margin_amount=margin_amt,
             vat_13_percent=0.0,
             total_fare_npr=offered,
+            pricing_mode="OPEN_FARE",
             status=FreightStatus.REQUESTED
         )
         db.add(order)
@@ -2449,6 +2451,8 @@ def dispatch_or_clear_client_stock(
         related_id=gate_pass.id,
     )
     db.commit()
+    if dispatch_order_id:
+        fr.tell_matching(db, order)
 
     return {
         "message": f"Reserved {total_moved} units for outward clearance (Gate Pass GP-2083-{gate_pass.id:04d})" + (f" & created Freight Order {dispatch_order_num}." if dispatch_order_num else "."),
@@ -2998,7 +3002,8 @@ def book_ktm_truck_for_inbound(
     weight = float(payload.cargo_weight_kg or max(100.0, payload.pallet_count * 25.0))
     cat_key = (payload.required_vehicle_category or "mini_truck").lower()
     bench = calculate_freight_benchmark(db, cat_key, dist_km, weight)
-    offered = float(payload.client_offered_fare_npr or bench["benchmark_fare_npr"])
+    from backend.routers import freight_rates as fr
+    offered = fr.estimate_fare(db, V_CATEGORY_MAP.get(cat_key, VehicleCategory.MINI_TRUCK).value, dist_km)
     cfg = get_platform_config(db)
     margin_amt = round(offered * ((cfg.platform_margin_percent or 10.0) / 100.0), 2)
     geo = None
@@ -3021,6 +3026,7 @@ def book_ktm_truck_for_inbound(
         kwdc_margin_amount=margin_amt,
         vat_13_percent=0.0,
         total_fare_npr=offered,
+        pricing_mode="OPEN_FARE",
         status=FreightStatus.REQUESTED
     )
     db.add(order)
@@ -3067,6 +3073,7 @@ def book_ktm_truck_for_inbound(
         related_id=gp.id,
     )
     db.commit()
+    fr.tell_matching(db, order)
     return {
         "message": f"KTM truck booked (FRT-2083-{order.id:04d}). Gate pass GP-2083-{gp.id:04d} is ready for the driver.",
         "dispatch_order_id": order.id,

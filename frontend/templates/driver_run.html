@@ -816,10 +816,9 @@
             <p class="text-[10px] text-[#64748b] font-mono">Net Retained after 10% Commission: <span class="text-[#059669] font-bold">Rs. ${Number(j.net_retained_npr).toLocaleString('en-IN')}</span></p>
             ${j.offered_to_me ? `<p class="text-[11px] font-bold text-[#b45309]">${data.can_accept_bookings ? 'The client picked your vehicle. Accept' : 'The client picked your vehicle. Your manager must accept'} within ${Math.ceil((j.offer_seconds_left || 0) / 60)} min.</p>` : ''}
             ${j.accept_stopped ? `<p class="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-[11px] font-semibold text-red-800">${data.commission_limit ? 'Pay the commission to accept rides.' : 'Your company must pay the commission before rides can be accepted.'}</p>` : ''}
-            <div class="grid grid-cols-3 gap-2 pt-1 ${!j.accept_stopped && (data.can_bid || data.can_accept_bookings) ? '' : 'hidden'}">
+            <div class="grid grid-cols-2 gap-2 pt-1 ${!j.accept_stopped && (data.can_bid || data.can_accept_bookings) ? '' : 'hidden'}">
               <button onclick="driverAcceptJob(${j.id})" class="py-2 rounded bg-[#059669] hover:bg-[#047857] text-white font-bold">Accept</button>
-              <button onclick="driverBidJob(${j.id}, ${j.agreed_fare_npr})" class="${j.can_counter_offer === false ? 'hidden ' : ''}py-2 rounded bg-[#f97316] hover:bg-[#ea580c] text-white font-bold">Raise Fare</button>
-              <button onclick="driverDeclineJob(${j.id})" class="${j.offered_to_me && !data.can_answer_bookings ? 'hidden ' : ''}py-2 rounded bg-[#f1f5f9] hover:bg-[#e2e8f0] text-[#334155] border border-[#cbd5e1] font-semibold">Decline</button>
+              <button onclick="driverDeclineJob(${j.id})" class="${j.offered_to_me && !data.can_answer_bookings ? 'hidden ' : ''}py-2 rounded bg-[#f1f5f9] hover:bg-[#e2e8f0] text-[#334155] border border-[#cbd5e1] font-semibold">${j.offered_to_me ? 'Decline' : 'Skip'}</button>
             </div>
           </div>
         `).join('');
@@ -835,23 +834,9 @@
       else showToast(data.detail || 'Failed to accept trip.', true);
     }
 
-    async function driverBidJob(orderId, currentFare) {
-      const offerStr = prompt('Enter your proposed fare (NPR):', currentFare);
-      if (!offerStr) return;
-      const fare = parseFloat(offerStr);
-      if (!(fare > 0)) return;
-      const res = await fetch(`/api/fleet/driver/jobs/${orderId}/counter-offer`, {
-        method: 'POST', headers: getDriverHeaders(),
-        body: JSON.stringify({ offered_fare_npr: fare, counter_note: 'Driver app direct bid' })
-      });
-      const data = await res.json();
-      if (res.ok) { showToast(data.message); loadDriverAvailableJobs(); }
-      else showToast(data.detail || 'Bid failed.', true);
-    }
-
     async function driverDeclineJob(orderId) {
       const res = await fetch(`/api/fleet/driver/jobs/${orderId}/decline`, { method: 'POST', headers: getDriverHeaders() });
-      if (res.ok) { showToast('Job declined.'); loadDriverAvailableJobs(); }
+      if (res.ok) { showToast('Done.'); loadDriverAvailableJobs(); }
     }
 
     // -------------------------------------------------------------

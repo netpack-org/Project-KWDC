@@ -79,6 +79,7 @@ def test_independent_driver_signup_trip_inbound_and_insurance():
     partner.kyc_status = KycStatus.VERIFIED
     driver = db.query(Driver).filter(Driver.phone_number == phone).first()
     driver.kyc_status = KycStatus.VERIFIED
+    driver.assigned_vehicle.is_verified = True      # the admin's approval does this too
     owner_email, _ = register("property_owner", f"own{rid}")
     owner = db.query(User).filter(User.email == owner_email).first()
     wh = Warehouse(owner_id=owner.id, title=f"R2 Hub {rid}", space_type=list(SpaceType)[0], total_sqft=5000,
@@ -145,7 +146,7 @@ def test_independent_driver_signup_trip_inbound_and_insurance():
     assert earn.status_code == 200, earn.text
     e = earn.json()
     assert e["is_independent"] is True and e["trips_count"] == 1
-    assert e["trips"][0]["fare_npr"] == 2500 and e["commission_due_npr"] > 0
+    assert e["trips"][0]["fare_npr"] == booked["estimated_fare_npr"] and e["commission_due_npr"] > 0
 
     settle = client.post("/api/fleet/driver/commission/settle", headers=d_hdr, json={"payment_ref": "ESW-88231"})
     assert settle.status_code == 200, settle.text

@@ -9,13 +9,14 @@ import { BankPayModal } from '../../ui/pay';
 import { PointMap } from '../../ui/map';
 import { Payments } from '../../ui/handling';
 import { PhotoField } from '../../ui/photo';
+import { LoadPicker, loadKg } from '../../ui/load';
 import { freightPayStatus } from './ClientHome';
 
 const VEHICLES = [
   { value: 'TWO_WHEELER', label: 'Bike' },
   { value: 'THREE_WHEELER', label: 'Tempo' },
   { value: 'MINI_TRUCK', label: 'Mini truck' },
-  { value: 'MEDIUM_PICKUP', label: 'Pickup (3 ton)' },
+  { value: 'MEDIUM_PICKUP', label: 'Pickup' },
   { value: 'SIX_WHEELER', label: '6-wheeler' },
   { value: 'TEN_WHEELER', label: '10-wheeler' },
   { value: 'CONTAINER_TRAILER', label: 'Container' },
@@ -28,30 +29,29 @@ function num(v) {
 
 /* ---------------- New freight order ---------------- */
 export function NewFreight({ onCreated }) {
-  const { push, pop, session } = useApp();
+  const { push, session } = useApp();
   const [extra, setExtra] = useState({ loading_help: false, night: false, full_day: false });
   const [f, setF] = useState({
     cargo_description: '', cargo_weight_kg: '', required_vehicle_category: 'MINI_TRUCK',
     pickup_address: '', pickup_contact_name: session.user.full_name || '', pickup_contact_phone: '',
     destination_address: '', consignee_name: '', consignee_phone: '', estimated_distance_km: '',
   });
-  const [busy, setBusy] = useState(false);
   const set = (k) => (v) => setF((cur) => ({ ...cur, [k]: v }));
 
-  async function submit() {
+  function submit() {
     const need = ['cargo_description', 'pickup_address', 'pickup_contact_name', 'pickup_contact_phone', 'destination_address', 'consignee_name', 'consignee_phone'];
     if (need.some((k) => !String(f[k]).trim())) return Alert.alert('Missing details', 'Please fill in goods, pickup and delivery details.');
-    const order = { ...f, cargo_weight_kg: num(f.cargo_weight_kg), estimated_distance_km: num(f.estimated_distance_km) };
-    pop();
-    push('PickVehicle', { title: 'Pick a vehicle', booking: { order, ...extra }, onDone: onCreated });
+    const order = { ...f, cargo_weight_kg: loadKg(f.cargo_weight_kg, f.cargo_description), estimated_distance_km: num(f.estimated_distance_km) };
+    if (!order.cargo_weight_kg) return Alert.alert('Weight needed', 'Type the weight of the goods, so the right vehicles see your request.');
+    return push('FreightRequest', { title: 'Estimated fare', booking: { order, ...extra }, onDone: onCreated, closeForm: true });
   }
 
   return (
     <Screen>
       <Card>
         <Field label="What are you sending? *" value={f.cargo_description} onChangeText={set('cargo_description')} placeholder="e.g. 40 bags of cement" autoCapitalize="sentences" />
-        <Field label="Weight (kg)" value={f.cargo_weight_kg} onChangeText={set('cargo_weight_kg')} keyboardType="numeric" />
-        <Choice label="Vehicle" value={f.required_vehicle_category} onChange={set('required_vehicle_category')} options={VEHICLES} />
+        <LoadPicker goods={f.cargo_description} weight={f.cargo_weight_kg} onWeight={set('cargo_weight_kg')}
+          value={f.required_vehicle_category} onChange={set('required_vehicle_category')} options={VEHICLES} />
       </Card>
       <Card>
         <H2>Pickup</H2>
@@ -70,8 +70,8 @@ export function NewFreight({ onCreated }) {
         <MultiChoice label="Extras (optional)" value={Object.keys(extra).filter((k) => extra[k])}
           onChange={(vals) => setExtra({ loading_help: vals.includes('loading_help'), night: vals.includes('night'), full_day: vals.includes('full_day') })}
           options={[{ value: 'loading_help', label: 'Loading help' }, { value: 'night', label: 'Night trip' }, { value: 'full_day', label: 'Full-day hire' }]} />
-        <Muted style={{ marginBottom: 8 }}>Next you see the vehicles that fit, each with its owner's own price. Freight has no VAT.</Muted>
-        <Button title="See vehicles and prices" onPress={submit} loading={busy} />
+        <Muted style={{ marginBottom: 8 }}>Next you see the estimated fare. Then owners and drivers with a matching vehicle can accept your job.</Muted>
+        <Button title="See estimated fare" onPress={submit} />
       </Card>
     </Screen>
   );
@@ -81,19 +81,21 @@ export function NewFreight({ onCreated }) {
 export function FreightDetail({ orderId }) {
   const q = useLoad(() => get('/api/fleet/client-orders'));
   const [pay, setPay] = useState(null);
-  const { push } = useApp();
   const o = (q.data || []).find((x) => x.id === orderId);
   if (!o) return <Screen onRefresh={q.reload} refreshing={q.loading}><LoadState q={q} empty emptyText="Order not found." /></Screen>;
   const st = String(o.status || '').toUpperCase();
-  const payable = String(o.client_payment_status || 'UNPAID').toUpperCase() === 'UNPAID' && !['REQUESTED', 'CANCELLED'].includes(st) && o.driver_name && o.driver_name !== 'Awaiting Driver';
+  const hasDriver = !!o.driver_name && !/^Awaiting/.test(o.driver_name);
+  const payable = String(o.client_payment_status || 'UNPAID').toUpperCase() === 'UNPAID' && !['REQUESTED', 'CANCELLED'].includes(st) && hasDriver;
 
-  async function acceptOffer(off) {
-    if (!(await confirm('Accept offer?', `${off.fleet_partner_name} for ${money(off.offered_fare_npr)}`))) return;
-    try {
-      const d = await post(`/api/fleet/counter-offers/${off.id}/accept`);
-      Alert.alert('Accepted', d.message || 'Carrier confirmed.');
-      q.reload();
-    } catch (e) { Alert.alert('Could not accept', e.message); }
+  async function openAll() {
+    try { const r = await post(`/api/freight/orders/${o.id}/open`); Alert.alert('Request sent', r.message); q.reload(); }
+    catch (e) { Alert.alert('Could not send', e.message); q.reload(); }
+  }
+
+  async function cancel() {
+    if (!(await confirm('Cancel this request?', o.order_number))) return;
+    try { const r = await post(`/api/freight/orders/${o.id}/cancel-request`); Alert.alert('Cancelled', r.message); q.reload(); }
+    catch (e) { Alert.alert('Could not cancel', e.message); q.reload(); }
   }
 
   return (
@@ -107,10 +109,10 @@ export function FreightDetail({ orderId }) {
         <Row label="From" value={o.pickup_address} />
         <Row label="To" value={o.destination_address} />
         <Row label="Receiver" value={`${o.consignee_name || ''} ${o.consignee_phone || ''}`} />
-        <Row label="Fare" value={money(o.agreed_fare_npr || o.total_fare_npr || o.client_offered_fare_npr)} strong />
-        <Row label="Payment" value={freightPayStatus(o)} />
+        <Row label={st === 'REQUESTED' ? 'Estimated fare' : 'Fare'} value={money(o.agreed_fare_npr || o.total_fare_npr || o.client_offered_fare_npr)} strong />
+        <Row label="Payment" value={st === 'REQUESTED' ? 'After a vehicle accepts' : freightPayStatus(o)} />
       </Card>
-      {o.driver_name && o.driver_name !== 'Awaiting Driver' ? (
+      {hasDriver ? (
         <Card>
           <H2>Driver</H2>
           <Row label="Name" value={o.driver_name} />
@@ -129,9 +131,13 @@ export function FreightDetail({ orderId }) {
       {st === 'REQUESTED' && o.offer_state === 'NONE_ACCEPTED' ? (
         <Card>
           <Banner kind="warn">The vehicles you chose could not take this trip.</Banner>
-          <Button kind="amber" title="Pick another vehicle" onPress={() => push('PickVehicle', { title: 'Pick a vehicle', orderId: o.id, onDone: q.reload })} />
+          <Button kind="amber" title="Show it to all matching vehicles" onPress={openAll} />
         </Card>
       ) : null}
+      {st === 'REQUESTED' && o.pricing_mode === 'OPEN_FARE' ? (
+        <Banner kind="info">Waiting for an owner or driver to accept. The first to accept gets the job. We tell you when that happens.</Banner>
+      ) : null}
+      {st === 'REQUESTED' ? <Button kind="light" title="Cancel request" onPress={cancel} style={{ marginBottom: 12 }} /> : null}
       {o.delivery_otp && st !== 'DELIVERED' ? (
         <Banner kind="info">Delivery code: {o.delivery_otp} — give this to the receiver. The driver needs it to finish delivery.</Banner>
       ) : null}
@@ -142,19 +148,6 @@ export function FreightDetail({ orderId }) {
           note: 'If you pay here, the driver will not ask you for cash.', online: `/api/payments/freight/${o.id}/initiate`,
           submit: async (ref) => (await post(`/api/finance/freight/${o.id}/submit-payment`, { payment_method: 'BANK_TRANSFER', payment_ref: ref })).message,
         })} />
-      ) : null}
-      {o.pricing_mode !== 'RATE_CARD' && (o.counter_offers || []).length ? (
-        <Section title="Carrier offers">
-          {o.counter_offers.map((off) => (
-            <Card key={off.id}>
-              <P style={{ fontWeight: '800' }}>{off.fleet_partner_name}</P>
-              <Muted>{off.vehicle_category} · {off.vehicle_plate} · {off.driver_name}</Muted>
-              {off.counter_note ? <Muted>“{off.counter_note}”</Muted> : null}
-              <Row label="Offer" value={money(off.offered_fare_npr)} strong />
-              {st === 'REQUESTED' && <Button small title="Accept this offer" onPress={() => acceptOffer(off)} />}
-            </Card>
-          ))}
-        </Section>
       ) : null}
       <BankPayModal pay={pay} onClose={() => setPay(null)} onDone={q.reload} />
     </Screen>

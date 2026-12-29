@@ -139,34 +139,13 @@ def test_freight_pricing_and_counter_offer_flow():
     assert d_res.status_code == 200, d_res.text
     drv_id = d_res.json()["driver_id"]
 
-    # 7. Fleet Partner submits counter-offer (InDrive style)
-    counter_res = client.post(f"/api/fleet/dispatch-orders/{order_id}/counter-offer", headers=fleet_headers, json={
-        "offered_fare_npr": 3100.0,
-        "counter_note": "Includes 2 helpers for swift unloading at Kalanki",
-        "vehicle_id": veh_id,
-        "driver_id": drv_id
-    })
-    assert counter_res.status_code == 200, counter_res.text
-    counter_data = counter_res.json()
-    offer_id = counter_data["offer_id"]
-    assert counter_data["offered_fare_npr"] == 3100.0
-
-    # 8. Client checks incoming counter-offers
-    offers_res = client.get(f"/api/fleet/dispatch-orders/{order_id}/counter-offers", headers=client_headers)
-    assert offers_res.status_code == 200, offers_res.text
-    offers_list = offers_res.json()["counter_offers"]
-    assert len(offers_list) >= 1
-    assert offers_list[0]["id"] == offer_id
-    assert offers_list[0]["offered_fare_npr"] == 3100.0
-    assert "Includes 2 helpers" in offers_list[0]["counter_note"]
-
-    # 9. Client accepts counter-offer
-    accept_res = client.post(f"/api/fleet/counter-offers/{offer_id}/accept", headers=client_headers)
-    assert accept_res.status_code == 200, accept_res.text
-    accept_data = accept_res.json()
-    assert accept_data["agreed_fare_npr"] == 3100.0
-    assert accept_data["status"].lower() == "assigned"
-    assert "delivery_otp" in accept_data
+    # 7. No bargaining: the owner accepts at the fare or leaves the job
+    no = client.post(f"/api/fleet/dispatch-orders/{order_id}/counter-offer", headers=fleet_headers, json={"offered_fare_npr": 3100.0})
+    assert no.status_code == 400 and "no bargaining" in no.json()["detail"].lower()
+    acc = client.post(f"/api/fleet/dispatch-orders/{order_id}/accept", headers=fleet_headers, params={"vehicle_id": veh_id, "driver_id": drv_id})
+    assert acc.status_code == 200, acc.text
+    mine = next(o for o in client.get("/api/fleet/client-orders", headers=client_headers).json() if o["id"] == order_id)
+    assert mine["agreed_fare_npr"] == 2800.0 and mine["status"] == "ASSIGNED" and mine["delivery_otp"]
 
     # 10. Field Driver Login test
     drv_login = client.post("/api/fleet/driver/login", json={

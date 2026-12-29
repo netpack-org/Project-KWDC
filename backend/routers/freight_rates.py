@@ -22,17 +22,21 @@ import jwt
 from fastapi import APIRouter, Depends, HTTPException, Request
 from jwt.exceptions import PyJWTError
 from pydantic import BaseModel, Field
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from backend.auth_utils import get_current_user, require_roles
 from backend.config import settings
 from backend.database import get_db
 from backend.models import (DispatchOrder, Driver, FreightRateCard, FreightRateChange, FreightStatus, KycStatus, User,
-                            UserRole, Vehicle)
+                            UserRole, Vehicle, VehicleCategory)
 
 router = APIRouter(tags=["Owner-set freight fares"])
 
 SIZES = ["TWO_WHEELER", "THREE_WHEELER", "MINI_TRUCK", "MEDIUM_PICKUP", "SIX_WHEELER", "TEN_WHEELER", "CONTAINER_TRAILER"]
+# What a size usually carries in kg (same numbers as mobile/src/load.js)
+USUAL_KG = {"TWO_WHEELER": 25, "THREE_WHEELER": 500, "MINI_TRUCK": 1500, "MEDIUM_PICKUP": 3500, "SIX_WHEELER": 10000,
+            "TEN_WHEELER": 20000, "CONTAINER_TRAILER": 30000}
 SIZE_LABEL = {"TWO_WHEELER": "Bike", "THREE_WHEELER": "Tempo / 3-wheeler", "MINI_TRUCK": "Mini truck",
               "MEDIUM_PICKUP": "Pickup", "SIX_WHEELER": "6-wheeler", "TEN_WHEELER": "10-wheeler+",
               "CONTAINER_TRAILER": "Trailer / container"}
@@ -315,6 +319,18 @@ def vehicle_options(db: Session, need_cat: str, weight_kg: float, km: float, loa
     return out
 
 
+@router.get("/api/freight/vehicle-sizes")
+def vehicle_sizes(db: Session = Depends(get_db)):
+    """How much each size carries, for suggesting a vehicle from the weight. When a free, checked vehicle carries more
+    than usual for its size, that counts too (up to one and a half times), so a cheaper one that fits is not missed."""
+    best: dict = {}
+    for cat, cap in (db.query(Vehicle.category, func.max(Vehicle.payload_capacity_kg))
+                     .filter(Vehicle.is_verified == True, Vehicle.is_available == True, Vehicle.removed_at.is_(None))  # noqa: E712
+                     .group_by(Vehicle.category).all()):
+        best[_cat(cat)] = float(cap or 0)
+    return [{"size": s, "carries_kg": max(kg, min(best.get(s, 0), kg * 1.5))} for s, kg in USUAL_KG.items()]
+
+
 class QuoteIn(BaseModel):
     required_vehicle_category: str
     cargo_weight_kg: Optional[float] = 0
@@ -474,6 +490,200 @@ def options_for_order(order_id: int, sort: str = "cheapest",
     return {"distance_km": o.total_distance_km, "options": opts[:30]}
 
 
+# --------------------------------------------------------------------------- open requests (since 2026-12-29)
+# The client only says what they need and sees an estimated fare. Every matching vehicle's owner and driver sees the
+# request; the first to accept gets it at that fare. No bargaining.
+OPEN = "OPEN_FARE"
+TAKEN = "Another vehicle just took this job."
+
+
+def takes(v: Vehicle, o: DispatchOrder) -> bool:
+    """The vehicle has the size the client needs, or one size bigger, and carries the weight."""
+    need, have = _size(_cat(o.required_vehicle_category)), _size(v.category)
+    if need < 0 or have < 0 or not need <= have <= need + 1:
+        return False
+    if v.payload_capacity_kg and float(o.cargo_weight_kg or 0) > float(v.payload_capacity_kg):
+        return False
+    return not ((v.fuel_type or "").upper() == "EV" and v.ev_range_km and float(o.total_distance_km or 0) > float(v.ev_range_km))
+
+
+def ready_vehicles(db: Session, vehicle_ids=None) -> list:
+    """Checked vehicles of approved owners that are not on a trip now."""
+    q = db.query(Vehicle).filter(Vehicle.is_verified == True, Vehicle.is_available == True, Vehicle.removed_at.is_(None))  # noqa: E712
+    if vehicle_ids is not None:
+        q = q.filter(Vehicle.id.in_(list(vehicle_ids)))
+    busy = _busy_vehicle_ids(db)
+    return [v for v in q.order_by(Vehicle.id).all() if v.id not in busy and v.fleet_partner
+            and v.fleet_partner.is_active and v.fleet_partner.kyc_status == KycStatus.VERIFIED]
+
+
+def claim(db: Session, o: DispatchOrder, owner_id: int, vehicle_id: Optional[int], driver_id: Optional[int]):
+    """Two people can press Accept in the same second: only the first one gets the job."""
+    # This update holds the row: a second Accept waits here, and then finds the job is no longer open.
+    n = (db.query(DispatchOrder).filter(DispatchOrder.id == o.id, DispatchOrder.status == FreightStatus.REQUESTED)
+         .update({"fleet_partner_id": owner_id}, synchronize_session=False))
+    if not n:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=TAKEN)
+    db.refresh(o)
+    # Set on the object, not in the update above: the gate pass and the client's phone message follow these changes.
+    o.vehicle_id, o.driver_id = vehicle_id or o.vehicle_id, driver_id or o.driver_id
+    o.status = FreightStatus.ASSIGNED
+
+
+def estimate_fare(db: Session, cat: str, km: float, loading_help=False, night=False, full_day=False) -> float:
+    """The middle price of the owners who have this size. When nobody has set a price for it yet: the backup formula."""
+    prices, cache = {}, {}
+    for v in (db.query(Vehicle).filter(Vehicle.is_verified == True, Vehicle.removed_at.is_(None)).all()):  # noqa: E712
+        if _cat(v.category) != cat:
+            continue
+        c = card_for(db, v, cache)
+        p = price_trip(c, km, loading_help, night, full_day) if c else None
+        if p:
+            prices.setdefault(v.fleet_partner_id, []).append(p)
+    if prices:
+        return round(statistics.median(min(p) for p in prices.values()) / 10.0) * 10.0
+    from backend.routers.fleet import VEHICLE_BASE_RATES
+    base, per_km = VEHICLE_BASE_RATES[VehicleCategory(cat)]
+    fare = (base + per_km * max(km, 100.0 if full_day else 0.0)) * (1.2 if night else 1) + (500 if loading_help else 0)
+    return round(fare / 10.0) * 10.0
+
+
+def _estimate(db: Session, p: "QuoteIn") -> dict:
+    cat = p.required_vehicle_category.upper()
+    if cat not in SIZES:
+        raise HTTPException(status_code=400, detail="Pick a vehicle size.")
+    kg = float(p.cargo_weight_kg or 0)
+    if kg <= 0:
+        raise HTTPException(status_code=400, detail="Type the weight of the goods, so the right vehicles see your request.")
+    km = _trip_km(p)
+    probe = DispatchOrder(required_vehicle_category=VehicleCategory(cat), cargo_weight_kg=kg, total_distance_km=km)
+    busy = _busy_vehicle_ids(db)
+    on_trip = [v for v in (db.query(Vehicle).filter(Vehicle.id.in_(busy)).all() if busy else []) if takes(v, probe)]
+    return {"distance_km": round(km, 1), "km": km, "vehicle_label": SIZE_LABEL[cat], "cargo_weight_kg": kg,
+            "estimated_fare_npr": estimate_fare(db, cat, km, p.loading_help, p.night, p.full_day),
+            "free_now": sum(1 for v in ready_vehicles(db) if takes(v, probe)), "on_trip": len(on_trip)}
+
+
+@router.post("/api/freight/estimate")
+def estimate(payload: QuoteIn, user: User = Depends(require_roles([UserRole.COMMERCIAL_CLIENT, UserRole.SUPERADMIN])),
+             db: Session = Depends(get_db)):
+    out = _estimate(db, payload)
+    out.pop("km")
+    return out
+
+
+class RequestIn(BaseModel):
+    order: dict                          # the usual freight order details (goods, pickup, delivery, contacts)
+    loading_help: bool = False
+    night: bool = False
+    full_day: bool = False
+    shown_fare_npr: Optional[float] = None   # what the client saw: it must still be right
+    gate_pass_id: Optional[int] = None       # "Send goods in/out" with a KTM-WDC truck: the truck is put on this pass
+
+
+def tell_matching(db: Session, o: DispatchOrder):
+    """The bell and phone of every owner with a matching free vehicle, and of the drivers on those vehicles."""
+    try:
+        from backend.routers.fleet import _may_accept_booking
+        from backend.services.commission_limit import blocked_ids
+        from backend.services.notification_sla_service import create_client_notification
+        from backend.services.push_service import queue_push
+        unpaid = blocked_ids(db, "FLEET")
+        fit = [v for v in ready_vehicles(db) if takes(v, o) and v.fleet_partner_id not in unpaid]
+        text = f"FRT-2083-{o.id:04d}: {o.pickup_address}, about {float(o.total_distance_km or 0):.0f} km, Rs. {float(o.total_fare_npr or 0):,.0f}. The first to accept gets it."
+        owners = list(dict.fromkeys(v.fleet_partner_id for v in fit))[:100]
+        for uid in owners:
+            create_client_notification(db, user_id=uid, event_type="FREIGHT_NEW_JOB", title="New job for your vehicle",
+                                       message=text, related_type="FREIGHT", related_id=o.id)
+        drivers = [d.id for d in (db.query(Driver).filter(Driver.assigned_vehicle_id.in_([v.id for v in fit]), Driver.is_active == True).all()  # noqa: E712
+                                  if fit else []) if d.fleet_partner_id in owners and _may_accept_booking(d)]
+        if drivers:
+            queue_push(db, "New job for your vehicle", text, driver_ids=drivers, data={"kind": "job", "id": o.id})
+        db.commit()
+    except Exception:
+        db.rollback()
+
+
+def _open_up(db: Session, o: DispatchOrder, fare: float):
+    o.pricing_mode, o.offer_state, o.offered_vehicle_id = OPEN, None, None
+    o.offer_expires_at, o.offer_queue_json = None, "[]"
+    o.client_offered_fare_npr = o.base_freight_tariff = o.total_fare_npr = o.benchmark_fare_npr = fare
+    o.kwdc_margin_amount = round(fare * _margin_pct(db) / 100.0, 2)
+    o.vat_13_percent = 0.0
+
+
+@router.post("/api/freight/request")
+def post_request(payload: RequestIn, user: User = Depends(require_roles([UserRole.COMMERCIAL_CLIENT])), db: Session = Depends(get_db)):
+    from backend.models import GatePass
+    from backend.routers.fleet import create_client_dispatch_order
+    from backend.schemas import ClientDispatchOrderCreate
+    body = ClientDispatchOrderCreate(**payload.order)
+    gp = None
+    if payload.gate_pass_id:
+        gp = db.query(GatePass).filter(GatePass.id == payload.gate_pass_id, GatePass.client_id == user.id).first()
+        if not gp or (gp.status or "").upper() != "PENDING":
+            raise HTTPException(status_code=404, detail="Open gate pass not found for this booking.")
+    e = _estimate(db, QuoteIn(required_vehicle_category=body.required_vehicle_category, cargo_weight_kg=payload.order.get("cargo_weight_kg") or 0,
+                              distance_km=payload.order.get("estimated_distance_km") or None, pickup_address=body.pickup_address,
+                              destination_address=body.destination_address, pickup_lat=body.pickup_lat, pickup_lng=body.pickup_lng,
+                              dest_lat=body.dest_lat, dest_lng=body.dest_lng, loading_help=payload.loading_help, night=payload.night,
+                              full_day=payload.full_day))
+    fare = e["estimated_fare_npr"]
+    if payload.shown_fare_npr and abs(float(payload.shown_fare_npr) - fare) >= 1:
+        raise HTTPException(status_code=409, detail=f"The estimated fare is now Rs. {fare:,.0f}. Please check it and send again.")
+    body.estimated_distance_km = e["km"]
+    body.client_offered_fare_npr = fare
+    res = create_client_dispatch_order(body, user, db)
+    o = db.query(DispatchOrder).filter(DispatchOrder.id == res["order_id"]).first()
+    _open_up(db, o, fare)
+    o.rate_options_json = json.dumps({"loading_help": payload.loading_help, "night": payload.night, "full_day": payload.full_day})
+    if gp is not None:
+        gp.dispatch_order_id = o.id
+    db.commit()
+    tell_matching(db, o)
+    return {**res, "total_fare_npr": fare, "pricing_mode": OPEN, "free_now": e["free_now"],
+            "message": f"Your request is out for about Rs. {fare:,.0f}. " + (
+                f"{e['free_now']} matching vehicle(s) can see it now. " if e["free_now"] else "No matching vehicle is free this minute; it stays open until one is. ")
+            + "We tell you when one accepts."}
+
+
+def _my_waiting_order(db: Session, order_id: int, user: User) -> DispatchOrder:
+    o = db.query(DispatchOrder).filter(DispatchOrder.id == order_id, DispatchOrder.client_id == user.id).with_for_update().first()
+    if not o:
+        raise HTTPException(status_code=404, detail="Order not found.")
+    if o.status != FreightStatus.REQUESTED:
+        raise HTTPException(status_code=409, detail="A vehicle has already taken this job.")
+    return o
+
+
+@router.post("/api/freight/orders/{order_id}/open")
+def open_to_all(order_id: int, user: User = Depends(require_roles([UserRole.COMMERCIAL_CLIENT])), db: Session = Depends(get_db)):
+    """A booking from before, that the picked vehicles did not take: show it to every matching vehicle."""
+    o = _my_waiting_order(db, order_id, user)
+    if o.offer_state == "WAITING":
+        raise HTTPException(status_code=409, detail="This booking still waits for the vehicle you picked.")
+    x = json.loads(o.rate_options_json or "{}")
+    fare = estimate_fare(db, _cat(o.required_vehicle_category), float(o.total_distance_km or 1),
+                         x.get("loading_help"), x.get("night"), x.get("full_day"))
+    _open_up(db, o, fare)
+    db.commit()
+    tell_matching(db, o)
+    return {"message": f"All matching vehicles can see it now, for about Rs. {fare:,.0f}.", "total_fare_npr": fare}
+
+
+@router.post("/api/freight/orders/{order_id}/cancel-request")
+def cancel_request(order_id: int, user: User = Depends(require_roles([UserRole.COMMERCIAL_CLIENT])), db: Session = Depends(get_db)):
+    """Only while nobody has accepted."""
+    from backend.models import GatePass
+    o = _my_waiting_order(db, order_id, user)
+    o.status = FreightStatus.CANCELLED
+    o.offer_state, o.offered_vehicle_id, o.offer_expires_at, o.offer_queue_json = None, None, None, "[]"
+    db.query(GatePass).filter(GatePass.dispatch_order_id == o.id, GatePass.status == "PENDING").update({"dispatch_order_id": None}, synchronize_session=False)
+    db.commit()
+    return {"message": "Request cancelled."}
+
+
 # --------------------------------------------------------------------------- the 10-minute offer
 def _owner_of_vehicle(db: Session, vid: Optional[int]) -> Optional[User]:
     v = db.query(Vehicle).filter(Vehicle.id == vid).first() if vid else None
@@ -548,7 +758,7 @@ def offer_fields(o: DispatchOrder) -> dict:
     if o.offer_state == "WAITING" and o.offer_expires_at:
         left = max(0, int((o.offer_expires_at - datetime.utcnow()).total_seconds()))
     return {"pricing_mode": o.pricing_mode, "offer_state": o.offer_state, "offered_vehicle_id": o.offered_vehicle_id,
-            "offer_seconds_left": left, "can_counter_offer": o.pricing_mode != "RATE_CARD"}
+            "offer_seconds_left": left, "can_counter_offer": False}
 
 
 def is_offered_to(o: DispatchOrder, vehicle_ids) -> bool:
@@ -602,7 +812,7 @@ def rate_watch(user: User = Depends(require_roles([UserRole.SUPERADMIN])), db: S
         groups.setdefault((c.vehicle_category, f), []).append(c)
     since = datetime.utcnow() - timedelta(days=90)
     paid = {}
-    for o in (db.query(DispatchOrder).filter(DispatchOrder.pricing_mode == "RATE_CARD", DispatchOrder.created_at >= since,
+    for o in (db.query(DispatchOrder).filter(DispatchOrder.pricing_mode.in_(["RATE_CARD", OPEN]), DispatchOrder.created_at >= since,
                                              DispatchOrder.status != FreightStatus.REQUESTED).all()):
         if o.total_distance_km and o.total_fare_npr:
             paid.setdefault(_cat(o.required_vehicle_category), []).append(float(o.total_fare_npr) / max(float(o.total_distance_km), 1.0))

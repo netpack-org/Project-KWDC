@@ -119,7 +119,7 @@ def test_booking_reaches_the_driver(monkeypatch):
     # --- why no booking can come
     db.query(FreightRateCard).filter(FreightRateCard.owner_id == solo.fleet_partner_id).delete()
     db.commit()
-    assert feed(sh)["not_bookable"] == "NO_PRICE"
+    assert feed(sh)["not_bookable"] is None      # open jobs come without own prices too
     co.assigned_vehicle_id = None
     db.commit()
     assert feed(ch)["not_bookable"] == "NO_VEHICLE"

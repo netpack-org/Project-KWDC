@@ -37,12 +37,16 @@ function pickFirst(list, key = 'id') {
 function JobsTab({ fleet }) {
   const q = useLoad(() => get('/api/fleet/dispatch-orders'));
   useEffect(() => { const id = setInterval(() => q.reload(), 20000); return () => clearInterval(id); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const [accepting, setAccepting] = useState(null); // {order, mode:'accept'|'counter'|'assign'}
+  const [accepting, setAccepting] = useState(null); // {order, mode:'accept'|'assign'|'breakdown'}
   const [sel, setSel] = useState({});
+  const [skipped, setSkipped] = useState([]);       // hidden until the app is opened again
   const vehicles = (fleet.data && fleet.data.vehicles) || [];
   const drivers = (fleet.data && fleet.data.drivers) || [];
   const list = q.data || [];
-  const open = list.filter((o) => String(o.status).toUpperCase() === 'REQUESTED' && !o.offered_to_me);
+  const openAll = list.filter((o) => String(o.status).toUpperCase() === 'REQUESTED' && !o.offered_to_me);
+  const open = openAll.filter((o) => !skipped.includes(o.id));
+  // Only the vehicles that can carry the job can be chosen when accepting it.
+  const canTake = (o) => (o.matching_vehicle_ids && o.matching_vehicle_ids.length ? vehicles.filter((v) => o.matching_vehicle_ids.includes(v.id)) : vehicles);
   const forMe = list.filter((o) => String(o.status).toUpperCase() === 'REQUESTED' && o.offered_to_me);
 
   async function decline(o) {
@@ -54,9 +58,9 @@ function JobsTab({ fleet }) {
 
   function start(order, mode) {
     // The driver who is on the picked vehicle comes first, not just the first driver in the list.
-    const vid = order.offered_to_me ? order.offered_vehicle_id : pickFirst(vehicles);
+    const vid = order.offered_to_me ? order.offered_vehicle_id : (canTake(order).find((v) => drivers.some((x) => x.assigned_vehicle_id === v.id)) || {}).id || pickFirst(canTake(order));
     const onIt = drivers.find((x) => x.assigned_vehicle_id === vid);
-    setSel({ vehicle_id: vid, driver_id: onIt ? onIt.id : pickFirst(drivers), fare: String(order.client_offered_fare_npr || order.benchmark_fare_npr || ''), note: '' });
+    setSel({ vehicle_id: vid, driver_id: onIt ? onIt.id : pickFirst(drivers), note: '' });
     setAccepting({ order, mode });
   }
 
@@ -69,12 +73,7 @@ function JobsTab({ fleet }) {
         if (String(sel.note || '').trim().length < 5) throw new Error('Say what happened (at least 5 letters).');
         r = await post(`/api/fleet/dispatch-orders/${order.id}/reassign`, { new_vehicle_id: sel.vehicle_id, new_driver_id: sel.driver_id, breakdown_reason: sel.note.trim() });
       }
-      else if (mode === 'assign') r = await post(`/api/fleet/dispatch-orders/${order.id}/assign`, undefined, { vehicle_id: sel.vehicle_id, driver_id: sel.driver_id });
-      else {
-        r = await post(`/api/fleet/dispatch-orders/${order.id}/counter-offer`, {
-          offered_fare_npr: parseFloat(sel.fare), counter_note: sel.note || undefined, vehicle_id: sel.vehicle_id, driver_id: sel.driver_id,
-        });
-      }
+      else r = await post(`/api/fleet/dispatch-orders/${order.id}/assign`, undefined, { vehicle_id: sel.vehicle_id, driver_id: sel.driver_id });
       Alert.alert('Done', r.message || 'Saved.');
       setAccepting(null);
       q.reload();
@@ -97,19 +96,13 @@ function JobsTab({ fleet }) {
   // The form gets the whole page: under the list it was easy to miss, and a booking waits only 10 minutes.
   if (accepting) return <Screen>{(
         <Card style={{ borderColor: '#f59e0b', borderWidth: 2 }}>
-          <H2>{{ counter: 'Your fare offer', assign: 'Change driver / vehicle', breakdown: 'Breakdown: send another truck', accept: 'Accept job' }[accepting.mode]} — {accepting.order.order_number}</H2>
+          <H2>{{ assign: 'Change driver / vehicle', breakdown: 'Breakdown: send another truck', accept: 'Accept job' }[accepting.mode]} — {accepting.order.order_number}</H2>
           {accepting.mode === 'breakdown' ? <Muted style={{ marginBottom: 8 }}>The goods move to the new truck and driver. The client and KTM-WDC are told.</Muted> : null}
           {accepting.order.offered_to_me && accepting.mode === 'accept' ? <Muted style={{ marginBottom: 6 }}>The client picked {accepting.order.offered_vehicle_plate}. Choose who drives it.</Muted> : null}
-          {(accepting.order.offered_to_me && accepting.mode === 'accept') ? null : vehicles.length ? <Choice label="Vehicle" value={sel.vehicle_id} onChange={(v) => setSel({ ...sel, vehicle_id: v })} options={vehicles.map((v) => ({ value: v.id, label: v.license_plate }))} /> : <Banner kind="warn">Add a vehicle in the Fleet tab first.</Banner>}
+          {(accepting.order.offered_to_me && accepting.mode === 'accept') ? null : vehicles.length ? <Choice label="Vehicle" value={sel.vehicle_id} onChange={(v) => setSel({ ...sel, vehicle_id: v })} options={(accepting.mode === 'accept' ? canTake(accepting.order) : vehicles).map((v) => ({ value: v.id, label: v.license_plate }))} /> : <Banner kind="warn">Add a vehicle in the Fleet tab first.</Banner>}
           {drivers.length ? <Choice label="Driver" value={sel.driver_id} onChange={(v) => setSel({ ...sel, driver_id: v })} options={drivers.map((d) => ({ value: d.id, label: d.full_name }))} /> : <Banner kind="warn">Add a driver in the Fleet tab first.</Banner>}
           {accepting.mode === 'breakdown' && (
             <Field label="What happened? *" value={sel.note} onChangeText={(v) => setSel({ ...sel, note: v })} placeholder="e.g. Engine failure near Naubise" />
-          )}
-          {accepting.mode === 'counter' && (
-            <>
-              <Field label="Your fare (Rs.)" value={sel.fare} onChangeText={(v) => setSel({ ...sel, fare: v })} keyboardType="numeric" />
-              <Field label="Note to client (optional)" value={sel.note} onChangeText={(v) => setSel({ ...sel, note: v })} />
-            </>
           )}
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Button kind="light" title="Cancel" onPress={() => setAccepting(null)} style={{ flex: 1 }} />
@@ -160,22 +153,24 @@ function JobsTab({ fleet }) {
           </View>
         </Card>
       ))}
-      {open.length ? <H2 style={{ marginTop: 8 }}>Open requests</H2> : null}
+      {open.length ? <H2 style={{ marginTop: 8 }}>New jobs for your vehicles</H2> : null}
       {open.map((o) => (
         <Card key={o.id}>
           <P style={{ fontWeight: '800' }}>{o.order_number} · {String(o.required_vehicle_category || '').replace(/_/g, ' ')}</P>
           <Muted numberOfLines={2}>{o.pickup_address} → {o.delivery_address}</Muted>
           <Row label="Goods" value={`${o.cargo_description || '-'} ${o.cargo_weight_kg ? `(${o.cargo_weight_kg} kg)` : ''}`} />
           <Row label="Distance" value={o.total_distance_km ? `${o.total_distance_km} km` : '-'} />
-          <Row label="Client offers" value={money(o.client_offered_fare_npr || o.benchmark_fare_npr)} strong />
-          {o.accept_stopped ? <Banner kind="warn">Pay the commission to accept rides.</Banner> : o.my_counter_offer ? <Banner kind="info">Your offer: {money(o.my_counter_offer.offered_fare_npr || o.offered_fare_npr)} — waiting for client</Banner> : (
+          <Row label="Fare" value={money(o.agreed_fare_npr)} strong />
+          <Row label="You keep" value={money(o.net_fleet_earnings_npr)} />
+          {o.accept_stopped ? <Banner kind="warn">Pay the commission to accept rides.</Banner> : (
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <Button small kind="green" title="Accept" onPress={() => start(o, 'accept')} style={{ flex: 1 }} />
-              {o.can_counter_offer !== false && <Button small kind="light" title="Offer other fare" onPress={() => start(o, 'counter')} style={{ flex: 1 }} />}
+              <Button small kind="light" title="Skip" onPress={() => setSkipped((x) => [...x, o.id])} style={{ flex: 1 }} />
             </View>
           )}
         </Card>
       ))}
+      {open.length < openAll.length ? <Button small kind="ghost" title={`Show ${openAll.length - open.length} skipped job${openAll.length - open.length > 1 ? 's' : ''} again`} onPress={() => setSkipped([])} /> : null}
     </Screen>
   );
 }
@@ -187,6 +182,16 @@ function FleetTab({ fleet }) {
   const d = fleet.data || {};
   const vehicles = d.vehicles || [];
   const drivers = d.drivers || [];
+  const [text, setText] = useState('');
+  const [open, setOpen] = useState({});            // which list shows everything
+  const key = (x) => String(x || '').toLowerCase().replace(/[\s.\-_]+/g, '');
+  const words = text.trim().split(/\s+/).map(key).filter(Boolean);
+  const hit = (parts) => { const all = parts.map(key).join('|'); return all.includes(key(text)) || words.every((w) => all.includes(w)); };
+  const foundV = vehicles.filter((v) => hit([v.license_plate, v.model_name, v.category]));
+  const foundD = drivers.filter((x) => hit([x.full_name, x.phone_number, x.license_number, (vehicles.find((v) => v.id === x.assigned_vehicle_id) || {}).license_plate]));
+  const short = (name, list) => (words.length || open[name] ? list : list.slice(0, 3));
+  const more = (name, list) => (!words.length && list.length > 3
+    ? <Button small kind="light" title={open[name] ? 'Show less' : `Show all (${list.length})`} onPress={() => setOpen((o) => ({ ...o, [name]: !o[name] }))} style={{ marginBottom: 12 }} /> : null);
   const plate = (id) => (vehicles.find((v) => v.id === id) || {}).license_plate || 'No vehicle';
   async function remove(path, title, text) {
     if (!(await confirm(title, text))) return;
@@ -199,8 +204,10 @@ function FleetTab({ fleet }) {
         <Button kind="amber" title="+ Driver" onPress={() => push('NewDriver', { title: 'Add driver', vehicles, onCreated: fleet.reload })} style={{ flex: 1 }} />
       </View>
       <LoadState q={fleet} empty={!vehicles.length && !drivers.length} emptyText="Add your vehicles and drivers." />
-      {vehicles.length ? <H2>Vehicles</H2> : null}
-      {vehicles.map((v) => (
+      {vehicles.length + drivers.length > 3 ? <Field placeholder="Search number plate, driver or phone" value={text} onChangeText={setText} returnKeyType="search" autoCorrect={false} clearButtonMode="while-editing" accessibilityLabel="Search vehicles and drivers" /> : null}
+      {words.length && !foundV.length && !foundD.length ? <Muted>Nothing found. Try a shorter word.</Muted> : null}
+      {foundV.length ? <H2>{`Vehicles (${foundV.length})`}</H2> : null}
+      {short('v', foundV).map((v) => (
         <Card key={`v${v.id}`}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             <P style={{ fontWeight: '800' }}>{v.license_plate}</P>
@@ -215,8 +222,9 @@ function FleetTab({ fleet }) {
           </View>
         </Card>
       ))}
-      {drivers.length ? <H2 style={{ marginTop: 6 }}>Drivers</H2> : null}
-      {drivers.map((dr) => (
+      {more('v', foundV)}
+      {foundD.length ? <H2 style={{ marginTop: 6 }}>{`Drivers (${foundD.length})`}</H2> : null}
+      {short('d', foundD).map((dr) => (
         <Card key={`d${dr.id}`}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             <P style={{ fontWeight: '800' }}>{dr.full_name}</P>
@@ -232,6 +240,7 @@ function FleetTab({ fleet }) {
           </View>
         </Card>
       ))}
+      {more('d', foundD)}
       <FormModal
         visible={!!pinFor}
         title={`New PIN for ${pinFor ? pinFor.full_name : ''}`}
