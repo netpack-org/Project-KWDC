@@ -1,14 +1,21 @@
 // Phone notifications.
 // 1. Push: the server sends a message for every app notification and every freight step
-//    (works in the installed app once the Firebase key is set up in EAS; Expo Go cannot get push on Android).
+//    (needs the installed app with google-services.json; Expo Go cannot get push on Android).
+//    An SOS comes on its own channel: alarm sound at alarm volume, also when the ringer is off.
 // 2. Trip progress in the notification bar: while the app is open it keeps one notification per live trip
 //    updated, e.g. "▓▓▓▓░ On the road", so the client can follow it from the notification bar.
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
-import { post } from './api/client';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { api, post } from './api/client';
+import { APP_VARIANT } from './config';
 
 let ready = false;
+let myToken = null; // this phone's push address, once the server has it
+let line = Promise.resolve(); // sign-in and sign-out wait for each other, so a slow sign-out never undoes the next sign-in
+const inLine = (job) => { const p = line.then(job); line = p.catch(() => {}); return p; };
+const TOKEN_KEY = `kwdc_${APP_VARIANT}_push_token`;
 const shownStep = {}; // "freight-12" -> last step shown
 
 export async function initNotifications() {
@@ -28,6 +35,12 @@ export async function initNotifications() {
       await Notifications.setNotificationChannelAsync('default', {
         name: 'Alerts', importance: Notifications.AndroidImportance.HIGH, vibrationPattern: [0, 200], lightColor: '#f59e0b',
       });
+      await Notifications.setNotificationChannelAsync('sos', {
+        name: 'SOS emergency', importance: Notifications.AndroidImportance.MAX, sound: 'sos_alarm.wav',
+        audioAttributes: { usage: Notifications.AndroidAudioUsage.ALARM, contentType: Notifications.AndroidAudioContentType.SONIFICATION },
+        vibrationPattern: [0, 800, 300, 800, 300, 800, 300, 800], lightColor: '#dc2626', bypassDnd: true,
+        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+      });
       await Notifications.setNotificationChannelAsync('trips', {
         name: 'Live trips', importance: Notifications.AndroidImportance.DEFAULT, sound: null, vibrationPattern: [0, 60],
       });
@@ -44,19 +57,41 @@ async function allowed() {
   } catch (e) { return false; }
 }
 
-/** Ask for permission and tell the server this phone's push address. Silent if anything is missing. */
-export async function registerPush(session) {
-  if (!session || session.kind === 'operator' || session.kind === 'guard') return;
+const PATHS = { driver: '/api/app/driver/push-token', guard: '/api/app/guard/push-token', operator: '/api/app/operator/push-token' };
+
+/** Ask for permission and tell the server this phone's push address. Returns 'on', 'blocked' (not allowed) or 'off'. */
+export const registerPush = (session) => inLine(() => register(session));
+
+async function register(session) {
+  if (!session) return 'off';
   await initNotifications();
-  if (!(await allowed())) return;
+  if (!(await allowed())) return 'blocked';
   try {
     const extra = (Constants.expoConfig && Constants.expoConfig.extra) || {};
     const projectId = (extra.eas && extra.eas.projectId) || (Constants.easConfig && Constants.easConfig.projectId);
-    if (!projectId) return; // not set up on expo.dev yet: local notifications still work
+    if (!projectId) return 'off'; // not set up on expo.dev yet: local notifications still work
     const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId });
-    const path = session.kind === 'driver' ? '/api/app/driver/push-token' : '/api/app/push-token';
-    await post(path, { token, app: extra.appVariant || null, platform: Platform.OS });
-  } catch (e) { /* Expo Go on Android, or no internet: skip */ }
+    await post(PATHS[session.kind] || '/api/app/push-token', { token, app: extra.appVariant || null, platform: Platform.OS });
+    myToken = token;
+    await AsyncStorage.setItem(TOKEN_KEY, token);
+    return 'on';
+  } catch (e) { return 'off'; /* Expo Go on Android, or no internet: tried again when the app opens */ }
+}
+
+/** Signing out: this phone gets no more messages meant for the person who leaves, and old ones leave the bar.
+ *  Without internet it is tried again the next time the app opens signed out. */
+export const forgetPush = () => inLine(forget);
+
+async function forget() {
+  Notifications.dismissAllNotificationsAsync().catch(() => {});
+  Object.keys(shownStep).forEach((k) => delete shownStep[k]);
+  try {
+    const token = myToken || (await AsyncStorage.getItem(TOKEN_KEY));
+    if (!token) return;
+    await api('/api/app/push-token/forget', { method: 'POST', body: { token }, auth: false, timeoutMs: 8000 });
+    myToken = null;
+    await AsyncStorage.removeItem(TOKEN_KEY);
+  } catch (e) { /* tried again later */ }
 }
 
 const bar = (step, total) => '▓'.repeat(Math.max(0, Math.min(step, total))) + '░'.repeat(Math.max(0, total - Math.min(step, total)));

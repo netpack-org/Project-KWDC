@@ -30,9 +30,11 @@ from backend.auth_utils import require_roles, require_user
 from backend.database import get_db
 from backend.models import (
     BookingStatus, DispatchOrder, Driver, GatePass, InboundAssistRequest, InventoryUnit, LeaseBill, OwnerPayout, RepairRequest, StockItem,
-    User, UserRole, Warehouse, WarehouseBay, WarehouseRequest,
+    User, UserRole, Warehouse, WarehouseBay, WarehouseRequest, EquipmentOperator, GuardPersonnel,
 )
+from backend.routers.equipment import require_equipment_operator
 from backend.routers.fleet import require_driver
+from backend.routers.guard import require_guard
 from backend.routers.incharge import incharge_site_ids
 
 router = APIRouter(prefix="/api/app", tags=["Phone app screens"])
@@ -512,24 +514,41 @@ class PushTokenIn(BaseModel):
     platform: Optional[str] = Field(None, max_length=20)
 
 
-@router.post("/push-token")
-def save_push_token(payload: PushTokenIn, current_user: User = Depends(require_user), db: Session = Depends(get_db)):
+def _save_phone(db: Session, payload: PushTokenIn, **who) -> dict:
     from backend.services.push_service import save_token
     try:
-        save_token(db, payload.token, user_id=current_user.id, app=payload.app, platform=payload.platform)
+        save_token(db, payload.token, app=payload.app, platform=payload.platform, **who)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return {"message": "This phone will get notifications."}
+
+
+@router.post("/push-token")
+def save_push_token(payload: PushTokenIn, current_user: User = Depends(require_user), db: Session = Depends(get_db)):
+    return _save_phone(db, payload, user_id=current_user.id)
 
 
 @router.post("/driver/push-token")
 def save_driver_push_token(payload: PushTokenIn, current_driver: Driver = Depends(require_driver), db: Session = Depends(get_db)):
-    from backend.services.push_service import save_token
-    try:
-        save_token(db, payload.token, driver_id=current_driver.id, app=payload.app, platform=payload.platform)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    return {"message": "This phone will get notifications."}
+    return _save_phone(db, payload, driver_id=current_driver.id)
+
+
+@router.post("/guard/push-token")
+def save_guard_push_token(payload: PushTokenIn, g: GuardPersonnel = Depends(require_guard), db: Session = Depends(get_db)):
+    return _save_phone(db, payload, guard_id=g.id)
+
+
+@router.post("/operator/push-token")
+def save_operator_push_token(payload: PushTokenIn, op: EquipmentOperator = Depends(require_equipment_operator), db: Session = Depends(get_db)):
+    return _save_phone(db, payload, operator_id=op.id)
+
+
+@router.post("/push-token/forget")
+def forget_push_token(payload: PushTokenIn, db: Session = Depends(get_db)):
+    """Signing out on a phone. No sign-in is needed (it may have just ended): only that phone knows its own token."""
+    from backend.services.push_service import forget_token
+    forget_token(db, payload.token)
+    return {"message": "This phone gets no more notifications."}
 
 
 class RateIn(BaseModel):

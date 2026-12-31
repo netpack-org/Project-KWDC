@@ -652,6 +652,8 @@ def sos(payload: SosRequest, background: BackgroundTasks, current_user: User = D
     db.add(rep)
     db.flush()
     _alert(db, wh, "SOS", f"SOS at {wh.title}", desc, "INCIDENT", rep.id)
+    from backend.services.push_service import queue_push
+    queue_push(db, f"SOS at {wh.title}", desc, site_id=wh.id, data={"kind": "sos"}, channel="sos")      # the guards at the gate
     db.commit()      # saved and on everybody's phone before the slower SMS and emails go out
     # Text messages (sandbox outbox until an SMS provider key is set)
     from backend.services.sms_service import send_sms

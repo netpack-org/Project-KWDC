@@ -1842,16 +1842,35 @@ class InboundAssistRequest(Base):
 
 
 class PushToken(Base):
-    """A phone that receives push notifications (Expo push token). Either a user account or a driver."""
+    """A phone that receives push notifications (Expo push token). It belongs to one person: a user account,
+    a driver, a security guard or a machine operator."""
     __tablename__ = "push_tokens"
 
     id = Column(Integer, primary_key=True, index=True)
     token = Column(String(255), unique=True, nullable=False, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
     driver_id = Column(Integer, ForeignKey("drivers.id"), nullable=True, index=True)
+    guard_id = Column(Integer, ForeignKey("guard_personnel.id"), nullable=True, index=True)
+    operator_id = Column(Integer, ForeignKey("equipment_operators.id"), nullable=True, index=True)
     app = Column(String(20), nullable=True)          # client / ops
     platform = Column(String(20), nullable=True)     # android / ios
     updated_at = Column(DateTime, default=datetime.utcnow)
+
+
+class PushLog(Base):
+    """What happened to each phone notification (kept 14 days). No links to people, so nothing here blocks a clean-up."""
+    __tablename__ = "push_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    push_token_id = Column(Integer, nullable=True)
+    who = Column(String(40), nullable=True)          # "user 12", "guard 4"
+    title = Column(String(120), nullable=True)
+    channel = Column(String(20), nullable=True)
+    ticket_id = Column(String(80), nullable=True, index=True)
+    status = Column(String(12), nullable=False, default="SENT", index=True)   # SENT, DELIVERED (to Google), FAILED
+    error = Column(String(300), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
 
 class GuardGateLog(Base):
     """What a security guard did at the gate in the Ops app (let in, let out, refused, sticker checked, SOS)."""

@@ -266,6 +266,12 @@ def book_heavy_equipment(
     )
     eq.is_available = False
     db.add(job)
+    db.flush()
+    from backend.services.notification_sla_service import create_client_notification
+    from backend.services.push_service import queue_push
+    told = f"EQJOB-2083-{job.id:04d}: {payload.duration_units} {dtype.lower()} at {job.site_address}."
+    create_client_notification(db, eq.owner_id, "EQUIPMENT_BOOKED", f"{eq.model_name} is booked", told, "EQUIPMENT_JOB", job.id)
+    queue_push(db, f"New job for {eq.model_name}", told, machine_id=eq.id, data={"kind": "eqjob", "id": job.id})
     db.commit()
     db.refresh(job)
 
@@ -344,6 +350,10 @@ def update_equipment_job_status(
         job.completed_at = datetime.utcnow()
     if eq:
         eq.is_available = (clean_status in ("COMPLETED", "CANCELLED"))
+    if clean_status == "CANCELLED" and job.operator_id:
+        from backend.services.push_service import queue_push
+        queue_push(db, "Machine job cancelled", f"EQJOB-2083-{job.id:04d} at {job.site_address} is cancelled. Do not go there.",
+                   operator_ids=[job.operator_id], data={"kind": "eqjob", "id": job.id})
     db.commit()
     if clean_status == "COMPLETED" and eq:
         from backend.services import commission_limit
@@ -583,6 +593,9 @@ def assign_operator_to_equipment_job(
     if not op:
         raise HTTPException(status_code=404, detail="Equipment operator not found.")
     job.operator_id = op.id
+    from backend.services.push_service import queue_push
+    queue_push(db, "New machine job for you", f"EQJOB-2083-{job.id:04d}: {eq.model_name if eq else 'Machine'} at {job.site_address}.",
+               operator_ids=[op.id], data={"kind": "eqjob", "id": job.id})
     db.commit()
     return {"message": f"Assigned {op.full_name} to {eq.model_name if eq else 'Equipment'} Job EQJOB-2083-{job.id:04d}.", "operator_name": op.full_name}
 

@@ -246,6 +246,9 @@ def assign_guard_warehouse(
         wh = db.query(Warehouse).filter(Warehouse.id == int(wh_id)).first()
         if not wh:
             raise HTTPException(status_code=404, detail="Target warehouse not found.")
+        if guard.assigned_warehouse_id != wh.id:
+            from backend.services.push_service import queue_push
+            queue_push(db, "You have a new place of duty", f"{wh.title}, {wh.district or ''}".strip(" ,"), guard_ids=[guard.id], data={"kind": "post"})
         guard.assigned_warehouse_id = wh.id
 
     if payload.get("shift_type"):

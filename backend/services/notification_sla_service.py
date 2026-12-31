@@ -26,8 +26,10 @@ def create_client_notification(
     related_id: Optional[int] = None,
     commit: bool = False,
     push_data: Optional[dict] = None,
-    push_channel: str = "default",
+    push_channel: Optional[str] = None,
 ) -> ClientNotification:
+    # An SOS rings with the alarm sound ("sos"); everything else is a normal message.
+    push_channel = push_channel or ("sos" if event_type == "SOS" else "default")
     # Also sent to the user's phones (after the save succeeds). See push_service.
     from backend.services.push_service import queue_push
     queue_push(db, title, message, user_ids=[user_id], channel=push_channel,
@@ -56,6 +58,7 @@ def notify_superadmins(
     related_type: Optional[str] = None,
     related_id: Optional[int] = None,
     commit: bool = False,
+    push_channel: Optional[str] = None,
 ) -> list[ClientNotification]:
     """Fan out persistent priority alerts to all active SuperAdmin accounts."""
     admins = db.query(User).filter(User.role == UserRole.SUPERADMIN).all()
@@ -71,6 +74,7 @@ def notify_superadmins(
                 related_type=related_type,
                 related_id=related_id,
                 commit=False,
+                push_channel=push_channel,
             )
         )
     if commit and created:

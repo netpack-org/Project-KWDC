@@ -2389,6 +2389,61 @@ def security_overview(current_user: User = Depends(require_roles([UserRole.SUPER
     }
 
 
+def _people_with_phone(db: Session, number: str) -> dict:
+    """Everybody who signs in to an app with this mobile number."""
+    from backend.auth_utils import phone_key
+    from backend.models import EquipmentOperator, GuardPersonnel
+    key = phone_key(number)
+    if len(key) < 10:
+        raise HTTPException(status_code=400, detail="Write the full 10-digit mobile number.")
+    ids = lambda model: [r.id for r in db.query(model).filter(model.phone_number.like(f"%{key[-4:]}")).all() if phone_key(r.phone_number) == key]  # noqa: E731
+    return {"user_ids": ids(User), "driver_ids": ids(Driver), "guard_ids": ids(GuardPersonnel), "operator_ids": ids(EquipmentOperator)}
+
+
+@router.get("/phone-notifications")
+def phone_notifications(current_user: User = Depends(require_roles([UserRole.SUPERADMIN])), db: Session = Depends(get_db)):
+    """Which phones can be reached while the app is closed, and what happened to the last messages."""
+    from backend.models import PushLog, PushToken
+    from backend.services.push_service import check_receipts
+    note = None
+    try:
+        check_receipts(db)
+    except Exception as e:
+        db.rollback()
+        note = f"Expo did not answer, so the list may be a little old ({type(e).__name__})."
+    since = datetime.utcnow() - timedelta(hours=24)
+    phones = {"client": 0, "ops": 0}
+    for app, n in db.query(PushToken.app, func.count(PushToken.id)).group_by(PushToken.app).all():
+        phones["ops" if app == "ops" else "client"] += n
+    count = dict(db.query(PushLog.status, func.count(PushLog.id)).filter(PushLog.created_at >= since).group_by(PushLog.status).all())
+    return {"phones": phones, "last_24h": {k: count.get(k, 0) for k in ("SENT", "DELIVERED", "FAILED")}, "note": note,
+            "rows": [{"title": x.title, "who": x.who, "status": x.status, "error": x.error, "sos": x.channel == "sos",
+                      "at": x.created_at.isoformat()} for x in db.query(PushLog).order_by(PushLog.id.desc()).limit(15).all()]}
+
+
+class PushTestIn(BaseModel):
+    phone_number: str = Field(..., max_length=20)
+    sos: bool = False
+
+
+@router.post("/phone-notifications/test")
+def phone_notification_test(payload: PushTestIn, current_user: User = Depends(require_roles([UserRole.SUPERADMIN])), db: Session = Depends(get_db)):
+    """Rings one person's phone, to see that it works while the app is closed."""
+    from backend.models import PushToken
+    from backend.services.push_service import queue_push
+    who = _people_with_phone(db, payload.phone_number)
+    if not any(who.values()):
+        raise HTTPException(status_code=404, detail="Nobody has an account with this mobile number.")
+    n = db.query(PushToken).filter(PushToken.user_id.in_(who["user_ids"]) | PushToken.driver_id.in_(who["driver_ids"])
+                                   | PushToken.guard_id.in_(who["guard_ids"]) | PushToken.operator_id.in_(who["operator_ids"])).count()
+    if not n:
+        raise HTTPException(status_code=409, detail="This person's phone is not connected yet. They must install the new app, sign in and allow notifications.")
+    queue_push(db, "TEST of the SOS sound" if payload.sos else "Test from KTM-WDC", "This is only a test. Nothing is wrong." if payload.sos else "Phone notifications work.",
+               data={"kind": "test"}, channel="sos" if payload.sos else "default", **who)
+    db.commit()
+    return {"message": f"Test sent to {n} phone(s)."}
+
+
 @router.get("/backups")
 def list_backups(current_user: User = Depends(require_roles([UserRole.SUPERADMIN]))):
     from backend.services import backup

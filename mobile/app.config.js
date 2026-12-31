@@ -50,7 +50,8 @@ const plugins = [
   ['expo-local-authentication', { faceIDPermission: 'KTM-WDC uses Face ID so you can sign in without typing.' }],
   'expo-status-bar',
   'expo-updates',
-  ['expo-notifications', { color: '#f59e0b' }],
+  // sos_alarm.wav is the sound of the "sos" channel in src/notify.js. The icon is white on see-through, as Android wants.
+  ['expo-notifications', { color: '#f59e0b', icon: './assets/notification-icon.png', sounds: ['./assets/sos_alarm.wav'] }],
 ];
 if (VARIANT === 'ops') {
   plugins.push(['expo-location', {
@@ -63,7 +64,7 @@ module.exports = {
     name: v.name,
     slug: v.slug,
     scheme: v.scheme,
-    version: '1.0.0',
+    version: '1.1.0', // 1.1.0 (2026-12-31): Firebase for phone notifications, needs a new APK
     orientation: 'portrait',
     userInterfaceStyle: 'automatic',
     icon: `./assets/${VARIANT}/icon.png`,
@@ -77,7 +78,8 @@ module.exports = {
     runtimeVersion: { policy: 'appVersion' },
     android: {
       package: v.id,
-      versionCode: 1,
+      versionCode: 2,
+      googleServicesFile: './google-services.json', // one Firebase project (ktm-wdc) for both apps; not a secret
       adaptiveIcon: {
         foregroundImage: `./assets/${VARIANT}/adaptive-icon.png`,
         backgroundColor: v.background,

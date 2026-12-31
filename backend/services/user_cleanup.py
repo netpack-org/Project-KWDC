@@ -24,7 +24,7 @@ T = Base.metadata.tables
 CASCADE = {
     ("finance_ledger", "party_user_id"), ("finance_ledger", "booking_id"), ("payment_transactions", "booking_id"),
     ("tax_invoices", "storage_booking_id"), ("tax_invoices", "freight_order_id"), ("tax_invoices", "lease_bill_id"),
-    ("push_tokens", "user_id"), ("push_tokens", "driver_id"),
+    ("push_tokens", "user_id"), ("push_tokens", "driver_id"), ("push_tokens", "guard_id"), ("push_tokens", "operator_id"),
 }
 # Never deleted, whatever happens to the people around them. If a link says otherwise the clean-up refuses to run.
 PROTECTED = {"warehouses", "warehouse_photos", "warehouse_zones", "warehouse_bays", "warehouse_places", "handling_rates",

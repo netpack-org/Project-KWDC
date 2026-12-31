@@ -65,13 +65,14 @@ _COMMON_WRITES = [
     ("POST", r"/api/admin/notifications/.*"),
     ("POST", r"/api/uploads/.*"),
     ("POST", r"/api/labels/.*"),
-    ("POST", r"/api/app/push-token"),
+    ("POST", r"/api/app/push-token(/forget)?"),
 ]
 
 # Pages only the Super Admin may even look at.
 _SUPER_ONLY_READS = [
     r"/api/admin/sms-outbox",                 # holds sign-in and reset codes
     r"/api/admin/backups(/.*)?",
+    r"/api/admin/phone-notifications(/.*)?",
     r"/api/admin/officials(/.*)?",
     r"/api/admin/test-data(/.*)?",
     r"/api/admin/user-cleanup(/.*)?",

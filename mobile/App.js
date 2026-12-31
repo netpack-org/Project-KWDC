@@ -12,7 +12,7 @@ import { Avatar, Button, C, H2, Muted, PageTop, applyScheme, setKitLang, tr, the
 import { Icon } from './src/ui/icons';
 import { KeyboardRoom } from './src/ui/keyboard';
 import { SCREENS, homeFor, roleLabel } from './src/screens/registry';
-import { onNotificationTap, registerPush } from './src/notify';
+import { forgetPush, onNotificationTap, registerPush } from './src/notify';
 import { useAppUpdate } from './src/updates';
 
 export default function App() {
@@ -87,7 +87,8 @@ function Root() {
   // Push notifications: register this phone, and open the right screen when one is tapped.
   const signedIn = session ? `${session.kind}-${(session.user && session.user.id) || ''}` : '';
   useEffect(() => {
-    if (!session) return undefined;
+    if (booting) return undefined;
+    if (!session) { forgetPush(); return undefined; } // just signed out, or a sign-out without internet is finished now
     registerPush(session);
     return onNotificationTap((data) => {
       if (!data) return;
@@ -96,12 +97,14 @@ function Root() {
       } else if (['rating', 'newtrip', 'job'].includes(data.kind) && session.kind === 'driver') {
         setStack([]);
         setTabRequest({ key: data.kind === 'job' ? 'jobs' : 'trip', at: Date.now() });
+      } else if (session.kind === 'guard' || session.kind === 'operator') {
+        setStack([]);
       } else if (session.kind === 'user') {
         setStack([layer('Notifications', { title: translate(lang, 'notifications') })]);
       }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [signedIn]);
+  }, [signedIn, booting]);
 
   // KTM-WDC may approve the KYC (or change the name or photo) while this phone is signed in, so the account
   // details kept on the phone are checked again when the app opens, comes back to the front, and every minute.

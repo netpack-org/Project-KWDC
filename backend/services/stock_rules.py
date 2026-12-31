@@ -618,6 +618,9 @@ def finish_loading(db: Session, gp: GatePass, actor_id: Optional[int], short_rea
     for lk in db.query(GatePassStockLink).filter(GatePassStockLink.gate_pass_id == gp.id).all():
         if lk.stock_item:
             log(db, lk.stock_item, actor_id, "LOADING_FINISHED", 0, gp.id, note + ".")
+    from backend.services.push_service import queue_push
+    queue_push(db, f"{token(gp.id)}: loading finished", f"{gp.vehicle_plate} may leave. Check it and let it out.",
+               site_id=gp.warehouse_id, data={"kind": "pass", "id": gp.id})
     db.flush()
     return {"message": "Loading finished. The guard can let the truck out now.", "progress": pass_progress(db, gp)}
 

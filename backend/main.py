@@ -200,7 +200,8 @@ def cron_backup(db: Session = Depends(get_db)):
     from backend.services import backup
     from backend.services.notification_sla_service import notify_superadmins
     out = {}
-    for name, job in (("backup", backup.make), ("pins_hashed", hash_old_pins), ("files_locked", backup.lock_old_files)):
+    from backend.services.push_service import check_receipts
+    for name, job in (("backup", backup.make), ("pins_hashed", hash_old_pins), ("files_locked", backup.lock_old_files), ("push_receipts", check_receipts)):
         try:
             out[name] = job(db)
         except Exception as exc:

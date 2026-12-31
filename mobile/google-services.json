@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "951689290079",
+    "project_id": "ktm-wdc",
+    "storage_bucket": "ktm-wdc.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:951689290079:android:613486663e1bcdf74dd6ea",
+        "android_client_info": {
+          "package_name": "np.com.ktmwdc.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAoZyxZohjjTH_xjmYjIicD6SAcSrpd0ck"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:951689290079:android:2671bdac876c10ac4dd6ea",
+        "android_client_info": {
+          "package_name": "np.com.ktmwdc.ops"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAoZyxZohjjTH_xjmYjIicD6SAcSrpd0ck"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

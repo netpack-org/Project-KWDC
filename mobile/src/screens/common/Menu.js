@@ -6,6 +6,7 @@ import { Text } from '../../ui/text';
 import { useApp } from '../../context';
 import { biometricKinds, forgetBiometric, savedBiometric } from '../../biometric';
 import { APP_TITLE, IS_OPS } from '../../config';
+import { registerPush } from '../../notify';
 import { Avatar, Button, C, Card, Screen, confirm, tr } from '../../ui/kit';
 import { Facts, Gradient, ListGroup } from '../../ui/brand';
 import { Icon } from '../../ui/icons';
@@ -19,6 +20,7 @@ export default function Menu({ title = 'Menu', rows = [], facts, onBack }) {
   const isUser = session.kind === 'user';
   const isAccount = isUser && role !== 'warehouse_incharge';
   const bio = useBiometric();
+  const phone = usePhoneAlerts(session);
   const canDelete = isAccount || (session.kind === 'driver' && user.is_independent);
 
   async function leave() {
@@ -65,6 +67,7 @@ export default function Menu({ title = 'Menu', rows = [], facts, onBack }) {
 
         <ListGroup title="App" rows={[
           { icon: 'globe', title: 'Language', text: 'English or Nepali', value: lang === 'ne' ? 'नेपाली' : 'English', onPress: () => setLang(lang === 'ne' ? 'en' : 'ne') },
+          { icon: 'bell', title: 'Phone notifications', text: phone.text, value: phone.value, onPress: phone.press },
           { icon: 'moon', title: 'Dark look', text: 'Easier on the eyes at night', on: dark, onChange: setDark },
         ]} />
 
@@ -79,7 +82,7 @@ export default function Menu({ title = 'Menu', rows = [], facts, onBack }) {
         <View style={{ alignItems: 'center', marginTop: 34 }}>
           <Image source={require('../../../assets/logo-mark.png')} style={{ width: 54, height: 54 }} />
           <Text style={{ fontSize: 17, fontWeight: '700', color: C.text, marginTop: 6 }}>{APP_TITLE}</Text>
-          <Text style={{ fontSize: 13, color: C.muted, marginTop: 4 }}>{`v1.0.0 · © ${new Date().getFullYear()} KTM-WDC`}</Text>
+          <Text style={{ fontSize: 13, color: C.muted, marginTop: 4 }}>{`v1.1.0 · © ${new Date().getFullYear()} KTM-WDC`}</Text>
           {canDelete ? null : (
             <Text style={{ fontSize: 13, color: C.muted, marginTop: 10, textAlign: 'center' }}>
               {tr(`To remove your account, ask your ${session.kind === 'driver' ? 'fleet manager' : session.kind === 'operator' ? 'machine owner' : session.kind === 'guard' ? 'supervisor' : 'KTM-WDC admin'}.`)}
@@ -90,6 +93,20 @@ export default function Menu({ title = 'Menu', rows = [], facts, onBack }) {
       {IS_OPS ? <View style={{ height: 60 }} /> : null}
     </Screen>
   );
+}
+
+const ALERTS = {
+  on: { value: 'On', text: 'Messages arrive also when the app is closed' },
+  blocked: { value: 'Off', text: 'Not allowed on this phone. Tap to open settings' },
+  off: { value: 'Off', text: 'Could not connect. Tap to try again' },
+};
+
+/** Do messages reach this phone while the app is closed? */
+function usePhoneAlerts(session) {
+  const [state, setState] = useState(null);
+  const check = () => registerPush(session).then(setState);
+  useEffect(() => { check(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return { ...(ALERTS[state] || { value: '...', text: 'Checking' }), press: () => (state === 'blocked' ? Linking.openSettings() : check()) };
 }
 
 /** Fingerprint / face switch: can is null on phones (or older installed apps) that cannot do it. */

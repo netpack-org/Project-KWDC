@@ -454,6 +454,8 @@ def guard_sos(payload: GuardSosIn, background: BackgroundTasks, g: GuardPersonne
             if ag.emergency_contact_phone:
                 phones.add(ag.emergency_contact_phone)
             create_client_notification(db, ag.user_id, "SOS", f"SOS at {wh.title} (guard)", desc, "INCIDENT", rep.id)
+    from backend.services.push_service import queue_push
+    queue_push(db, f"SOS at {wh.title} (guard)", desc, site_id=wh.id, except_guard=g.id, data={"kind": "sos"}, channel="sos")
     db.add(GuardGateLog(guard_id=g.id, warehouse_id=wh.id, action="SOS", note=f"{kind} {(payload.note or '')}".strip()[:500]))
     db.commit()      # saved and on everybody's phone before the slower SMS and emails go out
     for ph in phones:
@@ -491,12 +493,12 @@ def add_sos_details(db: Session, rep: IncidentReport, kind: str, note: Optional[
     rep.description = ((rep.description or "") + extra)[:4000]
     wh = db.query(Warehouse).filter(Warehouse.id == rep.warehouse_id).first()
     title = f"SOS update at {wh.title if wh else 'warehouse'}: {kind}"
-    notify_superadmins(db, "SOS", title, extra.strip(" |"), "INCIDENT", rep.id)
+    notify_superadmins(db, "SOS", title, extra.strip(" |"), "INCIDENT", rep.id, push_channel="default")
     if wh and wh.owner_id:
-        create_client_notification(db, wh.owner_id, "SOS", title, extra.strip(" |"), "INCIDENT", rep.id)
+        create_client_notification(db, wh.owner_id, "SOS", title, extra.strip(" |"), "INCIDENT", rep.id, push_channel="default")
     for a in db.query(WarehouseInchargeAssignment).filter(WarehouseInchargeAssignment.warehouse_id == rep.warehouse_id,
                                                           WarehouseInchargeAssignment.is_active == True).all():  # noqa: E712
-        create_client_notification(db, a.incharge_id, "SOS", title, extra.strip(" |"), "INCIDENT", rep.id)
+        create_client_notification(db, a.incharge_id, "SOS", title, extra.strip(" |"), "INCIDENT", rep.id, push_channel="default")
     db.commit()
     return {"message": "Details added to the SOS."}
 

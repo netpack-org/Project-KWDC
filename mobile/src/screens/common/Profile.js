@@ -3,6 +3,7 @@ import { Alert, View } from 'react-native';
 import { loadSession, post, saveSession } from '../../api/client';
 import { useApp } from '../../context';
 import { forgetBiometric } from '../../biometric';
+import { registerPush } from '../../notify';
 import { Badge, Button, Card, Field, Muted, Row, Screen } from '../../ui/kit';
 import { PhotoField } from '../../ui/photo';
 import Menu from './Menu';
@@ -81,6 +82,7 @@ export function ChangePassword() {
       const d = await post('/api/auth/change-password', { current_password: cur, new_password: nw, confirm_password: nw2 });
       const now = await loadSession(); // the old sign-in ended with the old password
       if (now && d.access_token) await saveSession({ ...now, token: d.access_token });
+      if (now) registerPush(now); // a new password also ends the old phone sign-ups for notifications
       await forgetBiometric(); // the saved sign-in no longer fits
       Alert.alert('Saved', d.message || 'Password changed.');
       pop();

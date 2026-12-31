@@ -253,6 +253,8 @@ def ensure_db_schema_extensions():
             add_col_if_missing(_t, "profile_photo_url", "VARCHAR(500)")
         add_col_if_missing("users", "login_pin_hash", "VARCHAR(255)")
         add_col_if_missing("users", "admin_scope", "VARCHAR(20)")
+        add_col_if_missing("push_tokens", "guard_id", "INTEGER")
+        add_col_if_missing("push_tokens", "operator_id", "INTEGER")
         for t in ("users", "drivers", "equipment_operators", "guard_personnel"):
             add_col_if_missing(t, "sign_in_valid_from", "INTEGER")
         if not is_sqlite and "equipment_operators" in existing_tables:      # a hashed PIN is longer
