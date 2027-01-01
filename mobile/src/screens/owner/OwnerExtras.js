@@ -3,7 +3,7 @@ import { Alert, Share, View } from 'react-native';
 import { get, post, put } from '../../api/client';
 import { useApp } from '../../context';
 import { Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, P, Row, Screen, Section, Thumb, money, useLoad } from '../../ui/kit';
-import RentAdvice from './RentAdvice';
+import RentAdvice, { LONG_RATES, LongRates, ownerRates } from './RentAdvice';
 import { PhotoField } from '../../ui/photo';
 
 const num = (v) => { const n = parseFloat(String(v || '').replace(/,/g, '')); return Number.isFinite(n) ? n : undefined; };
@@ -13,6 +13,8 @@ export function ManageListing({ listing: w, onDone }) {
   const { push, pop } = useApp();
   const [form, setForm] = useState(null); // 'rate' | 'delist' | 'hold'
   const [f, setF] = useState({ rate: String(w.monthly_rate_per_sqft || ''), note: '' });
+  const [own, setOwn] = useState({});
+  const [discount, setDiscount] = useState(null);
   const [busy, setBusy] = useState(false);
   const set = (k) => (v) => setF((cur) => ({ ...cur, [k]: v }));
   const onHold = !!w.is_on_maintenance_hold;
@@ -35,7 +37,8 @@ export function ManageListing({ listing: w, onDone }) {
           <H2 style={{ flex: 1 }}>{w.title}</H2>
           <Badge text={w.is_approved ? (onHold ? 'ON_HOLD' : 'ACTIVE') : 'UNDER_REVIEW'} />
         </View>
-        <Row label="Rate now" value={`${money(w.monthly_rate_per_sqft)} / sq.ft`} />
+        <Row label="Rent for 1 month" value={`${money(w.monthly_rate_per_sqft)} / sq.ft`} />
+        {LONG_RATES.map(([k, label]) => ((w.owner_rates || {})[k] ? <Row key={k} label={label} value={`${money(w.owner_rates[k])} / sq.ft / month`} /> : null))}
         <Row label="Occupied" value={`${Math.round(w.occupancy_percent || 0)}%`} />
         {(w.change_requests || []).slice(0, 3).map((c, i) => (
           <Muted key={i}>Request: {String(c.request_type).replace(/_/g, ' ')} — {c.status}</Muted>
@@ -49,10 +52,11 @@ export function ManageListing({ listing: w, onDone }) {
         <Banner kind="info">This space is approved. Size and rent changes go through KTM-WDC so tenants are protected.</Banner>
       )}
 
+      {w.is_leased ? <Banner kind="info">A client leases this warehouse now, so the rent and a maintenance pause are locked until the lease ends.</Banner> : null}
       {w.is_approved ? (
         <View>
-          <Button kind="light" title="Ask to change rent" onPress={() => setForm('rate')} style={{ marginTop: 8 }} />
-          <Button kind="light" title={onHold ? 'End maintenance pause' : 'Pause for maintenance'} onPress={() => setForm('hold')} style={{ marginTop: 8 }} />
+          <Button kind="light" title="Ask to change rent" disabled={!!w.is_leased} onPress={() => setForm('rate')} style={{ marginTop: 8 }} />
+          <Button kind="light" title={onHold ? 'End maintenance pause' : 'Pause for maintenance'} disabled={!!w.is_leased && !onHold} onPress={() => setForm('hold')} style={{ marginTop: 8 }} />
           <Button kind="light" title="Read my contract" onPress={() => push('OwnerContract', { title: 'Owner contract', warehouseId: w.id })} style={{ marginTop: 8 }} />
           <Button kind="ghost" title="Stop listing (15 days notice)" onPress={() => setForm('delist')} style={{ marginTop: 8 }} />
         </View>
@@ -60,13 +64,14 @@ export function ManageListing({ listing: w, onDone }) {
 
       {form === 'rate' && (
         <Card style={{ marginTop: 10 }}>
-          <Field label="New rent per sq.ft (Rs.)" value={f.rate} onChangeText={set('rate')} keyboardType="numeric" />
-          <RentAdvice type={w.space_type} district={w.district} sqft={Number(w.total_sqft)} rent={num(f.rate)} onUse={set('rate')} />
+          <Field label="New rent for 1 month, per sq.ft (Rs.)" value={f.rate} onChangeText={set('rate')} keyboardType="numeric" />
+          <RentAdvice type={w.space_type} district={w.district} sqft={Number(w.total_sqft)} rent={num(f.rate)} onUse={set('rate')} onDiscount={setDiscount} />
+          <LongRates rent={num(f.rate)} own={own} onChange={setOwn} discount={discount} />
           <Field label="Reason" value={f.note} onChangeText={set('note')} multiline />
           <Muted style={{ marginBottom: 6 }}>KTM-WDC reviews it. Current tenants keep their agreed rent until renewal.</Muted>
           <Button title="Send request" loading={busy} onPress={() => run(async () => {
             needNote();
-            return post(`/api/warehouses/${w.id}/change-request`, { request_type: 'RATE_REVISION', requested_rate_per_sqft: num(f.rate), reason_note: f.note.trim() });
+            return post(`/api/warehouses/${w.id}/change-request`, { request_type: 'RATE_REVISION', requested_rate_per_sqft: num(f.rate), requested_rates: ownerRates(num(f.rate), own, discount), reason_note: f.note.trim() });
           })} />
         </Card>
       )}

@@ -4,13 +4,13 @@ import { get, post } from '../../api/client';
 import Menu from '../common/Menu';
 import { useApp } from '../../context';
 import {
-  Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, P, Row, Screen, Section, Tabs, Thumb, money, shortDate, useAction, useLoad,
+  Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, P, Row, Screen, Section, Tabs, Thumb, money, shortDate, useAction, useLive, useLoad,
 } from '../../ui/kit';
 import { BankPayModal } from '../../ui/pay';
 import { StockTab } from './ClientStock';
 import { RentRing, TodayTab } from './ClientToday';
 import { daysUntil } from '../../ui/fx';
-import { ArrowCircle, Facts } from '../../ui/brand';
+import { AreaBand, ArrowCircle, Facts } from '../../ui/brand';
 import { FavStar } from './Booking';
 import { KycCard } from '../owner/OwnerToday';
 import { freeText, spaceText } from '../../ui/space';
@@ -67,6 +67,7 @@ function StorageTab() {
   const list = show === 'FAV' ? favs : text.trim() ? all : [...favs, ...all.filter((w) => !w.saved)];
   return (
     <Screen onRefresh={q.reload} refreshing={q.loading}>
+      <AreaBand kind="GODOWN" />
       <KycCard status={session.user.kyc_status || 'PENDING_SUBMISSION'} why="You can look at all warehouses. To book one, KTM-WDC must approve your KYC first." />
       <Field placeholder="Search place, name or type, e.g. Kalanki, cold" value={text} onChangeText={(x) => { setText(x); setMost(20); }} returnKeyType="search" autoCorrect={false} autoCapitalize="none"
         clearButtonMode="while-editing" accessibilityLabel="Search warehouses" />
@@ -104,6 +105,7 @@ function MySpaceTab() {
   const bList = Array.isArray(bookings.data) ? bookings.data : (bookings.data && bookings.data.bookings) || [];
   const billList = (bills.data && bills.data.bills) || [];
   const reload = () => { bookings.reload(); bills.reload(); featReqs.reload(); };
+  useLive(reload);
   const [lateInfo, setLateInfo] = useState(false);
   const next = billList.filter((b) => ['DUE', 'ISSUED', 'OVERDUE', 'UNPAID'].includes(String(b.status).toUpperCase()))
     .sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)))[0];
@@ -230,8 +232,10 @@ function FreightTab() {
   const { push } = useApp();
   const q = useLoad(() => get('/api/fleet/client-orders'));
   const list = Array.isArray(q.data) ? q.data : (q.data && q.data.orders) || [];
+  useLive(q.reload);
   return (
     <Screen onRefresh={q.reload} refreshing={q.loading}>
+      <AreaBand kind="FREIGHT" />
       <Button kind="amber" title="+ Book a truck / delivery" onPress={() => push('NewFreight', { title: 'New freight order', onCreated: q.reload })} style={{ marginBottom: 12 }} />
       <LoadState q={q} empty={!list.length} emptyText="No freight orders yet." />
       {list.map((o) => (
@@ -241,7 +245,7 @@ function FreightTab() {
             <Badge text={o.status} />
           </View>
           <Muted numberOfLines={1}>{o.pickup_address} → {o.destination_address}</Muted>
-          <Facts pairs={[[o.status === 'REQUESTED' ? 'Estimated fare' : 'Fare', money(o.agreed_fare_npr || o.total_fare_npr || o.client_offered_fare_npr)], ['Payment', o.status === 'REQUESTED' ? 'After a vehicle accepts' : freightPayStatus(o)]]} />
+          <Facts pairs={[[o.status === 'REQUESTED' ? 'Estimated fare' : 'Fare', money(o.agreed_fare_npr || o.total_fare_npr || o.client_offered_fare_npr)], ['Payment', o.status === 'REQUESTED' ? 'After a vehicle accepts' : freightPayStatus(o)], o.delivery_otp && !['DELIVERED', 'CANCELLED'].includes(String(o.status).toUpperCase()) && ['Delivery code', o.delivery_otp]]} />
         </Card>
       ))}
     </Screen>

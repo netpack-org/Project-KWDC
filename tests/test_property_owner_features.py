@@ -195,7 +195,20 @@ def test_property_owner_end_to_end():
     })
     assert bad_delist.status_code == 400, bad_delist.text
 
-    # 6b. Rate revision submission & Admin approval
+    # 6b. No new rent while a client is leasing it
+    locked = client.post(f"/api/warehouses/{wh_id}/change-request", headers=owner_hdrs, json={
+        "request_type": "RATE_REVISION", "requested_rate_per_sqft": 55.0, "reason_note": "Too early for a new rent"})
+    assert locked.status_code == 409 and "leas" in locked.json()["detail"], locked.text
+    from backend.database import SessionLocal
+    from backend.models import BookingStatus, WarehouseRequest
+    db = SessionLocal()
+    leases = db.query(WarehouseRequest).filter(WarehouseRequest.warehouse_id == wh_id, WarehouseRequest.status == BookingStatus.ACTIVE_LEASED).all()
+    lease_ids = [b.id for b in leases]
+    for b in leases:
+        b.status = BookingStatus.COMPLETED if hasattr(BookingStatus, "COMPLETED") else BookingStatus.REJECTED
+    db.commit()
+
+    # 6c. Rate revision submission & Admin approval
     rate_req = client.post(f"/api/warehouses/{wh_id}/change-request", headers=owner_hdrs, json={
         "request_type": "RATE_REVISION",
         "requested_rate_per_sqft": 55.0,
@@ -218,6 +231,10 @@ def test_property_owner_end_to_end():
     listings_after = client.get("/api/warehouses/my-listings", headers=owner_hdrs).json()
     wh_after = [w for w in listings_after if w["id"] == wh_id][0]
     assert wh_after["monthly_rate_per_sqft"] == 55.0
+    for b in db.query(WarehouseRequest).filter(WarehouseRequest.id.in_(lease_ids)):      # the lease goes on for the checks below
+        b.status = BookingStatus.ACTIVE_LEASED
+    db.commit()
+    db.close()
 
     # 7. Anonymized Facility Health & Privacy Shield Verification
     health_res = client.get("/api/warehouses/owner-facility-health", headers=owner_hdrs)
@@ -230,7 +247,7 @@ def test_property_owner_end_to_end():
     # 8. Verify Admin UI & Owner UI pages render cleanly
     assert client.get("/owner").status_code == 200
     admin_html = client.get("/admin").text
-    assert "Owner 15-Day Delisting &amp; Tariff Revision Queue" in admin_html
+    assert "Rent change requests" in admin_html      # its own view since 2027-01
 
     print("ALL PROPERTY OWNER BUG FIXES & 6 FEATURES VERIFIED SUCCESSFULLY!")
 

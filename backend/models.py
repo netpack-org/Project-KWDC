@@ -252,6 +252,8 @@ class Warehouse(Base):
     client_rate_per_sqft = Column(Float, nullable=True)  # Admin-set client base tariff (falls back to monthly_rate_per_sqft if None)
     min_lease_months = Column(Integer, default=1)
     # Racked warehouse only: client prices per month with VAT (empty = not offered), and the floor under the racks
+    owner_rates_json = Column(Text, nullable=True)     # the owner's prices for 3, 6 and 12+ months (services/price_plan.py)
+    client_rates_json = Column(Text, nullable=True)    # what clients pay: per day, per week, 3, 6 and 12+ months
     price_per_place = Column(Float, nullable=True)
     price_per_bay = Column(Float, nullable=True)
     price_whole_building = Column(Float, nullable=True)
@@ -441,6 +443,11 @@ class WarehouseRequest(Base):
         return space_text(self.lease_unit, self.unit_count, self.allocated_billed_sqft)
 
     @property
+    def length_text(self) -> str:
+        from backend.services.price_plan import length_text
+        return length_text(self.booking_duration_type, self.duration_value)
+
+    @property
     def price_text(self) -> str:
         """The agreed monthly price of one unit, e.g. 'Rs. 900 / pallet place / month'."""
         from backend.services.lease_units import price
@@ -514,7 +521,8 @@ class Driver(_PinHolder, Base):
 
     id = Column(Integer, primary_key=True, index=True)
     fleet_partner_id = Column(Integer, ForeignKey("users.id"), nullable=False)
-    assigned_vehicle_id = Column(Integer, ForeignKey("vehicles.id"), nullable=True)
+    assigned_vehicle_id = Column(Integer, ForeignKey("vehicles.id"), nullable=True)   # the one they drive now
+    more_vehicle_ids_json = Column(Text, nullable=True)                               # other vehicles they may also drive
     
     full_name = Column(String(255), nullable=False)
     phone_number = Column(String(50), unique=True, nullable=False)
@@ -545,6 +553,14 @@ class Driver(_PinHolder, Base):
     fleet_partner = relationship("User", back_populates="fleet_drivers")
     assigned_vehicle = relationship("Vehicle", foreign_keys=[assigned_vehicle_id], back_populates="drivers")
     dispatches = relationship("DispatchOrder", foreign_keys="[DispatchOrder.driver_id]", back_populates="driver")
+
+    @property
+    def more_vehicle_ids(self) -> list:
+        return json.loads(self.more_vehicle_ids_json) if self.more_vehicle_ids_json else []
+
+    @more_vehicle_ids.setter
+    def more_vehicle_ids(self, ids):
+        self.more_vehicle_ids_json = json.dumps(list(ids)) if ids else None
 
 
 class DispatchOrder(Base):
@@ -802,6 +818,7 @@ class GatePass(Base):
     vehicle_plate = Column(String(50), nullable=False)
     driver_name = Column(String(255), nullable=False)
     driver_phone = Column(String(50), nullable=True)
+    invoice_urls_json = Column(Text, nullable=True)        # the bill of the goods, needed for every goods in
     unit_type = Column(Enum(InventoryUnitType), default=InventoryUnitType.CARTOON)
     scanned_units_count = Column(Integer, default=0)
     status = Column(String(30), default="PENDING") # PENDING, COMPLETED, REJECTED, CANCELLED, EXPIRED
@@ -860,6 +877,22 @@ class TaxInvoice(Base):
 # ---------------------------------------------------------------------------
 # Module 5.1: Stock & Cargo Underwriting Insurance
 # ---------------------------------------------------------------------------
+class InsuranceAgency(Base):
+    """An insurance company that clients can choose. The admin keeps this list."""
+    __tablename__ = "insurance_agencies"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(255), nullable=False)
+    contact_person = Column(String(255), nullable=True)
+    email = Column(String(255), nullable=False)        # requests are sent here
+    phone = Column(String(50), nullable=True)
+    about = Column(String(500), nullable=True)
+    rating = Column(Float, default=4.0)                # 1 to 5, given by the admin
+    is_default = Column(Boolean, default=False)
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
 class StockInsurancePolicy(Base):
     __tablename__ = "stock_insurance_policies"
 
@@ -891,8 +924,17 @@ class StockInsurancePolicy(Base):
     expiry_reminded_at = Column(DateTime, nullable=True)
     admin_notes = Column(Text, nullable=True)
     certificate_qr_payload = Column(Text, nullable=True)
+    # The insurance agency the client chose. It works on its own page, opened with a secret link (services/insurance_agency.py)
+    agency_id = Column(Integer, ForeignKey("insurance_agencies.id"), nullable=True)
+    agency_key = Column(String(40), nullable=True)
+    agency_sent_at = Column(DateTime, nullable=True)
+    quoted_at = Column(DateTime, nullable=True)
+    agency_note = Column(Text, nullable=True)
+    document_urls_json = Column(Text, nullable=True)        # the policy papers from the agency
+    documents_sent_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
+    agency = relationship("InsuranceAgency", foreign_keys=[agency_id])
     client = relationship("User", foreign_keys=[client_id])
     warehouse = relationship("Warehouse", foreign_keys=[warehouse_id])
     booking = relationship("WarehouseRequest", foreign_keys=[booking_id])
@@ -1079,6 +1121,7 @@ class PlatformConfig(Base):
 
     # 1. Platform Commission / Margin (Admin configurable, e.g. 10.0 for 10%)
     platform_margin_percent = Column(Float, default=10.0)
+    lease_discount_json = Column(Text, nullable=True)       # suggested % off the 1-month rent for 3, 6 and 12+ months
 
     # 2. Base Flag Drop by Vehicle Category (NPR)
     flag_drop_van_pickup = Column(Float, default=1200.0)        # Pickup / Tata Ace / Bolero (< 1.5T)
@@ -1200,6 +1243,7 @@ class WarehouseChangeRequest(Base):
     owner_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     request_type = Column(String(50), nullable=False) # DELISTING_15_DAYS, RATE_REVISION
     requested_rate_per_sqft = Column(Float, nullable=True)
+    requested_rates_json = Column(Text, nullable=True)      # new prices for 3, 6 and 12+ months
     reason_note = Column(Text, nullable=False)
     status = Column(String(50), default="PENDING_REVIEW") # PENDING_REVIEW, APPROVED, REJECTED
     admin_notes = Column(Text, nullable=True)

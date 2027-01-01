@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from backend.main import app
 from tests.test_app_screens import _db, _setup
+from tests.test_profile_photo_and_pin import admin_headers
 
 client = TestClient(app)
 
@@ -31,7 +32,7 @@ def _boxes(item_id):
 
 def _guard(inc_hdr, wh):
     phone = f"95{random.randint(10000000, 99999999)}"
-    r = client.post("/api/guard/manage", headers=inc_hdr, json={"full_name": "Gate Guard", "phone_number": phone,
+    r = client.post("/api/guard/manage", headers=admin_headers(), json={"full_name": "Gate Guard", "phone_number": phone,
                                                                  "warehouse_id": wh, "pin": "7391"})
     assert r.status_code == 200, r.text
     lg = client.post("/api/guard/login", json={"phone_number": phone, "pin": "7391"})

@@ -7,7 +7,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { get, post } from '../../api/client';
 import { useApp } from '../../context';
 import { Banner, C, LoadState, Muted, Screen, money, themed, tr, useLoad } from '../../ui/kit';
-import { ArrowCircle, Facts, Gradient } from '../../ui/brand';
+import { AREA_COLORS, ArrowCircle, Facts, Gradient } from '../../ui/brand';
 import { Icon } from '../../ui/icons';
 import { ActionCard, Ring, StepBar, StepTrack, Stat, buzz } from '../../ui/fx';
 import { PointMap } from '../../ui/map';
@@ -30,9 +30,9 @@ export function TodayTab() {
   // Keep each live move in the phone's notification bar (updated when its step changes).
   useEffect(() => { live.forEach((m) => showTripProgress(m)); }, [q.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Refresh every 30 s while this tab is open, so moving trucks move.
+  // Refresh every 20 s while this tab is open, so moving trucks move.
   useEffect(() => {
-    const timer = setInterval(() => q.reload(), 30000);
+    const timer = setInterval(() => q.reload(), 20000);
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -99,8 +99,8 @@ export function TodayTab() {
 
       {q.data || q.error ? <Text style={[s.h2, { marginTop: 10, marginBottom: 12 }]}>{tr('Services')}</Text> : null}
       <View style={[s.tiles, !q.data && !q.error && { display: 'none' }]}>
-        <Tile icon="search" label="Find space" text="Warehouses near you" onPress={() => openTab('storage')} />
-        <Tile icon="truck" label="Book a truck" text="Pickup and delivery" onPress={() => push('NewFreight', { title: 'New freight order', onCreated: q.reload })} />
+        <Tile icon="search" color="#047857" label="Find space" text="Warehouses near you" onPress={() => openTab('storage')} />
+        <Tile icon="truck" color="#1d4ed8" label="Book a truck" text="Pickup and delivery" onPress={() => push('NewFreight', { title: 'New freight order', onCreated: q.reload })} />
         <Tile icon="box" label="Goods coming in" text="Tell the gate first" onPress={() => push('Inbound', { title: 'Goods coming in', onDone: q.reload })} />
         <Tile icon="machine" label="Hire machinery" text="Forklifts and cranes" onPress={() => openTab('machinery')} />
       </View>
@@ -109,12 +109,12 @@ export function TodayTab() {
   );
 }
 
-/** The big blue card of one leased space. */
+/** The big green card of one leased space. */
 function SpaceCard({ sp, onPress }) {
   const l = leased(sp);
   return (
     <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [s.hero, pressed && { opacity: 0.9 }]}>
-      <Gradient />
+      <Gradient {...AREA_COLORS.GODOWN} />
       <View style={s.rowBetween}>
         <View style={{ flex: 1 }}>
           <Text style={s.heroTitle} numberOfLines={2}>{sp.title}</Text>
@@ -139,10 +139,10 @@ function MoreLink({ label, onPress }) {
   );
 }
 
-function Tile({ icon, label, text, onPress }) {
+function Tile({ icon, color, label, text, onPress }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [s.tile, pressed && { opacity: 0.8 }]}>
-      <View style={s.tileIcon}><Icon name={icon} size={30} /></View>
+      <View style={[s.tileIcon, color && { backgroundColor: color }]}><Icon name={icon} size={30} color={color ? '#fff' : undefined} /></View>
       <Text style={s.tileTitle}>{tr(label)}</Text>
       <Text style={s.tileText}>{tr(text)}</Text>
     </Pressable>
@@ -173,7 +173,7 @@ export function RentRing({ rent, size = 60 }) {
 function LiveCard({ m, onPress }) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [s.hero, pressed && { opacity: 0.9 }]}>
-      <Gradient />
+      <Gradient {...AREA_COLORS[m.kind === 'freight' ? 'FREIGHT' : 'GODOWN']} />
       <View style={s.rowBetween}>
         <Text style={s.heroTag}>{m.done ? 'DONE' : 'LIVE'} · {m.ref}</Text>
         {m.live && m.live.seen ? <Text style={s.heroSmall}>seen {m.live.seen}</Text> : null}

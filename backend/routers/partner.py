@@ -61,6 +61,8 @@ def _set_buildings(db: Session, staff: User, wanted: list) -> None:
     for wid in dict.fromkeys(wanted):
         if wid not in have:
             db.add(WarehouseInchargeAssignment(incharge_id=staff.id, warehouse_id=wid, is_active=True))
+    from backend.services.tell import tell_new_duty
+    tell_new_duty(db, staff.id, set(wanted) - have, {a.warehouse_id for a in rows} - set(wanted))
 
 
 @router.get("/api/partner/overview")

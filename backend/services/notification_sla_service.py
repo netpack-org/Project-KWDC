@@ -166,6 +166,12 @@ def try_activate_booking_option_a(db: Session, booking: WarehouseRequest) -> boo
             related_id=booking.id,
         )
 
+    if wh:
+        from backend.services.tell import tell_incharges
+        c = booking.client or db.query(User).filter(User.id == booking.client_id).first()
+        tell_incharges(db, wh.id, "SITE_NEW_LEASE", f"New client at {wh_title}",
+                       f"{(c.company_name or c.full_name) if c else 'A client'} now rents {booking.space_text}. Please get it ready.", "BOOKING", booking.id)
+
     # Owner payout for the first (already collected) rent period
     from backend.services import finance_service
     finance_service.advance_payout_on_activation(db, booking)

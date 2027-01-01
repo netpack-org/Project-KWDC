@@ -3,12 +3,14 @@ import { Alert, Image, Linking, Modal, Pressable, Share, View } from 'react-nati
 import { Text } from '../../ui/text';
 import { absoluteUrl, del, get, post } from '../../api/client';
 import { useApp } from '../../context';
-import { PhotoField } from '../../ui/photo';
+import { PhotoField, PhotoPages } from '../../ui/photo';
+import { DateField, dateProblem, today } from '../../ui/dates';
+import { MapPick } from '../../ui/mappick';
 import { LoadPicker, loadKg } from '../../ui/load';
 import { estimateItems } from '../../load';
 import { ChargeLine, WhoLoads, useWhoLoads } from '../../ui/handling';
 import {
-  Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, P, Row, Screen, Section, confirm, money, useLoad, tr,
+  Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, P, Row, Screen, Section, confirm, money, useLive, useLoad, tr,
 } from '../../ui/kit';
 
 const UNIT_TYPES = [{ value: 'CARTOON', label: 'Box' }, { value: 'PALLET', label: 'Pallet' }, { value: 'CONTAINER', label: 'Container' }];
@@ -179,6 +181,7 @@ export function StockTab() {
   const waiting = useLoad(() => get('/api/warehouses/stock/registered'));
   const [qr, setQr] = useState(null);
   const [filter, setFilter] = useState('all');
+  useLive(() => { inv.reload(); passes.reload(); problems.reload(); waiting.reload(); });
   const items = (inv.data && inv.data.items) || [];
   const sum = (inv.data && inv.data.summary) || {};
   const bookings = (inv.data && inv.data.active_bookings) || [];
@@ -596,7 +599,7 @@ export function Inbound({ warehouseId, onDone }) {
   const picked = ready.filter((i) => !off[i.stock_item_id]);
   const [mode, setMode] = useState('OWN');
   const [t, setT] = useState({ vehicle_plate: '', driver_name: '', driver_phone: '', arriving: '', pickup_address: '', pickup_contact_phone: '',
-    truck: 'MINI_TRUCK', weight: '', distance: '', expected_date: '', supplier_name: '', supplier_phone: '', supplier_address: '', notes: '', doc1: '', doc2: '' });
+    truck: 'MINI_TRUCK', weight: '', distance: '', expected_date: '', supplier_name: '', supplier_phone: '', supplier_address: '', notes: '', bills: [], pin: null, doc2: '' });
   const setTk = (k) => (v) => setT((cur) => ({ ...cur, [k]: v }));
   const cs = cover.data;
   const total = picked.reduce((a, i) => a + i.value_npr, 0);
@@ -607,10 +610,13 @@ export function Inbound({ warehouseId, onDone }) {
   async function submit() {
     if (!b) return;
     if (!picked.length) return Alert.alert('Add goods', 'Tick at least one registered item.');
-    if (mode === 'OWN' && (!t.vehicle_plate.trim() || !t.driver_name.trim())) return Alert.alert('Truck', 'Enter the truck number and the driver name.');
+    if (mode === 'OWN' && (!t.vehicle_plate.trim() || !t.driver_phone.trim())) return Alert.alert('Truck', 'Enter the truck number and the driver\'s mobile number.');
     if (mode === 'KTM' && !t.pickup_address.trim()) return Alert.alert('Pickup', 'Where should the truck pick up the goods?');
+    if (!t.bills.length) return Alert.alert('Invoice needed', 'Add a photo of the invoice (bill). Goods cannot come in without it.');
+    const wrong = mode === 'ASSIST' ? dateProblem(t.expected_date, { min: today() }) : '';
+    if (wrong) return Alert.alert('Expected date', wrong);
     try {
-      const docs = [['Invoice', t.doc1], ['Challan', t.doc2]].filter(([, u]) => u).map(([name, url]) => ({ name, url }));
+      const docs = [['Challan', t.doc2]].filter(([, u]) => u).map(([name, url]) => ({ name, url }));
       const r = await post('/api/warehouses/send-in', {
         warehouse_id: b.warehouse_id, booking_id: b.booking_id, handling_by: mode === 'ASSIST' ? undefined : who.value,
         items: picked.map((i) => ({ stock_item_id: i.stock_item_id, use_registered: true, quantity: i.quantity })),
@@ -619,7 +625,7 @@ export function Inbound({ warehouseId, onDone }) {
           driver_phone: t.driver_phone.trim() || undefined, arriving: t.arriving.trim() || undefined,
           expected_date: t.expected_date.trim() || undefined, supplier_name: t.supplier_name.trim() || undefined,
           supplier_phone: t.supplier_phone.trim() || undefined, supplier_address: t.supplier_address.trim() || undefined,
-          notes: t.notes.trim() || undefined, documents: docs,
+          notes: t.notes.trim() || undefined, documents: docs, invoice_urls: t.bills,
         },
       });
       if (onDone) onDone();
@@ -627,7 +633,7 @@ export function Inbound({ warehouseId, onDone }) {
       if (r.next && r.next.pick_vehicle) {
         const order = {
           movement_type: 'DIRECT_HAUL', warehouse_id: b.warehouse_id, cargo_description: r.next.cargo_description,
-          required_vehicle_category: t.truck, pickup_address: t.pickup_address.trim(), pickup_contact_name: user.full_name || 'Client',
+          required_vehicle_category: t.truck, pickup_address: t.pickup_address.trim(), pickup_lat: t.pin ? t.pin.lat : undefined, pickup_lng: t.pin ? t.pin.lng : undefined, pickup_contact_name: user.full_name || 'Client',
           pickup_contact_phone: t.pickup_contact_phone.trim() || user.phone_number || '-', destination_address: r.next.destination_address,
           dest_lat: r.next.dest_lat || undefined, dest_lng: r.next.dest_lng || undefined, consignee_name: 'Warehouse in-charge',
           consignee_phone: user.phone_number || '-', estimated_distance_km: num(t.distance), cargo_weight_kg: loadKg(t.weight, '', guess) || r.next.cargo_weight_kg,
@@ -687,14 +693,15 @@ export function Inbound({ warehouseId, onDone }) {
             {mode === 'OWN' ? (
               <View>
                 <Field label="Truck number *" value={t.vehicle_plate} onChangeText={setTk('vehicle_plate')} autoCapitalize="characters" placeholder="BA 2 KHA 1234" />
-                <Field label="Driver name *" value={t.driver_name} onChangeText={setTk('driver_name')} autoCapitalize="words" />
-                <Field label="Driver phone" value={t.driver_phone} onChangeText={setTk('driver_phone')} keyboardType="phone-pad" />
+                <Field label="Driver name (optional)" value={t.driver_name} onChangeText={setTk('driver_name')} autoCapitalize="words" />
+                <Field label="Driver mobile *" value={t.driver_phone} onChangeText={setTk('driver_phone')} keyboardType="phone-pad" />
                 <Field label="Arriving" value={t.arriving} onChangeText={setTk('arriving')} placeholder="e.g. Today 2-4 pm" />
               </View>
             ) : mode === 'KTM' ? (
               <View>
                 <AddressPicker onPick={(a) => setT((cur) => ({ ...cur, pickup_address: a.address, pickup_contact_phone: a.contact_phone || cur.pickup_contact_phone }))} />
                 <Field label="Pick up from *" value={t.pickup_address} onChangeText={setTk('pickup_address')} autoCapitalize="sentences" />
+                <MapPick pickup point={t.pin} near={t.pickup_address} onChange={setTk('pin')} />
                 <Field label="Contact phone at pickup" value={t.pickup_contact_phone} onChangeText={setTk('pickup_contact_phone')} keyboardType="phone-pad" />
                 <LoadPicker label="Truck size" guess={guess} weight={t.weight} onWeight={setTk('weight')} value={t.truck} onChange={setTk('truck')} options={TRUCKS} />
                 <Field label="Distance (km, approx.)" value={t.distance} onChangeText={setTk('distance')} keyboardType="numeric" />
@@ -703,15 +710,15 @@ export function Inbound({ warehouseId, onDone }) {
             ) : (
               <View>
                 <Muted style={{ marginBottom: 8 }}>No time? The in-charge arranges it with your supplier and makes the gate pass. Stickers are ready now.</Muted>
-                <Field label="Expected date (YYYY-MM-DD)" value={t.expected_date} onChangeText={setTk('expected_date')} placeholder="2026-12-20" />
+                <DateField label="Expected date" value={t.expected_date} onChange={setTk('expected_date')} min="today" />
                 <Field label="Supplier name" value={t.supplier_name} onChangeText={setTk('supplier_name')} autoCapitalize="words" />
                 <Field label="Supplier phone" value={t.supplier_phone} onChangeText={setTk('supplier_phone')} keyboardType="phone-pad" />
                 <Field label="Supplier address" value={t.supplier_address} onChangeText={setTk('supplier_address')} autoCapitalize="sentences" />
-                <PhotoField label="Invoice / bill" value={t.doc1} onChange={setTk('doc1')} category="INBOUND_DOCUMENT" />
                 <PhotoField label="Challan / packing list" value={t.doc2} onChange={setTk('doc2')} category="INBOUND_DOCUMENT" />
                 <Field label="Note for the in-charge" value={t.notes} onChangeText={setTk('notes')} multiline />
               </View>
             )}
+            <PhotoPages label="Invoice (bill) of the goods *" hint="Goods cannot come in without it." names={['Invoice']} value={t.bills} onChange={setTk('bills')} category="INBOUND_DOCUMENT" />
             {mode !== 'ASSIST' ? <WhoLoads who={who} goods={picked} /> : null}
             <Button kind="amber" title={mode === 'OWN' ? 'Make gate pass + stickers' : mode === 'KTM' ? 'Next: estimated fare' : 'Send to the in-charge'} onPress={submit} />
           </Card>
@@ -745,7 +752,7 @@ export function Dispatch({ onDone }) {
     if (!chosen.length) return Alert.alert('How many?', 'Enter how many of each item should go out.');
     const over = chosen.find((x) => x.q > Number(x.i.available_quantity));
     if (over) return Alert.alert('Too many', `Only ${over.i.available_quantity} ${over.i.item_name} are free to send out.`);
-    if (mode === 'OWN' && (!f.vehicle_plate.trim() || !f.driver_name.trim())) return Alert.alert('Truck', 'Enter the truck number and the driver name.');
+    if (mode === 'OWN' && (!f.vehicle_plate.trim() || !f.driver_phone.trim())) return Alert.alert('Truck', 'Enter the truck number and the driver\'s mobile number.');
     if (mode === 'KTM' && (!f.destination_address.trim() || !f.consignee_name.trim() || !f.consignee_phone.trim())) return Alert.alert('Delivery', 'Enter where to deliver and the receiver.');
     try {
       const r = await post('/api/warehouses/send-out', {
@@ -800,8 +807,8 @@ export function Dispatch({ onDone }) {
           {mode === 'OWN' ? (
             <View>
               <Field label="Truck number *" value={f.vehicle_plate} onChangeText={set('vehicle_plate')} autoCapitalize="characters" />
-              <Field label="Driver name *" value={f.driver_name} onChangeText={set('driver_name')} autoCapitalize="words" />
-              <Field label="Driver phone" value={f.driver_phone} onChangeText={set('driver_phone')} keyboardType="phone-pad" />
+              <Field label="Driver name (optional)" value={f.driver_name} onChangeText={set('driver_name')} autoCapitalize="words" />
+              <Field label="Driver mobile *" value={f.driver_phone} onChangeText={set('driver_phone')} keyboardType="phone-pad" />
             </View>
           ) : (
             <View>

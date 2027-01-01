@@ -14,11 +14,13 @@ from datetime import datetime, timezone, timedelta
 from typing import List, Optional
 from pydantic import BaseModel
 import json
+import re
 import jwt
 from jwt.exceptions import PyJWTError
 import secrets
 
 from backend.config import settings
+from backend.services.delivery_code import give_code
 from backend.database import get_db
 from backend.models import (
     Vehicle, Driver, DispatchOrder, DeliveryStop, User, UserRole,
@@ -112,6 +114,61 @@ def _free_driver(db: Session, phone: Optional[str] = None, licence: Optional[str
         db.flush()
 
 
+# Which licence category may drive which vehicle (Nepal). A bigger licence also covers the smaller four-wheelers.
+LICENCES = {
+    "A": ("Category A (Motorcycle / Courier Bike)", {"TWO_WHEELER"}),
+    "K": ("Category K (Scooter / Moped)", {"TWO_WHEELER"}),
+    "B": ("Category B (Van / Pickup / Light 4-Wheeler)", {"MEDIUM_PICKUP", "MINI_TRUCK"}),
+    "C": ("Category C (Tempo / Auto-rickshaw)", {"THREE_WHEELER"}),
+    "F": ("Category F (Minibus / Mini-Truck)", {"MEDIUM_PICKUP", "MINI_TRUCK"}),
+    "G": ("Category G (Heavy / Multi-Axle Truck)", {"MEDIUM_PICKUP", "MINI_TRUCK", "SIX_WHEELER", "TEN_WHEELER", "CONTAINER_TRAILER"}),
+    "H": ("Category H (Tractor / Trailer)", {"CONTAINER_TRAILER"}),
+}
+
+
+def licence_letters(text: Optional[str]) -> list:
+    """'Category B (Van), Category F (...)' or 'B, F' -> ['B', 'F']"""
+    return [k for k in LICENCES if re.search(rf"(?:^|,)\s*(?:category\s+)?{k}\b", text or "", re.I)]
+
+
+def _clean_licences(text: Optional[str]) -> str:
+    letters = licence_letters(text)
+    return ", ".join(LICENCES[k][0] for k in letters) or LICENCES["B"][0]
+
+
+def may_drive(licence: Optional[str], v: Vehicle) -> bool:
+    return any(v.category.value in LICENCES[k][1] for k in licence_letters(licence))
+
+
+def _check_vehicles_for(db: Session, owner_id: int, licence: str, vehicle_ids) -> list:
+    """The vehicles are in this fleet and the driver's licence covers them."""
+    ids = list(dict.fromkeys(int(i) for i in vehicle_ids if i))
+    for i in ids:
+        v = db.query(Vehicle).filter(Vehicle.id == i, Vehicle.fleet_partner_id == owner_id, Vehicle.removed_at.is_(None)).first()
+        if not v:
+            raise HTTPException(status_code=404, detail="Vehicle not found.")
+        if not may_drive(licence, v):
+            need = ", ".join(k for k, (_, types) in LICENCES.items() if v.category.value in types)
+            raise HTTPException(status_code=400, detail=f"The licence does not cover {v.license_plate}. It needs licence category {need}. "
+                                                        "Tick every category that is on the driver's licence.")
+    return ids
+
+
+def _no_trip_now(db: Session, what: str, *, vehicle_id: Optional[int] = None, driver_id: Optional[int] = None) -> None:
+    """While a trip is running its vehicle and driver stay as they are."""
+    x = DispatchOrder.vehicle_id == vehicle_id if vehicle_id else DispatchOrder.driver_id == driver_id
+    o = db.query(DispatchOrder.id).filter(x, DispatchOrder.status.in_(ON_THE_ROAD)).first()
+    if o:
+        raise HTTPException(status_code=409, detail=f"This {what} is on a trip now (FRT-2083-{o[0]:04d}). You can change or remove it after the trip. "
+                                                    "If it broke down, use 'Breakdown' on the trip.")
+
+
+def _busy_now(db: Session, owner_id: int) -> tuple:
+    rows = db.query(DispatchOrder.vehicle_id, DispatchOrder.driver_id).filter(
+        DispatchOrder.fleet_partner_id == owner_id, DispatchOrder.status.in_(ON_THE_ROAD)).all()
+    return {r[0] for r in rows}, {r[1] for r in rows}
+
+
 ON_THE_ROAD = [FreightStatus.ASSIGNED, FreightStatus.PICKUP_IN_PROGRESS, FreightStatus.IN_TRANSIT]
 
 
@@ -140,6 +197,7 @@ def _tell_admin_papers_changed(db: Session, user: User, what: str, names: list) 
 def update_vehicle(vehicle_id: int, payload: VehicleUpdate, current_user: User = Depends(require_fleet_partner), db: Session = Depends(get_db)):
     """The owner corrects a vehicle's details or adds new papers (e.g. after the yearly tax renewal)."""
     v = _my_vehicle(db, current_user, vehicle_id)
+    _no_trip_now(db, "vehicle", vehicle_id=v.id)
     sent = payload.model_dump(exclude_unset=True)
     text = {k: (sent[k] or "").strip() for k in ("model_name", "license_plate", "bluebook_number") if k in sent}
     if any(not x for x in text.values()):
@@ -150,8 +208,6 @@ def update_vehicle(vehicle_id: int, payload: VehicleUpdate, current_user: User =
     cat = normalize_vehicle_category(sent["category"]) if sent.get("category") else v.category
     new_plate = text.get("license_plate", v.license_plate)
     if new_plate != v.license_plate or cat != v.category:
-        if db.query(DispatchOrder.id).filter(DispatchOrder.vehicle_id == v.id, DispatchOrder.status.in_(ON_THE_ROAD)).first():
-            raise HTTPException(status_code=409, detail="This vehicle is on a trip. Change the number plate or type after the trip.")
         _free_plate(db, new_plate, v.id)
     changed = [n for n, is_new in (
         ("the number plate", new_plate != v.license_plate), ("the type", cat != v.category),
@@ -181,14 +237,17 @@ def update_vehicle(vehicle_id: int, payload: VehicleUpdate, current_user: User =
 def remove_vehicle(vehicle_id: int, current_user: User = Depends(require_fleet_partner), db: Session = Depends(get_db)):
     """Takes a vehicle out of the fleet. Its old trips and bills stay."""
     v = _my_vehicle(db, current_user, vehicle_id)
-    if db.query(DispatchOrder.id).filter(DispatchOrder.vehicle_id == v.id, DispatchOrder.status.in_(ON_THE_ROAD)).first():
-        raise HTTPException(status_code=409, detail="This vehicle is on a trip. Finish the trip or change its vehicle first.")
+    _no_trip_now(db, "vehicle", vehicle_id=v.id)
     if db.query(DispatchOrder.id).filter(DispatchOrder.offered_vehicle_id == v.id, DispatchOrder.status == FreightStatus.REQUESTED).first():
         raise HTTPException(status_code=409, detail="A client is waiting for this vehicle. Accept or decline that booking first.")
     v.removed_at = datetime.utcnow()
     v.is_available = False
     v.current_lat = v.current_lng = None
-    db.query(Driver).filter(Driver.assigned_vehicle_id == v.id).update({Driver.assigned_vehicle_id: None}, synchronize_session=False)
+    for d in db.query(Driver).filter(Driver.fleet_partner_id == current_user.id).all():
+        if d.assigned_vehicle_id == v.id:
+            d.assigned_vehicle_id = None
+        if v.id in d.more_vehicle_ids:
+            d.more_vehicle_ids = [i for i in d.more_vehicle_ids if i != v.id]
     db.query(FreightCounterOffer).filter(FreightCounterOffer.vehicle_id == v.id, FreightCounterOffer.status == "PENDING").update(
         {FreightCounterOffer.status: "WITHDRAWN"}, synchronize_session=False)
     db.commit()
@@ -198,6 +257,7 @@ def remove_vehicle(vehicle_id: int, current_user: User = Depends(require_fleet_p
 @router.put("/drivers/{driver_id}")
 def update_driver(driver_id: int, payload: DriverUpdate, current_user: User = Depends(require_fleet_partner), db: Session = Depends(get_db)):
     d = _my_driver(db, current_user, driver_id)
+    _no_trip_now(db, "driver", driver_id=d.id)
     sent = payload.model_dump(exclude_unset=True)
     need = {k: (sent[k] or "").strip() for k in ("full_name", "phone_number", "license_number", "citizenship_no") if k in sent}
     if any(not x for x in need.values()):
@@ -214,10 +274,25 @@ def update_driver(driver_id: int, payload: DriverUpdate, current_user: User = De
     lic = need.get("license_number", d.license_number)
     if lic != d.license_number:
         _free_driver(db, licence=lic, keep_id=d.id)
-    if sent.get("assigned_vehicle_id"):
+    if sent.get("license_categories") is not None:
+        if not licence_letters(", ".join(sent["license_categories"])):
+            raise HTTPException(status_code=400, detail="Tick at least one licence category.")
+        licence = _clean_licences(", ".join(sent["license_categories"]))
+    else:
+        licence = d.license_category
+    main_id = sent["assigned_vehicle_id"] if "assigned_vehicle_id" in sent else d.assigned_vehicle_id
+    more = sent["more_vehicle_ids"] if sent.get("more_vehicle_ids") is not None else d.more_vehicle_ids
+    if "assigned_vehicle_id" in sent and sent["assigned_vehicle_id"] and sent["assigned_vehicle_id"] != d.assigned_vehicle_id:
         _my_vehicle(db, current_user, sent["assigned_vehicle_id"])
+        _no_trip_now(db, "vehicle", vehicle_id=sent["assigned_vehicle_id"])
+    if licence != d.license_category or main_id != d.assigned_vehicle_id or list(more) != d.more_vehicle_ids:
+        more = [i for i in _check_vehicles_for(db, current_user.id, licence, [main_id, *more]) if i != main_id]
     changed = [n for k, n in (("full_name", "the name"), ("license_number", "the licence number"), ("citizenship_no", "the citizenship number"))
                if k in need and need[k] != getattr(d, k)]
+    if licence != d.license_category:
+        changed.append("the licence categories")
+        d.license_category = licence
+    d.more_vehicle_ids = more
     for k, x in need.items():
         setattr(d, k, x)
     if "assigned_vehicle_id" in sent:
@@ -244,9 +319,9 @@ def remove_driver(driver_id: int, current_user: User = Depends(require_fleet_par
     d = _my_driver(db, current_user, driver_id)
     if _is_self_driver(d):
         raise HTTPException(status_code=409, detail="This is your own driver account, so it cannot be removed here.")
-    if db.query(DispatchOrder.id).filter(DispatchOrder.driver_id == d.id, DispatchOrder.status.in_(ON_THE_ROAD)).first():
-        raise HTTPException(status_code=409, detail="This driver is on a trip. Finish the trip or change its driver first.")
+    _no_trip_now(db, "driver", driver_id=d.id)
     d.is_active = False
+    d.more_vehicle_ids = None
     d.assigned_vehicle_id = None
     db.query(FreightCounterOffer).filter(FreightCounterOffer.driver_id == d.id, FreightCounterOffer.status == "PENDING").update(
         {FreightCounterOffer.status: "WITHDRAWN"}, synchronize_session=False)
@@ -278,6 +353,11 @@ def register_vehicle(
     )
     vehicle.bluebook_pages, vehicle.insurance_pages = pages, insurance
     db.add(vehicle)
+    db.flush()
+    if not vehicle.is_verified:
+        from backend.services.notification_sla_service import notify_superadmins
+        notify_superadmins(db, "FLEET_PAPERS_CHANGED", f"New vehicle to check: {vehicle.license_plate}",
+                           f"{current_user.company_name or current_user.full_name} added a vehicle.", "VEHICLE", vehicle.id)
     db.commit()
     db.refresh(vehicle)
     return {"message": "Vehicle & Bluebook registered.", "vehicle_id": vehicle.id, "bluebook_photo_url": vehicle.bluebook_photo_url}
@@ -355,8 +435,10 @@ def get_my_fleet(
 ):
     vehicles = db.query(Vehicle).filter(Vehicle.fleet_partner_id == current_user.id, Vehicle.removed_at.is_(None)).all()
     drivers = db.query(Driver).filter(Driver.fleet_partner_id == current_user.id, Driver.is_active == True).all()
+    busy_v, busy_d = _busy_now(db, current_user.id)
 
     return {
+        "licence_types": [{"value": name, "label": name, "vehicles": sorted(types)} for name, types in LICENCES.values()],
         "operator_type": getattr(current_user, 'fleet_operator_type', 'COMMERCIAL_3PL') or 'COMMERCIAL_3PL',
         "vehicles": [
             {
@@ -371,6 +453,7 @@ def get_my_fleet(
                 "is_verified": bool(v.is_verified),
                 "payload_capacity_kg": v.payload_capacity_kg,
                 "is_available": v.is_available,
+                "on_trip": v.id in busy_v,
                 "current_lat": v.current_lat,
                 "current_lng": v.current_lng
             }
@@ -397,7 +480,10 @@ def get_my_fleet(
                 "is_standby": bool(getattr(d, 'is_standby', False)),
                 "has_pin": bool(d.login_pin and d.login_pin != "1234"),
                 "kyc_status": d.kyc_status.value if hasattr(d.kyc_status, 'value') else str(d.kyc_status),
-                "assigned_vehicle_id": d.assigned_vehicle_id
+                "assigned_vehicle_id": d.assigned_vehicle_id,
+                "more_vehicle_ids": d.more_vehicle_ids,
+                "on_trip": d.id in busy_d,
+                "licence_ok": not d.assigned_vehicle or may_drive(d.license_category, d.assigned_vehicle),
             }
             for d in drivers
         ],
@@ -421,9 +507,9 @@ def register_driver(
     if doc_type not in ("CITIZENSHIP", "NID"):
         doc_type = "CITIZENSHIP"
 
-    cat_str = (payload.license_category or "").strip()
-    if not cat_str:
-        cat_str = "Category B (Van / Pickup / Light 4-Wheeler)"
+    # An older app does not send categories: then the vehicle is not compared with the licence.
+    asked = bool(payload.license_categories) or "license_category" in payload.model_fields_set and bool(licence_letters(payload.license_category))
+    cat_str = _clean_licences(payload.license_category)
 
     id_num = (payload.citizenship_no or "").strip() or "CTZ-VERIFIED"
     lic_front = (payload.license_photo_front_url or payload.license_photo_url or "").strip() or None
@@ -488,6 +574,14 @@ def register_driver(
                 detail="Individual Driver KYC requires Driving License, Vehicle details (plate/model/category), and Nepal Bluebook number/document."
             )
 
+    more_ids = []
+    if existing_self:
+        _no_trip_now(db, "driver", driver_id=existing_self.id)
+    if asked:
+        more_ids = [i for i in _check_vehicles_for(db, current_user.id, cat_str, [assigned_veh_id, *(payload.more_vehicle_ids or [])]) if i != assigned_veh_id]
+    elif assigned_veh_id:
+        _my_vehicle(db, current_user, assigned_veh_id)
+
     owner_is_verified = (current_user.kyc_status == KycStatus.VERIFIED)
     target_kyc_status = KycStatus.VERIFIED if owner_is_verified else KycStatus.UNDER_REVIEW
 
@@ -497,6 +591,7 @@ def register_driver(
         driver.full_name = payload.full_name.strip()
         driver.license_number = lic_num
         driver.license_category = cat_str
+        driver.more_vehicle_ids = more_ids
         driver.id_document_type = doc_type
         driver.citizenship_no = id_num
         driver.license_photo_url = lic_front
@@ -543,6 +638,7 @@ def register_driver(
             kyc_status=target_kyc_status,
             is_active=True
         )
+        driver.more_vehicle_ids = more_ids
         db.add(driver)
         db.commit()
         db.refresh(driver)
@@ -639,6 +735,12 @@ def update_telemetry(
     return {"status": "ok", "timestamp": now.isoformat()}
 
 
+def _cash_state(o: DispatchOrder) -> dict:
+    """The same answer for the driver's and the owner's screen: once the cash is taken, nobody is asked for it again."""
+    st = o.client_payment_status or "UNPAID"
+    return {"client_payment_status": st, "can_mark_cash": st == "UNPAID" and o.status not in (FreightStatus.REQUESTED, FreightStatus.CANCELLED)}
+
+
 def _seen_only(o: DispatchOrder, stop) -> dict:
     """An open ride as a partner with unpaid commission sees it: no accepting, and no phone numbers to call."""
     hide = commission_limit.hide_numbers
@@ -719,6 +821,7 @@ def get_dispatch_orders(
             "net_fleet_earnings_npr": net_retained,
             "commission_settled": bool(getattr(o, "commission_settled", False)),
             "status": o.status.value if hasattr(o.status, 'value') else str(o.status),
+            **_cash_state(o),
             "driver_name": o.driver.full_name if o.driver else None,
             "vehicle_plate": o.vehicle.license_plate if o.vehicle else None,
             "reassignment_reason": getattr(o, "reassignment_reason", None),
@@ -815,9 +918,7 @@ def accept_dispatch_order(
     if rate_card:
         fr.mark_accepted(order)
 
-    # Generate Delivery OTP if missing
-    if not getattr(order, 'delivery_otp', None):
-        order.delivery_otp = f"{1000 + secrets.randbelow(9000)}"
+    give_code(db, order)
 
     _tell_driver_new_trip(db, order)
     db.commit()
@@ -937,9 +1038,7 @@ def accept_counter_offer(
     order.driver_id = offer.driver_id
     order.status = FreightStatus.ASSIGNED
 
-    # Generate Delivery OTP if missing
-    if not getattr(order, 'delivery_otp', None):
-        order.delivery_otp = f"{1000 + secrets.randbelow(9000)}"
+    give_code(db, order)
 
     # Mark accepted offer and reject others
     offer.status = "ACCEPTED"
@@ -994,6 +1093,14 @@ def update_dispatch_status(
         raise HTTPException(status_code=400, detail="Invalid status value.")
 
 
+def _tell_owner_trip(db: Session, order: DispatchOrder, driver: Driver, title: str) -> None:
+    """The truck owner follows the trips of their drivers. (Clients are told by push_service.)"""
+    from backend.services.notification_sla_service import create_client_notification
+    if order.fleet_partner_id and not _is_self_driver(driver):
+        create_client_notification(db, order.fleet_partner_id, "FREIGHT_TRIP_UPDATE", f"FRT-2083-{order.id:04d}: {title}",
+                                   f"{driver.full_name}, {order.vehicle.license_plate if order.vehicle else 'vehicle'}.", "FREIGHT", order.id)
+
+
 def _tell_driver_new_trip(db: Session, order: DispatchOrder):
     """The driver's phone rings when their manager gives them a trip."""
     from backend.services.push_service import queue_push
@@ -1024,6 +1131,10 @@ def assign_order_vehicle_and_driver(
     drv = db.query(Driver).filter(Driver.id == driver_id).first()
     if not veh or not drv or veh.removed_at or not drv.is_active:
         raise HTTPException(status_code=400, detail="Specified vehicle or driver does not exist.")
+    if current_user.role != UserRole.SUPERADMIN and {veh.fleet_partner_id, drv.fleet_partner_id} != {current_user.id}:
+        raise HTTPException(status_code=404, detail="This vehicle or driver is not in your fleet.")
+    if order.status in (FreightStatus.PICKUP_IN_PROGRESS, FreightStatus.IN_TRANSIT):
+        raise HTTPException(status_code=409, detail="This trip has started. Use 'Breakdown' to send another vehicle or driver.")
 
     order.vehicle_id = veh.id
     order.driver_id = drv.id
@@ -1064,11 +1175,14 @@ def emergency_reassign_trip(
     new_drv = db.query(Driver).filter(Driver.id == payload.new_driver_id).first()
     if not new_drv or not new_drv.is_active:
         raise HTTPException(status_code=404, detail="Rescue driver not found.")
+    if current_user.role != UserRole.SUPERADMIN and {new_veh.fleet_partner_id, new_drv.fleet_partner_id} != {current_user.id}:
+        raise HTTPException(status_code=404, detail="This vehicle or driver is not in your fleet.")
 
     # Record previous breakdown history
     order.reassigned_from_vehicle_id = order.vehicle_id
     order.reassigned_from_driver_id = order.driver_id
     order.reassignment_reason = payload.breakdown_reason
+    old_driver_id = order.driver_id
 
     # Mark previous broken vehicle as unavailable
     if order.vehicle:
@@ -1079,6 +1193,16 @@ def emergency_reassign_trip(
     order.driver_id = new_drv.id
     new_veh.is_available = False
 
+    ref = f"FRT-2083-{order.id:04d}"
+    if new_drv.id != old_driver_id:
+        from backend.services.push_service import queue_push
+        _tell_driver_new_trip(db, order)
+        queue_push(db, f"{ref} was given to another driver", f"{new_drv.full_name} will finish this trip.", driver_ids=[old_driver_id],
+                   data={"kind": "newtrip", "id": order.id})
+    from backend.services.notification_sla_service import create_client_notification
+    create_client_notification(db, order.client_id, "FREIGHT_TRUCK_CHANGED", f"{ref}: another truck is coming",
+                               f"Your goods will now travel with {new_drv.full_name}, truck {new_veh.license_plate}.", "FREIGHT", order.id,
+                               push_data={"kind": "freight", "id": order.id})
     db.commit()
     return {
         "message": f"Emergency rescue vehicle '{new_veh.license_plate}' and driver '{new_drv.full_name}' assigned. Breakdown logged: '{payload.breakdown_reason}'.",
@@ -1276,6 +1400,9 @@ def independent_verify(payload: IndependentVerifyRequest, db: Session = Depends(
             raise HTTPException(status_code=400, detail="Wrong or expired code. Tap 'Send code again'.")
         user.is_verified = True
         user.otp_code = None
+        from backend.services.notification_sla_service import notify_superadmins
+        notify_superadmins(db, "FLEET_PAPERS_CHANGED", f"New driver to check: {user.full_name}", "Signed up in the Ops app with their own vehicle. Check the bluebook and licence.",
+                           "VEHICLE", None)
         db.commit()
     return driver_login(DriverLoginRequest(phone_number=payload.phone_number, pin=payload.pin), db)
 
@@ -1534,8 +1661,7 @@ def _serialize_driver_trip(order: DispatchOrder, driver: Driver) -> dict:
     }
     return {
         "prepaid_to_kwdc": prepaid,
-        "client_payment_status": pay_st,
-        "can_mark_cash": pay_st == "UNPAID",
+        **_cash_state(order),
         "cash_to_collect_npr": agreed_fare if pay_st == "UNPAID" else 0.0,
         "payment_note": notes.get(pay_st, f"COD: collect Rs. {agreed_fare:,.2f} in cash, then tap 'Cash collected'."),
         "id": order.id,
@@ -1600,13 +1726,9 @@ def get_driver_active_trip(
             "assigned_queue": []
         }
 
-    dirty = False
     for o in assigned_orders:
-        if not getattr(o, 'delivery_otp', None):
-            o.delivery_otp = f"{1000 + secrets.randbelow(9000)}"
-            dirty = True
-    if dirty:
-        db.commit()
+        give_code(db, o)
+    db.commit()
 
     # Prefer currently IN_TRANSIT trip if present, else latest ASSIGNED
     primary = next((o for o in assigned_orders if o.status == FreightStatus.IN_TRANSIT), assigned_orders[0])
@@ -1758,6 +1880,7 @@ def _driver_vehicle_ids(db: Session, driver: Driver) -> list:
     """The vehicle this driver is put on. An owner-driver also has their other vehicles that no other driver is on
     (a vehicle added after the driver was never linked, so its bookings were not seen by anyone)."""
     ids = [driver.assigned_vehicle_id] if driver.assigned_vehicle_id else []
+    ids += [i for i in driver.more_vehicle_ids if i not in ids]
     if _drives_own_vehicle(driver):
         taken = {r[0] for r in db.query(Driver.assigned_vehicle_id).filter(
             Driver.fleet_partner_id == driver.fleet_partner_id, Driver.id != driver.id, Driver.is_active == True,  # noqa: E712
@@ -1899,8 +2022,7 @@ def independent_driver_accept_job(
              fit[0] if fit else current_driver.assigned_vehicle_id or (my_vids[0] if my_vids else None), current_driver.id)
     if rate_card:
         fr.mark_accepted(order)
-    if not getattr(order, "delivery_otp", None):
-        order.delivery_otp = f"{1000 + secrets.randbelow(9000)}"
+    give_code(db, order)
     if not _drives_own_vehicle(current_driver) and current_driver.fleet_partner_id:
         from backend.services.notification_sla_service import create_client_notification
         create_client_notification(
@@ -1963,10 +2085,11 @@ def start_driver_trip(
     if order.status == FreightStatus.DELIVERED:
         raise HTTPException(status_code=400, detail="This trip is already delivered.")
 
+    if order.status != FreightStatus.IN_TRANSIT:
+        _tell_owner_trip(db, order, current_driver, "trip started")
     order.status = FreightStatus.IN_TRANSIT
     order.last_telemetry_at = datetime.now(timezone.utc)
-    if not getattr(order, 'delivery_otp', None):
-        order.delivery_otp = f"{1000 + secrets.randbelow(9000)}"
+    give_code(db, order)
     db.commit()
     return {
         "message": "Trip started! Telemetry stream active.",
@@ -2002,16 +2125,30 @@ def update_driver_location(
     return {"status": "ok", "timestamp": now.isoformat()}
 
 
-def _cash_collected(db: Session, order) -> dict:
+def _cash_collected(db: Session, order, by_driver: Optional[Driver] = None) -> dict:
+    """`by_driver`: the driver pressed the button. Empty: the fleet owner did. The other side and the client are told at once."""
     from backend.services import finance_service
+    db.refresh(order, with_for_update=True)
+    if order.client_payment_status == "CASH_COLLECTED":
+        return {"message": "The cash was already marked as collected.", "client_payment_status": order.client_payment_status, "can_mark_cash": False}
     try:
         finance_service.mark_cash_collected(order)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    db.commit()
     fare = round(float(order.base_freight_tariff or order.total_fare_npr or 0), 2)
+    from backend.services.notification_sla_service import create_client_notification
+    from backend.services.push_service import queue_push
+    title = f"Cash collected: Rs. {fare:,.0f}"
+    if by_driver and order.fleet_partner_id and not _is_self_driver(by_driver):
+        create_client_notification(db, order.fleet_partner_id, "FREIGHT_CASH", title, f"FRT-2083-{order.id:04d}: {by_driver.full_name} took the cash.", "FREIGHT", order.id)
+    if not by_driver and order.driver_id:
+        queue_push(db, title, f"FRT-2083-{order.id:04d}: your manager marked it. Do not ask for it again.", driver_ids=[order.driver_id],
+                   data={"kind": "newtrip", "id": order.id})
+    create_client_notification(db, order.client_id, "FREIGHT_CASH", "Your cash payment is recorded", f"FRT-2083-{order.id:04d}: Rs. {fare:,.0f} in cash.",
+                               "FREIGHT", order.id)
+    db.commit()
     return {"message": f"Cash Rs. {fare:,.2f} recorded as collected for FRT-2083-{order.id:04d}.",
-            "client_payment_status": order.client_payment_status}
+            "client_payment_status": order.client_payment_status, "can_mark_cash": False}
 
 
 @router.post("/driver/trips/{order_id}/cash-collected")
@@ -2022,7 +2159,7 @@ def driver_mark_cash_collected(
 ):
     """COD: driver / rider confirms the client paid the trip fare in cash."""
     order = _my_trip(db, current_driver, order_id)
-    return _cash_collected(db, order)
+    return _cash_collected(db, order, current_driver)
 
 
 @router.post("/orders/{order_id}/cash-collected")
@@ -2074,6 +2211,7 @@ def complete_driver_trip(
     # Mark stops complete
     for s in order.stops:
         s.is_completed = True
+    _tell_owner_trip(db, order, current_driver, "delivered")
 
     db.commit()
     commission_limit.after_work(db, "FLEET", order.fleet_partner_id)

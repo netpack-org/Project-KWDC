@@ -29,7 +29,7 @@ CASCADE = {
 # Never deleted, whatever happens to the people around them. If a link says otherwise the clean-up refuses to run.
 PROTECTED = {"warehouses", "warehouse_photos", "warehouse_zones", "warehouse_bays", "warehouse_places", "handling_rates",
              "platform_configs", "invoice_sequences"}
-SECRET_COLUMNS = {"hashed_password", "login_pin_hash", "login_pin", "otp_code", "pin_reset_otp", "delivery_otp", "token"}
+SECRET_COLUMNS = {"hashed_password", "login_pin_hash", "login_pin", "otp_code", "pin_reset_otp", "delivery_otp", "token", "agency_key"}
 
 ROLE_NAMES = {
     "commercial_client": "Clients", "fleet_partner": "Truck owners and owner-drivers", "warehouse_incharge": "Warehouse in-charges and staff",

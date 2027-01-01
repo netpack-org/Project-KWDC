@@ -386,6 +386,13 @@ def stock_count(payload: StockCountRequest, current_user: User = Depends(require
         if not owners:
             raise HTTPException(status_code=400, detail="Scan the boxes in one client's space first. This warehouse has no bays.")
         expected = [u for u in _units_here(db, wh.id) if u.stock_item.client_id in owners]
+    # A box that only a count marked as gone, but is here, changes places with one that is not here.
+    from backend.services.stock_rules import swap_back_counted
+    here = [u for u in (_find_unit(db, _clean_code(c)) for c in payload.codes if _clean_code(c))
+            if u and u.stock_item and u.stock_item.warehouse_id == wh.id]
+    if any([swap_back_counted(db, u, avoid={x.id for x in here}) for u in here]):
+        owners = {u.stock_item.client_id for u in here}
+        expected = _units_in_bay(db, wh.id, bay) if wh.uses_bays else [u for u in _units_here(db, wh.id) if u.stock_item.client_id in owners]
     expected_ids = {u.id for u in expected}
     found, extra, unknown, seen = set(), [], [], set()
     for raw in payload.codes:
@@ -437,13 +444,80 @@ def stock_count(payload: StockCountRequest, current_user: User = Depends(require
     }
 
 
+def _how_many(rows) -> int:
+    return sum(int(x.get("n", 1)) if isinstance(x, dict) else 1 for x in json.loads(rows or "[]"))
+
+
+class TypedCount(BaseModel):
+    stock_item_id: int
+    counted: int = Field(..., ge=0, le=1000000)
+
+
+class TypedCountRequest(BaseModel):
+    warehouse_id: int
+    counts: List[TypedCount] = Field(..., min_length=1, max_length=500)
+
+
+def _on_hand(s: StockItem) -> int:
+    return int(s.total_quantity or 0) + int(s.reserved_quantity or 0)
+
+
+@router.get("/stock-count/by-number")
+def stock_to_count(warehouse_id: int, current_user: User = Depends(require_roles(INCHARGE)), db: Session = Depends(get_db)):
+    """Every kind of goods in this warehouse with the number in the records, so the in-charge can count without scanning."""
+    wh = _site(db, current_user, warehouse_id)
+    rows = [s for s in db.query(StockItem).filter(StockItem.warehouse_id == wh.id).all() if _on_hand(s) > 0]
+    people = {u.id: u.company_name or u.full_name for u in db.query(User).filter(User.id.in_({s.client_id for s in rows} or {-1})).all()}
+    return sorted(({"stock_item_id": s.id, "item_name": s.item_name, "sku_code": s.sku_code, "place": s.place,
+                    "client_name": people.get(s.client_id, ""), "on_hand": _on_hand(s), "on_hold": int(s.reserved_quantity or 0),
+                    "unit_type": getattr(s.unit_type, "value", str(s.unit_type))} for s in rows),
+                  key=lambda r: (r["client_name"], r["item_name"]))
+
+
+@router.post("/stock-count/by-number")
+def stock_count_by_number(payload: TypedCountRequest, current_user: User = Depends(require_roles(INCHARGE)), db: Session = Depends(get_db)):
+    """The in-charge counted and typed the numbers. Nothing changes by itself: a difference becomes a report the admin approves."""
+    from backend.models import StockProblem
+    from backend.routers.stock_flow import ProblemIn, report_problem
+    wh = _site(db, current_user, payload.warehouse_id)
+    counts = {c.stock_item_id: c.counted for c in payload.counts}
+    items = db.query(StockItem).filter(StockItem.id.in_(counts), StockItem.warehouse_id == wh.id).all()
+    if len(items) != len(counts):
+        raise HTTPException(status_code=404, detail="Some of these goods are not in this warehouse. Pull down to refresh.")
+    missing, extra, rows = [], [], []
+    for s in items:
+        diff = counts[s.id] - _on_hand(s)
+        rows.append({"item_name": s.item_name, "records": _on_hand(s), "counted": counts[s.id]})
+        if diff:
+            (extra if diff > 0 else missing).append({"item_name": s.item_name, "sku_code": s.sku_code, "n": abs(diff), "id": s.id, "records": _on_hand(s)})
+    rec = StockCountSession(
+        warehouse_id=wh.id, incharge_id=current_user.id, bay="Counted by number", expected_count=sum(r["records"] for r in rows),
+        found_count=sum(min(r["records"], r["counted"]) for r in rows), missing_json=json.dumps(missing), extra_json=json.dumps(extra),
+        unknown_json="[]")
+    db.add(rec)
+    db.commit()
+    told = 0
+    for kind, part in (("MISSING", missing), ("EXTRA", extra)):
+        for m in part:
+            same = db.query(StockProblem).filter(StockProblem.stock_item_id == m["id"], StockProblem.kind == kind,
+                                                 StockProblem.quantity == m["n"], StockProblem.status == "OPEN").first()
+            if not same:      # counting twice does not send the same report twice
+                report_problem(ProblemIn(stock_item_id=m["id"], kind=kind, quantity=min(m["n"], 20000),
+                                         note=f"Counted {counts[m['id']]}, records say {m['records']}."), current_user=current_user, db=db)
+                told += 1
+    n = len(missing) + len(extra)
+    return {"id": rec.id, "rows": rows, "different": n, "reports_sent": told,
+            "message": "Everything is equal to the records." if not n else
+            f"{n} not equal to the records. The client and KTM-WDC are told. The stock changes only after the admin approves."}
+
+
 @router.get("/stock-count")
 def stock_count_history(warehouse_id: int, current_user: User = Depends(require_roles(INCHARGE)), db: Session = Depends(get_db)):
     _site(db, current_user, warehouse_id)
     rows = (db.query(StockCountSession).filter(StockCountSession.warehouse_id == warehouse_id)
             .order_by(StockCountSession.id.desc()).limit(30).all())
     return [{"id": r.id, "bay": r.bay, "expected": r.expected_count, "found": r.found_count,
-             "missing": len(json.loads(r.missing_json or "[]")), "extra": len(json.loads(r.extra_json or "[]")),
+             "missing": _how_many(r.missing_json), "extra": _how_many(r.extra_json),
              "unknown": len(json.loads(r.unknown_json or "[]")), "created_at": _fmt(r.created_at)} for r in rows]
 
 
@@ -651,15 +725,12 @@ def sos(payload: SosRequest, background: BackgroundTasks, current_user: User = D
                          admin_notified=True)
     db.add(rep)
     db.flush()
-    _alert(db, wh, "SOS", f"SOS at {wh.title}", desc, "INCIDENT", rep.id)
-    from backend.services.push_service import queue_push
-    queue_push(db, f"SOS at {wh.title}", desc, site_id=wh.id, data={"kind": "sos"}, channel="sos")      # the guards at the gate
+    from backend.services.tell import tell_sos
+    phones = tell_sos(db, wh, rep, kind, f"SOS at {wh.title}", desc, by_user=current_user.id)
     db.commit()      # saved and on everybody's phone before the slower SMS and emails go out
     # Text messages (sandbox outbox until an SMS provider key is set)
     from backend.services.sms_service import send_sms
-    phones = {a.phone_number for a in db.query(User).filter(User.role == UserRole.SUPERADMIN).all() if a.phone_number}
-    if wh.owner and wh.owner.phone_number:
-        phones.add(wh.owner.phone_number)
+    phones |= {a.phone_number for a in db.query(User).filter(User.role == UserRole.SUPERADMIN).all() if a.phone_number}
     for ph in phones:
         try:
             send_sms(db, ph, f"KTM-WDC SOS: {wh.title} - {kind}. In-charge {current_user.full_name} {current_user.phone_number or ''}. {maps}", purpose="SOS")
@@ -668,7 +739,7 @@ def sos(payload: SosRequest, background: BackgroundTasks, current_user: User = D
     from backend.routers.guard import _sos_emails
     background.add_task(_sos_emails, wh.id, f"SOS at {wh.title}", desc,
                         [("Type", kind), ("In-charge", current_user.full_name), ("Phone", current_user.phone_number), ("Note", payload.note), ("Map", maps)])
-    return {"message": "SOS sent to KTM-WDC admin and the warehouse owner.", "incident_id": rep.id,
+    return {"message": "SOS sent to the guards, warehouse owner, clients and KTM-WDC admin.", "incident_id": rep.id,
             "emergency_numbers": EMERGENCY_NUMBERS}
 
 
@@ -934,6 +1005,9 @@ def add_handover(payload: HandoverCreate, current_user: User = Depends(require_r
     h = ShiftHandover(warehouse_id=payload.warehouse_id, from_incharge_id=current_user.id, shift_id=s.id if s else None,
                       notes=payload.notes.strip(), open_items=(payload.open_items or "").strip() or None)
     db.add(h)
+    db.flush()
+    from backend.services.tell import tell_incharges
+    tell_incharges(db, h.warehouse_id, "SHIFT_HANDOVER", f"Handover note from {current_user.full_name}", h.notes[:300], "HANDOVER", h.id, skip=current_user.id)
     db.commit()
     return {"message": "Handover note saved for the next in-charge.", "handover": _handover_json(h)}
 

@@ -258,6 +258,7 @@ def issue_pass(req_id: int, body: IssuePass, current_user: User = Depends(requir
         warehouse_id=r.warehouse_id, client_id=r.client_id, incharge_id=current_user.id, booking_id=r.booking_id,
         pass_type="INWARD", vehicle_plate=plate[:50], driver_name=driver[:255], driver_phone=phone,
         unit_type=InventoryUnitType(r.unit_type) if r.unit_type in {u.value for u in InventoryUnitType} else InventoryUnitType.CARTOON,
+        invoice_urls_json=json.dumps([d["url"] for d in json.loads(r.documents_json or "[]") if d.get("url")]) or None,
         scanned_units_count=max(1, qty), status="PENDING", expires_at=datetime.utcnow() + timedelta(hours=72),
         remarks=(f"INBOUND ARRANGED BY IN-CHARGE (INB-{r.id:04d}): {r.goods_description}"
                  + (f" | Supplier: {r.supplier_name} {r.supplier_phone or ''}" if r.supplier_name else ""))[:500],

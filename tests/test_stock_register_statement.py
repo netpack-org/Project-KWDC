@@ -49,7 +49,7 @@ def test_register_then_send_in_and_statement():
 
     # Step 3: send the registered goods in (the quantity comes from the registration)
     s = client.post("/api/warehouses/send-in", headers=cli_hdr, json={
-        "warehouse_id": wh, "truck": {"mode": "OWN", "vehicle_plate": "BA 5 PA 5", "driver_name": "Sita"},
+        "warehouse_id": wh, "truck": {"mode": "OWN", "vehicle_plate": "BA 5 PA 5", "driver_name": "Sita", "driver_phone": "9800000001", "invoice_urls": ["https://example.com/bill.jpg"]},
         "items": [{"stock_item_id": soap, "use_registered": True, "quantity": 1},
                   {"stock_item_id": sugar, "use_registered": True, "quantity": 1}]})
     assert s.status_code == 200, s.text
@@ -58,7 +58,7 @@ def test_register_then_send_in_and_statement():
     assert len(_units(soap)) == 4                                     # no extra stickers were made
     assert _row(cli_hdr, soap)["is_registered"] is False
     again = client.post("/api/warehouses/send-in", headers=cli_hdr, json={
-        "warehouse_id": wh, "truck": {"mode": "OWN", "vehicle_plate": "BA 5 PA 6", "driver_name": "Sita"},
+        "warehouse_id": wh, "truck": {"mode": "OWN", "vehicle_plate": "BA 5 PA 6", "driver_name": "Sita", "driver_phone": "9800000001", "invoice_urls": ["https://example.com/bill.jpg"]},
         "items": [{"stock_item_id": soap, "use_registered": True, "quantity": 4}]})
     assert again.status_code == 409, again.text                       # already on a pass
 
@@ -75,7 +75,7 @@ def test_register_then_send_in_and_statement():
 
     # Send out 3 sugar
     o = client.post("/api/warehouses/send-out", headers=cli_hdr, json={
-        "warehouse_id": wh, "truck": {"mode": "OWN", "vehicle_plate": "BA 6 PA 6", "driver_name": "Hari"},
+        "warehouse_id": wh, "truck": {"mode": "OWN", "vehicle_plate": "BA 6 PA 6", "driver_name": "Hari", "driver_phone": "9800000001", "invoice_urls": ["https://example.com/bill.jpg"]},
         "items": [{"stock_item_id": sugar, "quantity": 3}]})
     assert o.status_code == 200, o.text
     gp_out = o.json()["gate_pass_id"]
@@ -122,7 +122,7 @@ def test_short_delivery_typed_count_keeps_boxes_and_totals_equal():
     assert client.post("/api/insurance/request", headers=cli_hdr, json={
         "warehouse_id": wh, "commodity_type": "FMCG", "declared_valuation_npr": 800000, "stock_manifest_summary": "Tea"}).status_code == 200
     s = client.post("/api/warehouses/send-in", headers=cli_hdr, json={
-        "warehouse_id": wh, "truck": {"mode": "OWN", "vehicle_plate": "BA 7 PA 7", "driver_name": "Ram"},
+        "warehouse_id": wh, "truck": {"mode": "OWN", "vehicle_plate": "BA 7 PA 7", "driver_name": "Ram", "driver_phone": "9800000001", "invoice_urls": ["https://example.com/bill.jpg"]},
         "items": [{"stock_item_id": tea, "use_registered": True, "quantity": 5}]})
     assert s.status_code == 200, s.text
     done = client.post(f"/api/incharge/gate-passes/{s.json()['gate_pass_id']}/process", headers=inc_hdr, json={

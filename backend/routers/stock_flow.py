@@ -9,7 +9,8 @@ Stock rework (agreed with the business owner 2026-12-12).
 - Admin: stock health check and one-time clean-up to the new rules.
 """
 import json
-from datetime import datetime
+import re
+from datetime import datetime, timedelta
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -120,6 +121,9 @@ def delete_stock_entry(db: Session, item: StockItem, actor: User) -> dict:
 # ---------------------------------------------------------------------------------------------
 # Send goods in
 # ---------------------------------------------------------------------------------------------
+NO_NAME = "Name not given"
+
+
 class SendInItem(BaseModel):
     stock_item_id: Optional[int] = None       # add more of an entry that is not on a pass yet
     use_registered: bool = False              # send in goods registered earlier (Register stock), as they are
@@ -134,6 +138,7 @@ class SendInItem(BaseModel):
 
 
 class SendTruck(BaseModel):
+    invoice_urls: Optional[List[str]] = None  # the bill of the goods: needed for every goods in
     mode: str = "OWN"                         # OWN, KTM (KTM-WDC truck), ASSIST (ask the in-charge; in only)
     vehicle_plate: Optional[str] = None
     driver_name: Optional[str] = None
@@ -164,6 +169,44 @@ def _truck_mode(t: SendTruck, allowed) -> str:
     return m
 
 
+def _own_truck(t: SendTruck) -> None:
+    """Own truck: the number and the driver's mobile are needed, the name is not."""
+    if not (t.vehicle_plate or "").strip():
+        raise HTTPException(status_code=400, detail="Enter the truck number.")
+    if len(re.sub(r"\D", "", t.driver_phone or "")) < 7:
+        raise HTTPException(status_code=400, detail="Enter the driver's mobile number.")
+
+
+def _not_past(day: Optional[str]) -> Optional[str]:
+    """The expected date as YYYY-MM-DD (also typed as 20270112). Not a day before today in Nepal. Other words are kept."""
+    v = (day or "").strip()
+    d = re.fullmatch(r"(\d{4})[-/. ]?(\d{2})[-/. ]?(\d{2})", v)
+    if not d:
+        return v or None
+    v = "-".join(d.groups())
+    try:
+        when = datetime.strptime(v, "%Y-%m-%d").date()
+    except ValueError:
+        raise HTTPException(status_code=400, detail=f"{v} is not a correct date.")
+    if when < (datetime.utcnow() + timedelta(hours=5, minutes=45)).date():
+        raise HTTPException(status_code=400, detail="The date cannot be before today.")
+    return v
+
+
+def _invoices(t: SendTruck) -> list:
+    """An app that sends the bills as documents is fine too."""
+    return need_invoices(list(t.invoice_urls or []) + [str(d.get("url") or "") for d in (t.documents or [])])
+
+
+def need_invoices(urls: Optional[list]) -> list:
+    """Links to the photos or PDFs of the bill. Refuses when there is none."""
+    from backend.auth_utils import clean_paper_url
+    urls = list(dict.fromkeys(u for u in (clean_paper_url(x) for x in urls or [] if x) if u))[:10]
+    if not urls:
+        raise HTTPException(status_code=400, detail="Add a photo or PDF of the invoice (bill) for these goods. Goods cannot come in without it.")
+    return urls
+
+
 def _clean(v: Optional[str]) -> Optional[str]:
     v = (v or "").strip()
     return v or None
@@ -179,8 +222,10 @@ def send_goods_in(payload: SendIn, current_user: User = Depends(require_roles(CL
     handling.clean_choice(payload.handling_by)
     mode = _truck_mode(payload.truck, ("OWN", "KTM", "ASSIST"))
     t = payload.truck
-    if mode == "OWN" and (not _clean(t.vehicle_plate) or not _clean(t.driver_name)):
-        raise HTTPException(status_code=400, detail="Enter the truck plate and the driver's name.")
+    if mode == "OWN":
+        _own_truck(t)
+    t.expected_date = _not_past(t.expected_date)
+    invoices = _invoices(t)
     wh = db.query(Warehouse).filter(Warehouse.id == payload.warehouse_id).first()
     if not wh:
         raise HTTPException(status_code=404, detail="Warehouse not found.")
@@ -241,7 +286,8 @@ def send_goods_in(payload: SendIn, current_user: User = Depends(require_roles(CL
                 supplier_phone=_clean(t.supplier_phone), supplier_address=_clean(t.supplier_address),
                 vehicle_plate=_clean(t.vehicle_plate), driver_name=_clean(t.driver_name), driver_phone=_clean(t.driver_phone),
                 notes=_clean(t.notes) or _clean(t.arriving),
-                documents=[AssistDoc(name=str(d.get("name") or "Document"), url=str(d.get("url") or "")) for d in (t.documents or []) if d.get("url")]),
+                documents=[AssistDoc(name=str(d.get("name") or "Document"), url=str(d.get("url") or "")) for d in (t.documents or []) if d.get("url")]
+                or [AssistDoc(name="Invoice", url=u) for u in invoices]),
                 current_user=current_user, db=db)
             r = db.query(InboundAssistRequest).filter(InboundAssistRequest.id == res["request"]["id"]).first()
             r.stock_item_ids_json = json.dumps([i.id for i, _ in made])
@@ -250,9 +296,9 @@ def send_goods_in(payload: SendIn, current_user: User = Depends(require_roles(CL
                                       f"stickers are ready for {len(made)} item(s).", "assist_request_id": r.id, "gate_pass_id": None}
 
         plate = "KTM-FREIGHT" if mode == "KTM" else t.vehicle_plate.strip().upper()
-        driver = "Pending Driver" if mode == "KTM" else t.driver_name.strip()
+        driver = "Pending Driver" if mode == "KTM" else _clean(t.driver_name) or NO_NAME
         res = create_multi_vehicle_gate_pass(MultiVehicleGatePassCreate(
-            warehouse_id=wh.id, booking_id=payload.booking_id, movement_type="INWARD", expires_hours=72,
+            warehouse_id=wh.id, booking_id=payload.booking_id, movement_type="INWARD", expires_hours=72, invoice_urls=invoices,
             vehicles=[GatePassVehicleItem(vehicle_plate=plate, driver_name=driver, pallet_count=total_qty,
                                           unit_type=made[0][0].unit_type, cargo_manifest=f"Send goods in: {names}",
                                           linked_stock_entries=[GatePassStockLinkInput(stock_item_id=i.id, quantity=q) for i, q in made])],
@@ -314,8 +360,8 @@ def send_goods_out(payload: SendOut, current_user: User = Depends(require_roles(
     handling.clean_choice(payload.handling_by)
     mode = _truck_mode(payload.truck, ("OWN", "KTM"))
     t = payload.truck
-    if mode == "OWN" and (not _clean(t.vehicle_plate) or not _clean(t.driver_name)):
-        raise HTTPException(status_code=400, detail="Enter the truck plate and the driver's name.")
+    if mode == "OWN":
+        _own_truck(t)
     ids = [i.stock_item_id for i in payload.items]
     if len(set(ids)) != len(ids):
         raise HTTPException(status_code=400, detail="Each item can be listed only once.")
@@ -333,7 +379,7 @@ def send_goods_out(payload: SendOut, current_user: User = Depends(require_roles(
         warehouse_id=payload.warehouse_id, booking_id=payload.booking_id, movement_type="OUTWARD", expires_hours=72,
         vehicles=[GatePassVehicleItem(
             vehicle_plate="KTM-FREIGHT" if mode == "KTM" else t.vehicle_plate.strip().upper(),
-            driver_name="Pending Driver" if mode == "KTM" else t.driver_name.strip(),
+            driver_name="Pending Driver" if mode == "KTM" else _clean(t.driver_name) or NO_NAME,
             pallet_count=sum(q for _, q in items), unit_type=items[0][0].unit_type, cargo_manifest=manifest[:1000],
             linked_stock_entries=[GatePassStockLinkInput(stock_item_id=s.id, quantity=q) for s, q in items])],
     ), current_user=current_user, db=db)

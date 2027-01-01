@@ -197,8 +197,8 @@ def test_more_and_fewer_places_and_goods_stay_apart():
 
 def test_bays_floor_area_and_whole_building():
     wid, _, a, b = _warehouse()
-    r = _book(a, wid, lease_unit="BAY", unit_count=2, booking_duration_type="WEEKLY", duration_value=1)
-    assert r.status_code == 200 and r.json()["space_text"] == "2 bays" and r.json()["gross_monthly_total_npr"] == 2 * 880, r.text
+    r = _book(a, wid, lease_unit="BAY", unit_count=2, booking_duration_type="WEEKLY", duration_value=2)
+    assert r.status_code == 200 and r.json()["space_text"] == "2 bays" and r.json()["gross_monthly_total_npr"] == 2 * 2 * 880, r.text
     assert r.json()["place_codes"] == ["A-01-01", "A-01-02"]
     assert _offers(wid, b) == {"AREA": 4000, "PLACE": 8, "BAY": 2}
     assert _book(b, wid, lease_unit="BUILDING").status_code == 409       # someone else is already here

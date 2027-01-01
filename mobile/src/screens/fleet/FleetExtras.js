@@ -40,7 +40,7 @@ export function FleetMode() {
       {p.operator_type === 'INDEPENDENT_OWNER' && p.needs_driver_kyc ? (
         <Card>
           <Banner kind="warn">You drive yourself, so add your own driving licence and citizenship (driver KYC).</Banner>
-          <Button kind="amber" title="Add my driver details" onPress={() => push('NewDriver', { title: 'My driver details', vehicles, selfDriver: true, onCreated: q.reload })} />
+          <Button kind="amber" title="Add my driver details" onPress={() => push('NewDriver', { title: 'My driver details', vehicles, licenceTypes: (fleet.data || {}).licence_types, selfDriver: true, onCreated: q.reload })} />
         </Card>
       ) : null}
       {p.operator_type === 'INDEPENDENT_OWNER' && !p.needs_driver_kyc ? (

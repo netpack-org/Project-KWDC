@@ -6,6 +6,7 @@ Governs:
 3. Gate Pass Inward/Outward Processing
 4. Physical Stock Verification
 """
+import json
 from typing import Optional
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -136,6 +137,8 @@ def get_assigned_warehouses(
             "longitude": w.longitude,
             "owner_name": w.owner.full_name if w.owner else None,
             "owner_phone": w.owner.phone_number if w.owner else None,
+            "owner_company": w.owner.company_name if w.owner else None,
+            "owner_email": w.owner.email if w.owner else None,
             "photos": [p.photo_url for p in (w.photos or []) if p.photo_url],
             "video_urls": [v.strip() for v in (getattr(w, "video_urls", None) or "").split(",") if v.strip()],
             # Clients renting space here (for gate passes created at the gate)
@@ -155,14 +158,19 @@ def incharge_site_ids(db: Session, user) -> list:
 
 
 def _warehouse_tenants(db: Session, warehouse_id: int) -> list:
-    seen, out = set(), []
+    seen, out = {}, []
     for b in db.query(WarehouseRequest).filter(WarehouseRequest.warehouse_id == warehouse_id).all():
         st = str(getattr(b.status, "value", b.status))
-        if st not in ("ACTIVE_LEASED", "APPROVED_CONTRACT_DISPATCHED") or b.client_id in seen or not b.client:
+        if st not in ("ACTIVE_LEASED", "APPROVED_CONTRACT_DISPATCHED") or not b.client:
             continue
-        seen.add(b.client_id)
-        out.append({"client_id": b.client_id, "booking_id": b.id,
-                    "name": b.client.company_name or b.client.full_name, "phone": b.client.phone_number})
+        lease = {"booking_id": b.id, "space": b.space_text, "goods": b.client_intended_use,
+                 "until": b.lease_end_date.strftime("%Y-%m-%d") if b.lease_end_date else None}
+        if b.client_id in seen:
+            seen[b.client_id]["leases"].append(lease)
+            continue
+        seen[b.client_id] = {"client_id": b.client_id, "booking_id": b.id, "name": b.client.company_name or b.client.full_name,
+                             "contact_person": b.client.full_name, "phone": b.client.phone_number, "email": b.client.email, "leases": [lease]}
+        out.append(seen[b.client_id])
     return out
 
 
@@ -320,6 +328,14 @@ def log_incident(
         admin_notified=True
     )
     db.add(report)
+    db.flush()
+    site = db.query(Warehouse).filter(Warehouse.id == payload.warehouse_id).first()
+    if site:
+        from backend.services.notification_sla_service import notify_superadmins
+        title, body = f"Problem at {site.title}: {cat}"[:200], f"{sev.value.title()}. {desc}"[:500]
+        notify_superadmins(db, "INCIDENT", title, body, "INCIDENT", report.id)
+        if site.owner_id and site.owner_id != current_user.id:
+            create_client_notification(db, site.owner_id, "INCIDENT", title, body, "INCIDENT", report.id)
     db.commit()
     db.refresh(report)
 
@@ -480,6 +496,9 @@ def process_gate_pass(
         related_type="GATE_PASS",
         related_id=gate_pass.id,
     )
+    if is_client_request:
+        from backend.services.tell import tell_truck_booked
+        tell_truck_booked(db, [gate_pass], gate_pass.warehouse.title)
     db.commit()
 
     return {
@@ -967,6 +986,7 @@ def get_gate_passes(
             "client_name": (g.client.company_name or g.client.full_name) if g.client else None,
             "client_phone": g.client.phone_number if g.client else None,
             "driver_phone": driver_phone,
+            "invoice_urls": json.loads(g.invoice_urls_json or "[]"),
             "dispatch_order_id": getattr(g, "dispatch_order_id", None),
             "item_name": first.get("item_name") or None,
             "sku_code": first.get("sku_code") or None,
@@ -1014,9 +1034,11 @@ def incharge_truck_arrived(pass_id: int, current_user: User = Depends(require_ro
     if not gp.arrived_at:
         gp.arrived_at = datetime.utcnow()
         gp.remarks = f"{gp.remarks or ''} | Truck let in by {current_user.full_name}".strip(" |")[:1000]
+        from backend.services.tell import tell_truck_arrived
+        tell_truck_arrived(db, gp)
     db.commit()
     from backend.services.stock_rules import pass_progress
-    return {"message": "Truck let in. Now scan the boxes (or count them) to check the goods in.", "progress": pass_progress(db, gp)}
+    return {"message": "Truck let in. Now count the goods and approve them.", "progress": pass_progress(db, gp)}
 
 
 @router.get("/gate-passes/{pass_id}/boxes")

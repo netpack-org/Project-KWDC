@@ -9,6 +9,7 @@ import {
 import { PhotoStrip, VideoRows, photoLinks } from '../../ui/gallery';
 import { KycCard } from '../owner/OwnerToday';
 import { WaysToLease } from './ClientHome';
+import { LeaseLength, pickOf } from '../../ui/lease';
 import { UNIT_LABEL, UNIT_QUESTION, n, spaceText } from '../../ui/space';
 
 function num(v) {
@@ -47,8 +48,7 @@ export function WarehouseDetail({ warehouse: w, onChanged }) {
   const first = ways.find((o) => o.unit === plan.lease_unit) || ways.find((o) => o.unit === 'PLACE') || ways[0];
   const [unit, setUnit] = useState((first || {}).unit);
   const [size, setSize] = useState(first && first.unit === plan.lease_unit && plan.amount ? String(plan.amount) : '');
-  const planMonths = plan.booking_duration_type === 'MONTHLY' ? String(plan.duration_value || '') : '';
-  const [months, setMonths] = useState(['1', '3', '6', '12', '24'].includes(planMonths) ? planMonths : '3');
+  const [time, setTime] = useState({ type: plan.booking_duration_type || 'MONTHLY', value: plan.duration_value || 3 });
   const [use, setUse] = useState(plan.use || '');
   const [busy, setBusy] = useState(false);
   const way = ways.find((o) => o.unit === unit);
@@ -59,15 +59,34 @@ export function WarehouseDetail({ warehouse: w, onChanged }) {
   async function next() {
     if (!noSize && !(amount > 0)) return Alert.alert('Space needed', byArea ? 'Enter how many square feet you need.' : 'Enter how many you need.');
     if (!noSize && amount > way.free) return Alert.alert('Not enough space', `Only ${n(way.free)} free here.`);
+    const t = pickOf(time, w.lease_options);
+    if (t.type === 'OTHER') return askOther(t.text, amount);
+    const months = t.type === 'MONTHLY' ? t.value : t.type === 'YEARLY' ? t.value * 12 : 1;
     const body = {
       warehouse_id: w.id, lease_unit: unit, requested_sqft: byArea && !noSize ? amount : 0, unit_count: byArea || noSize ? undefined : amount,
-      booking_duration_type: 'MONTHLY', duration_value: parseInt(months, 10), duration_months: parseInt(months, 10), client_intended_use: use.trim() || undefined,
+      booking_duration_type: t.type, duration_value: t.value, duration_months: months, client_intended_use: use.trim() || undefined,
     };
     setBusy(true);
     try {
       const quote = await post('/api/warehouses/book/quote', body);
       push('BookingReview', { title: 'What you will pay', quote, body, onChanged });
     } catch (e) { Alert.alert('Could not work out the price', e.message); } finally { setBusy(false); }
+  }
+
+  /** A length that is not on the list: KTM-WDC gets the wish and calls the client. */
+  async function askOther(text, amount) {
+    if (!(text || '').trim()) return Alert.alert('Please specify', 'Please write how long you need it.');
+    setBusy(true);
+    try {
+      const count = !noSize && !byArea;
+      await post('/api/warehouses/schedule-requests', {
+        lease_unit: count ? unit : 'AREA', unit_count: count ? amount : undefined, required_sqft: count ? 0 : noSize ? Number(w.total_sqft || 100) : amount,
+        location_preference: String(w.title).slice(0, 200), duration_type: 'YEARLY', duration_value: 3, goods_type: use.trim() || 'Goods',
+        notes: `Length wanted: ${text.trim()}. Please contact me.`,
+      });
+      pop();
+      Alert.alert('Thank you', 'KTM-WDC will contact you.');
+    } catch (e) { Alert.alert('Could not send', e.message); } finally { setBusy(false); }
   }
 
   let booking;
@@ -106,9 +125,9 @@ export function WarehouseDetail({ warehouse: w, onChanged }) {
           {whole ? <Banner kind="info">This warehouse is not shared. You lease all of it, and no other client stores there.</Banner> : null}
           {noSize ? null : <Field label={UNIT_QUESTION[unit]} value={size} onChangeText={setSize} keyboardType={byArea ? 'numeric' : 'number-pad'} />}
           {unit === 'PLACE' ? <Muted style={{ marginBottom: 12 }}>One pallet place holds one pallet on a rack or on the floor.</Muted> : null}
-          <Choice label="For how many months?" value={months} onChange={setMonths} options={['1', '3', '6', '12', '24']} />
+          <LeaseLength options={w.lease_options} value={time} onChange={setTime} unitPrice={byArea ? undefined : way.price} />
           <Field label="What will you store? (optional)" value={use} onChangeText={setUse} />
-          <Button title="Next: see all payments" onPress={next} loading={busy} />
+          <Button title={time.type === 'OTHER' ? 'Ask KTM-WDC to contact me' : 'Next: see all payments'} onPress={next} loading={busy} />
         </Card>
       </Section>
     );
@@ -182,7 +201,7 @@ export function BookingReview({ quote: q, body, onChanged }) {
       </Card>
       <Section title="Pay now">
         <Card>
-          <Row label="First month, before VAT" value={money(q.rent_before_vat_npr)} />
+          <Row label={['DAILY', 'WEEKLY'].includes(body.booking_duration_type) ? 'Rent, before VAT' : 'First month, before VAT'} value={money(q.rent_before_vat_npr)} />
           <Row label="VAT 13%" value={money(q.vat_13_percent_npr)} />
           {q.security_deposit_npr ? <Row label="Security deposit (you get it back)" value={money(q.security_deposit_npr)} /> : null}
           <Row label="Total now" value={money(q.pay_now_npr)} strong />
@@ -190,7 +209,7 @@ export function BookingReview({ quote: q, body, onChanged }) {
       </Section>
       <Section title="Later">
         <Card>
-          <Row label="Rent every month after that" value={q.later_payments ? `${q.later_payments} × ${money(q.rent_npr)}` : 'Nothing more'} />
+          {['DAILY', 'WEEKLY'].includes(body.booking_duration_type) ? null : <Row label="Rent every month after that" value={q.later_payments ? `${q.later_payments} × ${money(q.rent_npr)}` : 'Nothing more'} />}
           <Row label="Rent for the whole time, VAT included" value={money(q.total_rent_npr)} strong />
           <Muted>Stock insurance and any loading charge are separate. You see them before you pay them.</Muted>
         </Card>

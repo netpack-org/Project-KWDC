@@ -179,7 +179,7 @@ def test_pick_list_oldest_first_and_count():
     db.commit()
     db.close()
     o = client.post("/api/warehouses/send-out", headers=cli, json={
-        "warehouse_id": wh, "truck": {"mode": "OWN", "vehicle_plate": "BA 4 PA 4", "driver_name": "Hari"},
+        "warehouse_id": wh, "truck": {"mode": "OWN", "vehicle_plate": "BA 4 PA 4", "driver_name": "Hari", "driver_phone": "9800000001", "invoice_urls": ["https://example.com/bill.jpg"]},
         "items": [{"stock_item_id": tea, "quantity": 5}]})
     assert o.status_code == 200, o.text
     gp = o.json()["gate_pass_id"]

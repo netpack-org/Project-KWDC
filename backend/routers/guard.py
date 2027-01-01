@@ -318,12 +318,14 @@ def guard_decide(pass_id: int, payload: DecideIn, g: GuardPersonnel = Depends(re
         if not gp.arrived_at:
             gp.arrived_at = datetime.utcnow()
         gp.remarks = f"{gp.remarks or ''} | {remarks}".strip(" |")[:1000]
+        from backend.services.tell import tell_truck_arrived
+        tell_truck_arrived(db, gp)
         db.add(GuardGateLog(guard_id=g.id, warehouse_id=wh.id, action="LET_IN", gate_pass_id=gp.id, vehicle_plate=gp.vehicle_plate,
                             note=note or None))
         for a in db.query(WarehouseInchargeAssignment).filter(WarehouseInchargeAssignment.warehouse_id == wh.id,
                                                               WarehouseInchargeAssignment.is_active == True).all():  # noqa: E712
             create_client_notification(db, a.incharge_id, "GUARD_GATE", f"{_token(gp.id)} truck let in - check the goods",
-                                       f"{remarks}. Truck {gp.vehicle_plate or '-'}. Scan or count the goods so the client can use them.",
+                                       f"{remarks}. Truck {gp.vehicle_plate or '-'}. Count the goods and approve them, so the client can use them.",
                                        "GATE_PASS", gp.id)
         db.commit()
         return {"message": "Let in. The in-charge will now count the goods.", "status": gp.status, "action": "LET_IN"}
@@ -421,7 +423,7 @@ def _sos_without_site(db: Session, g: GuardPersonnel, payload: GuardSosIn) -> di
 
 @router.post("/sos")
 def guard_sos(payload: GuardSosIn, background: BackgroundTasks, g: GuardPersonnel = Depends(require_guard), db: Session = Depends(get_db)):
-    from backend.routers.incharge_tools import EMERGENCY_NUMBERS, _alert
+    from backend.routers.incharge_tools import EMERGENCY_NUMBERS
     from backend.services.notification_sla_service import create_client_notification
     from backend.services.sms_service import send_sms
     wh = db.query(Warehouse).filter(Warehouse.id == g.assigned_warehouse_id).first() if g.assigned_warehouse_id else None
@@ -438,24 +440,15 @@ def guard_sos(payload: GuardSosIn, background: BackgroundTasks, g: GuardPersonne
                          description=desc, action_taken="SOS held for 3 seconds in the Ops app (guard)", admin_notified=True)
     db.add(rep)
     db.flush()
-    _alert(db, wh, "SOS", f"SOS at {wh.title} (guard)", desc, "INCIDENT", rep.id)
-    phones = {a.phone_number for a in db.query(User).filter(User.role == UserRole.SUPERADMIN).all() if a.phone_number}
-    if wh.owner and wh.owner.phone_number:
-        phones.add(wh.owner.phone_number)
-    for a in db.query(WarehouseInchargeAssignment).filter(WarehouseInchargeAssignment.warehouse_id == wh.id,
-                                                          WarehouseInchargeAssignment.is_active == True).all():  # noqa: E712
-        create_client_notification(db, a.incharge_id, "SOS", f"SOS at {wh.title} (guard)", desc, "INCIDENT", rep.id)
-        u = db.query(User).filter(User.id == a.incharge_id).first()
-        if u and u.phone_number:
-            phones.add(u.phone_number)
+    from backend.services.tell import tell_sos
+    phones = tell_sos(db, wh, rep, kind, f"SOS at {wh.title} (guard)", desc, by_guard=g.id)
+    phones |= {a.phone_number for a in db.query(User).filter(User.role == UserRole.SUPERADMIN).all() if a.phone_number}
     if g.agency_id:
         ag = db.query(SecurityAgency).filter(SecurityAgency.id == g.agency_id).first()
         if ag:
             if ag.emergency_contact_phone:
                 phones.add(ag.emergency_contact_phone)
             create_client_notification(db, ag.user_id, "SOS", f"SOS at {wh.title} (guard)", desc, "INCIDENT", rep.id)
-    from backend.services.push_service import queue_push
-    queue_push(db, f"SOS at {wh.title} (guard)", desc, site_id=wh.id, except_guard=g.id, data={"kind": "sos"}, channel="sos")
     db.add(GuardGateLog(guard_id=g.id, warehouse_id=wh.id, action="SOS", note=f"{kind} {(payload.note or '')}".strip()[:500]))
     db.commit()      # saved and on everybody's phone before the slower SMS and emails go out
     for ph in phones:
@@ -465,7 +458,7 @@ def guard_sos(payload: GuardSosIn, background: BackgroundTasks, g: GuardPersonne
             pass
     background.add_task(_sos_emails, wh.id, f"SOS at {wh.title} (guard)", desc,
                         [("Type", kind), ("Guard", g.guard_name), ("Phone", g.phone_number), ("Note", payload.note), ("Map", maps)])
-    return {"message": "SOS sent to the in-charge, warehouse owner and KTM-WDC admin.", "incident_id": rep.id,
+    return {"message": "SOS sent to the in-charge, warehouse owner, clients, guards and KTM-WDC admin.", "incident_id": rep.id,
             "emergency_numbers": EMERGENCY_NUMBERS}
 
 
@@ -484,21 +477,16 @@ def guard_sos_details(incident_id: int, payload: SosDetailsIn, g: GuardPersonnel
 
 
 def add_sos_details(db: Session, rep: IncidentReport, kind: str, note: Optional[str], who: str) -> dict:
-    from backend.services.notification_sla_service import create_client_notification
-    from backend.services.notification_sla_service import notify_superadmins
+    from backend.services.tell import tell_sos
     kind = (kind or "OTHER").upper()
     kind = kind if kind in SOS_KINDS else "OTHER"
     rep.incident_category = f"SOS_{kind}"
     extra = f" | Update from {who}: {kind}. {(note or '').strip()}".rstrip()
     rep.description = ((rep.description or "") + extra)[:4000]
     wh = db.query(Warehouse).filter(Warehouse.id == rep.warehouse_id).first()
-    title = f"SOS update at {wh.title if wh else 'warehouse'}: {kind}"
-    notify_superadmins(db, "SOS", title, extra.strip(" |"), "INCIDENT", rep.id, push_channel="default")
-    if wh and wh.owner_id:
-        create_client_notification(db, wh.owner_id, "SOS", title, extra.strip(" |"), "INCIDENT", rep.id, push_channel="default")
-    for a in db.query(WarehouseInchargeAssignment).filter(WarehouseInchargeAssignment.warehouse_id == rep.warehouse_id,
-                                                          WarehouseInchargeAssignment.is_active == True).all():  # noqa: E712
-        create_client_notification(db, a.incharge_id, "SOS", title, extra.strip(" |"), "INCIDENT", rep.id, push_channel="default")
+    if wh:
+        tell_sos(db, wh, rep, kind, f"SOS update at {wh.title}: {kind}", extra.strip(" |"),
+                 by_user=None if rep.guard_id else rep.incharge_id, by_guard=rep.guard_id, update=True)
     db.commit()
     return {"message": "Details added to the SOS."}
 
@@ -555,6 +543,97 @@ def manage_list(current_user: User = Depends(require_roles(MANAGERS)), db: Sessi
     return {"guards": [_manage_json(db, g) for g in q.order_by(GuardPersonnel.id.desc()).limit(300).all()]}
 
 
+def clean_shift(v: Optional[str]) -> str:
+    s = (v or "DAY").strip().upper()
+    if s not in ("DAY", "NIGHT"):
+        raise HTTPException(status_code=400, detail="Choose the shift: Day or Night.")
+    return s
+
+
+@router.get("/free")
+def free_guards(current_user: User = Depends(require_roles(MANAGERS)), db: Session = Depends(get_db)):
+    """Guards of the approved security agencies who have no warehouse now. An in-charge picks from this list."""
+    _, ag = _manager_scope(db, current_user)
+    q = (db.query(GuardPersonnel, SecurityAgency).join(SecurityAgency, SecurityAgency.id == GuardPersonnel.agency_id)
+         .filter(SecurityAgency.is_verified.is_(True), GuardPersonnel.is_active.is_(True), GuardPersonnel.assigned_warehouse_id.is_(None)))
+    if ag is not None:
+        q = q.filter(SecurityAgency.id == ag.id)
+    return {"guards": [{"id": g.id, "full_name": g.guard_name, "phone_number": g.phone_number, "agency_id": a.id, "agency_name": a.agency_name,
+                        "agency_phone": a.emergency_contact_phone, "has_pin": bool(g.login_pin_hash), "profile_photo_url": g.profile_photo_url}
+                       for g, a in q.order_by(SecurityAgency.agency_name, GuardPersonnel.guard_name).limit(500).all()]}
+
+
+class AssignIn(BaseModel):
+    warehouse_id: int
+    shift_type: str
+
+
+def _tell_agency(db: Session, g: GuardPersonnel, title: str, text: str) -> None:
+    from backend.services.notification_sla_service import create_client_notification
+    ag = db.query(SecurityAgency).filter(SecurityAgency.id == g.agency_id).first() if g.agency_id else None
+    if ag and ag.user_id:
+        create_client_notification(db, ag.user_id, "GUARD_POSTED", title, text, "GUARD", g.id)
+
+
+@router.post("/manage/{guard_id}/assign")
+def assign_free_guard(guard_id: int, payload: AssignIn, current_user: User = Depends(require_roles(MANAGERS)), db: Session = Depends(get_db)):
+    sites, ag = _manager_scope(db, current_user)
+    shift = clean_shift(payload.shift_type)
+    wh = db.query(Warehouse).filter(Warehouse.id == payload.warehouse_id).first()
+    if not wh or (sites is not None and wh.id not in sites):
+        raise HTTPException(status_code=404, detail="Warehouse not found on your list.")
+    g = (db.query(GuardPersonnel).join(SecurityAgency, SecurityAgency.id == GuardPersonnel.agency_id)
+         .filter(GuardPersonnel.id == guard_id, SecurityAgency.is_verified.is_(True), GuardPersonnel.is_active.is_(True)).first())
+    if not g or (ag is not None and g.agency_id != ag.id):
+        raise HTTPException(status_code=404, detail="Pick a guard of a listed security agency.")
+    # Two in-charges may pick the same guard in the same moment: only the first one gets them.
+    n = db.query(GuardPersonnel).filter(GuardPersonnel.id == g.id, GuardPersonnel.assigned_warehouse_id.is_(None)).update(
+        {"assigned_warehouse_id": wh.id, "shift_type": shift}, synchronize_session=False)
+    if not n:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="This guard already has a warehouse. Pick another one.")
+    db.refresh(g)
+    from backend.services.push_service import queue_push
+    words = f"{wh.title}, {shift.lower()} shift"
+    queue_push(db, "You have a new place of duty", words, guard_ids=[g.id], data={"kind": "post"})
+    _tell_agency(db, g, f"{g.guard_name} has a new place of duty", f"{words}. Chosen by {current_user.full_name}.")
+    db.commit()
+    return {"message": f"{g.guard_name} now guards {wh.title} ({shift.lower()} shift).", "guard": _manage_json(db, g)}
+
+
+class ShiftIn(BaseModel):
+    shift_type: str
+
+
+@router.post("/manage/{guard_id}/shift")
+def change_shift(guard_id: int, payload: ShiftIn, current_user: User = Depends(require_roles(MANAGERS)), db: Session = Depends(get_db)):
+    g = db.query(GuardPersonnel).filter(GuardPersonnel.id == guard_id).first()
+    if not g or not _can_manage(db, current_user, g):
+        raise HTTPException(status_code=404, detail="Guard not found.")
+    g.shift_type = clean_shift(payload.shift_type)
+    from backend.services.push_service import queue_push
+    queue_push(db, "Your shift changed", f"You now have the {g.shift_type.lower()} shift.", guard_ids=[g.id], data={"kind": "post"})
+    db.commit()
+    return {"message": f"{g.guard_name}: {g.shift_type.lower()} shift."}
+
+
+@router.post("/manage/{guard_id}/release")
+def release_guard(guard_id: int, current_user: User = Depends(require_roles(MANAGERS)), db: Session = Depends(get_db)):
+    """The guard leaves this warehouse and is free again for others."""
+    g = db.query(GuardPersonnel).filter(GuardPersonnel.id == guard_id).first()
+    if not g or not _can_manage(db, current_user, g) or not g.assigned_warehouse_id:
+        raise HTTPException(status_code=404, detail="Guard not found at your warehouse.")
+    if not g.agency_id:
+        raise HTTPException(status_code=409, detail="This guard is not from an agency. Switch the guard off instead.")
+    wh = db.query(Warehouse).filter(Warehouse.id == g.assigned_warehouse_id).first()
+    g.assigned_warehouse_id = None
+    from backend.services.push_service import queue_push
+    queue_push(db, "Your duty ended", f"You are no longer posted at {wh.title if wh else 'the warehouse'}.", guard_ids=[g.id], data={"kind": "post"})
+    _tell_agency(db, g, f"{g.guard_name} is free again", f"No longer posted at {wh.title if wh else 'the warehouse'}.")
+    db.commit()
+    return {"message": f"{g.guard_name} was taken off {wh.title if wh else 'the warehouse'}."}
+
+
 class GuardCreateIn(BaseModel):
     full_name: str = Field(..., min_length=2, max_length=255)
     phone_number: str = Field(..., min_length=7, max_length=50)
@@ -574,16 +653,16 @@ def _phone_taken(db: Session, phone: str, except_id: Optional[int] = None) -> bo
 @router.post("/manage")
 def manage_create(payload: GuardCreateIn, current_user: User = Depends(require_roles(MANAGERS)), db: Session = Depends(get_db)):
     sites, ag = _manager_scope(db, current_user)
+    if sites is not None:
+        raise HTTPException(status_code=403, detail="In-charges do not add guards any more. Pick a free guard of a listed security agency. (Update your app to see the list.)")
     wh = db.query(Warehouse).filter(Warehouse.id == payload.warehouse_id).first()
     if not wh:
         raise HTTPException(status_code=404, detail="Warehouse not found.")
-    if sites is not None and wh.id not in sites:
-        raise HTTPException(status_code=403, detail="You can only add guards at your own warehouses.")
     pin = validate_login_pin(payload.pin)
     if _phone_taken(db, payload.phone_number):
         raise HTTPException(status_code=400, detail="A guard with this mobile number already has an app PIN.")
     g = GuardPersonnel(agency_id=ag.id if ag else None, guard_name=payload.full_name.strip(), phone_number=payload.phone_number.strip(),
-                       assigned_warehouse_id=wh.id, shift_type=(payload.shift_type or "DAY").upper()[:20], is_active=True,
+                       assigned_warehouse_id=wh.id, shift_type=clean_shift(payload.shift_type), is_active=True,
                        login_pin_hash=get_password_hash(pin), added_by_user_id=current_user.id)
     db.add(g)
     db.commit()

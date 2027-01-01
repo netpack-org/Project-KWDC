@@ -862,11 +862,9 @@ def run_audit():
     templates = [
         ("v0/home.html", ["toggleLanguage", "kwdc_lang", "I18N_HOME", "langBtn"]),
         ("admin_dashboard.html", ["toggleLanguage", "kwdc_lang", "I18N_ADMIN", "langBtn"]),
-        ("incharge_dashboard.html", ["toggleLanguage", "kwdc_lang", "I18N_INCHARGE", "langBtn"]),
         ("owner_dashboard.html", ["toggleLanguage", "kwdc_lang", "I18N_OWNER", "langBtn"]),
         ("client_dashboard.html", ["toggleLanguage", "kwdc_lang", "I18N_CLIENT", "langBtn"]),
         ("fleet_dashboard.html", ["toggleLanguage", "kwdc_lang", "I18N_FLEET", "langBtn"]),
-        ("driver_run.html", ["toggleDriverLang", "kwdc_driver_lang", "I18N_DRIVER"])
     ]
 
     import os

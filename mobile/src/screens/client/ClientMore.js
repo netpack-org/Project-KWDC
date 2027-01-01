@@ -5,6 +5,8 @@ import { useApp } from '../../context';
 import {
   Badge, Banner, Button, Card, Choice, Field, H2, LoadState, Muted, MultiChoice, P, Row, Screen, Section, money, useLoad,
 } from '../../ui/kit';
+import { DateField, dateProblem, today } from '../../ui/dates';
+import { LeaseLength, pickOf } from '../../ui/lease';
 import { PhotoField } from '../../ui/photo';
 import { UNIT_LABEL, UNIT_QUESTION, spaceText } from '../../ui/space';
 
@@ -39,7 +41,8 @@ export function Contract({ bookingId }) {
 export function FindSpace() {
   const q = useLoad(() => get('/api/warehouses/schedule-requests'));
   const [open, setOpen] = useState(false);
-  const [f, setF] = useState({ lease_unit: 'AREA', required_sqft: '', location_preference: '', duration_type: 'MONTHLY', duration_value: '3', preferred_start_date: '', goods_type: '', special_needs: [], notes: '' });
+  const [f, setF] = useState({ lease_unit: 'AREA', required_sqft: '', location_preference: '', preferred_start_date: '', goods_type: '', special_needs: [], notes: '' });
+  const [time, setTime] = useState({ type: 'MONTHLY', value: 3 });
   const [busy, setBusy] = useState(false);
   const set = (k) => (v) => setF((cur) => ({ ...cur, [k]: v }));
   const list = Array.isArray(q.data) ? q.data : (q.data && q.data.requests) || [];
@@ -49,11 +52,15 @@ export function FindSpace() {
     if (!num(f.required_sqft) || f.location_preference.trim().length < 2 || f.goods_type.trim().length < 2) {
       return Alert.alert('Missing', 'Enter the space size, area and type of goods.');
     }
+    const t = pickOf(time), other = t.type === 'OTHER';
+    if (other && !(t.text || '').trim()) return Alert.alert('Please specify', 'Please write how long you need it.');
+    const wrong = dateProblem(f.preferred_start_date, { min: today() });
+    if (wrong) return Alert.alert('Start date', wrong);
     setBusy(true);
     try {
       const d = await post('/api/warehouses/schedule-requests', {
-        ...f, required_sqft: byArea ? num(f.required_sqft) : undefined, unit_count: byArea ? undefined : parseInt(num(f.required_sqft), 10), duration_value: parseInt(f.duration_value, 10) || 1,
-        preferred_start_date: f.preferred_start_date.trim() || undefined, notes: f.notes.trim() || undefined,
+        ...f, required_sqft: byArea ? num(f.required_sqft) : undefined, unit_count: byArea ? undefined : parseInt(num(f.required_sqft), 10), duration_type: other ? 'YEARLY' : t.type, duration_value: other ? 3 : t.value,
+        preferred_start_date: f.preferred_start_date || undefined, notes: [other ? `Length wanted: ${t.text.trim()}. Please contact me.` : '', f.notes.trim()].filter(Boolean).join(' ') || undefined,
       });
       Alert.alert('Sent', d.message || 'KTM-WDC will look for space for you.');
       setOpen(false);
@@ -70,9 +77,8 @@ export function FindSpace() {
           <Field label={UNIT_QUESTION[f.lease_unit]} value={f.required_sqft} onChangeText={set('required_sqft')} keyboardType="numeric" />
           <Field label="Area you prefer *" value={f.location_preference} onChangeText={set('location_preference')} autoCapitalize="words" placeholder="e.g. Balaju, Bhaktapur" />
           <Field label="Type of goods *" value={f.goods_type} onChangeText={set('goods_type')} autoCapitalize="sentences" />
-          <Choice label="Rent by" value={f.duration_type} onChange={set('duration_type')} options={[{ value: 'DAILY', label: 'Day' }, { value: 'WEEKLY', label: 'Week' }, { value: 'MONTHLY', label: 'Month' }]} />
-          <Field label="How many?" value={f.duration_value} onChangeText={set('duration_value')} keyboardType="number-pad" />
-          <Field label="Start date (optional)" value={f.preferred_start_date} onChangeText={set('preferred_start_date')} placeholder="YYYY-MM-DD" />
+          <LeaseLength value={time} onChange={setTime} />
+          <DateField label="Start date (optional)" value={f.preferred_start_date} onChange={set('preferred_start_date')} min="today" />
           <MultiChoice label="Special needs" value={f.special_needs} onChange={set('special_needs')} options={FACILITIES} />
           <Field label="Notes" value={f.notes} onChangeText={set('notes')} multiline />
           <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -219,14 +225,14 @@ export function ChangeBooking({ booking: b, onDone }) {
   const unit = b.lease_unit || 'AREA';
   const byArea = unit === 'AREA';
   const [action, setAction] = useState('RENEW');
-  const [f, setF] = useState({ extra: '1', duration_type: 'MONTHLY', sqft: '' });
+  const [f, setF] = useState({ time: { type: 'MONTHLY', value: 3 }, sqft: '' });
   const [busy, setBusy] = useState(false);
 
   async function submit() {
     setBusy(true);
     try {
       const body = action === 'RENEW'
-        ? { action, extra_duration_value: parseInt(f.extra, 10) || 1, duration_type: f.duration_type }
+        ? { action, extra_duration_value: pickOf(f.time).value, duration_type: pickOf(f.time).type }
         : byArea ? { action, delta_sqft: num(f.sqft) || 0 } : { action, delta_units: parseInt(num(f.sqft), 10) || 0 };
       if (action !== 'RENEW' && !(body.delta_sqft > 0 || body.delta_units > 0)) throw new Error('Enter how many.');
       const d = await post(`/api/warehouses/bookings/${b.id}/modify`, body);
@@ -250,8 +256,7 @@ export function ChangeBooking({ booking: b, onDone }) {
         ]} />
         {action === 'RENEW' ? (
           <View>
-            <Choice label="Extend by" value={f.duration_type} onChange={(v) => setF({ ...f, duration_type: v })} options={[{ value: 'DAILY', label: 'Days' }, { value: 'WEEKLY', label: 'Weeks' }, { value: 'MONTHLY', label: 'Months' }]} />
-            <Field label="How many?" value={f.extra} onChangeText={(v) => setF({ ...f, extra: v })} keyboardType="number-pad" />
+            <LeaseLength label="Extend by" value={f.time} onChange={(v) => setF({ ...f, time: v })} noOther />
           </View>
         ) : (
           <Field label={byArea ? 'How many sq.ft?' : UNIT_QUESTION[unit]} value={f.sqft} onChangeText={(v) => setF({ ...f, sqft: v })} keyboardType="numeric" />
@@ -268,12 +273,14 @@ export function InsuranceClaim({ policy: p, onDone }) {
   const { pop } = useApp();
   const claims = useLoad(() => get('/api/insurance/my-claims'));
   const mine = (claims.data || []).filter((c) => c.policy_id === p.id);
-  const [f, setF] = useState({ incident_type: 'WATER_DAMAGE', incident_date: new Date().toISOString().slice(0, 10), claim_amount_npr: '', description: '', evidence_photo_url: null });
+  const [f, setF] = useState({ incident_type: 'WATER_DAMAGE', incident_date: today(), claim_amount_npr: '', description: '', evidence_photo_url: null });
   const [busy, setBusy] = useState(false);
 
 
   async function submit() {
     if (!num(f.claim_amount_npr) || f.description.trim().length < 5) return Alert.alert('Missing', 'Enter the amount and what happened.');
+    const wrong = f.incident_date ? dateProblem(f.incident_date, { max: today() }) : 'Write the date like 2027-01-31.';
+    if (wrong) return Alert.alert('Date', wrong);
     setBusy(true);
     try {
       const d = await post(`/api/insurance/${p.id}/claim`, { ...f, claim_amount_npr: num(f.claim_amount_npr), description: f.description.trim() });
@@ -309,7 +316,7 @@ export function InsuranceClaim({ policy: p, onDone }) {
           { value: 'WATER_DAMAGE', label: 'Water / flood' }, { value: 'FIRE', label: 'Fire' }, { value: 'THEFT', label: 'Theft' },
           { value: 'EARTHQUAKE', label: 'Earthquake' }, { value: 'OTHER', label: 'Other' },
         ]} />
-        <Field label="Date" value={f.incident_date} onChangeText={(v) => setF({ ...f, incident_date: v })} placeholder="YYYY-MM-DD" />
+        <DateField label="Date" value={f.incident_date} onChange={(v) => setF({ ...f, incident_date: v })} max="today" />
         <Field label="Loss amount (Rs.) *" value={f.claim_amount_npr} onChangeText={(v) => setF({ ...f, claim_amount_npr: v })} keyboardType="numeric" />
         <Field label="What happened? *" value={f.description} onChangeText={(v) => setF({ ...f, description: v })} multiline />
         <PhotoField label="Photo of the damage" value={f.evidence_photo_url} onChange={(v) => setF({ ...f, evidence_photo_url: v })} category="INSURANCE" />

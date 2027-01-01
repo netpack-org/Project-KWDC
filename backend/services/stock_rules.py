@@ -392,17 +392,44 @@ def pass_progress(db: Session, gp: GatePass) -> dict:
         if lot:  # a lot is counted, not scanned box by box
             scanned = int(lk.actual_verified_quantity) if lk.actual_verified_quantity is not None else 0
             has_boxes = False
-        else:
-            scanned = box_query(db, st).filter(col == gp.id).count()
+        else:    # boxes: the in-charge types the count; scanning stickers is a choice. A typed count is the total.
+            stickers = box_query(db, st).filter(col == gp.id).count()
+            scanned = max(stickers, int(lk.actual_verified_quantity or 0))
             has_boxes = box_query(db, st).filter(InventoryUnit.status.in_(LIVE)).count() > 0
         rows.append({"stock_item_id": st.id, "item_name": st.item_name, "sku_code": st.sku_code, "qr_mode": "LOT" if lot else "BOX",
-                     "counted": lk.actual_verified_quantity if lot else None,
+                     "counted": lk.actual_verified_quantity,
                      "quantity": int(lk.linked_quantity or 0), "scanned": scanned, "has_box_stickers": has_boxes})
     need = sum(r["quantity"] for r in rows)
     done = sum(r["scanned"] for r in rows)
     return {"pass_id": gp.id, "pass_token": token(gp.id), "direction": "IN" if inward else "OUT", "status": gp.status,
             "arrived": bool(gp.arrived_at), "loaded": bool(getattr(gp, "loaded_at", None)), "items": rows, "quantity": need, "scanned": done,
             "box_scan_possible": any(r["has_box_stickers"] for r in rows), "all_scanned": need > 0 and done >= need}
+
+
+def swap_back_counted(db: Session, u: InventoryUnit, avoid=()) -> bool:
+    """When a truck is loaded by count, nobody knows which stickers left, so the first ones are marked as gone.
+    If such a box is then scanned in the warehouse, it never left: it changes places with another box of the same goods.
+    A box that was really scanned onto a truck is not touched (that would be a copied sticker)."""
+    st = u.stock_item
+    if u.is_group or u.status != "DISPATCHED" or not u.outbound_gate_pass_id or is_lot(st):
+        return False
+    names = [f"Box {u.serial_or_container_no or ''} loaded"]
+    if u.parent_unit_id:
+        p = db.query(InventoryUnit).filter(InventoryUnit.id == u.parent_unit_id).first()
+        names.append(f"Pallet {p.serial_or_container_no or ''} loaded" if p else names[0])
+    for lg in db.query(StockMovementLog).filter(StockMovementLog.stock_item_id == st.id, StockMovementLog.movement_type == "UNIT_LOADED",
+                                                StockMovementLog.gate_pass_id == u.outbound_gate_pass_id).all():
+        if any((lg.remarks or "").startswith(x) for x in names):
+            return False
+    other = (box_query(db, st).filter(InventoryUnit.status.in_(IN_STORE), InventoryUnit.id.notin_(list(avoid) or [-1]))
+             .order_by(InventoryUnit.box_index.desc(), InventoryUnit.id.desc()).first())
+    if not other:
+        return False
+    u.status, other.status = other.status, "DISPATCHED"
+    u.outbound_gate_pass_id, other.outbound_gate_pass_id = None, u.outbound_gate_pass_id
+    u.bay_rack_location, other.bay_rack_location = other.bay_rack_location, u.bay_rack_location
+    db.flush()
+    return True
 
 
 def scan_box_for_pass(db: Session, gp: GatePass, code: str, actor_id: Optional[int], who: str = "") -> dict:
@@ -462,6 +489,7 @@ def scan_box_for_pass(db: Session, gp: GatePass, code: str, actor_id: Optional[i
         if all(b.status == "EXPECTED" for b in boxes):
             return {"ok": False, "reason": "NOT_CHECKED_IN", "code": label,
                     "message": "This box was never checked in at the warehouse, so it cannot go out. Take it off and call the in-charge."}
+        swap_back_counted(db, u)
         todo = [b for b in boxes if b.status in IN_STORE]
         if not todo:
             already = any(b.outbound_gate_pass_id == gp.id for b in boxes)
@@ -481,10 +509,15 @@ def scan_box_for_pass(db: Session, gp: GatePass, code: str, actor_id: Optional[i
 
 
 def finish_inward_link(db: Session, gp: GatePass, lk: GatePassStockLink, actor_id: Optional[int]) -> int:
-    """Close the inward check for one stock entry on a completed pass. Box scans win over typed counts."""
+    """Close the inward check for one stock entry on a completed pass. A typed count is the total, scanned boxes included."""
     st = lk.stock_item
     linked = int(lk.linked_quantity or 0)
     scanned = 0 if is_lot(st) else box_query(db, st).filter(InventoryUnit.inbound_gate_pass_id == gp.id).count()
+    typed = lk.actual_verified_quantity
+    if scanned and typed is not None and int(typed) > scanned:    # some stickers scanned, the rest only counted
+        check_in(db, st, int(typed) - scanned, max(0, linked - scanned), actor_id, gp.id,
+                 f"{token(gp.id)} completed: {int(typed)} counted in of {linked} ({scanned} of them scanned).")
+        return int(typed)
     if scanned:
         missing = max(0, linked - scanned)
         part = min(missing, int(st.expected_quantity or 0))
@@ -550,7 +583,7 @@ def unload_pass(db: Session, gp: GatePass):
 
 # ------------------------------------------------------------------ lots, loading
 def lot_count(db: Session, gp: GatePass, stock_item_id: int, counted: int, actor_id: Optional[int], who: str = "") -> dict:
-    """The in-charge typed how many units of a lot came in (inbound) or went on the truck (outbound)."""
+    """The in-charge typed how many came in (inbound) or went on the truck (outbound), for a lot or for boxes."""
     if (gp.status or "").upper() != "PENDING":
         raise HTTPException(status_code=400, detail=f"{token(gp.id)} is {str(gp.status).lower()}. Counting is closed.")
     lk = db.query(GatePassStockLink).filter(GatePassStockLink.gate_pass_id == gp.id,
@@ -564,11 +597,13 @@ def lot_count(db: Session, gp: GatePass, stock_item_id: int, counted: int, actor
     if not inward:
         from backend.services.handling import not_after_paid
         not_after_paid(db, gp)
-        st = lk.stock_item
         if counted > int(lk.linked_quantity or 0):
             raise HTTPException(status_code=400, detail=f"The pass allows {int(lk.linked_quantity or 0)}. Take the extra off the truck.")
-        if not is_lot(st):
-            raise HTTPException(status_code=400, detail="This item has a sticker on every box. Scan the boxes instead.")
+    if not is_lot(lk.stock_item):
+        col = InventoryUnit.inbound_gate_pass_id if inward else InventoryUnit.outbound_gate_pass_id
+        stickers = box_query(db, lk.stock_item).filter(col == gp.id).count()
+        if counted < stickers:
+            raise HTTPException(status_code=400, detail=f"{stickers} boxes of {lk.stock_item.item_name} are already scanned. Type the total, with the scanned ones.")
     lk.actual_verified_quantity = counted
     log(db, lk.stock_item, actor_id, "LOT_COUNTED", 0, gp.id,
         f"{counted} of {int(lk.linked_quantity or 0)} counted {'in' if inward else 'onto the truck'} on {token(gp.id)}{(' by ' + who) if who else ''}.")

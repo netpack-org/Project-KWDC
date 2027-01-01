@@ -17,6 +17,24 @@ export function Gradient({ curve = false, from = '#0f172a', to = '#24639c' }) {
   );
 }
 
+/** Godown is always green, freight always blue. */
+export const AREA_COLORS = { GODOWN: { from: '#064e3b', to: '#0f8a63' }, FREIGHT: { from: '#1e3a8a', to: '#2f62d9' } };
+
+/** The coloured band that tells the two parts apart: green for godown (warehouse), blue for freight. */
+export function AreaBand({ kind }) {
+  const g = kind === 'GODOWN';
+  return (
+    <View style={{ borderRadius: 22, overflow: 'hidden', padding: 16, marginBottom: 14, flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: g ? '#065f46' : '#1e40af' }}>
+      <Gradient {...AREA_COLORS[kind]} />
+      <View><Icon name={g ? 'warehouse' : 'truck'} size={30} color="#fff" /></View>
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: '#fff', fontSize: 18, fontWeight: '600' }}>{tr(g ? 'Godown (warehouse)' : 'Freight (trucks)')}</Text>
+        <Text style={{ color: '#fff', fontSize: 13.5, marginTop: 2 }}>{tr(g ? 'Lease space by days, weeks, months or years.' : 'Pickup and drop, and goods to and from your godown.')}</Text>
+      </View>
+    </View>
+  );
+}
+
 export function ArrowCircle({ size = 36, light }) {
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: light ? '#fff' : C.primary, alignItems: 'center', justifyContent: 'center' }}>

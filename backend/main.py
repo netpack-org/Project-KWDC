@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 from backend.config import settings
 from backend.database import init_db_if_needed, get_db_info, get_db, check_db_connection
-from backend.routers import auth, warehouses, admin, incharge, incharge_tools, inbound_assist, fleet, insurance, maps, uploads, equipment, security, payments, readiness, finance, app_home
+from backend.routers import auth, warehouses, admin, incharge, incharge_tools, inbound_assist, fleet, insurance, insurance_agency, admin_activity, maps, uploads, equipment, security, payments, readiness, finance, app_home
 from backend.services.overdue_monitor import run_overdue_sweep
 from backend.services.sms_service import get_sms_provider_mode
 from backend.services.cloud_storage import get_storage_status
@@ -78,6 +78,8 @@ app.include_router(freight_rates_router.router)
 import backend.services.push_service  # noqa: E402,F401  (phone push + freight trip progress)
 app.include_router(fleet.router)
 app.include_router(insurance.router)
+app.include_router(insurance_agency.router)
+app.include_router(admin_activity.router)
 app.include_router(maps.router)
 app.include_router(uploads.router)
 app.include_router(equipment.router)
@@ -133,21 +135,27 @@ def client_dashboard_page(request: Request):
 def owner_dashboard(request: Request):
     return templates.TemplateResponse(request=request, name="owner_dashboard.html", context={"app_name": settings.APP_NAME})
 
-@app.get("/incharge", response_class=HTMLResponse)
-def incharge_page(request: Request):
-    return templates.TemplateResponse(request=request, name="incharge_dashboard.html", context={"app_name": settings.APP_NAME})
-
 @app.get("/fleet", response_class=HTMLResponse)
 def fleet_page(request: Request):
     return templates.TemplateResponse(request=request, name="fleet_dashboard.html", context={"app_name": settings.APP_NAME})
 
+# Drivers, in-charges and equipment owners work in the phone apps only. Their old addresses (also in old emails) tell them so.
 @app.get("/driver", response_class=HTMLResponse)
 def driver_page(request: Request):
-    return templates.TemplateResponse(request=request, name="driver_run.html", context={"app_name": settings.APP_NAME})
+    return _use_app(request, "Drivers", "KTM-WDC Ops", "Sign in with your mobile number and PIN.", settings.APP_LINK_OPS)
+
+@app.get("/incharge", response_class=HTMLResponse)
+def incharge_page(request: Request):
+    return _use_app(request, "Warehouse in-charges", "KTM-WDC Ops", "Sign in with your mobile number or email.", settings.APP_LINK_OPS)
 
 @app.get("/equipment", response_class=HTMLResponse)
 def equipment_page(request: Request):
-    return templates.TemplateResponse(request=request, name="equipment_dashboard.html", context={"app_name": settings.APP_NAME})
+    return _use_app(request, "Equipment owners", "KTM-WDC", "Sign in with your email and password. Machine operators use the KTM-WDC Ops app with their PIN.",
+                    settings.APP_LINK_CLIENT)
+
+def _use_app(request: Request, who: str, app_title: str, sign_in: str, link: str):
+    return templates.TemplateResponse(request=request, name="use_app.html", context={
+        "app_name": settings.APP_NAME, "who": who, "app": app_title, "sign_in": sign_in, "link": link})
 
 @app.get("/invoice", response_class=HTMLResponse)
 def invoice_page(request: Request):
@@ -169,6 +177,13 @@ def stock_qr_scan_page(qr_hash: str, request: Request):
         name="stock_qr_scan.html",
         context={"app_name": settings.APP_NAME, "qr_hash": qr_hash},
     )
+
+@app.get("/insurance/agency/{key}", response_class=HTMLResponse)
+def insurance_agency_page(key: str, request: Request):
+    """The page an insurance agency opens from its email. The data comes from /api/insurance/agency/{key}."""
+    return templates.TemplateResponse(request=request, name="insurance_agency.html", context={"app_name": settings.APP_NAME},
+                                      headers={"Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex", "Cache-Control": "no-store"})
+
 
 @app.get("/privacy", response_class=HTMLResponse)
 @app.get("/delete-account", response_class=HTMLResponse)

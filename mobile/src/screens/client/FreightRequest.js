@@ -10,7 +10,7 @@ import { Banner, Button, Card, H2, LoadState, Muted, P, Row, Screen, money, useL
  * booking: {order, loading_help, night, full_day, gate_pass_id}. closeForm: also leave the form under this page.
  */
 export default function FreightRequest({ booking, onDone, closeForm }) {
-  const { pop } = useApp();
+  const { pop, push } = useApp();
   const [busy, setBusy] = useState(false);
   const { order, gate_pass_id, ...extras } = booking;
   const q = useLoad(() => post('/api/freight/estimate', {
@@ -24,10 +24,11 @@ export default function FreightRequest({ booking, onDone, closeForm }) {
     setBusy(true);
     try {
       const r = await post('/api/freight/request', { order, ...extras, shown_fare_npr: d.estimated_fare_npr, gate_pass_id: gate_pass_id || undefined });
-      Alert.alert('Request sent', r.message);
       if (onDone) onDone();
       pop();
       if (closeForm) pop();
+      if (r.delivery_code) push('DeliveryCode', { title: 'Request sent', sent: r });      // the code comes first, large
+      else Alert.alert('Request sent', r.message);
     } catch (e) {
       Alert.alert('Could not send', e.message);
       q.reload();

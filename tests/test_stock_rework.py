@@ -49,7 +49,7 @@ def test_send_in_delete_receive_send_out_problem_and_health():
 
     # Value per unit is required
     bad = client.post("/api/warehouses/send-in", headers=cli_hdr, json={
-        "warehouse_id": wh, "truck": {"mode": "OWN", "vehicle_plate": "BA 1 PA 1", "driver_name": "Ram"},
+        "warehouse_id": wh, "truck": {"mode": "OWN", "vehicle_plate": "BA 1 PA 1", "driver_name": "Ram", "driver_phone": "9800000001", "invoice_urls": ["https://example.com/bill.jpg"]},
         "items": [{"item_name": "Tea", "quantity": 3}]})
     assert bad.status_code == 400 and "value" in bad.json()["detail"], bad.text
     ins = client.post("/api/insurance/request", headers=cli_hdr, json={
@@ -59,7 +59,7 @@ def test_send_in_delete_receive_send_out_problem_and_health():
 
     # 1. One form: 3 tea boxes (sticker on each) + 50 rice sacks (one lot QR), own truck -> one inbound pass
     r = client.post("/api/warehouses/send-in", headers=cli_hdr, json={
-        "warehouse_id": wh, "truck": {"mode": "OWN", "vehicle_plate": "ba 1 pa 1", "driver_name": "Ram", "arriving": "Today 2-4 pm"},
+        "warehouse_id": wh, "truck": {"mode": "OWN", "vehicle_plate": "ba 1 pa 1", "driver_name": "Ram", "driver_phone": "9800000001", "invoice_urls": ["https://example.com/bill.jpg"], "arriving": "Today 2-4 pm"},
         "items": [{"item_name": "Tea", "quantity": 3, "unit_value_npr": 1000, "qr_mode": "BOX"},
                   {"item_name": "Rice sacks", "quantity": 50, "unit_value_npr": 2000, "qr_mode": "LOT"}]})
     assert r.status_code == 200, r.text
@@ -78,7 +78,7 @@ def test_send_in_delete_receive_send_out_problem_and_health():
     assert _pass(gp1) == {"status": "PENDING", "links": {tea: 3}}
     # A pass whose only entry is deleted is cancelled
     r = client.post("/api/warehouses/send-in", headers=cli_hdr, json={
-        "warehouse_id": wh, "truck": {"mode": "OWN", "vehicle_plate": "BA 2 PA 2", "driver_name": "Shyam"},
+        "warehouse_id": wh, "truck": {"mode": "OWN", "vehicle_plate": "BA 2 PA 2", "driver_name": "Shyam", "driver_phone": "9800000001", "invoice_urls": ["https://example.com/bill.jpg"]},
         "items": [{"item_name": "Wrong entry", "quantity": 2, "unit_value_npr": 10}]})
     wrong, gpw = r.json()["items"][0]["stock_item_id"], r.json()["gate_pass_id"]
     d = client.delete(f"/api/warehouses/my-inventory/{wrong}", headers=cli_hdr)
@@ -91,7 +91,7 @@ def test_send_in_delete_receive_send_out_problem_and_health():
 
     # 3. Rice again on its own pass; after the guard lets the truck in, it can no longer be deleted
     r = client.post("/api/warehouses/send-in", headers=cli_hdr, json={
-        "warehouse_id": wh, "truck": {"mode": "OWN", "vehicle_plate": "BA 3 PA 3", "driver_name": "Gopal"},
+        "warehouse_id": wh, "truck": {"mode": "OWN", "vehicle_plate": "BA 3 PA 3", "driver_name": "Gopal", "driver_phone": "9800000001", "invoice_urls": ["https://example.com/bill.jpg"]},
         "items": [{"item_name": "Rice sacks", "quantity": 50, "unit_value_npr": 2000, "qr_mode": "LOT"}]})
     rice, gp2 = r.json()["items"][0]["stock_item_id"], r.json()["gate_pass_id"]
     g_hdr = _guard(inc_hdr, wh)
@@ -121,7 +121,7 @@ def test_send_in_delete_receive_send_out_problem_and_health():
 
     # 5. Send out: 2 tea + 20 rice on one pass. Guard cannot let it out before loading is finished.
     o = client.post("/api/warehouses/send-out", headers=cli_hdr, json={
-        "warehouse_id": wh, "truck": {"mode": "OWN", "vehicle_plate": "BA 4 PA 4", "driver_name": "Hari"},
+        "warehouse_id": wh, "truck": {"mode": "OWN", "vehicle_plate": "BA 4 PA 4", "driver_name": "Hari", "driver_phone": "9800000001", "invoice_urls": ["https://example.com/bill.jpg"]},
         "items": [{"stock_item_id": tea, "quantity": 2}, {"stock_item_id": rice, "quantity": 20}]})
     assert o.status_code == 200, o.text
     gp3 = o.json()["gate_pass_id"]
@@ -199,14 +199,14 @@ def test_send_in_ktm_truck_and_ask_incharge():
         "warehouse_id": wh, "commodity_type": "Goods", "declared_valuation_npr": 900000, "stock_manifest_summary": "Goods"})
     # KTM-WDC truck: the pass is made and the app is told to pick a truck
     r = client.post("/api/warehouses/send-in", headers=cli_hdr, json={
-        "warehouse_id": wh, "truck": {"mode": "KTM"},
+        "warehouse_id": wh, "truck": {"invoice_urls": ["https://example.com/bill.jpg"], "mode": "KTM"},
         "items": [{"item_name": "Cement", "quantity": 10, "unit_value_npr": 800, "qr_mode": "LOT"}]})
     assert r.status_code == 200, r.text
     assert r.json()["next"]["pick_vehicle"] and r.json()["next"]["gate_pass_id"] == r.json()["gate_pass_id"]
     # Ask the in-charge: stickers are made now, the pass when the in-charge issues it, with the stock linked
     r = client.post("/api/warehouses/send-in", headers=cli_hdr, json={
-        "warehouse_id": wh, "truck": {"mode": "ASSIST", "supplier_name": "Shree Traders", "supplier_phone": "9800000000",
-                                      "expected_date": "2026-12-20"},
+        "warehouse_id": wh, "truck": {"invoice_urls": ["https://example.com/bill.jpg"], "mode": "ASSIST", "supplier_name": "Shree Traders", "supplier_phone": "9800000000",
+                                      "expected_date": "20991220"},
         "items": [{"item_name": "Sugar", "quantity": 4, "unit_value_npr": 3000}]})
     assert r.status_code == 200, r.text
     req, sugar = r.json()["assist_request_id"], r.json()["items"][0]["stock_item_id"]
@@ -215,6 +215,6 @@ def test_send_in_ktm_truck_and_ask_incharge():
     assert _pass(ip.json()["gate_pass_id"])["links"] == {sugar: 4}
     # Send-out of goods not checked in is refused
     o = client.post("/api/warehouses/send-out", headers=cli_hdr, json={
-        "warehouse_id": wh, "truck": {"mode": "OWN", "vehicle_plate": "BA 1", "driver_name": "X"},
+        "warehouse_id": wh, "truck": {"mode": "OWN", "vehicle_plate": "BA 1", "driver_name": "X", "driver_phone": "9800000001", "invoice_urls": ["https://example.com/bill.jpg"]},
         "items": [{"stock_item_id": sugar, "quantity": 1}]})
     assert o.status_code in (400, 409), o.text

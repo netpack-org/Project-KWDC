@@ -136,15 +136,13 @@ def test_equipment_operator_and_enhancements():
 
         # 4. Web portal checks
         eq_html = client.get("/equipment").text
-        assert "Operator PIN Terminal" in eq_html
-        assert "Commission Payable" in eq_html
-        assert "eqOperatorsGrid" in eq_html
+        assert "KTM-WDC Ops" in eq_html and "Equipment owners" in eq_html     # equipment owners use the phone app
 
         fleet_html = client.get("/fleet").text
         assert "claimAssignModal" in fleet_html
 
         driver_html = client.get("/driver").text
-        assert "tripMultiStopsBox" in driver_html
+        assert "KTM-WDC Ops" in driver_html
 
         print("[PASS] Heavy Equipment Operator panel, double-booking prevention, multi-drop stops & enhancements verified.")
     finally:

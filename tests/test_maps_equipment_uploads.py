@@ -141,7 +141,7 @@ def test_maps_equipment_and_uploads():
 
     # Check HTML portals render cleanly
     eq_html = client.get("/equipment").text
-    assert "toggleLanguage" in eq_html and "langBtn" in eq_html
+    assert "Equipment owners" in eq_html
 
     print("ALL MAPS, MEDIA UPLOAD & HEAVY EQUIPMENT CHECKS PASSED!")
 

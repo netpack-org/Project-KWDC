@@ -460,6 +460,9 @@ def admin_verify_kyc(
                 profile.admin_review_notes = admin_notes
         msg = f"KYC for {user.full_name} has been REJECTED."
 
+    create_client_notification(db, user_id=user.id, event_type="KYC_APPROVED" if approve else "KYC_REJECTED",
+                               title="Your KYC is approved" if approve else "Your KYC was not approved",
+                               message=admin_notes or ("You can use all services now." if approve else "Please check your papers and send them again."))
     db.commit()
     from backend.services import notification_emails
     if approve:

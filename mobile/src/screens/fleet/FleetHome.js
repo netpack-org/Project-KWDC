@@ -4,7 +4,7 @@ import { del, get, post, put } from '../../api/client';
 import Menu from '../common/Menu';
 import { useApp } from '../../context';
 import {
-  Badge, Banner, Button, Card, Choice, Field, FormModal, H2, LoadState, Muted, P, Row, Screen, Tabs, confirm, money, useLoad,
+  Badge, Banner, Button, Card, Choice, Field, FormModal, H2, LoadState, Muted, MultiChoice, P, Row, Screen, Tabs, confirm, money, useLive, useLoad,
 } from '../../ui/kit';
 import { PhotoField, VehiclePapers } from '../../ui/photo';
 import { CommissionCard } from '../../ui/commission';
@@ -14,6 +14,10 @@ const VEHICLES = [
   { value: 'MEDIUM_PICKUP', label: 'Pickup' }, { value: 'SIX_WHEELER', label: '6-wheeler' }, { value: 'TEN_WHEELER', label: '10-wheeler' },
   { value: 'CONTAINER_TRAILER', label: 'Container' },
 ];
+
+// Used until the server's own list has loaded.
+const LICENCES = ['Category A (Motorcycle / Courier Bike)', 'Category K (Scooter / Moped)', 'Category B (Van / Pickup / Light 4-Wheeler)',
+  'Category C (Tempo / Auto-rickshaw)', 'Category F (Minibus / Mini-Truck)', 'Category G (Heavy / Multi-Axle Truck)', 'Category H (Tractor / Trailer)'];
 
 export default function FleetHome() {
   const { t } = useApp();
@@ -144,12 +148,13 @@ function JobsTab({ fleet }) {
           </View>
           <Muted numberOfLines={2}>{o.pickup_address} → {o.delivery_address}</Muted>
           <Row label="Driver / vehicle" value={`${o.driver_name || '-'} · ${o.vehicle_plate || '-'}`} />
+          <Row label="Payment" value={{ PAID: 'Paid to KTM-WDC', SUBMITTED: 'Payment being checked', CASH_COLLECTED: 'Cash received' }[String(o.client_payment_status).toUpperCase()] || 'Not paid yet'} />
           <Row label="Fare" value={money(o.agreed_fare_npr || o.gross_fare_npr)} strong />
           <Row label="You keep" value={money(o.net_fleet_earnings_npr)} />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {String(o.status).toUpperCase() === 'ASSIGNED' && <Button small kind="light" title="Change driver" onPress={() => start(o, 'assign')} />}
             {['PICKUP_IN_PROGRESS', 'IN_TRANSIT'].includes(String(o.status).toUpperCase()) && <Button small kind="danger" title="Breakdown — hand over" onPress={() => start(o, 'breakdown')} />}
-            {String(o.status).toUpperCase() !== 'CANCELLED' && <Button small kind="light" title="Cash collected" onPress={() => cash(o)} />}
+             {o.can_mark_cash ? <Button small kind="light" title="Cash collected" onPress={() => cash(o)} /> : null}
           </View>
         </Card>
       ))}
@@ -179,6 +184,7 @@ function JobsTab({ fleet }) {
 function FleetTab({ fleet }) {
   const { push } = useApp();
   const [pinFor, setPinFor] = useState(null);
+  useLive(fleet.reload, 30);
   const d = fleet.data || {};
   const vehicles = d.vehicles || [];
   const drivers = d.drivers || [];
@@ -188,7 +194,7 @@ function FleetTab({ fleet }) {
   const words = text.trim().split(/\s+/).map(key).filter(Boolean);
   const hit = (parts) => { const all = parts.map(key).join('|'); return all.includes(key(text)) || words.every((w) => all.includes(w)); };
   const foundV = vehicles.filter((v) => hit([v.license_plate, v.model_name, v.category]));
-  const foundD = drivers.filter((x) => hit([x.full_name, x.phone_number, x.license_number, (vehicles.find((v) => v.id === x.assigned_vehicle_id) || {}).license_plate]));
+  const foundD = drivers.filter((x) => hit([x.full_name, x.phone_number, x.license_number, ...[x.assigned_vehicle_id, ...(x.more_vehicle_ids || [])].map((id) => (vehicles.find((v) => v.id === id) || {}).license_plate)]));
   const short = (name, list) => (words.length || open[name] ? list : list.slice(0, 3));
   const more = (name, list) => (!words.length && list.length > 3
     ? <Button small kind="light" title={open[name] ? 'Show less' : `Show all (${list.length})`} onPress={() => setOpen((o) => ({ ...o, [name]: !o[name] }))} style={{ marginBottom: 12 }} /> : null);
@@ -201,7 +207,7 @@ function FleetTab({ fleet }) {
     <Screen onRefresh={fleet.reload} refreshing={fleet.loading}>
       <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
         <Button kind="amber" title="+ Vehicle" onPress={() => push('NewVehicle', { title: 'Add vehicle', onCreated: fleet.reload })} style={{ flex: 1 }} />
-        <Button kind="amber" title="+ Driver" onPress={() => push('NewDriver', { title: 'Add driver', vehicles, onCreated: fleet.reload })} style={{ flex: 1 }} />
+        <Button kind="amber" title="+ Driver" onPress={() => push('NewDriver', { title: 'Add driver', vehicles, licenceTypes: d.licence_types, onCreated: fleet.reload })} style={{ flex: 1 }} />
       </View>
       <LoadState q={fleet} empty={!vehicles.length && !drivers.length} emptyText="Add your vehicles and drivers." />
       {vehicles.length + drivers.length > 3 ? <Field placeholder="Search number plate, driver or phone" value={text} onChangeText={setText} returnKeyType="search" autoCorrect={false} clearButtonMode="while-editing" accessibilityLabel="Search vehicles and drivers" /> : null}
@@ -216,10 +222,10 @@ function FleetTab({ fleet }) {
           <Muted>{v.model_name} · {String(v.category || '').replace(/_/g, ' ')} · {v.payload_capacity_kg} kg</Muted>
           <Row label="Bluebook photos" value={(v.bluebook_photo_urls || []).length || 'Not added'} />
           <Row label="Insurance" value={(v.insurance_photo_urls || []).length ? 'Added' : 'Not added (optional)'} />
-          <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
+          {v.on_trip ? <Banner kind="info">On a trip now. You can change or remove it after the trip.</Banner> : <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
             <Button small kind="light" title="Edit" onPress={() => push('NewVehicle', { title: 'Edit vehicle', vehicle: v, onCreated: fleet.reload })} style={{ flex: 1 }} />
             <Button small kind="light" title="Remove" onPress={() => remove(`/api/fleet/vehicles/${v.id}`, `Remove ${v.license_plate}?`, 'It gets no more bookings. Old trips and bills stay.')} style={{ flex: 1 }} />
-          </View>
+          </View>}
         </Card>
       ))}
       {more('v', foundV)}
@@ -232,12 +238,13 @@ function FleetTab({ fleet }) {
           </View>
           <Row label="Mobile" value={dr.phone_number} />
           <Row label="Licence" value={dr.license_number} />
-          <Row label="Vehicle" value={plate(dr.assigned_vehicle_id)} />
-          <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
-            <Button small kind="light" title="Edit" onPress={() => push('NewDriver', { title: 'Edit driver', driver: dr, vehicles, onCreated: fleet.reload })} style={{ flex: 1 }} />
+          <Row label="Licence for" value={(dr.license_categories || []).map((x) => x.replace(/^Category (\w+) .*$/, '$1')).join(', ')} />
+          <Row label="Vehicles" value={[dr.assigned_vehicle_id, ...(dr.more_vehicle_ids || [])].map(plate).join(', ')} />
+          {dr.on_trip ? <Banner kind="info">On a trip now. You can change or remove the driver after the trip.</Banner> : <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
+            <Button small kind="light" title="Edit" onPress={() => push('NewDriver', { title: 'Edit driver', driver: dr, vehicles, licenceTypes: d.licence_types, onCreated: fleet.reload })} style={{ flex: 1 }} />
             <Button small kind="light" title="New PIN" onPress={() => setPinFor(dr)} style={{ flex: 1 }} />
             <Button small kind="light" title="Remove" onPress={() => remove(`/api/fleet/drivers/${dr.id}`, `Remove ${dr.full_name}?`, 'They are signed out of the Ops app at once. Old trips stay.')} style={{ flex: 1 }} />
-          </View>
+          </View>}
         </Card>
       ))}
       {more('d', foundD)}
@@ -359,15 +366,15 @@ export function NewVehicle({ vehicle, onCreated }) {
 }
 
 /* ---------------- Add or edit a driver ---------------- */
-export function NewDriver({ driver, vehicles = [], onCreated, selfDriver }) {
+export function NewDriver({ driver, vehicles = [], licenceTypes, onCreated, selfDriver }) {
   const { pop, session } = useApp();
   const me = session.user || {};
   const [f, setF] = useState({
-    full_name: selfDriver ? (me.full_name || '') : '', phone_number: selfDriver ? (me.phone_number || '') : '', license_number: '', citizenship_no: '', login_pin: '', assigned_vehicle_id: undefined,
+    full_name: selfDriver ? (me.full_name || '') : '', phone_number: selfDriver ? (me.phone_number || '') : '', license_number: '', citizenship_no: '', login_pin: '', assigned_vehicle_id: undefined, more_vehicle_ids: [], license_categories: [],
     license_photo_front_url: '', id_doc_front_url: '', profile_photo_url: '',
     ...(driver ? {
       full_name: driver.full_name || '', phone_number: driver.phone_number || '', license_number: driver.license_number || '', citizenship_no: driver.citizenship_no || '',
-      assigned_vehicle_id: driver.assigned_vehicle_id || null, license_photo_front_url: driver.license_photo_front_url || '',
+      assigned_vehicle_id: driver.assigned_vehicle_id || null, more_vehicle_ids: driver.more_vehicle_ids || [], license_categories: driver.license_categories || [], license_photo_front_url: driver.license_photo_front_url || '',
       id_doc_front_url: driver.id_doc_front_url || '', profile_photo_url: driver.profile_photo_url || '',
     } : {}),
   });
@@ -377,6 +384,8 @@ export function NewDriver({ driver, vehicles = [], onCreated, selfDriver }) {
     if (!f.full_name.trim() || !f.phone_number.trim() || !f.license_number.trim() || !f.citizenship_no.trim()) {
       return Alert.alert('Missing details', 'Fill in name, mobile, licence number and citizenship number.');
     }
+    if (!f.license_categories.length) return Alert.alert('Licence', 'Choose what the licence is for.');
+    if (f.more_vehicle_ids.length > 2) return Alert.alert('Vehicles', 'One driver can have 3 vehicles at most.');
     if (!driver && !/^\d{4,6}$/.test(f.login_pin.trim())) return Alert.alert('PIN', 'Choose a 4-6 digit PIN for the driver.');
     if (!f.license_photo_front_url || !f.id_doc_front_url) return Alert.alert('Photos needed', 'Add a photo of the licence and the citizenship.');
     setBusy(true);
@@ -408,9 +417,11 @@ export function NewDriver({ driver, vehicles = [], onCreated, selfDriver }) {
         <Field label="Full name *" value={f.full_name} onChangeText={set('full_name')} autoCapitalize="words" />
         <Field label="Mobile number *" value={f.phone_number} onChangeText={set('phone_number')} keyboardType="phone-pad" />
         <Field label="Driving licence number *" value={f.license_number} onChangeText={set('license_number')} autoCapitalize="characters" />
+        <MultiChoice label="What is the licence for? *" value={f.license_categories} onChange={set('license_categories')} options={licenceTypes || LICENCES} />
         <Field label="Citizenship number *" value={f.citizenship_no} onChangeText={set('citizenship_no')} />
         {driver ? null : <Field label="App PIN for the driver (4-6 digits) *" value={f.login_pin} onChangeText={set('login_pin')} keyboardType="number-pad" maxLength={6} />}
-        {vehicles.length ? <Choice label="Vehicle (optional)" value={f.assigned_vehicle_id} onChange={set('assigned_vehicle_id')} options={[...(driver ? [{ value: null, label: 'No vehicle' }] : []), ...vehicles.map((v) => ({ value: v.id, label: v.license_plate }))]} /> : null}
+        {vehicles.length ? <Choice label="Vehicle (optional)" value={f.assigned_vehicle_id} onChange={(v) => setF((c) => ({ ...c, assigned_vehicle_id: v, more_vehicle_ids: v ? c.more_vehicle_ids.filter((x) => x !== v) : [] }))} options={[...(driver ? [{ value: null, label: 'No vehicle' }] : []), ...vehicles.map((v) => ({ value: v.id, label: v.license_plate }))]} /> : null}
+        {f.assigned_vehicle_id && vehicles.length > 1 ? <MultiChoice label="May also drive (up to 2 more)" value={f.more_vehicle_ids} onChange={set('more_vehicle_ids')} options={vehicles.filter((v) => v.id !== f.assigned_vehicle_id).map((v) => ({ value: v.id, label: v.license_plate }))} /> : null}
       </Card>
       <Card>
         <PhotoField label="Driver photo (optional)" value={f.profile_photo_url} onChange={set('profile_photo_url')} category="PROFILE_PHOTO" round />

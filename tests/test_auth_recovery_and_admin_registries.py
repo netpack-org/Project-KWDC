@@ -29,15 +29,12 @@ def run_tests():
         failed += 1
         print(f"FAIL | {name} | {detail}")
 
-    # 1. Verify all 9 templates include kwdc_auth_recovery.js & recovery hooks
+    # 1. Verify all templates include kwdc_auth_recovery.js & recovery hooks
     portal_checks = [
         ("v0/home.html", ["kwdc_auth_recovery.js", "openKwdcForgotPasswordModal"]),
         ("client_dashboard.html", ["kwdc_auth_recovery.js", "openKwdcPortalSignInModal", "openKwdcForgotPasswordModal", "assigned_incharge_phone"]),
         ("owner_dashboard.html", ["kwdc_auth_recovery.js", "openKwdcForgotPasswordModal", "assigned_incharge_phone"]),
         ("fleet_dashboard.html", ["kwdc_auth_recovery.js", "openKwdcForgotPasswordModal"]),
-        ("driver_run.html", ["kwdc_auth_recovery.js", "openKwdcForgotPinModal"]),
-        ("incharge_dashboard.html", ["kwdc_auth_recovery.js", "openKwdcPortalSignInModal", "openKwdcForgotPasswordModal"]),
-        ("equipment_dashboard.html", ["kwdc_auth_recovery.js", "openKwdcPortalSignInModal", "openKwdcForgotPinModal"]),
         ("security_dashboard.html", ["kwdc_auth_recovery.js", "openKwdcPortalSignInModal", "openKwdcForgotPasswordModal"]),
         ("admin_dashboard.html", ["kwdc_auth_recovery.js", "openKwdcPortalSignInModal", "nav-vehicles", "view-vehicles", "nav-machineries", "view-machineries", "adminLogsWarehouseFilter", "adminIncidentsBody"]),
     ]

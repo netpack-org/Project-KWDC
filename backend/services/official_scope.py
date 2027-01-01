@@ -33,7 +33,7 @@ _WRITES = {
         ("POST", rf"/api/admin/incharge-logs/{_P}/feedback"),
         ("POST", rf"/api/admin/maintenance-holds/{_P}/action"),
         ("POST", rf"/api/admin/change-requests/{_P}/process"),
-        ("POST", r"/api/admin/rate-guidance"),
+        ("POST", r"/api/admin/rate-guidance(/lease-discount)?"),
         ("POST", rf"/api/admin/users/{_P}/(kyc-verify|verify-email|resend-otp)"),
         ("POST", rf"/api/auth/admin/verify-kyc/{_P}"),
         ("POST", rf"/api/admin/vehicles/{_P}/verify"),

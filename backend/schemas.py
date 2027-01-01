@@ -98,6 +98,7 @@ class WarehouseCreate(BaseModel):
     monthly_rate_per_sqft: Optional[float] = None
     base_rate_per_sqft: Optional[float] = None
     min_lease_months: int = 1
+    owner_rates: Optional[dict] = None          # {"M3", "M6", "Y1"}: rent per sq ft per month for longer leases
     
     # Location
     province: str = "Bagmati"
@@ -148,6 +149,7 @@ class WarehouseMediaDetailsUpdate(BaseModel):
 class OwnerChangeRequestCreate(BaseModel):
     request_type: str # DELISTING_15_DAYS, RATE_REVISION
     requested_rate_per_sqft: Optional[float] = None
+    requested_rates: Optional[dict] = None      # {"M3", "M6", "Y1"}
     reason_note: str = Field(..., min_length=10)
 
 class ClientDispatchOrderCreate(BaseModel):
@@ -322,6 +324,7 @@ class MultiVehicleGatePassCreate(BaseModel):
     movement_type: Optional[str] = "INWARD"
     vehicles: List[GatePassVehicleItem] = Field(..., min_length=1)
     expires_hours: Optional[int] = 24
+    invoice_urls: Optional[List[str]] = None     # the bill of the goods: needed for every goods in
     declared_value_npr: Optional[float] = None   # value of goods not yet logged as stock (insurance check)
 
 
@@ -337,6 +340,7 @@ class InboundKtmTruckRequest(BaseModel):
     unit_type: InventoryUnitType = InventoryUnitType.CARTOON
     linked_stock_entries: Optional[List[GatePassStockLinkInput]] = None
     declared_value_npr: Optional[float] = None
+    invoice_urls: Optional[List[str]] = None     # the bill of the goods: needed
     required_vehicle_category: Optional[str] = "mini_truck"
     estimated_distance_km: Optional[float] = 10.0
     client_offered_fare_npr: Optional[float] = None
@@ -404,6 +408,8 @@ class DriverUpdate(BaseModel):
     license_number: Optional[str] = None
     citizenship_no: Optional[str] = None
     assigned_vehicle_id: Optional[int] = None
+    more_vehicle_ids: Optional[List[int]] = None        # other vehicles the driver may also drive
+    license_categories: Optional[List[str]] = None
     license_photo_front_url: Optional[str] = None
     license_photo_back_url: Optional[str] = None
     id_doc_front_url: Optional[str] = None
@@ -433,6 +439,7 @@ class DriverCreate(BaseModel):
     is_standby: Optional[bool] = False
     is_self_driver: Optional[bool] = False
     assigned_vehicle_id: Optional[int] = None
+    more_vehicle_ids: Optional[List[int]] = None    # other vehicles the driver may also drive
     login_pin: Optional[str] = None
     # Optional inline vehicle + Bluebook details for Individual Driver KYC
     vehicle_category: Optional[str] = None
@@ -488,6 +495,7 @@ class InsuranceRequestCreate(BaseModel):
     manifest_summary: Optional[str] = None
     invoice_document_ref: Optional[str] = Field(None, max_length=255)
     packing_list_doc_url: Optional[str] = Field(None, max_length=500)
+    agency_id: Optional[int] = None      # the insurance agency the client chose
 
     @model_validator(mode="after")
     def resolve_manifest_summary(self):

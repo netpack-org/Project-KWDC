@@ -98,6 +98,11 @@ def register_heavy_equipment(
         is_available=True
     )
     db.add(eq)
+    db.flush()
+    if not eq.is_approved:
+        from backend.services.notification_sla_service import notify_superadmins
+        notify_superadmins(db, "ADMIN_EQUIPMENT_SUBMITTED", f"New machine to approve: {eq.model_name}",
+                           f"{current_user.company_name or current_user.full_name} added a machine in {eq.location_city}.", "EQUIPMENT", eq.id)
     db.commit()
     db.refresh(eq)
 
@@ -405,6 +410,11 @@ def admin_approve_equipment(
     eq = db.query(HeavyEquipment).filter(HeavyEquipment.id == equipment_id).first()
     if not eq:
         raise HTTPException(status_code=404, detail="Equipment not found.")
+    if bool(eq.is_approved) != bool(approved):
+        from backend.services.notification_sla_service import create_client_notification
+        create_client_notification(db, eq.owner_id, "MACHINE_APPROVED" if approved else "MACHINE_STOPPED",
+                                   f"{eq.model_name} is approved" if approved else f"{eq.model_name} is not approved",
+                                   "Clients can book it now." if approved else "Please check its details or call KTM-WDC.", "EQUIPMENT", eq.id)
     eq.is_approved = approved
     db.commit()
     state = "approved & published to rental catalog" if approved else "rejected/suspended"
@@ -735,6 +745,9 @@ def operator_claim_open_job(
     if mine and eq.equipment_type != mine.equipment_type:
         raise HTTPException(status_code=403, detail="This job needs a different machine type.")
     job.operator_id = current_op.id
+    from backend.services.notification_sla_service import create_client_notification
+    create_client_notification(db, eq.owner_id, "EQUIPMENT_JOB_TAKEN", f"{current_op.full_name} took the job",
+                               f"EQJOB-2083-{job.id:04d}: {eq.model_name} at {job.site_address}.", "EQUIPMENT_JOB", job.id)
     db.commit()
     return {"message": f"Job EQJOB-2083-{job.id:04d} is now yours.", "job_id": job.id}
 
@@ -883,6 +896,11 @@ def equipment_operator_update_job_status(
         raise HTTPException(status_code=400, detail="Operator status must be IN_PROGRESS or COMPLETED.")
     if not job.operator_id:
         job.operator_id = current_op.id
+    if job.status != clean:
+        from backend.services.notification_sla_service import create_client_notification
+        create_client_notification(db, eq.owner_id, "EQUIPMENT_JOB_UPDATE",
+                                   f"{eq.model_name}: work {'started' if clean == 'IN_PROGRESS' else 'finished'}",
+                                   f"EQJOB-2083-{job.id:04d} by {current_op.full_name} at {job.site_address}.", "EQUIPMENT_JOB", job.id)
     job.status = clean
     if clean == "COMPLETED" and not job.completed_at:
         job.completed_at = datetime.utcnow()

@@ -45,6 +45,7 @@
     }
   </style>
   <script src="/static/js/kwdc_safe_ui.js?v=20261230a"></script>
+  <script src="/static/js/kwdc_fields.js?v=20270101a"></script>
 </head>
 <body class="kwdc-dark bg-[#f8fafc] text-[#0f172a] antialiased font-sans pb-16 lg:pb-0">
   <!-- Mobile Drawer Backdrop -->
@@ -143,10 +144,6 @@
             <i data-lucide="shield" class="w-3.5 h-3.5 text-slate-500"></i> <span id="operatorTypeLabel">Commercial 3PL Fleet</span>
           </button>
 
-          <a href="/driver" target="_blank" class="kwdc-header-util hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-emerald-700 whitespace-nowrap shrink-0 transition" title="Launch Mobile Cab Terminal for Field Drivers">
-            <i data-lucide="smartphone" class="w-3.5 h-3.5"></i> <span>Driver Cab App ↗</span>
-          </a>
-
           <button onclick="toggleLanguage()" id="langBtn" class="kwdc-header-util inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 whitespace-nowrap shrink-0 transition" title="भाषा परिवर्तन गर्नुहोस् / Switch Language">
             <span id="langFlag">🇳🇵</span> <span id="langLabel">नेपाली</span>
           </button>
@@ -212,9 +209,6 @@
               <i data-lucide="lock" class="w-3.5 h-3.5 text-amber-600"></i>
               <span>Cab PIN: <strong class="text-amber-600">the PIN you chose</strong></span>
             </div>
-            <a href="/driver" target="_blank" class="px-4 py-2 rounded-xl bg-navy hover:bg-slate-800 text-white font-bold text-xs shadow flex items-center gap-1.5 transition">
-              <i data-lucide="smartphone" class="w-4 h-4 text-amber-400"></i> Launch Cab Terminal ↗
-            </a>
           </div>
         </div>
 
@@ -554,35 +548,7 @@
       <!-- Multiple License Categories -->
       <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
         <label class="block font-bold text-navy">License Categories (सवारी वर्ग — Select One or Multiple) *</label>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
-          <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 bg-white cursor-pointer hover:border-indigo-300">
-            <input type="checkbox" name="drvCategories" value="Category A (Motorcycle / Courier Bike)" class="rounded text-indigo-600">
-            <span><strong>Cat A</strong> — Bike / Scooter</span>
-          </label>
-          <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 bg-white cursor-pointer hover:border-indigo-300">
-            <input type="checkbox" name="drvCategories" value="Category B (Van / Pickup / Light 4-Wheeler)" checked class="rounded text-indigo-600">
-            <span><strong>Cat B</strong> — Van / Pickup / Jeep</span>
-          </label>
-          <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 bg-white cursor-pointer hover:border-indigo-300">
-            <input type="checkbox" name="drvCategories" value="Category F (Minibus / Mini-Truck)" class="rounded text-indigo-600">
-            <span><strong>Cat F</strong> — Mini-Truck / Minibus</span>
-          </label>
-          <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 bg-white cursor-pointer hover:border-indigo-300">
-            <input type="checkbox" name="drvCategories" value="Category G (Heavy / Multi-Axle Truck)" class="rounded text-indigo-600">
-            <span><strong>Cat G</strong> — Heavy Truck / Tipper</span>
-          </label>
-          <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 bg-white cursor-pointer hover:border-indigo-300">
-            <input type="checkbox" name="drvCategories" value="Category H (Tractor / Trailer)" class="rounded text-indigo-600">
-            <span><strong>Cat H</strong> — Tractor / Trailer</span>
-          </label>
-          <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 bg-white cursor-pointer hover:border-indigo-300">
-            <input type="checkbox" id="drvCategoryOtherCheck" onchange="toggleDrvOtherCat()" class="rounded text-indigo-600">
-            <span><strong>Other</strong> (Specify)...</span>
-          </label>
-        </div>
-        <div id="drvCategoryOtherCol" class="hidden mt-1.5">
-          <input type="text" id="drvCategoryOther" placeholder="Specify other DoTM license category (e.g. K, C, E)..." class="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 bg-amber-50/40 text-xs">
-        </div>
+        <div id="drvLicences" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]"></div>
       </div>
 
       <!-- Identity Document Type (Citizenship / NID) with Front & Back -->
@@ -712,9 +678,10 @@
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
         <div>
           <label class="block font-bold text-navy mb-1">Assign Active Vehicle</label>
-          <select id="drvVehicle" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-medium">
+          <select id="drvVehicle" onchange="drawMoreVehicles('drvMore', this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-medium">
             <option value="">Unassigned (Standby)</option>
           </select>
+          <span class="block font-bold text-navy mt-2 mb-1">May also drive (up to 2 more)</span><div id="drvMore" class="flex flex-wrap gap-2 max-h-44 overflow-y-auto"></div>
         </div>
         <label class="flex items-center gap-2 p-2.5 rounded-xl border border-amber-200 bg-amber-50/60 cursor-pointer">
           <input type="checkbox" id="drvIsStandby" class="rounded text-amber-600 focus:ring-amber-500">
@@ -782,16 +749,7 @@
         </div>
       </div>
 
-      <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-        <label class="block font-bold text-navy text-[11px] uppercase tracking-wider">Active Web Cab App Link (Live Now)</label>
-        <div class="flex items-center gap-2">
-          <input type="text" id="driverWebAppUrlInput" readonly class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono text-[11px] text-navy">
-          <button type="button" onclick="copyDriverAppUrl()" class="px-3 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-navy font-bold shrink-0">Copy</button>
-        </div>
-        <a href="/driver" target="_blank" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow transition">
-          <i data-lucide="external-link" class="w-4 h-4"></i> Open Driver Cab App (/driver) Now
-        </a>
-      </div>
+      <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-navy">The driver opens the <b>KTM-WDC Ops</b> app on their phone and signs in with this mobile number and PIN.</div>
 
       <div class="p-3.5 rounded-xl border border-dashed border-slate-300 bg-white space-y-2">
         <span class="block font-bold text-slate-600 text-[11px] uppercase tracking-wider">Mobile Apps (Upcoming Release Links)</span>
@@ -972,7 +930,7 @@
       <div>
         <label class="block font-bold text-navy mb-1">New 4-6 Digit Security PIN *</label>
         <input type="text" id="newPinInput" required pattern="[0-9]{4,6}" maxlength="6" placeholder="e.g. 5678" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-center font-mono text-lg tracking-widest font-bold">
-        <p class="text-[10px] text-slate-400 mt-1">Provide this PIN to the driver along with their mobile phone number to log into <strong>/driver</strong>.</p>
+        <p class="text-[10px] text-slate-400 mt-1">Provide this PIN to the driver along with their mobile phone number to sign in to the <strong>KTM-WDC Ops</strong> app.</p>
       </div>
       <div class="pt-2 border-t border-slate-200 flex items-center justify-end gap-2">
         <button type="button" onclick="document.getElementById('resetPinModal').close()" class="px-3.5 py-1.5 rounded-xl border border-slate-300 text-slate-700 font-semibold text-xs">Cancel</button>
@@ -990,7 +948,9 @@
       <div><label for="deLicense" class="block font-bold text-navy mb-1">Licence number</label><input id="deLicense" required class="w-full px-3 py-2 rounded-xl border border-slate-300"></div>
       <div><label for="deCitizen" class="block font-bold text-navy mb-1">Citizenship / NID number</label><input id="deCitizen" required class="w-full px-3 py-2 rounded-xl border border-slate-300"></div>
       <div><label for="deVehicle" class="block font-bold text-navy mb-1">Vehicle</label>
-        <select id="deVehicle" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"></select></div>
+        <select id="deVehicle" onchange="drawMoreVehicles('deMore', this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"></select></div>
+      <div><span class="block font-bold text-navy mb-1">May also drive (up to 2 more)</span><div id="deMore" class="flex flex-wrap gap-2 max-h-44 overflow-y-auto"></div></div>
+      <div><span class="block font-bold text-navy mb-1">Licence categories</span><div id="deLicences" class="grid grid-cols-2 gap-2"></div></div>
       <div>
         <span class="block font-bold text-navy mb-1">New photos (only what changed)</span>
         <div id="dePhotos" class="grid grid-cols-2 gap-2"></div>
@@ -1378,12 +1338,6 @@
     }
 
 
-    function handleDrvCategoryChange() {
-      const val = document.getElementById('drvCategory').value;
-      const col = document.getElementById('drvCategoryOtherCol');
-      if (col) col.classList.toggle('hidden', val !== 'OTHER');
-    }
-
     function handleDrvBloodGroupChange() {
       const val = document.getElementById('drvBloodGroup').value;
       const col = document.getElementById('drvBloodGroupOtherCol');
@@ -1432,6 +1386,7 @@
       window.fleetMap = fleetMapInstance;
       refreshLiveFleetRadar();
       setInterval(refreshLiveFleetRadar, 10000);
+      KFields.live(async () => { if (!document.querySelector('dialog[open]') && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || '')) { await loadDispatchOrders(); await loadMyFleet(); } }, 20);
     }
 
     async function refreshLiveFleetRadar() {
@@ -1579,7 +1534,6 @@
               <div class="mt-2.5 p-2 rounded-lg bg-slate-50 border border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-600">
                 <span>Cab: <strong class="text-navy">${escapeHtml(j.vehicle_plate || (st === 'REQUESTED' ? 'Open Marketplace' : 'Assigned'))}</strong></span>
                 <span>Driver: <strong class="text-navy">${escapeHtml(j.driver_name || (st === 'REQUESTED' ? 'Available for Crew' : 'Assigned Driver'))}</strong></span>
-                ${j.delivery_otp ? `<span class="bg-amber-100 text-amber-900 border border-amber-200 px-2 py-0.5 rounded font-bold">Consignee OTP: ${escapeHtml(j.delivery_otp)}</span>` : ''}
               </div>
             </div>
 
@@ -1593,11 +1547,13 @@
               </div>
 
               <div class="flex flex-wrap items-center gap-2">
+                ${j.client_payment_status === 'CASH_COLLECTED' ? '<span class="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold">Cash received</span>' : j.client_payment_status === 'PAID' ? '<span class="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold">Client paid KTM-WDC</span>' : ''}
                 ${j.accept_stopped ? `<span class="px-3 py-2 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs font-semibold">Pay the commission to accept rides.</span>` : st === 'REQUESTED' ? `
                   <button onclick="acceptFreightJob(${j.id})" class="px-3.5 py-2 rounded-xl bg-navy hover:bg-slate-800 text-white font-bold text-xs shadow transition flex items-center gap-1.5">
                     <i data-lucide="check" class="w-3.5 h-3.5 text-amber-400"></i> Accept at Rs. ${tripFare.toLocaleString('en-IN')}
                   </button>
                 ` : ((st === 'IN_TRANSIT' || st === 'ASSIGNED' || st === 'PICKUP_IN_PROGRESS') ? `
+                  ${j.can_mark_cash ? `<button onclick="collectCash(${j.id}, ${tripFare})" class="px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-xs">Cash received</button>` : ''}
                   <button onclick="openBreakdownModal(${j.id}, '${jsArg(j.order_number)}', '${jsArg(j.pickup_address)}', '${jsArg(j.delivery_address)}')" class="px-3 py-2 rounded-xl bg-red-100 hover:bg-red-200 text-red-700 font-bold text-xs shadow-sm transition flex items-center gap-1.5" title="Vehicle Breakdown Emergency Reassignment">
                     <i data-lucide="alert-triangle" class="w-3.5 h-3.5 text-red-600"></i> Breakdown / Reassign
                   </button>
@@ -1605,6 +1561,7 @@
                     <i data-lucide="package-check" class="w-3.5 h-3.5"></i> Mark Delivered
                   </button>
                 ` : `
+                  ${j.can_mark_cash ? `<button onclick="collectCash(${j.id}, ${tripFare})" class="px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-xs">Cash received</button>` : ''}
                   <span class="text-xs text-emerald-700 font-bold flex items-center gap-1">
                     <i data-lucide="check-circle" class="w-3.5 h-3.5"></i> Trip Completed
                   </span>
@@ -1694,6 +1651,18 @@
 
     let cachedDrivers = [];
 
+    /** The owner and the driver see the same state: whoever presses first, the other one is told at once. */
+    async function collectCash(id, fare) {
+      if (!confirm(`Did the client pay Rs. ${Number(fare).toLocaleString('en-IN')} in cash? The driver sees this too.`)) return;
+      try {
+        const res = await fetch(`/api/fleet/orders/${id}/cash-collected`, { method: 'POST', headers: getAuthHeaders() });
+        if (handleApiAuthError(res)) return;
+        const d = await res.json();
+        showToast(res.ok ? d.message : formatToastMessage(d.detail), !res.ok);
+      } catch (e) { showToast('No connection. Please try again.', true); }
+      loadDispatchOrders(); loadFleetEarnings();
+    }
+
     async function loadMyFleet() {
       try {
         const res = await fetch('/api/fleet/my-fleet', { headers: getAuthHeaders() });
@@ -1702,6 +1671,7 @@
         const data = await res.json();
         cachedVehicles = data.vehicles || [];
         cachedDrivers = data.drivers || [];
+        licenceTypes = data.licence_types || [];
 
         document.getElementById('badgeVehicleCount').textContent = data.vehicles.length;
         document.getElementById('badgeDriverCount').textContent = data.drivers.length;
@@ -1738,11 +1708,12 @@
     function drawFleet() {
         const vList = document.getElementById('fleetVehiclesGrid');
         const dList = document.getElementById('fleetDriversGrid');
-        const driverOf = id => cachedDrivers.filter(d => d.assigned_vehicle_id === id).map(d => d.full_name).join(', ');
+        const driverOf = id => cachedDrivers.filter(d => d.assigned_vehicle_id === id || (d.more_vehicle_ids || []).includes(id)).map(d => d.full_name).join(', ');
         const plateOf = id => (cachedVehicles.find(v => v.id === id) || {}).license_plate;
         const vp = fleetPart('v', cachedVehicles, 'fleetVehSearch', v => [v.license_plate, v.model_name, v.category, driverOf(v.id)]);
-        const dp = fleetPart('d', cachedDrivers, 'fleetDrvSearch', d => [d.full_name, d.phone_number, d.license_number, plateOf(d.assigned_vehicle_id)]);
-        const editBtns = (kind, id) => `<div class="mt-3 grid grid-cols-2 gap-2">
+        const dp = fleetPart('d', cachedDrivers, 'fleetDrvSearch', d => [d.full_name, d.phone_number, d.license_number, ...[d.assigned_vehicle_id, ...(d.more_vehicle_ids || [])].map(plateOf)]);
+        const onTrip = (kind, id) => ((kind === 'v' ? cachedVehicles : cachedDrivers).find(x => x.id === id) || {}).on_trip;
+        const editBtns = (kind, id) => onTrip(kind, id) ? '<p class="mt-3 p-2.5 rounded-lg bg-sky-50 border border-sky-200 text-sky-900 text-xs font-bold">🔒 On a trip now. You can change or remove it after the trip.</p>' : `<div class="mt-3 grid grid-cols-2 gap-2">
           <button type="button" onclick="${kind === 'v' ? 'openVehicleModal' : 'openDriverEdit'}(${id})" class="py-2 rounded-lg border border-slate-300 bg-white text-navy text-xs font-bold">Edit</button>
           <button type="button" onclick="removeFromFleet('${kind}', ${id})" class="py-2 rounded-lg border border-slate-300 bg-white text-red-700 text-xs font-bold">Remove</button></div>`;
 
@@ -1813,8 +1784,8 @@
                     <span>${escapeHtml(d.phone_number)}</span>
                   </div>
                   <div class="flex justify-between">
-                    <span class="text-slate-400">Vehicle:</span>
-                    <span>${escapeHtml(plateOf(d.assigned_vehicle_id) || 'None')}</span>
+                    <span class="text-slate-400">Vehicles:</span>
+                    <span class="text-right">${escapeHtml([d.assigned_vehicle_id, ...(d.more_vehicle_ids || [])].map(plateOf).filter(Boolean).join(', ') || 'None')}</span>
                   </div>
                   ${(d.id_doc_front_url || d.license_photo_front_url) ? `
                     <div class="flex flex-wrap gap-1.5 pt-1 border-t border-slate-100">
@@ -1873,6 +1844,17 @@
     const DRIVER_PHOTOS = [['license_photo_front_url', 'Licence front'], ['license_photo_back_url', 'Licence back'], ['id_doc_front_url', 'ID front'], ['id_doc_back_url', 'ID back'], ['profile_photo_url', 'Face photo']];
     let editDriver = null;
     let editDriverPhotos = {};
+    let licenceTypes = [];
+    const checkBox = (name, value, label, on) => `<label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 bg-white cursor-pointer"><input type="checkbox" name="${name}" value="${escapeHtml(value)}" ${on ? 'checked' : ''}> <span>${escapeHtml(label)}</span></label>`;
+    function drawLicences(boxId, name, have) {
+      document.getElementById(boxId).innerHTML = licenceTypes.map(t => checkBox(name, t.value, t.label, have.includes(t.value))).join('');
+    }
+    const ticked = (name) => [...document.querySelectorAll(`input[name="${name}"]:checked`)].map(i => i.value);
+    function drawMoreVehicles(boxId, mainId, have) {
+      const keep = have || ticked(boxId).map(Number), rest = cachedVehicles.filter(v => v.id !== Number(mainId));
+      document.getElementById(boxId).innerHTML = Number(mainId) ? rest.map(v => checkBox(boxId, v.id, `${v.license_plate} (${v.model_name})`, keep.includes(v.id))).join('') || '<span class="text-slate-500">No other vehicle in your fleet.</span>'
+        : '<span class="text-slate-500">First choose the main vehicle.</span>';
+    }
     function openDriverEdit(id) {
       editDriver = cachedDrivers.find(d => d.id === id);
       if (!editDriver) return;
@@ -1880,6 +1862,8 @@
       const set = (el, v) => { document.getElementById(el).value = v || ''; };
       set('deName', editDriver.full_name); set('dePhone', editDriver.phone_number); set('deLicense', editDriver.license_number); set('deCitizen', editDriver.citizenship_no);
       document.getElementById('deVehicle').innerHTML = '<option value="">No vehicle</option>' + cachedVehicles.map(v => `<option value="${v.id}" ${v.id === editDriver.assigned_vehicle_id ? 'selected' : ''}>${escapeHtml(v.license_plate)} (${escapeHtml(v.model_name)})</option>`).join('');
+      drawLicences('deLicences', 'deCategories', editDriver.license_categories || []);
+      drawMoreVehicles('deMore', editDriver.assigned_vehicle_id, editDriver.more_vehicle_ids);
       drawDriverPhotos();
       document.getElementById('driverEditModal').showModal();
     }
@@ -1899,6 +1883,11 @@
       const val = el => document.getElementById(el).value.trim();
       const now = { full_name: val('deName'), phone_number: val('dePhone'), license_number: val('deLicense'), citizenship_no: val('deCitizen'), assigned_vehicle_id: +val('deVehicle') || null };
       const changed = Object.fromEntries(Object.entries(now).filter(([k, v]) => v !== (editDriver[k] ?? (k === 'assigned_vehicle_id' ? null : ''))));
+      const cats = ticked('deCategories'), more = ticked('deMore').map(Number);
+      if (!cats.length) return showToast('Choose at least one licence category.', true);
+      if (more.length > 2) return showToast('One driver can have 3 vehicles at most.', true);
+      if (cats.slice().sort().join() !== (editDriver.license_categories || []).slice().sort().join()) changed.license_categories = cats;
+      if (more.slice().sort().join() !== (editDriver.more_vehicle_ids || []).slice().sort().join()) changed.more_vehicle_ids = more;
       const btn = document.getElementById('deSave');
       btn.disabled = true;
       try {
@@ -2067,11 +2056,6 @@
 
     let cachedVehicles = [];
 
-    function toggleDrvOtherCat() {
-      const cb = document.getElementById('drvCategoryOtherCheck');
-      document.getElementById('drvCategoryOtherCol')?.classList.toggle('hidden', !cb?.checked);
-    }
-
     function updateDrvDocTypeLabels() {
       const t = document.getElementById('drvDocType')?.value || 'CITIZENSHIP';
       const numLbl = document.getElementById('drvDocNumberLabel');
@@ -2099,6 +2083,7 @@
         `).join('');
       }
       document.getElementById('driverKycForm')?.reset();
+      drawLicences('drvLicences', 'drvCategories', licenceTypes.filter(t => /^Category B/.test(t.value)).map(t => t.value));
       fleetPages.indBluebook = []; fleetPages.indInsurance = [];
       showPages('indBluebook'); showPages('indInsurance');
       document.getElementById('drvIsSelfDriver').value = isSelfOnboarding ? 'true' : 'false';
@@ -2117,26 +2102,16 @@
         if (subEl) subEl.textContent = 'Mandatory Nepal DoTM Driving License, ID Proof & 4-Digit Cab PIN';
       }
       updateDrvDocTypeLabels();
-      toggleDrvOtherCat();
+      drawMoreVehicles('drvMore', '');
       document.getElementById('driverModal').showModal();
       lucide.createIcons();
     }
 
     function openDriverAppLinkModal(phone, pin) {
-      const url = `${window.location.origin}/driver`;
       document.getElementById('appModalDriverPhone').textContent = phone || '-';
       document.getElementById('appModalDriverPin').textContent = pin || 'The PIN you gave the driver. Forgotten? Use Reset PIN.';
-      document.getElementById('driverWebAppUrlInput').value = url;
       document.getElementById('driverAppLinkModal')?.showModal();
       lucide.createIcons();
-    }
-
-    function copyDriverAppUrl() {
-      const inp = document.getElementById('driverWebAppUrlInput');
-      if (inp && inp.value) {
-        navigator.clipboard?.writeText(inp.value);
-        showToast('Driver Cab App link copied to clipboard!');
-      }
     }
 
     async function handleVehicleSubmit(e) {
@@ -2187,10 +2162,6 @@
       const emerPhone = document.getElementById('drvEmergencyPhone').value.trim();
 
       const checkedCats = Array.from(document.querySelectorAll('input[name="drvCategories"]:checked')).map(cb => cb.value);
-      if (document.getElementById('drvCategoryOtherCheck')?.checked) {
-        const otherCat = document.getElementById('drvCategoryOther')?.value?.trim();
-        if (otherCat) checkedCats.push(otherCat);
-      }
 
       if (!fullName || !licenseNo) {
         showToast("Driver full name and mandatory Driving License # are required.", true);
@@ -2253,6 +2224,7 @@
         is_standby: isStandby,
         is_self_driver: isSelf,
         assigned_vehicle_id: vehId ? parseInt(vehId) : undefined,
+        more_vehicle_ids: vehId ? ticked('drvMore').map(Number) : [],
         vehicle_category: document.getElementById('drvIndVehCategory')?.value || undefined,
         vehicle_model_name: document.getElementById('drvIndVehModel')?.value?.trim() || undefined,
         vehicle_license_plate: indPlate || undefined,

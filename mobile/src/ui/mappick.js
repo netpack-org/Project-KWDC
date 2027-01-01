@@ -4,7 +4,7 @@ import { Alert, Modal, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { get } from '../api/client';
-import { Button, C, Field, H2, Muted, PageTop } from './kit';
+import { Button, C, Field, H2, Muted, PageTop, tr } from './kit';
 import { KeyboardRoom } from './keyboard';
 import { Icon } from './icons';
 
@@ -21,21 +21,22 @@ window.go=function(a,b){m.setView([a,b],17)};send()}</script></body></html>`;
 }
 
 /** A card with the chosen place. point = {lat,lng} or null; near = words to find it by (landmark, municipality, district). */
-export function MapPick({ point, near, onChange }) {
+export function MapPick({ point, near, onChange, pickup }) {
   const [open, setOpen] = useState(false);
   return (
     <View style={{ borderRadius: 18, backgroundColor: C.soft, padding: 14, marginBottom: 14 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10 }}>
         <Icon name="pin" size={26} color={point ? C.green : C.icon} />
-        <Muted style={{ flex: 1 }}>{point ? 'The map point is set. Trucks and clients will find your gate.' : 'Show your gate on the map, so trucks and clients can find it.'}</Muted>
+        <Muted style={{ flex: 1 }}>{pickup ? (point ? 'The pickup place is set on the map.' : 'Show the driver the exact pickup place on the map.')
+          : point ? 'The map point is set. Trucks and clients will find your gate.' : 'Show your gate on the map, so trucks and clients can find it.'}</Muted>
       </View>
-      <Button small kind="light" title={point ? 'Change the map point' : 'Set the map point'} onPress={() => setOpen(true)} />
-      {open ? <PickModal point={point} near={near} onClose={() => setOpen(false)} onPick={(p) => { onChange(p); setOpen(false); }} /> : null}
+      <Button small kind="light" title={pickup ? (point ? 'Change the pickup place' : 'Pin the pickup on the map') : point ? 'Change the map point' : 'Set the map point'} onPress={() => setOpen(true)} />
+      {open ? <PickModal point={point} near={near} place={pickup ? 'on the exact pickup place' : 'on your gate'} onClose={() => setOpen(false)} onPick={(p) => { onChange(p); setOpen(false); }} /> : null}
     </View>
   );
 }
 
-function PickModal({ point, near, onClose, onPick }) {
+function PickModal({ point, near, place, onClose, onPick }) {
   const web = useRef(null);
   const start = point || { lat: 27.7172, lng: 85.324 };
   const html = useMemo(() => pickerHtml(start.lat, start.lng, point ? 17 : 12), []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -63,7 +64,7 @@ function PickModal({ point, near, onClose, onPick }) {
   }
   function use() {
     if (!at) return;
-    if (!moved.current) { Alert.alert('Move the map', 'Move the map until the pin is on your gate.'); return; }
+    if (!moved.current) { Alert.alert('Move the map', `Move the map until the pin is ${place}.`); return; }
     onPick(at);
   }
   return (
@@ -80,7 +81,7 @@ function PickModal({ point, near, onClose, onPick }) {
               : <WebView ref={web} originWhitelist={['*']} source={{ html }} style={{ flex: 1 }} javaScriptEnabled domStorageEnabled onMessage={heard} />}
           </View>
           <View style={{ padding: 18, gap: 8 }}>
-            <Muted style={{ textAlign: 'center' }}>Move the map until the pin is on your gate.</Muted>
+            <Muted style={{ textAlign: 'center' }}>{tr(`Move the map until the pin is ${place}.`)}</Muted>
             <Button title="Use this place" onPress={use} disabled={!at} />
           </View>
         </KeyboardRoom>

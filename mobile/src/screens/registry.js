@@ -7,6 +7,7 @@ import Kyc from './common/Kyc';
 import Notifications from './common/Notifications';
 import RateCards from './common/RateCards';
 import FreightRequest from './client/FreightRequest';
+import { DeliveryCodePage } from '../ui/code';
 import ClientHome from './client/ClientHome';
 import { SpaceMap, Track } from './client/ClientToday';
 import StockStatement from './common/StockStatement';
@@ -42,6 +43,7 @@ export const SCREENS = {
   Notifications,
   RateCards,
   FreightRequest,
+  DeliveryCode: DeliveryCodePage,
   WarehouseDetail,
   BookingReview,
   Track,

@@ -50,6 +50,7 @@
     }
   </style>
   <script src="/static/js/kwdc_safe_ui.js?v=20261230a"></script>
+  <script src="/static/js/kwdc_fields.js?v=20270101a"></script>
 </head>
 <body class="kwdc-dark bg-[#f8fafc] text-[#0f172a] antialiased font-sans">
   <div class="min-h-screen flex flex-col lg:flex-row">
@@ -86,61 +87,70 @@
           <p class="px-2 text-[10px] font-mono font-semibold uppercase tracking-[0.5px] text-slate-400 mb-1.5"><span data-i18n="cat_facility_ops">Facility Operations</span></p>
           <div class="space-y-0.5">
             <button type="button" onclick="switchTab('overview')" id="nav-overview" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-white bg-white/10">
-              <span class="flex items-center gap-2.5"><i data-lucide="layout-dashboard" class="w-4 h-4"></i> <span data-i18n="nav_overview">Executive Overview</span></span>
+              <span class="flex items-center gap-2.5 text-left"><i data-lucide="layout-dashboard" class="w-4 h-4"></i> <span data-i18n="nav_overview">Executive Overview</span></span>
+            </button>
+
+            <button type="button" onclick="switchTab('activity')" id="nav-activity" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+              <span class="flex items-center gap-2.5 text-left"><i data-lucide="radio" class="w-4 h-4"></i> <span>Everything that happens</span></span>
             </button>
 
             <button type="button" onclick="switchTab('pending')" id="nav-pending" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
-              <span class="flex items-center gap-2.5"><i data-lucide="clipboard-check" class="w-4 h-4"></i> <span data-i18n="nav_audits">Property &amp; Equip Audits</span></span>
+              <span class="flex items-center gap-2.5 text-left"><i data-lucide="clipboard-check" class="w-4 h-4"></i> <span data-i18n="nav_audits">Property &amp; Equip Audits</span></span>
               <span id="badgePendingCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
             <button type="button" onclick="switchTab('warehouses')" id="nav-warehouses" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
-              <span class="flex items-center gap-2.5"><i data-lucide="warehouse" class="w-4 h-4"></i> <span data-i18n="nav_warehouses">Master Warehouse Registry</span></span>
+              <span class="flex items-center gap-2.5 text-left"><i data-lucide="warehouse" class="w-4 h-4"></i> <span data-i18n="nav_warehouses">Master Warehouse Registry</span></span>
               <span id="badgeTotalWarehouses" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
+            <button type="button" onclick="switchTab('owner-requests')" id="nav-owner-requests" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+              <span class="flex items-center gap-2.5 text-left"><i data-lucide="file-pen" class="w-4 h-4"></i> <span>Rent change requests</span></span>
+              <span id="badgeOwnerRequests" class="hidden"></span>
+            </button>
+
             <button type="button" onclick="switchTab('bookings')" id="nav-bookings" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
-              <span class="flex items-center gap-2.5"><i data-lucide="calendar-check" class="w-4 h-4"></i> <span data-i18n="nav_leases">Client Leases &amp; Sq Ft</span></span>
+              <span class="flex items-center gap-2.5 text-left"><i data-lucide="calendar-check" class="w-4 h-4"></i> <span data-i18n="nav_leases">Client Leases &amp; Sq Ft</span></span>
               <span id="badgeBookingsCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
             <button type="button" onclick="switchTab('client-requests')" id="nav-client-requests" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
-              <span class="flex items-center gap-2.5"><i data-lucide="clipboard-list" class="w-4 h-4"></i> <span data-i18n="nav_client_requests">Client Warehouse Requests</span></span>
+              <span class="flex items-center gap-2.5 text-left"><i data-lucide="clipboard-list" class="w-4 h-4"></i> <span data-i18n="nav_client_requests">Client Warehouse Requests</span></span>
               <span id="badgeClientRequestsCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
             <button type="button" onclick="switchTab('feature-requests')" id="nav-feature-requests" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
-              <span class="flex items-center gap-2.5"><i data-lucide="sparkles" class="w-4 h-4"></i> <span data-i18n="nav_feature_requests">Feature Requests</span></span>
+              <span class="flex items-center gap-2.5 text-left"><i data-lucide="sparkles" class="w-4 h-4"></i> <span data-i18n="nav_feature_requests">Feature Requests</span></span>
               <span id="badgeFeatureRequestsCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
             <button type="button" onclick="switchTab('expiring-leases')" id="nav-expiring-leases" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
-              <span class="flex items-center gap-2.5"><i data-lucide="calendar-clock" class="w-4 h-4"></i> <span data-i18n="nav_expiring_leases">Expiring Leases</span></span>
+              <span class="flex items-center gap-2.5 text-left"><i data-lucide="calendar-clock" class="w-4 h-4"></i> <span data-i18n="nav_expiring_leases">Expiring Leases</span></span>
               <span id="badgeExpiringCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
             <button type="button" onclick="switchTab('owners')" id="nav-owners" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
-              <span class="flex items-center gap-2.5"><i data-lucide="building-2" class="w-4 h-4"></i> <span data-i18n="nav_owners">Property Owners</span></span>
+              <span class="flex items-center gap-2.5 text-left"><i data-lucide="building-2" class="w-4 h-4"></i> <span data-i18n="nav_owners">Property Owners</span></span>
               <span id="badgeOwnersCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
             <button type="button" onclick="switchTab('clients')" id="nav-clients" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
-              <span class="flex items-center gap-2.5"><i data-lucide="briefcase" class="w-4 h-4"></i> <span data-i18n="nav_clients">Clients</span></span>
+              <span class="flex items-center gap-2.5 text-left"><i data-lucide="briefcase" class="w-4 h-4"></i> <span data-i18n="nav_clients">Clients</span></span>
               <span id="badgeClientsCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
             <button type="button" onclick="switchTab('notifications')" id="nav-notifications" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
-              <span class="flex items-center gap-2.5"><i data-lucide="bell" class="w-4 h-4"></i> <span data-i18n="nav_notifications">Notifications</span></span>
+              <span class="flex items-center gap-2.5 text-left"><i data-lucide="bell" class="w-4 h-4"></i> <span data-i18n="nav_notifications">Notifications</span></span>
               <span id="badgeAdminNotifNav" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
             <button type="button" onclick="switchTab('incharges')" id="nav-incharges" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
-              <span class="flex items-center gap-2.5"><i data-lucide="user-plus" class="w-4 h-4"></i> <span data-i18n="nav_incharges">Incharge Staff</span></span>
+              <span class="flex items-center gap-2.5 text-left"><i data-lucide="user-plus" class="w-4 h-4"></i> <span data-i18n="nav_incharges">Incharge Staff</span></span>
               <span id="badgeInchargeCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
             <button type="button" onclick="switchTab('logs')" id="nav-logs" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
-              <span class="flex items-center gap-2.5"><i data-lucide="clock" class="w-4 h-4"></i> <span data-i18n="nav_shift_logs">Facility Shift Logs</span></span>
+              <span class="flex items-center gap-2.5 text-left"><i data-lucide="clock" class="w-4 h-4"></i> <span data-i18n="nav_shift_logs">Facility Shift Logs</span></span>
             </button>
           </div>
         </div>
@@ -150,41 +160,45 @@
           <p class="px-2 text-[10px] font-mono font-semibold uppercase tracking-[0.5px] text-slate-400 mb-1.5"><span data-i18n="cat_logistics">Logistics &amp; Settlement</span></p>
           <div class="space-y-0.5">
             <button type="button" onclick="switchTab('fleet-radar')" id="nav-fleet-radar" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
-              <span class="flex items-center gap-2.5"><i data-lucide="radio" class="w-4 h-4"></i> <span data-i18n="nav_radar">Fleet Telemetry Radar</span></span>
+              <span class="flex items-center gap-2.5 text-left"><i data-lucide="radio" class="w-4 h-4"></i> <span data-i18n="nav_radar">Fleet Telemetry Radar</span></span>
               <span id="badgeFleetCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
             <button type="button" onclick="switchTab('vehicles')" id="nav-vehicles" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
-              <span class="flex items-center gap-2.5"><i data-lucide="truck" class="w-4 h-4"></i> <span data-i18n="nav_vehicles">All Vehicles</span></span>
+              <span class="flex items-center gap-2.5 text-left"><i data-lucide="truck" class="w-4 h-4"></i> <span data-i18n="nav_vehicles">All Vehicles</span></span>
               <span id="badgeVehiclesCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
             <button type="button" onclick="switchTab('machineries')" id="nav-machineries" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
-              <span class="flex items-center gap-2.5"><i data-lucide="wrench" class="w-4 h-4"></i> <span data-i18n="nav_machineries">All Machineries</span></span>
+              <span class="flex items-center gap-2.5 text-left"><i data-lucide="wrench" class="w-4 h-4"></i> <span data-i18n="nav_machineries">All Machineries</span></span>
               <span id="badgeMachineriesCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
             <button type="button" onclick="switchTab('finance')" id="nav-finance" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
-              <span class="flex items-center gap-2.5"><i data-lucide="landmark" class="w-4 h-4"></i> <span>Finance &amp; Payments</span></span>
+              <span class="flex items-center gap-2.5 text-left"><i data-lucide="landmark" class="w-4 h-4"></i> <span>Finance &amp; Payments</span></span>
               <span id="badgeFinancePending" class="text-[10px] font-mono font-semibold px-1.5 py-0.5"></span>
             </button>
 
+            <button type="button" onclick="switchTab('freight-ledger')" id="nav-freight-ledger" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
+              <span class="flex items-center gap-2.5 text-left"><i data-lucide="scale" class="w-4 h-4"></i> <span>Freight ledger</span></span>
+            </button>
+
             <button type="button" onclick="switchTab('payouts')" id="nav-payouts" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
-              <span class="flex items-center gap-2.5"><i data-lucide="wallet" class="w-4 h-4"></i> <span data-i18n="nav_payouts">Owner Payouts Ledger</span></span>
+              <span class="flex items-center gap-2.5 text-left"><i data-lucide="wallet" class="w-4 h-4"></i> <span data-i18n="nav_payouts">Owner Payouts Ledger</span></span>
               <span id="badgePayoutCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
             <button type="button" onclick="switchTab('invoices')" id="nav-invoices" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
-              <span class="flex items-center gap-2.5"><i data-lucide="receipt" class="w-4 h-4"></i> <span data-i18n="nav_invoices">IRD VAT Invoices</span></span>
+              <span class="flex items-center gap-2.5 text-left"><i data-lucide="receipt" class="w-4 h-4"></i> <span data-i18n="nav_invoices">IRD VAT Invoices</span></span>
             </button>
 
             <button type="button" onclick="switchTab('tariff-margin')" id="nav-tariff-margin" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
-              <span class="flex items-center gap-2.5"><i data-lucide="sliders" class="w-4 h-4"></i> <span data-i18n="nav_tariff">Freight Tariff &amp; Margin</span></span>
+              <span class="flex items-center gap-2.5 text-left"><i data-lucide="sliders" class="w-4 h-4"></i> <span data-i18n="nav_tariff">Freight Tariff &amp; Margin</span></span>
               <span id="badgeTariffMargin" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">10%</span>
             </button>
 
             <button type="button" onclick="switchTab('rate-watch')" id="nav-rate-watch" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
-              <span class="flex items-center gap-2.5"><i data-lucide="activity" class="w-4 h-4"></i> <span>Rate watch (owner fares)</span></span>
+              <span class="flex items-center gap-2.5 text-left"><i data-lucide="activity" class="w-4 h-4"></i> <span>Rate watch (owner fares)</span></span>
             </button>
           </div>
         </div>
@@ -194,40 +208,40 @@
           <p class="px-2 text-[10px] font-mono font-semibold uppercase tracking-[0.5px] text-slate-400 mb-1.5"><span data-i18n="cat_governance">Governance &amp; Controls</span></p>
           <div class="space-y-0.5">
             <button type="button" onclick="switchTab('maintenance-holds')" id="nav-maintenance-holds" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
-              <span class="flex items-center gap-2.5"><i data-lucide="pause-circle" class="w-4 h-4"></i> <span data-i18n="nav_maintenance_holds">Holds &amp; Delisting Queue</span></span>
+              <span class="flex items-center gap-2.5 text-left"><i data-lucide="pause-circle" class="w-4 h-4"></i> <span data-i18n="nav_maintenance_holds">Maintenance holds</span></span>
               <span id="badgeHoldsCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
             <button type="button" onclick="switchTab('lien-auctions')" id="nav-lien-auctions" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
-              <span class="flex items-center gap-2.5"><i data-lucide="gavel" class="w-4 h-4"></i> <span>60-Day Lien &amp; Auctions</span></span>
+              <span class="flex items-center gap-2.5 text-left"><i data-lucide="gavel" class="w-4 h-4"></i> <span>60-Day Lien &amp; Auctions</span></span>
               <span id="badgeAuctionCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
             <button type="button" onclick="switchTab('insurance')" id="nav-insurance" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
-              <span class="flex items-center gap-2.5"><i data-lucide="shield-check" class="w-4 h-4"></i> <span data-i18n="nav_insurance">Stock Insurance &amp; Claims</span></span>
+              <span class="flex items-center gap-2.5 text-left"><i data-lucide="shield-check" class="w-4 h-4"></i> <span data-i18n="nav_insurance">Stock Insurance &amp; Claims</span></span>
               <span id="badgeInsuranceCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
             <button type="button" onclick="switchTab('stock-health')" id="nav-stock-health" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
-              <span class="flex items-center gap-2.5"><i data-lucide="package-check" class="w-4 h-4"></i> <span>Stock problems &amp; health</span></span>
+              <span class="flex items-center gap-2.5 text-left"><i data-lucide="package-check" class="w-4 h-4"></i> <span>Stock problems &amp; health</span></span>
             </button>
 
             <button type="button" onclick="switchTab('security')" id="nav-security" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
-              <span class="flex items-center gap-2.5"><i data-lucide="shield" class="w-4 h-4"></i> <span>Security &amp; guards</span></span>
+              <span class="flex items-center gap-2.5 text-left"><i data-lucide="shield" class="w-4 h-4"></i> <span>Security &amp; guards</span></span>
             </button>
 
             <button type="button" onclick="switchTab('officials')" id="nav-officials" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
-              <span class="flex items-center gap-2.5"><i data-lucide="user-cog" class="w-4 h-4"></i> <span>Officials &amp; roles</span></span>
+              <span class="flex items-center gap-2.5 text-left"><i data-lucide="user-cog" class="w-4 h-4"></i> <span>Officials &amp; roles</span></span>
               <span id="badgeOfficialsCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5"></span>
             </button>
 
             <button type="button" onclick="switchTab('users')" id="nav-users" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
-              <span class="flex items-center gap-2.5"><i data-lucide="users" class="w-4 h-4"></i> <span data-i18n="nav_users">User Directory &amp; RBAC</span></span>
+              <span class="flex items-center gap-2.5 text-left"><i data-lucide="users" class="w-4 h-4"></i> <span data-i18n="nav_users">User Directory &amp; RBAC</span></span>
               <span id="badgeUserCount" class="text-[10px] font-mono font-semibold px-1.5 py-0.5">0</span>
             </button>
 
             <button type="button" onclick="switchTab('go-live')" id="nav-go-live" class="w-full flex items-center justify-between px-3 py-2 rounded-lg font-medium transition text-slate-600">
-              <span class="flex items-center gap-2.5"><i data-lucide="rocket" class="w-4 h-4"></i> <span>Go-Live Readiness</span></span>
+              <span class="flex items-center gap-2.5 text-left"><i data-lucide="rocket" class="w-4 h-4"></i> <span>Go-Live Readiness</span></span>
               <span id="badgeGoLive" class="text-[10px] font-mono font-semibold px-1.5 py-0.5"></span>
             </button>
           </div>
@@ -1255,38 +1269,11 @@
             </div>
           </div>
 
-          <!-- Owner 15-Day Delisting & Tariff Revision Requests -->
-          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-            <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h3 class="font-bold text-navy text-base flex items-center gap-2">
-                  <i data-lucide="file-sliders" class="w-5 h-5 text-blue-600"></i> Owner 15-Day Delisting &amp; Tariff Revision Queue
-                </h3>
-                <p class="text-xs text-slate-500 mt-0.5">Sanctioned property owner requests for base rate revision or 15-day catalog delisting (only permitted when occupied sq ft is zero or upon Admin approval).</p>
-              </div>
-              <button onclick="loadOwnerChangeRequests()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-navy bg-slate-100 hover:bg-slate-200 transition">
-                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Refresh Queue
-              </button>
-            </div>
-            <div class="overflow-x-auto">
-              <table class="w-full text-left text-xs sm:text-sm">
-                <thead class="bg-slate-50 text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-200 text-[11px]">
-                  <tr>
-                    <th class="px-5 py-3">Warehouse &amp; Owner</th>
-                    <th class="px-5 py-3">Request Type</th>
-                    <th class="px-5 py-3">Requested Rate / Effective</th>
-                    <th class="px-5 py-3">Justification</th>
-                    <th class="px-5 py-3">Status</th>
-                    <th class="px-5 py-3 text-right">Decision</th>
-                  </tr>
-                </thead>
-                <tbody id="changeRequestsBody" class="divide-y divide-slate-100">
-                  <tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">Loading owner change requests...</td></tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
         </section>
+
+        <section id="view-activity" class="hidden space-y-4"></section>
+        <section id="view-owner-requests" class="hidden space-y-4"></section>
+        <section id="view-freight-ledger" class="hidden space-y-4"></section>
 
         <!-- View 9: IRD VAT Invoices -->
         <section id="view-invoices" class="hidden space-y-4">
@@ -1562,6 +1549,7 @@
           </div>
 
           <!-- Owner Expected Monthly Rate Guidance Defaults (Admin Config) -->
+          <div id="leaseDiscountBox" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6"></div>
           <div class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -1674,6 +1662,7 @@
 
         <!-- View: Stock & Cargo Insurance Underwriting -->
         <section id="view-insurance" class="hidden space-y-4">
+          <div id="insAgenciesBox"></div>
           <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
             <div class="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
@@ -2410,6 +2399,7 @@
             <option value="MONTHLY">Monthly</option>
             <option value="WEEKLY">Weekly</option>
             <option value="DAILY">Daily</option>
+            <option value="YEARLY">Yearly</option>
           </select>
         </div>
         <div>
@@ -2463,7 +2453,7 @@
   <dialog id="adminTariffModal" class="rounded-2xl shadow-2xl p-0 w-full max-w-md border border-slate-200 backdrop:bg-slate-950/60">
     <div class="p-5 border-b border-slate-200 flex items-center justify-between bg-navy text-white rounded-t-2xl">
       <div>
-        <h3 class="font-bold text-base">Edit Client Base Tariff Rate</h3>
+        <h3 class="font-bold text-base">Client prices</h3>
         <p class="text-xs text-slate-300" id="tariffModalWhTitle">Property</p>
       </div>
       <button type="button" onclick="document.getElementById('adminTariffModal').close()" class="text-slate-300 hover:text-white p-1">
@@ -2483,9 +2473,18 @@
         </div>
       </div>
       <div>
-        <label class="block text-xs font-bold text-navy mb-1">Client Catalog Base Tariff (Rs. / sq ft / month) *</label>
+        <label class="block text-xs font-bold text-navy mb-1">Price for 1 month (Rs. / sq ft) *</label>
         <input type="number" id="tariffModalClientRateInput" required min="5" step="0.5" class="w-full px-3.5 py-2.5 rounded-xl border border-emerald-300 bg-emerald-50/40 font-mono font-bold text-emerald-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/30">
-        <p class="text-[11px] text-slate-500 mt-1">Clients see and get billed at this Client Base Tariff, independent from Owner Payout Rate.</p>
+        <p class="text-[11px] text-slate-500 mt-1">This is the price for 1 month, VAT included. Clients pay this, whatever the owner gets.</p>
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-navy mb-1" for="tariffShared">How is it leased?</label>
+        <select id="tariffShared" onchange="drawTariffShort()" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white"><option value="1">Shared: clients choose how much space, also by days and weeks</option><option value="0">Whole: one client leases all of it, by months and years</option></select>
+      </div>
+      <div class="p-3 rounded-xl border border-slate-200">
+        <div class="flex items-center justify-between gap-2"><b class="text-xs text-navy">Other lengths (Rs. / sq ft)</b><button type="button" onclick="suggestTariff()" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-navy text-[11px] font-bold">Suggest</button></div>
+        <p class="text-[11px] text-slate-500 mb-2">The owner's price stands below each box. An empty box uses the grey price.</p>
+        <div id="tariffLengths" class="grid grid-cols-3 gap-2"></div>
       </div>
       <div id="tariffRacked" class="hidden p-3 rounded-xl bg-sky-50 border border-sky-200 space-y-3">
         <p class="text-[11px] text-slate-600"><strong class="text-navy">Racked Warehouse.</strong> Client prices per month, VAT included. Leave a price empty if you do not offer it.</p>
@@ -2502,7 +2501,7 @@
       </div>
       <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">
         <button type="button" onclick="document.getElementById('adminTariffModal').close()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold text-xs">Cancel</button>
-        <button type="submit" id="btnSubmitAdminTariff" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition">Save Client Tariff</button>
+        <button type="submit" id="btnSubmitAdminTariff" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition">Save prices</button>
       </div>
     </form>
   </dialog>
@@ -2596,6 +2595,9 @@
       finance: 'Finance: Verify Payments, Payouts, Refunds & Ledger',
       overview: 'Executive Governance Console',
       pending: 'Property Audits & Inspection Dispatch',
+      activity: 'Everything that happens',
+      'owner-requests': 'Rent change requests from owners',
+      'freight-ledger': 'Freight ledger and commission',
       warehouses: 'Total Warehouses Master Registry',
       bookings: 'Commercial Client Leases & Continuous Sq Ft',
       'client-requests': 'Client Warehouse Requests (Space Matching)',
@@ -2801,10 +2803,10 @@
     let ADMIN_SCOPE = null;
     const ADMIN_SCOPE_TITLES = { LEASING: 'Leasing / Client Relations Officer', OPERATIONS: 'Property & Operations Manager', FINANCE: 'Finance Officer' };
     const ADMIN_SCOPE_TABS = {
-      LEASING: ['overview', 'client-requests', 'bookings', 'expiring-leases', 'feature-requests', 'clients', 'owners', 'warehouses', 'notifications'],
-      OPERATIONS: ['overview', 'pending', 'warehouses', 'maintenance-holds', 'incharges', 'security', 'logs', 'owners', 'clients', 'users', 'feature-requests',
+      LEASING: ['overview', 'activity', 'client-requests', 'bookings', 'expiring-leases', 'feature-requests', 'clients', 'owners', 'warehouses', 'notifications'],
+      OPERATIONS: ['overview', 'activity', 'owner-requests', 'pending', 'warehouses', 'maintenance-holds', 'incharges', 'security', 'logs', 'owners', 'clients', 'users', 'feature-requests',
                    'fleet-radar', 'vehicles', 'machineries', 'rate-watch', 'notifications'],
-      FINANCE: ['overview', 'finance', 'payouts', 'invoices', 'insurance', 'lien-auctions', 'stock-health', 'bookings', 'clients', 'owners', 'notifications']
+      FINANCE: ['overview', 'activity', 'freight-ledger', 'finance', 'payouts', 'invoices', 'insurance', 'lien-auctions', 'stock-health', 'bookings', 'clients', 'owners', 'notifications']
     };
     function adminTabAllowed(tabId) {
       return !ADMIN_SCOPE || (ADMIN_SCOPE_TABS[ADMIN_SCOPE] || ['overview']).includes(tabId || 'overview');
@@ -2915,7 +2917,7 @@
     function switchTab(tabId) {
       if (!adminTabAllowed(tabId)) tabId = 'overview';
       currentAdminTab = tabId || 'overview';
-      const tabs = ['overview', 'pending', 'warehouses', 'bookings', 'client-requests', 'feature-requests', 'expiring-leases', 'owners', 'clients', 'notifications', 'incharges', 'logs', 'fleet-radar', 'vehicles', 'machineries', 'payouts', 'invoices', 'tariff-margin', 'rate-watch', 'maintenance-holds', 'lien-auctions', 'insurance', 'stock-health', 'security', 'officials', 'users', 'go-live', 'finance'];
+      const tabs = ['activity', 'owner-requests', 'freight-ledger', 'overview', 'pending', 'warehouses', 'bookings', 'client-requests', 'feature-requests', 'expiring-leases', 'owners', 'clients', 'notifications', 'incharges', 'logs', 'fleet-radar', 'vehicles', 'machineries', 'payouts', 'invoices', 'tariff-margin', 'rate-watch', 'maintenance-holds', 'lien-auctions', 'insurance', 'stock-health', 'security', 'officials', 'users', 'go-live', 'finance'];
       tabs.forEach(t => {
         const view = document.getElementById(`view-${t}`);
         const nav = document.getElementById(`nav-${t}`);
@@ -2932,7 +2934,13 @@
         document.getElementById('leftDrawer').classList.add('-translate-x-full');
       }
 
-      if (tabId === 'security') {
+      if (tabId === 'activity') {
+        KAdminExtra.loadActivity();
+      } else if (tabId === 'owner-requests') {
+        KAdminExtra.loadOwnerRequests();
+      } else if (tabId === 'freight-ledger') {
+        KAdminExtra.loadLedger();
+      } else if (tabId === 'security') {
         loadSecurity();
         loadSecurityAgencies();
       } else if (tabId === 'officials') {
@@ -2978,10 +2986,12 @@
       } else if (tabId === 'tariff-margin') {
         loadFareTariffConfig();
         loadAdminRateGuidance();
+        KAdminExtra.loadDiscount();
       } else if (tabId === 'lien-auctions') {
         loadLienAndAuctions();
       } else if (tabId === 'insurance') {
         loadInsuranceRequests();
+        KAdminExtra.loadAgencies();
       } else if (tabId === 'go-live') {
         loadGoLiveReadiness();
         loadTestDataStatus();
@@ -3004,12 +3014,14 @@
     let cachedAllAdminWarehouses = [];
     let currentAdminWhFilter = 'all';
 
+    let cachedPendingWarehouses = [];
     async function loadPendingWarehouses() {
       const tbody = document.getElementById('pendingTableBody');
       try {
         const res = await fetch('/api/admin/pending-warehouses', { headers: getAuthHeaders() });
         if (!res.ok) throw new Error('Failed to load pending audits');
         const data = await res.json();
+        cachedPendingWarehouses = data;
         document.getElementById('badgePendingCount').textContent = data.length;
         document.getElementById('kpiPendingAudits').textContent = data.length;
 
@@ -3043,7 +3055,7 @@
             <td class="px-5 py-3 font-mono">
               <p class="text-xs text-slate-600">Owner: <strong>Rs. ${ownerRate}</strong>/sq ft</p>
               <p class="text-xs text-emerald-700 font-bold">Client Tariff: Rs. ${clientRate}/sq ft</p>
-              <button type="button" onclick="openAdminTariffModal(${w.id}, '${jsArg(safeTitle)}', ${ownerRate}, ${clientRate})" class="mt-1 text-[10px] font-sans font-bold text-indigo-600 hover:underline">Edit Client Rate</button>
+              <button type="button" onclick="openAdminTariffModal(${w.id}, '${jsArg(safeTitle)}', ${ownerRate}, ${clientRate})" class="mt-1 text-[10px] font-sans font-bold text-indigo-600 hover:underline">Set client prices</button>
             </td>
             <td class="px-5 py-3 text-[11px] text-slate-600">${w.road_access_ft ? w.road_access_ft + ' ft road' : 'Pickup access'} &bull; ${escapeHtml(w.space_type)}</td>
             <td class="px-5 py-3 text-right">
@@ -3209,7 +3221,7 @@
             </td>
             <td class="px-5 py-3 text-right">
               <div class="flex flex-wrap items-center justify-end gap-1.5">
-                <button type="button" onclick="openAdminTariffModal(${w.id}, '${jsArg(safeTitle)}', ${w.owner_rate_per_sqft}, ${w.client_rate_per_sqft}, ${w.uses_bays ? `{place: ${Number(w.price_per_place) || 'null'}, bay: ${Number(w.price_per_bay) || 'null'}, building: ${Number(w.price_whole_building) || 'null'}, area: ${Number(w.rack_area_sqft) || 'null'}}` : 'null'})" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold">Edit Tariff</button>
+                <button type="button" onclick="openAdminTariffModal(${w.id}, '${jsArg(safeTitle)}', ${w.owner_rate_per_sqft}, ${w.client_rate_per_sqft}, ${w.uses_bays ? `{place: ${Number(w.price_per_place) || 'null'}, bay: ${Number(w.price_per_bay) || 'null'}, building: ${Number(w.price_whole_building) || 'null'}, area: ${Number(w.rack_area_sqft) || 'null'}}` : 'null'})" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold">Set client prices</button>
                 <button type="button" onclick="openAdminAssignInchargeModal(${w.id}, '${jsArg(safeTitle)}', ${w.assigned_incharge_id || 'null'})" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-[11px] font-bold">Assign Incharge</button>
                 <button type="button" onclick="KHandling.edit(${w.id}, cachedAllAdminWarehouses.find(x => x.id === ${w.id}).title)" class="px-2.5 py-1 rounded-lg bg-orange-50 hover:bg-orange-100 text-orange-900 border border-orange-200 text-[11px] font-bold">Loading prices</button>
                 ${w.space_type === 'RACKED_WAREHOUSE' ? `<button type="button" onclick="KLayout.open(${w.id})" class="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-[11px] font-bold">Layout &amp; map</button>` : ''}
@@ -3278,6 +3290,32 @@
       }
     }
 
+    const TARIFF_LENGTHS = [['D', '1 day'], ['W', '1 week'], ['M3', '3 months, a month'], ['M6', '6 months, a month'], ['Y1', '1 year+, a month']];
+    let tariffRow = null;
+    function drawTariffLengths() {
+      const set = tariffRow.client_rates_set ? tariffRow.client_rates : {}, own = tariffRow.owner_rates || {};
+      document.getElementById('tariffLengths').innerHTML = TARIFF_LENGTHS.map(([k, l]) => `<div data-len="${k}"><label class="block text-[11px] font-bold text-navy mb-1" for="tl_${k}">${l}</label>
+        <input id="tl_${k}" type="number" min="0" step="any" value="${escapeHtml(set[k] ?? '')}" class="w-full px-2.5 py-2 rounded-lg border border-slate-300 bg-white font-mono">${own[k] ? `<span class="text-[11px] text-slate-500">Owner ${escapeHtml(own[k])}</span>` : ''}</div>`).join('');
+      drawTariffShort();
+    }
+    function drawTariffShort() {
+      const shared = document.getElementById('tariffShared').value === '1';
+      const m1 = parseFloat(document.getElementById('tariffModalClientRateInput').value) || 0;
+      const usual = { D: m1 / 30 * 1.25, W: m1 / 4 * 1.1 };
+      TARIFF_LENGTHS.forEach(([k]) => {
+        document.querySelector(`[data-len="${k}"]`).classList.toggle('hidden', !shared && k.length === 1);
+        document.getElementById(`tl_${k}`).placeholder = (usual[k] ?? m1).toFixed(2);
+      });
+    }
+    async function suggestTariff() {
+      try {
+        const off = await KAdminExtra.call('/api/admin/lease-discount');
+        const m1 = parseFloat(document.getElementById('tariffModalClientRateInput').value) || 0;
+        ['M3', 'M6', 'Y1'].forEach(k => { document.getElementById(`tl_${k}`).value = (m1 * (1 - off[k] / 100)).toFixed(2); });
+        document.getElementById('tl_D').value = (m1 / 30 * 1.25).toFixed(2);
+        document.getElementById('tl_W').value = (m1 / 4 * 1.1).toFixed(2);
+      } catch (e) { showToast(e.message, true); }
+    }
     const TARIFF_RACKED = { place: 'tariffPlace', bay: 'tariffBay', building: 'tariffBuilding', area: 'tariffRackArea' };
     function openAdminTariffModal(warehouseId, title, ownerRate, clientRate, racked) {
       document.getElementById('tariffRacked').classList.toggle('hidden', !racked);
@@ -3286,7 +3324,12 @@
       document.getElementById('tariffModalWhTitle').textContent = title;
       document.getElementById('tariffModalOwnerRateLabel').textContent = `Rs. ${ownerRate} / sq ft`;
       document.getElementById('tariffModalOwnerRateInput').value = ownerRate;
-      document.getElementById('tariffModalClientRateInput').value = clientRate || ownerRate;
+      const rateBox = document.getElementById('tariffModalClientRateInput');
+      rateBox.value = clientRate || ownerRate;
+      rateBox.oninput = drawTariffShort;
+      tariffRow = cachedAllAdminWarehouses.find(w => w.id === warehouseId) || cachedPendingWarehouses.find(w => w.id === warehouseId) || {};
+      document.getElementById('tariffShared').value = tariffRow.is_shared ? '1' : '0';
+      drawTariffLengths();
       document.getElementById('adminTariffModal').showModal();
       lucide.createIcons();
     }
@@ -3302,12 +3345,16 @@
       const btn = document.getElementById('btnSubmitAdminTariff');
       btn.disabled = true;
       try {
+        const shared = document.getElementById('tariffShared').value === '1';
+        if (shared !== !!tariffRow.is_shared) await KAdminExtra.call(`/api/admin/warehouses/${whId}/shared`, { is_shared: shared });
+        tariffRow.is_shared = shared;
         const res = await fetch(`/api/admin/warehouses/${whId}/set-tariff`, {
           method: 'POST',
           headers: getAuthHeaders(),
           body: JSON.stringify({
             ...racked,
             client_rate_per_sqft: clientRate,
+            client_rates: Object.fromEntries(TARIFF_LENGTHS.map(([k]) => [k, parseFloat(document.getElementById(`tl_${k}`).value) || null])),
             owner_rate_per_sqft: Number.isFinite(ownerRate) ? ownerRate : null
           })
         });
@@ -3785,7 +3832,7 @@ Locks physical specs and dispatches contract.`)) return;
     async function openMatchBookModal(reqId, spaceText, durType, durVal, locPref) {
       document.getElementById('matchBookReqId').value = reqId;
       document.getElementById('matchBookSqft').value = '';
-      document.getElementById('matchBookDurType').value = ['DAILY', 'WEEKLY', 'MONTHLY'].includes(durType) ? durType : 'MONTHLY';
+      document.getElementById('matchBookDurType').value = ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'].includes(durType) ? durType : 'MONTHLY';
       document.getElementById('matchBookDurVal').value = durVal || 3;
       document.getElementById('matchBookNotes').value = `Matched per request (${locPref || 'Kathmandu'})`;
       document.getElementById('matchBookSub').textContent = `Request #SR-${reqId} • Target: ${spaceText} in ${locPref || 'Kathmandu'}`;
@@ -4979,78 +5026,6 @@ Locks physical specs and dispatches contract.`)) return;
       } catch (err) {
         tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-8 text-center text-red-500">${escapeHtml(err.message)}</td></tr>`;
       }
-      await loadOwnerChangeRequests();
-    }
-
-    async function loadOwnerChangeRequests() {
-      const tbody = document.getElementById('changeRequestsBody');
-      if (!tbody) return;
-      try {
-        const res = await fetch('/api/admin/change-requests', { headers: getAuthHeaders() });
-        if (!res.ok) throw new Error('Failed to load owner change requests');
-        const list = await res.json();
-        const pendingCnt = list.filter(r => r.status === 'PENDING').length;
-        const holdBadge = document.getElementById('badgeHoldsCount');
-        if (holdBadge && pendingCnt > 0) {
-          const cur = parseInt(holdBadge.textContent || '0', 10) || 0;
-          holdBadge.textContent = cur + pendingCnt;
-        }
-        if (list.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">No owner rate revision or 15-day delisting requests submitted.</td></tr>';
-          return;
-        }
-        tbody.innerHTML = list.map(r => {
-          const badge = r.status === 'APPROVED'
-            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-            : r.status === 'REJECTED'
-              ? 'bg-red-50 text-red-700 border-red-200'
-              : 'bg-amber-50 text-amber-800 border-amber-200';
-          return `
-            <tr class="hover:bg-slate-50/80 transition">
-              <td class="px-5 py-3">
-                <p class="font-bold text-navy">${escapeHtml(r.warehouse_title)}</p>
-                <p class="text-[11px] text-slate-500">${escapeHtml(r.owner_name)}</p>
-              </td>
-              <td class="px-5 py-3 font-mono text-xs font-bold text-slate-700">${r.request_type.replace(/_/g, ' ')}</td>
-              <td class="px-5 py-3 text-xs">
-                ${r.requested_rate_per_sqft ? `<span class="font-mono font-bold text-blue-700">NPR ${escapeHtml(r.requested_rate_per_sqft)}/sqft</span>` : '<span class="text-slate-400">—</span>'}
-                ${r.effective_after ? `<p class="text-[10px] text-slate-400">Effective: ${r.effective_after.slice(0, 10)}</p>` : ''}
-              </td>
-              <td class="px-5 py-3 text-xs text-slate-700 max-w-xs">${escapeHtml(r.reason_note)}</td>
-              <td class="px-5 py-3"><span class="px-2 py-0.5 rounded border text-[10px] font-bold ${badge}">${escapeHtml(r.status)}</span></td>
-              <td class="px-5 py-3 text-right space-x-1">
-                ${r.status === 'PENDING' ? `
-                  <button onclick="processOwnerChangeRequest(${r.id}, 'APPROVED')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs">Approve</button>
-                  <button onclick="processOwnerChangeRequest(${r.id}, 'REJECTED')" class="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white font-semibold text-xs">Reject</button>
-                ` : `<span class="text-[11px] text-slate-400 italic">${escapeHtml(r.admin_notes || 'Processed')}</span>`}
-              </td>
-            </tr>
-          `;
-        }).join('');
-      } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-8 text-center text-red-500">${escapeHtml(err.message)}</td></tr>`;
-      }
-    }
-
-    async function processOwnerChangeRequest(reqId, status) {
-      const notes = prompt(`Enter admin review note for ${status}:`, status === 'APPROVED' ? 'Sanctioned per Master Lease terms' : 'Rejected: active tenant obligations or invalid rate');
-      if (notes === null) return;
-      try {
-        const res = await fetch(`/api/admin/change-requests/${reqId}/process`, {
-          method: 'POST',
-          headers: getAuthHeaders(),
-          body: JSON.stringify({ status, admin_notes: notes })
-        });
-        const data = await res.json();
-        if (res.ok) {
-          showToast(data.message);
-          loadMaintenanceHolds();
-        } else {
-          showToast(data.detail || 'Processing failed', true);
-        }
-      } catch (err) {
-        showToast('Connection error: ' + err.message, true);
-      }
     }
 
     async function actionMaintenanceHold(warehouseId, action) {
@@ -5757,15 +5732,15 @@ Locks physical specs and dispatches contract.`)) return;
                 <p class="flex gap-2 text-[11px]">${[['Invoice', p.invoice_document_ref], ['Packing list', p.packing_list_doc_url]].filter(x => /^(\/|https?:)/i.test(x[1] || '')).map(x => `<a href="${escapeHtml(x[1])}" target="_blank" rel="noopener" class="font-bold text-sky-700 underline">${escapeHtml(x[0])}</a>`).join('')}</p>
               </td>
               <td class="px-5 py-3 font-mono font-bold text-emerald-700">Rs. ${Number(p.declared_valuation_npr).toLocaleString('en-IN')}</td>
-              <td class="px-5 py-3 text-slate-700 text-xs">${escapeHtml(p.underwriter_name || 'Shikhar Insurance')}</td>
+              <td class="px-5 py-3 text-slate-700 text-xs">${escapeHtml(p.underwriter_name || 'Not chosen')}${p.agency_id ? `<p class="text-[11px] text-slate-500">${escapeHtml([p.agency_phone, p.agency_email].filter(Boolean).join(', '))}</p>` : ''}${p.agency_note ? `<p class="text-[11px] text-slate-600">Note: ${escapeHtml(p.agency_note)}</p>` : ''}</td>
               <td class="px-5 py-3 font-mono text-slate-800 font-bold">Rs. ${Number(p.total_payable_npr).toLocaleString('en-IN')}</td>
               <td class="px-5 py-3">
                 <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold ${badgeClass}">
-                  ${escapeHtml(p.status)}
+                  ${escapeHtml(p.step ? p.step.text : p.status)}
                 </span>
               </td>
               <td class="px-5 py-3 text-right">
-                ${p.status !== 'ACTIVE_INSURED' ? `
+                ${p.agency_id ? `<div class="flex flex-wrap justify-end gap-1.5">${KAdminExtra.agencyActions(p)}</div>` : p.status !== 'ACTIVE_INSURED' ? `
                   <button onclick="openProcessInsuranceModal(${p.id}, '${jsArg(p.client_name)}', ${p.declared_valuation_npr}, '${jsArg(p.commodity_type)}')" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-sm">
                     <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> Underwrite
                   </button>
@@ -6630,7 +6605,8 @@ Locks physical specs and dispatches contract.`)) return;
     });
   </script>
   <script src="/static/js/kwdc_handling.js?v=20261227a"></script>
-  <script src="/static/js/kwdc_stock_flow.js?v=20261229c"></script>
+  <script src="/static/js/kwdc_stock_flow.js?v=20270101a"></script>
+  <script src="/static/js/kwdc_admin_extra.js?v=20270101a"></script>
   <script src="/static/js/kwdc_layout.js?v=20261228d"></script>
   <script src="/static/js/kwdc_partner.js?v=20261227a"></script>
   <script src="/static/js/kwdc_commission.js?v=20261228b"></script>

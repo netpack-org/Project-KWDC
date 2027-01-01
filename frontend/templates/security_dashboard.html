@@ -21,6 +21,7 @@
     }
   </script>
   <script src="/static/js/kwdc_safe_ui.js?v=20261230a"></script>
+  <script src="/static/js/kwdc_fields.js?v=20270101a"></script>
 </head>
 <body class="kwdc-dark bg-[#f8fafc] text-[#0f172a] antialiased font-sans">
   <div id="drawerBackdrop" onclick="toggleDrawer()" class="fixed inset-0 bg-slate-950/70 z-40 hidden lg:hidden"></div>
@@ -443,10 +444,11 @@
             <td class="px-4 py-3 font-bold text-navy">${escapeHtml(g.guard_name)}</td>
             <td class="px-4 py-3 font-mono">${escapeHtml(g.phone_number)}</td>
             <td class="px-4 py-3 font-medium">${escapeHtml(g.assigned_warehouse_title)}</td>
-            <td class="px-4 py-3 font-mono">${escapeHtml(g.shift_type)}</td>
+            <td class="px-4 py-3">${g.shift_type === 'NIGHT' ? 'Night' : 'Day'}</td>
             <td class="px-4 py-3 text-right">
               <select onchange="if(this.value) reassignGuardSite(${g.id}, this.value); this.value='';" class="px-2 py-1 rounded-lg border border-slate-300 bg-white text-[11px]">
-                <option value="">Assign Warehouse...</option>
+                <option value="">Change place...</option>
+                ${g.assigned_warehouse_id ? '<option value="free">Take off (free for others)</option>' : ''}
                 ${secWarehouses.map(w => `<option value="${w.id}">${escapeHtml(w.title)}</option>`).join('')}
               </select>
             </td>
@@ -505,7 +507,7 @@
       const res = await fetch(`/api/security/guards/${guardId}/assign-warehouse`, {
         method: 'POST',
         headers: getAuthHeaders(),
-        body: JSON.stringify({ warehouse_id: parseInt(warehouseId) })
+        body: JSON.stringify({ warehouse_id: warehouseId === 'free' ? null : parseInt(warehouseId) })
       });
       const d = await res.json();
       if (res.ok) { showToast(d.message); loadSecurityDashboard(); } else showToast(d.detail || 'Reassign failed', true);

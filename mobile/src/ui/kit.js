@@ -175,6 +175,16 @@ export function useLoad(fn, deps = []) {
   return { data, error, loading, reload, setData };
 }
 
+/** Reads a page again by itself, so numbers and progress stay current. Quiet: no spinner, and nothing while another page lies on top. */
+export function useLive(reload, seconds = 20) {
+  const now = useRef(reload);
+  now.current = reload;
+  useEffect(() => {
+    const id = setInterval(() => now.current(), seconds * 1000);
+    return () => clearInterval(id);
+  }, [seconds]);
+}
+
 /** Runs an action with a spinner flag and shows the server's message or error. */
 export function useAction() {
   const [busy, setBusy] = useState(false);

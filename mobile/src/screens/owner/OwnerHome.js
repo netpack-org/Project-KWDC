@@ -6,14 +6,14 @@ import Menu from '../common/Menu';
 import { useApp } from '../../context';
 import { Facts } from '../../ui/brand';
 import {
-  Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, P, Row, Screen, Tabs, money, tr, useLoad,
+  Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, P, Row, Screen, Tabs, money, tr, useLive, useLoad,
 } from '../../ui/kit';
 import { addPhotos, pickVideo } from '../../ui/photo';
 import { PhotoStrip, VideoRows, photoLinks } from '../../ui/gallery';
 import { MapPick } from '../../ui/mappick';
 import { Icon } from '../../ui/icons';
 import OwnerToday, { KycCard } from './OwnerToday';
-import RentAdvice from './RentAdvice';
+import RentAdvice, { LONG_RATES, LongRates, ownerRates } from './RentAdvice';
 import { n as count, spaceText } from '../../ui/space';
 
 export default function OwnerHome() {
@@ -34,6 +34,7 @@ function ListingsTab() {
   const { push, session } = useApp();
   const q = useLoad(() => get('/api/warehouses/my-listings'));
   const list = q.data || [];
+  useLive(q.reload, 30);
   return (
     <Screen onRefresh={q.reload} refreshing={q.loading}>
       <KycCard status={session.user.kyc_status} />
@@ -50,7 +51,8 @@ function ListingsTab() {
           <Muted>{[w.municipality, w.district].filter(Boolean).join(', ')}</Muted>
           <Row label="Occupied" value={`${Number(w.occupied_sqft || 0).toLocaleString('en-IN')} / ${Number(w.total_sqft || 0).toLocaleString('en-IN')} sq.ft (${Math.round(w.occupancy_percent || 0)}%)`} />
           {w.places && w.places.places ? <Row label="Pallet places leased" value={`${count(w.places.places_leased)} / ${count(w.places.places)}`} /> : null}
-          <Row label="Rate" value={`${money(w.monthly_rate_per_sqft)} / sq.ft`} />
+          <Row label="Rent for 1 month" value={`${money(w.monthly_rate_per_sqft)} / sq.ft`} />
+          {w.owner_rates ? <Row label="3 months, 6 months, 1 year" value={LONG_RATES.map(([k]) => w.owner_rates[k] || '-').join(' / ')} /> : null}
           {(w.unit_prices || []).map((o) => <Row key={o.unit} label="" value={o.price_text} />)}
           <Row label="Earning now" value={money(w.realized_monthly_yield_npr)} strong />
           <InchargeLine name={w.assigned_incharge_name} phone={w.assigned_incharge_phone} />
@@ -190,6 +192,8 @@ export function NewListing({ onCreated, listing }) {
   });
   const [sharedPick, setShared] = useState(listing ? !!L.is_shared : null);
   const shared = sharedPick === null ? f.space_type === 'RACKED_WAREHOUSE' : sharedPick;     // racks are usually shared, a godown usually not
+  const [own, setOwn] = useState(() => (L.owner_rates ? Object.fromEntries(LONG_RATES.filter(([k]) => L.owner_rates[k]).map(([k]) => [k, String(L.owner_rates[k])])) : {}));
+  const [discount, setDiscount] = useState(null);
   const [photos, setPhotos] = useState([]);
   const [videos, setVideos] = useState([]);
   const [point, setPoint] = useState(realPoint(L));
@@ -221,7 +225,7 @@ export function NewListing({ onCreated, listing }) {
         ...f, is_shared: shared,
         latitude: (point && point.lat) || undefined, longitude: (point && point.lng) || undefined,
         total_sqft: n(f.total_sqft), input_unit: 'SQFT', input_value: n(f.total_sqft),
-        monthly_rate_per_sqft: n(f.monthly_rate_per_sqft), base_rate_per_sqft: n(f.monthly_rate_per_sqft),
+        monthly_rate_per_sqft: n(f.monthly_rate_per_sqft), base_rate_per_sqft: n(f.monthly_rate_per_sqft), owner_rates: ownerRates(n(f.monthly_rate_per_sqft), own, discount),
         ceiling_height_ft: n(f.ceiling_height_ft), road_access_ft: n(f.road_access_ft), road_access_width_ft: n(f.road_access_ft),
         ...Object.fromEntries(AMENITIES.map(([k]) => [k, !!flags[k]])),
         ...(listing ? {} : { photo_urls: photos, cover_photo_url: photos[0] || undefined, video_urls: videos }),
@@ -243,8 +247,9 @@ export function NewListing({ onCreated, listing }) {
         <Choice label="Type of space" value={f.space_type} onChange={set('space_type')} options={typeOptions} />
         <Choice label="Who can lease it?" value={shared} onChange={setShared} options={[{ value: false, label: 'One client leases all of it' }, { value: true, label: 'Shared by several clients' }]} />
         <Field label="Total size (sq.ft) *" value={f.total_sqft} onChangeText={set('total_sqft')} keyboardType="numeric" />
-        <Field label="Rent per sq.ft per month (Rs.) *" value={f.monthly_rate_per_sqft} onChangeText={set('monthly_rate_per_sqft')} keyboardType="numeric" />
-        <RentAdvice type={f.space_type} district={f.district} sqft={n(f.total_sqft)} rent={n(f.monthly_rate_per_sqft)} onUse={set('monthly_rate_per_sqft')} />
+        <Field label="Rent for 1 month, per sq.ft (Rs.) *" value={f.monthly_rate_per_sqft} onChangeText={set('monthly_rate_per_sqft')} keyboardType="numeric" />
+        <RentAdvice type={f.space_type} district={f.district} sqft={n(f.total_sqft)} rent={n(f.monthly_rate_per_sqft)} onUse={set('monthly_rate_per_sqft')} onDiscount={setDiscount} />
+        <LongRates rent={n(f.monthly_rate_per_sqft)} own={own} onChange={setOwn} discount={discount} />
       </Card>
       <Card>
         <H2>Location</H2>

@@ -47,6 +47,7 @@
     }
   </style>
   <script src="/static/js/kwdc_safe_ui.js?v=20261230a"></script>
+  <script src="/static/js/kwdc_fields.js?v=20270101a"></script>
 </head>
 <body class="kwdc-dark bg-[#f8fafc] text-[#0f172a] antialiased font-sans pb-16 lg:pb-0">
   <div id="gmpQuotaBanner" class="hidden bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
@@ -254,21 +255,25 @@
         </div>
 
         <!-- Continuous Area Guarantee Banner -->
-        <div class="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div id="bannerGodown" class="rounded-2xl bg-emerald-800 text-white p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div class="flex items-start gap-3">
-            <span class="w-9 h-9 rounded-xl bg-emerald-600 text-white grid place-items-center shrink-0 mt-0.5">
-              <i data-lucide="check-circle-2" class="w-5 h-5"></i>
-            </span>
+            <span class="w-11 h-11 rounded-xl bg-white text-emerald-800 grid place-items-center shrink-0"><i data-lucide="warehouse" class="w-6 h-6"></i></span>
             <div>
-              <h4 class="font-bold text-navy text-sm" data-i18n="banner_title">Zero Block Lock-in • Exact Continuous Square Feet Contracting</h4>
-              <p class="text-xs text-slate-600 mt-0.5 leading-relaxed" data-i18n="banner_sub">
-                No artificial 1,000 sq ft blocks or roundups. You contract the exact continuous area needed with transparent monthly tariffs, full loading bay access, and automated IRD VAT invoicing.
-              </p>
+              <h4 class="font-bold text-lg">Godown <span class="font-medium opacity-80">(warehouse)</span></h4>
+              <p class="text-sm text-emerald-50 mt-0.5">Lease space by days, weeks, months or years. Store, insure and send your goods in and out.</p>
             </div>
           </div>
-          <span class="px-3 py-1.5 rounded-full text-xs font-bold bg-white text-emerald-800 border border-emerald-200 shadow-sm shrink-0" data-i18n="banner_badge">
-            IRD VAT 13% Ready
-          </span>
+          <button type="button" onclick="switchTab('pickup-drop')" class="px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-600 text-white text-sm font-bold shrink-0">Go to Freight</button>
+        </div>
+        <div id="bannerFreight" class="hidden rounded-2xl bg-blue-800 text-white p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div class="flex items-start gap-3">
+            <span class="w-11 h-11 rounded-xl bg-white text-blue-800 grid place-items-center shrink-0"><i data-lucide="truck" class="w-6 h-6"></i></span>
+            <div>
+              <h4 class="font-bold text-lg">Freight <span class="font-medium opacity-80">(trucks)</span></h4>
+              <p class="text-sm text-blue-50 mt-0.5">Say what must be moved and see the estimated fare. The receiver gives your delivery code to the driver.</p>
+            </div>
+          </div>
+          <button type="button" onclick="switchTab('catalog')" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-sm font-bold shrink-0">Go to Godown</button>
         </div>
 
         <!-- View 1: Catalog -->
@@ -445,19 +450,11 @@
                 </div>
                 <div>
                   <label class="block font-bold text-navy mb-1">Preferred Start Date *</label>
-                  <input type="date" id="schedReqStartDate" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono bg-white">
+                  <input type="date" id="schedReqStartDate" data-min="today" required class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono bg-white">
                 </div>
                 <div>
-                  <label class="block font-bold text-navy mb-1">Duration Type</label>
-                  <select id="schedReqDurType" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-medium">
-                    <option value="MONTHLY">Monthly Lease</option>
-                    <option value="WEEKLY">Weekly Short-Term</option>
-                    <option value="DAILY">Daily Micro-Staging</option>
-                  </select>
-                </div>
-                <div>
-                  <label class="block font-bold text-navy mb-1">Duration Tenure *</label>
-                  <input type="number" id="schedReqDurVal" required min="1" value="3" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono bg-white">
+                  <label class="block font-bold text-navy mb-1">How long? *</label>
+                  <div id="schedLease"></div>
                 </div>
                 <div>
                   <label class="block font-bold text-navy mb-1">Goods / Commodity Type *</label>
@@ -617,7 +614,7 @@
                     <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600"></i>
                     <span>Step 2: Cargo &amp; Stock Insurance Declaration</span>
                   </h4>
-                  <p class="text-xs text-slate-500 mt-0.5">Submit insurance for your stock before inbound dock pass issuance. Policy pricing is bound with licensed underwriters during review.</p>
+                  <p class="text-xs text-slate-500 mt-0.5">Submit insurance for your stock before inbound dock pass issuance. The insurance agency you choose sets the price.</p>
                 </div>
                 <button type="button" id="btnAlreadyInsuredContinue" onclick="continueAfterInsuranceToGatePass()" class="hidden px-3.5 py-2 rounded-xl border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs font-bold transition flex items-center gap-1.5">
                   <span>Already insured — send goods in</span>
@@ -664,6 +661,11 @@
                     </div>
                     <div id="stepInsPackingUrl_preview" class="mt-1.5"></div>
                   </div>
+                </div>
+                <div id="insAgencyBox" class="hidden">
+                  <label class="block font-bold text-navy mb-1">Which insurance agency? *</label>
+                  <div id="insAgencyList" class="grid sm:grid-cols-2 gap-2"></div>
+                  <p class="text-slate-600 mt-2">Your request goes straight to this agency. They see your name, phone, email and what you wrote here, set the price, and send you the insurance papers.</p>
                 </div>
                 <div class="flex flex-wrap items-center justify-end gap-2 pt-2">
                   <button type="submit" id="btnProceedInsuranceStep" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow flex items-center gap-1.5 transition">
@@ -769,22 +771,14 @@
                   </div>
                 </div>
 
-                <div class="grid grid-cols-3 gap-3">
+                <div class="grid gap-3">
                   <div>
-                    <label class="block text-xs font-bold mb-1 text-slate-700">Duration Mode</label>
-                    <select id="calcDurationType" onchange="runQuickCalc()" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-semibold text-xs bg-white">
-                      <option value="MONTHLY">Monthly (1+ Months)</option>
-                      <option value="WEEKLY">Weekly (1-3 Weeks)</option>
-                      <option value="DAILY">Daily (1-6 Days)</option>
-                    </select>
+                    <label class="block text-xs font-bold mb-1 text-slate-700">How long?</label>
+                    <div id="calcLease"></div>
                   </div>
                   <div>
                     <label class="block text-xs font-bold mb-1 text-slate-700" data-i18n="calc_rate_label">Rate/sq ft (Rs., VAT Inc.)</label>
                     <input type="number" id="calcRateInput" value="45" min="15" max="300" oninput="runQuickCalc()" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs">
-                  </div>
-                  <div>
-                    <label class="block text-xs font-bold mb-1 text-slate-700" id="calcDurationLabel">Tenure (Months)</label>
-                    <input type="number" id="calcMonthsInput" value="6" min="1" max="60" oninput="runQuickCalc()" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs">
                   </div>
                 </div>
               </div>
@@ -953,6 +947,7 @@
                   <div>
                     <label class="block text-[11px] font-bold text-navy mb-1" data-i18n="label_pickup_addr">Pickup Physical Address / Landmark *</label>
                     <input type="text" id="directPickupAddr" required placeholder="e.g. Balaju Industrial Estate Gate 2, Kathmandu" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white">
+                    <button type="button" id="directPin" onclick="pinDirectPickup()" class="mt-2 px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-navy text-xs font-bold">Show the pickup place on the map</button>
                   </div>
                   <div class="grid grid-cols-2 gap-3">
                     <div>
@@ -1236,21 +1231,12 @@
         <p class="text-[11px] text-slate-500 mt-1 font-mono">Available continuous: <strong id="bookMaxAvailable">10,000</strong> sq ft</p>
       </div>
 
-      <div class="p-3 rounded-xl bg-amber-50/60 border border-amber-200 space-y-2.5">
-        <label class="block text-xs font-bold text-navy">Storage Duration Tier *</label>
-        <div class="grid grid-cols-3 gap-2">
-          <button type="button" onclick="setBookDurationType('DAILY')" id="btnTierDaily" class="py-2 px-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-600 transition">⏱ Daily (1-6 Days)</button>
-          <button type="button" onclick="setBookDurationType('WEEKLY')" id="btnTierWeekly" class="py-2 px-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-600 transition">📅 Weekly (1-3 Wks)</button>
-          <button type="button" onclick="setBookDurationType('MONTHLY')" id="btnTierMonthly" class="py-2 px-2 rounded-xl border-2 border-navy bg-navy text-white text-xs font-bold transition">🏢 Monthly (1+ Mo)</button>
-        </div>
-        <input type="hidden" id="bookDurationType" value="MONTHLY">
+      <div>
+        <label class="block text-xs font-bold text-navy mb-1">How long? *</label>
+        <div id="bookLease"></div>
       </div>
 
-      <div class="grid grid-cols-2 gap-4">
-        <div>
-          <label class="block text-xs font-bold text-navy mb-1" id="bookDurationLabel">Tenure (Months) *</label>
-          <input type="number" id="bookDurationInput" required min="1" max="60" value="3" oninput="recalcModalBooking()" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs">
-        </div>
+      <div>
         <div>
           <label class="block text-xs font-bold text-navy mb-1" data-i18n="label_intended_cargo">Intended Cargo Type *</label>
           <select id="bookCargoType" required onchange="handleBookCargoChange()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-medium">
@@ -1297,7 +1283,7 @@
           <span id="modalTotalMonthly" class="text-emerald-700">Rs. 0</span>
         </div>
         <p class="text-[10px] text-amber-800 bg-amber-50 p-2 rounded border border-amber-200 font-sans mt-2 leading-relaxed">
-          <strong>2-Hour SLA Hold &amp; Payment Rule:</strong> Your booking immediately moves to <strong>My Active Leases</strong> and holds the warehouse for <strong>2 hours</strong>. Activation requires both Client Payment and SuperAdmin confirmation within SLA (unconfirmed holds auto-release). Monthly leases include 1 month refundable security deposit; Daily/Weekly tiers are paid 100% upfront.
+          <strong>2-Hour SLA Hold &amp; Payment Rule:</strong> Your booking immediately moves to <strong>My Active Leases</strong> and holds the warehouse for <strong>2 hours</strong>. Activation requires both Client Payment and SuperAdmin confirmation within SLA (unconfirmed holds auto-release). Leases in months and years include 1 month refundable security deposit and are paid month by month. Days and weeks are paid in full at the start.
         </p>
       </div>
 
@@ -1323,7 +1309,7 @@
       <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-3">
         <button type="button" onclick="document.getElementById('bookSpaceModal').close()" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-semibold" data-i18n="btn_cancel">Cancel</button>
         <button type="submit" id="btnSubmitBook" class="px-5 py-2.5 rounded-xl bg-navy hover:bg-slate-800 text-white font-bold shadow transition flex items-center gap-2">
-          <span>Next: see all payments</span> <i data-lucide="arrow-right" class="w-4 h-4 text-emerald-400"></i>
+          <span id="btnSubmitBookText">Next: see all payments</span> <i data-lucide="arrow-right" class="w-4 h-4 text-emerald-400"></i>
         </button>
       </div>
     </form>
@@ -1954,19 +1940,9 @@
         <label class="block font-bold text-navy mb-1" id="modSqftLabel">Additional Area (sq ft) *</label>
         <input type="number" id="modDeltaSqft" min="50" value="500" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono">
       </div>
-      <div id="modRenewGroup" class="hidden grid grid-cols-2 gap-3">
-        <div>
-          <label class="block font-bold text-navy mb-1">Extend Mode</label>
-          <select id="modDurationType" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">
-            <option value="MONTHLY">Months</option>
-            <option value="WEEKLY">Weeks</option>
-            <option value="DAILY">Days</option>
-          </select>
-        </div>
-        <div>
-          <label class="block font-bold text-navy mb-1">Additional Units *</label>
-          <input type="number" id="modExtraVal" min="1" value="3" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono">
-        </div>
+      <div id="modRenewGroup" class="hidden">
+        <label class="block font-bold text-navy mb-1">How much longer? *</label>
+        <div id="modLease"></div>
       </div>
       <div class="pt-3 border-t border-slate-200 flex items-center justify-end gap-2">
         <button type="button" onclick="document.getElementById('modifyLeaseModal').close()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-semibold">Cancel</button>
@@ -2024,9 +2000,9 @@
           <span class="text-[10px] text-slate-400 block uppercase">Vehicle Plate</span>
           <strong id="trackVehiclePlate" class="text-navy">-</strong>
         </div>
-        <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
-          <span class="text-[10px] text-slate-400 block uppercase">Consignee OTP</span>
-          <strong id="trackDeliveryOtp" class="text-amber-600">-</strong>
+        <div id="trackCodeBox" class="p-3 bg-orange-50 rounded-xl border border-orange-300">
+          <span class="text-[10px] text-slate-500 block uppercase">Delivery code</span>
+          <strong id="trackDeliveryOtp" class="text-orange-800 text-lg tracking-widest">-</strong>
         </div>
         <div class="p-3 bg-slate-50 rounded-xl border border-slate-200">
           <span class="text-[10px] text-slate-400 block uppercase">Last Ping</span>
@@ -2054,7 +2030,7 @@
       <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 space-y-2 font-mono">
         <div class="flex justify-between"><span class="text-slate-500">Consignee:</span> <strong id="epodConsignee" class="text-navy">-</strong></div>
         <div class="flex justify-between"><span class="text-slate-500">Carrier / Driver:</span> <strong id="epodDriver" class="text-navy">-</strong></div>
-        <div class="flex justify-between"><span class="text-slate-500">OTP Verification:</span> <strong id="epodOtp" class="text-emerald-700">-</strong></div>
+        <div class="flex justify-between"><span class="text-slate-500">Delivery code:</span> <strong id="epodOtp" class="text-emerald-700">-</strong></div>
         <div class="flex justify-between"><span class="text-slate-500">Delivered At:</span> <strong id="epodTime" class="text-navy">-</strong></div>
         <div class="flex justify-between"><span class="text-slate-500">Total Agreed Fare:</span> <strong id="epodFare" class="text-navy">-</strong></div>
       </div>
@@ -2581,6 +2557,19 @@
       lucide.createIcons();
     }
 
+    let currentTab = 'catalog';
+    /** What is on the screen is read again every 20 seconds and whenever the client comes back, unless they are busy with a form. */
+    async function refreshCurrent() {
+      loadClientNotificationsCount();
+      const a = document.activeElement;
+      if (document.querySelector('dialog[open]') || (window.KStock && KStock.isOpen()) || (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) return;
+      const sub = { stock: loadClientInventory, insurance: loadClientInsurance, gatepass: loadClientGatePasses }[currentOpSubTab];
+      const load = { catalog: loadCatalog, bookings: loadMyBookings, 'schedule-request': loadScheduleRequests, operations: sub, invoices: loadClientInvoices,
+        'pickup-dispatch': loadClientOrders, 'pickup-drop': loadClientOrders }[currentTab];
+      if (currentTab === 'operations') renderInboundSteps();
+      if (load) await load();
+    }
+
     function switchTab(tabId) {
       let resolvedTab = tabId;
       let targetOpSub = null;
@@ -2597,6 +2586,10 @@
       if (resolvedTab !== 'operations') ['stock', 'insurance', 'gatepass'].forEach(st => paintNav(st, false));
       if (window.innerWidth < 1024) toggleDrawer(false);
 
+      const freight = resolvedTab.startsWith('pickup-');
+      document.getElementById('bannerFreight').classList.toggle('hidden', !freight);
+      document.getElementById('bannerGodown').classList.toggle('hidden', freight || ['equipment', 'notifications', 'invoices'].includes(resolvedTab));
+      currentTab = resolvedTab;
       if (resolvedTab === 'catalog') loadCatalog();
       if (resolvedTab === 'bookings') loadMyBookings();
       if (resolvedTab === 'schedule-request') {
@@ -3057,9 +3050,8 @@
         if (offers.some(o => o.unit === plan.lease_unit)) document.getElementById('bookUnit').value = plan.lease_unit;
         if (plan.amount && plan.lease_unit === 'AREA' && !bookWhole) document.getElementById('bookSqftInput').value = Math.min(plan.amount, available);
         if (plan.amount && plan.lease_unit !== 'AREA') document.getElementById('bookCount').value = plan.amount;
-        if (plan.duration_value) document.getElementById('bookDurationInput').value = plan.duration_value;
-        if (plan.booking_duration_type) setBookDurationType(plan.booking_duration_type);
       }
+      bookLease = KFields.lease(document.getElementById('bookLease'), w.lease_options, plan && plan.booking_duration_type ? { type: plan.booking_duration_type, value: plan.duration_value } : { type: 'MONTHLY', value: 3 }, recalcModalBooking);
       onBookUnitChange();
       const chk = document.getElementById('bookAcceptTerms');
       if (chk) chk.checked = false;
@@ -3069,6 +3061,7 @@
     }
 
     let bookWhole = false;
+    let bookLease = null;      // days, weeks, months or years, from the prices of this warehouse
     function bookOffer() {
       const id = document.getElementById('bookWarehouseId').value;
       return (catalogOffers[id] || []).find(o => o.unit === document.getElementById('bookUnit').value) || null;
@@ -3095,64 +3088,21 @@
       recalcModalBooking();
     }
 
-    function setBookDurationType(type) {
-      document.getElementById('bookDurationType').value = type;
-      const btnD = document.getElementById('btnTierDaily');
-      const btnW = document.getElementById('btnTierWeekly');
-      const btnM = document.getElementById('btnTierMonthly');
-      [btnD, btnW, btnM].forEach(b => {
-        if (!b) return;
-        b.classList.remove('border-2', 'border-navy', 'bg-navy', 'text-white');
-        b.classList.add('border', 'border-slate-300', 'bg-white', 'text-slate-600');
-      });
-      const activeBtn = type === 'DAILY' ? btnD : (type === 'WEEKLY' ? btnW : btnM);
-      if (activeBtn) {
-        activeBtn.classList.add('border-2', 'border-navy', 'bg-navy', 'text-white');
-        activeBtn.classList.remove('border', 'border-slate-300', 'bg-white', 'text-slate-600');
-      }
-
-      const durInput = document.getElementById('bookDurationInput');
-      const durLbl = document.getElementById('bookDurationLabel');
-      if (type === 'DAILY') {
-        durLbl.textContent = 'Staging Days (1 - 6 Days) *';
-        durInput.min = 1; durInput.max = 6; durInput.value = Math.min(6, Math.max(1, parseInt(durInput.value) || 3));
-      } else if (type === 'WEEKLY') {
-        durLbl.textContent = 'Short-Term Weeks (1 - 3 Weeks) *';
-        durInput.min = 1; durInput.max = 3; durInput.value = Math.min(3, Math.max(1, parseInt(durInput.value) || 2));
-      } else {
-        durLbl.textContent = 'Lease Tenure (Months) *';
-        durInput.min = 1; durInput.max = 60; durInput.value = Math.max(1, parseInt(durInput.value) || 3);
-      }
-      recalcModalBooking();
-    }
-
     function recalcModalBooking() {
       const offer = bookOffer();
       const byCount = offer && offer.unit !== 'AREA';
       const sqft = byCount ? (offer.unit === 'BUILDING' ? 1 : parseInt(document.getElementById('bookCount').value) || 0)   // how many of what is leased
         : parseFloat(document.getElementById('bookSqftInput').value) || 0;
       const rate = byCount ? offer.price : parseFloat(document.getElementById('bookBaseRate').value) || 45;
-      const dtype = document.getElementById('bookDurationType')?.value || 'MONTHLY';
-      const dval = Math.max(1, parseInt(document.getElementById('bookDurationInput')?.value) || 1);
-
-      let rentInclusive = 0;
-      let securityDeposit = 0;
-      if (dtype === 'DAILY') {
-        const dailyUnit = (rate / 30.0) * 1.25;
-        rentInclusive = Math.round(sqft * dailyUnit * dval);
-        document.getElementById('modalBaseRentLabel').textContent = `Daily Staging (${dval}d VAT Inclusive):`;
-        document.getElementById('modalTotalLabel').textContent = `100% Prior Upfront Total (${dval} Days):`;
-      } else if (dtype === 'WEEKLY') {
-        const weeklyUnit = (rate / 4.0) * 1.10;
-        rentInclusive = Math.round(sqft * weeklyUnit * dval);
-        document.getElementById('modalBaseRentLabel').textContent = `Weekly Holding (${dval}w VAT Inclusive):`;
-        document.getElementById('modalTotalLabel').textContent = `100% Prior Upfront Total (${dval} Weeks):`;
-      } else {
-        rentInclusive = Math.round(sqft * rate);
-        securityDeposit = rentInclusive;
-        document.getElementById('modalBaseRentLabel').textContent = '1-Month Rent (13% VAT Inclusive):';
-        document.getElementById('modalTotalLabel').textContent = '1st Payable Now (1 Mo Advance + 1 Mo Deposit):';
-      }
+      if (!bookLease) return;
+      const pick = bookLease.get();
+      document.getElementById('btnSubmitBookText').textContent = pick.type === 'OTHER' ? 'Ask KTM-WDC to contact me' : 'Next: see all payments';
+      const monthly = pick.type === 'MONTHLY' || pick.type === 'YEARLY';
+      const unitRate = pick.type === 'OTHER' ? 0 : byCount ? offer.price * pick.share : pick.rate || rate;
+      const rentInclusive = Math.round(sqft * unitRate * (monthly ? 1 : pick.value || 0));
+      const securityDeposit = monthly ? rentInclusive : 0;
+      document.getElementById('modalBaseRentLabel').textContent = monthly ? 'Rent for 1 month (VAT included):' : `Rent for ${pick.label || '-'} (VAT included):`;
+      document.getElementById('modalTotalLabel').textContent = monthly ? 'Pay now (1 month rent + deposit):' : 'Pay now:';
 
       const taxableBase = Math.round(rentInclusive / 1.13);
       const vatIncluded = rentInclusive - taxableBase;
@@ -3178,8 +3128,10 @@
     async function handleBookSubmit(e) {
       e.preventDefault();
       const rawCargo = document.getElementById('bookCargoType').value;
-      const dtype = document.getElementById('bookDurationType').value || 'MONTHLY';
-      const dval = parseInt(document.getElementById('bookDurationInput').value) || 3;
+      const pick = bookLease.get();
+      if (pick.type === 'OTHER') return askOtherLength(pick.text, rawCargo);
+      const dtype = pick.type;
+      const dval = pick.value;
       const pan = document.getElementById('bookPanInput').value.trim() || undefined;
       pendingBooking = {
         warehouse_id: parseInt(document.getElementById('bookWarehouseId').value),
@@ -3188,7 +3140,7 @@
         unit_count: document.getElementById('bookCount').disabled ? undefined : parseInt(document.getElementById('bookCount').value),
         booking_duration_type: dtype,
         duration_value: dval,
-        duration_months: dtype === 'MONTHLY' ? dval : 1,
+        duration_months: dtype === 'MONTHLY' ? dval : dtype === 'YEARLY' ? dval * 12 : 1,
         client_intended_use: rawCargo === 'OTHER' ? (document.getElementById('bookCargoOther').value.trim() || 'Custom Cargo') : rawCargo,
         client_pan_vat: pan,
         buyer_pan: pan,
@@ -3207,6 +3159,27 @@
       } finally {
         btn.disabled = false;
       }
+    }
+
+    const leaseLength = (type, n) => `${n} ${({ DAILY: 'day', WEEKLY: 'week', YEARLY: 'year' })[type] || 'month'}${Number(n) === 1 ? '' : 's'}`;
+    /** A length that is not in the list: KTM-WDC gets the wish and contacts the client. Nothing is booked. */
+    async function askOtherLength(text, cargo) {
+      if (!text) return showToast('Please write how long you need it.', true);
+      const unit = document.getElementById('bookUnit').value || 'AREA', count = unit === 'PLACE' || unit === 'BAY';
+      const btn = document.getElementById('btnSubmitBook');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/warehouses/schedule-requests', { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify({
+          lease_unit: count ? unit : 'AREA', unit_count: count ? parseInt(document.getElementById('bookCount').value) || 1 : undefined,
+          required_sqft: count ? 0 : parseFloat(document.getElementById('bookSqftInput').value) || 100,
+          location_preference: document.getElementById('bookModalFacilityTitle').textContent.slice(0, 200), duration_type: 'YEARLY', duration_value: 3,
+          goods_type: cargo === 'OTHER' ? (document.getElementById('bookCargoOther').value.trim() || 'Other goods') : cargo,
+          notes: `Length wanted: ${text}. Please contact me.` }) });
+        const d = await res.json();
+        if (!res.ok) return showToast(formatToastMessage(d.detail), true);
+        document.getElementById('bookSpaceModal').close();
+        showToast('Thank you. KTM-WDC will contact you.');
+      } catch (err) { showToast('Network error: ' + err.message, true); } finally { btn.disabled = false; }
     }
 
     function showBookingReview(q) {
@@ -3313,6 +3286,15 @@
     });
     let mvLoad = directLoad;
 
+    let directFrom = null;
+    async function pinDirectPickup() {
+      try {
+        const p = await KFields.pickMap({ point: directFrom, near: document.getElementById('directPickupAddr').value, title: 'Where should the truck pick up?' });
+        if (p) directFrom = p;
+      } catch (err) { showToast(err.message, true); }
+      document.getElementById('directPin').textContent = directFrom ? '✓ The pickup place is set. Change it' : 'Show the pickup place on the map';
+    }
+
     function handleDirectHaulSubmit(e) {
       e.preventDefault();
       const rawCargo = document.getElementById('directCargoType').value;
@@ -3325,6 +3307,8 @@
         required_vehicle_category: document.getElementById('directVehCat').value,
         cargo_weight_kg: directLoad.kg(),
         pickup_address: document.getElementById('directPickupAddr').value.trim(),
+        pickup_lat: directFrom ? directFrom.lat : undefined,
+        pickup_lng: directFrom ? directFrom.lng : undefined,
         pickup_contact_name: document.getElementById('directPickupName').value.trim(),
         pickup_contact_phone: document.getElementById('directPickupPhone').value.trim(),
         destination_address: document.getElementById('directDestAddr').value.trim(),
@@ -3341,7 +3325,7 @@
       };
       if (!window.KStock) { showToast('Page is still loading. Please try again.', true); return; }
       if (!order.cargo_weight_kg) { showToast('Type the weight of the goods, so the right vehicles see your request.', true); return; }
-      KStock.requestVehicle({ order, extras, onDone: () => { e.target.reset(); loadClientOrders(); } });
+      KStock.requestVehicle({ order, extras, onDone: () => { e.target.reset(); directFrom = null; document.getElementById('directPin').textContent = 'Show the pickup place on the map'; loadClientOrders(); } });
     }
 
     async function freightRequestAction(orderId, action) {
@@ -3545,6 +3529,7 @@
                   <p class="text-xs text-slate-700 font-medium mt-1">${escapeHtml(o.cargo_description)} • <span class="capitalize font-mono">${escapeHtml(o.required_vehicle_category.replace(/_/g, ' '))}</span></p>
                   <p class="text-[11px] text-slate-500 font-mono mt-0.5">${escapeHtml(o.pickup_address)} &rarr; ${escapeHtml(o.destination_address)} (${escapeHtml(o.total_distance_km)} km)</p>
                   <p class="text-[11px] text-slate-400 mt-0.5">Carrier: <strong>${escapeHtml(o.driver_name)}</strong> (${escapeHtml(o.vehicle_plate)})</p>
+                  ${o.delivery_otp && !['DELIVERED', 'CANCELLED'].includes(o.status) ? `<button type="button" onclick="KFields.deliveryCode('${jsArg(o.delivery_otp)}', '${jsArg(o.order_number)}')" class="mt-2 block px-3 py-1.5 rounded-lg bg-orange-50 border-2 border-orange-400 text-orange-900 text-xs font-bold">Delivery code <span class="font-mono text-base tracking-widest">${escapeHtml(o.delivery_otp)}</span></button>` : ''}
                   ${String(o.status).toUpperCase() === 'REQUESTED' && o.offer_state === 'WAITING' ? `
                     <p class="mt-1.5 text-[11px] font-semibold text-sky-800 bg-sky-50 border border-sky-200 rounded-lg px-2 py-1">Waiting for ${escapeHtml(o.offered_vehicle || 'the vehicle owner')} to accept (${Math.max(1, Math.ceil((o.offer_seconds_left || 0) / 60))} min left). If they do not, we ask the next vehicle at the same price or cheaper.</p>` : ''}
                   ${String(o.status).toUpperCase() === 'REQUESTED' && o.offer_state === 'NONE_ACCEPTED' ? `
@@ -3595,6 +3580,7 @@
                 <span class="px-2 py-0.5 rounded text-[10px] font-bold block w-fit ${o.status === 'DELIVERED' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
                   ${escapeHtml(o.status)}
                 </span>
+                ${o.delivery_otp && !['DELIVERED', 'CANCELLED'].includes(o.status) ? `<button type="button" onclick="KFields.deliveryCode('${jsArg(o.delivery_otp)}', '${jsArg(o.order_number)}')" class="block px-3 py-1.5 rounded-lg bg-orange-50 border-2 border-orange-400 text-orange-900 text-xs font-bold">Delivery code <span class="font-mono text-base tracking-widest">${escapeHtml(o.delivery_otp)}</span></button>` : ''}
                 ${(o.status === 'IN_TRANSIT' || o.status === 'ASSIGNED') ? `<button onclick="openLiveTrackingModal(${o.id})" class="text-[10px] font-bold text-cyan-700 hover:underline flex items-center gap-1"><i data-lucide="radio" class="w-3 h-3"></i> Live GPS</button>` : ''}
                 ${o.status === 'DELIVERED' ? `<button onclick="openEpodModal(${o.id})" class="text-[10px] font-bold text-emerald-700 hover:underline flex items-center gap-1"><i data-lucide="package-check" class="w-3 h-3"></i> e-POD</button>` : ''}
               </td>
@@ -3607,32 +3593,20 @@
       }
     }
 
+    let calcLease = null;
     function runQuickCalc() {
       const sqft = parseFloat(document.getElementById('calcSlider').value) || 2500;
       const rate = parseFloat(document.getElementById('calcRateInput').value) || 45;
-      const dtype = document.getElementById('calcDurationType')?.value || 'MONTHLY';
-      const val = Math.max(1, parseInt(document.getElementById('calcMonthsInput').value) || 1);
-
+      if (!calcLease) calcLease = KFields.lease(document.getElementById('calcLease'), () => KFields.usual(parseFloat(document.getElementById('calcRateInput').value) || 45), { type: 'MONTHLY', value: 6 }, runQuickCalc, true);
+      else calcLease.draw();
+      const pick = calcLease.get();
       document.getElementById('calcDisplaySqft').textContent = sqft.toLocaleString('en-IN') + ' sq ft';
-      const lbl = document.getElementById('calcDurationLabel');
-
-      let rentInclusive = 0;
-      let securityDeposit = 0;
-      let durLabel = '';
-      if (dtype === 'DAILY') {
-        if (lbl) lbl.textContent = 'Tenure (Days 1-6)';
-        rentInclusive = Math.round(sqft * ((rate / 30.0) * 1.25) * val);
-        durLabel = `${val}-Day Staging (100% Upfront)`;
-      } else if (dtype === 'WEEKLY') {
-        if (lbl) lbl.textContent = 'Tenure (Weeks 1-3)';
-        rentInclusive = Math.round(sqft * ((rate / 4.0) * 1.10) * val);
-        durLabel = `${val}-Week Hold (100% Upfront)`;
-      } else {
-        if (lbl) lbl.textContent = 'Tenure (Months)';
-        rentInclusive = Math.round(sqft * rate);
-        securityDeposit = rentInclusive;
-        durLabel = `${val}-Month Rent Total`;
-      }
+      const monthly = pick.type === 'MONTHLY' || pick.type === 'YEARLY';
+      const val = pick.type === 'YEARLY' ? pick.value * 12 : pick.value;
+      const dtype = monthly ? 'MONTHLY' : pick.type;
+      const rentInclusive = Math.round(sqft * pick.rate * (monthly ? 1 : pick.value));
+      const securityDeposit = monthly ? rentInclusive : 0;
+      const durLabel = monthly ? `Rent for ${pick.label}` : `${pick.label}, paid at the start`;
 
       const taxable = Math.round(rentInclusive / 1.13);
       const vat = rentInclusive - taxable;
@@ -3724,7 +3698,7 @@
       const isAssigned = b.booking_stage === 'ACTIVE_LEASED' || b.status === 'ACTIVE_LEASED';
       const isSlaHold = b.status === 'PENDING_REVIEW' && b.sla_status === 'HOLD_ACTIVE';
       const isExpanded = expandedLeaseIds.has(b.id);
-      const tierLabel = b.booking_duration_type === 'DAILY' ? `${b.duration_value} Day(s)` : (b.booking_duration_type === 'WEEKLY' ? `${b.duration_value} Week(s)` : `${b.duration_value} Month(s)`);
+      const tierLabel = leaseLength(b.booking_duration_type, b.duration_value);
       const depAmt = Number(b.security_deposit_npr || 0);
       const firstPayable = Number(b.initial_payable_npr || (Number(b.total_monthly_bill || 0) + depAmt));
       const features = Array.isArray(b.features) ? b.features : [];
@@ -4605,6 +4579,7 @@
       lucide.createIcons();
     }
 
+    let modLease = null;
     function toggleModifyFields() {
       const act = document.getElementById('modAction').value;
       const sqftG = document.getElementById('modSqftGroup');
@@ -4613,6 +4588,7 @@
         sqftG.classList.add('hidden');
         document.getElementById('modDeltaSqft').disabled = true;
         renG.classList.remove('hidden');
+        modLease = KFields.lease(document.getElementById('modLease'), null, { type: 'MONTHLY', value: 3 }, () => {}, true);
       } else {
         sqftG.classList.remove('hidden');
         document.getElementById('modDeltaSqft').disabled = false;
@@ -4630,8 +4606,8 @@
         action: act,
         delta_sqft: modUnit === 'AREA' ? parseFloat(document.getElementById('modDeltaSqft').value) || 0 : 0,
         delta_units: modUnit !== 'AREA' && act !== 'RENEW' ? parseInt(document.getElementById('modDeltaSqft').value) || 1 : undefined,
-        duration_type: document.getElementById('modDurationType').value,
-        extra_duration_value: parseInt(document.getElementById('modExtraVal').value) || 1
+        duration_type: modLease ? modLease.get().type : 'MONTHLY',
+        extra_duration_value: modLease ? modLease.get().value : 1
       };
       try {
         const res = await fetch(`/api/warehouses/bookings/${id}/modify`, {
@@ -4784,7 +4760,8 @@
         document.getElementById('trackModalSub').textContent = `${o.order_number} • ${o.pickup_address} → ${o.destination_address}`;
         document.getElementById('trackDriverName').textContent = o.driver_name || 'Driver';
         document.getElementById('trackVehiclePlate').textContent = o.vehicle_plate || '-';
-        document.getElementById('trackDeliveryOtp').textContent = o.delivery_otp || 'Generated on Transit';
+        document.getElementById('trackDeliveryOtp').textContent = o.delivery_otp || '';
+        document.getElementById('trackCodeBox').classList.toggle('hidden', !o.delivery_otp);
         document.getElementById('trackLastPing').textContent = o.last_telemetry_at || 'Live Telemetry';
 
         if (clientTrackMapInst) { clientTrackMapInst.remove(); clientTrackMapInst = null; }
@@ -4818,7 +4795,7 @@
       document.getElementById('epodOrderNum').textContent = o.order_number;
       document.getElementById('epodConsignee').textContent = `${o.consignee_name} (${o.consignee_phone})`;
       document.getElementById('epodDriver').textContent = `${o.driver_name} (${o.vehicle_plate})`;
-      document.getElementById('epodOtp').textContent = o.delivery_otp ? `OTP #${o.delivery_otp} VERIFIED` : 'VERIFIED';
+      document.getElementById('epodOtp').textContent = o.delivery_otp ? `${o.delivery_otp}, confirmed` : 'Not needed (gate pass)';
       document.getElementById('epodTime').textContent = o.delivered_at || o.created_at;
       document.getElementById('epodFare').textContent = `Rs. ${Number(o.total_fare_npr).toLocaleString('en-IN')}`;
       document.getElementById('epodRemarks').textContent = o.consignee_signature_url || 'Cargo received in full intact condition.';
@@ -5321,7 +5298,35 @@
     // -------------------------------------------------------------
     // Stock & Inventory Insurance Step (NO Fee Shown on Submission!)
     // -------------------------------------------------------------
+    let insAgencies = null;
+    async function loadInsAgencies() {
+      if (!insAgencies) {
+        try { const r = await fetch('/api/insurance/agencies', { headers: getAuthHeaders() }); if (r.ok) insAgencies = (await r.json()).agencies; } catch (e) { /* the request works without a choice */ }
+      }
+      return insAgencies || [];
+    }
+    async function drawInsAgencies() {
+      const list = await loadInsAgencies();
+      document.getElementById('insAgencyBox').classList.toggle('hidden', !list.length);
+      if (document.querySelector('[name=insAgency]:checked')) return;
+      document.getElementById('insAgencyList').innerHTML = list.map((a, i) => `<label class="flex items-start gap-3 p-3 rounded-xl border border-slate-300 cursor-pointer has-[:checked]:border-navy has-[:checked]:bg-slate-50">
+        <input type="radio" name="insAgency" value="${a.id}" ${i ? '' : 'checked'} class="mt-1"><span><b class="text-navy text-sm">${escapeHtml(a.name)}</b> <span class="text-amber-700 font-bold">★ ${Number(a.rating || 0).toFixed(1)}</span>${a.is_default ? ' <span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-800 text-[10px] font-bold">Suggested</span>' : ''}${a.about ? `<span class="block text-slate-600">${escapeHtml(a.about)}</span>` : ''}</span></label>`).join('');
+    }
+    async function changeInsAgency(policyId, now) {
+      const list = (await loadInsAgencies()).filter(a => a.id !== now);
+      if (!list.length) return showToast('There is no other agency to choose yet.', true);
+      KFields.ask({ title: 'Ask another agency', fields: [{ name: 'agency_id', label: 'Insurance agency', type: 'select', options: list.map(a => [a.id, `${a.name} (★ ${Number(a.rating || 0).toFixed(1)})`]) }], ok: 'Send the request',
+        save: async (v) => { const d = await sendJson(`/api/insurance/${policyId}/agency`, { agency_id: +v.agency_id }); showToast(d.message); loadClientInsurance(); } });
+    }
+    async function sendJson(url, body) {
+      const res = await fetch(url, { method: 'POST', headers: getAuthHeaders(), body: JSON.stringify(body) });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(formatToastMessage(d.detail) || 'That did not work. Please try again.');
+      return d;
+    }
+
     function populateStepInsuranceSelect() {
+      drawInsAgencies();
       const sel = document.getElementById('stepInsWarehouseId');
       if (!sel) return;
       sel.innerHTML = contractedWarehouseOptions();
@@ -5386,6 +5391,7 @@
         stock_manifest_summary: document.getElementById('stepInsManifest').value.trim(),
         manifest_summary: document.getElementById('stepInsManifest').value.trim(),
         covered_quantity: suggestedInsuranceQty || undefined,
+        agency_id: parseInt(document.querySelector('[name=insAgency]:checked')?.value) || undefined,
         invoice_document_ref: document.getElementById('stepInsDocUrl').value.trim() || undefined,
         packing_list_doc_url: document.getElementById('stepInsPackingUrl').value.trim() || undefined
       };
@@ -5519,10 +5525,8 @@
         container.innerHTML = policies.map(p => {
           const isApproved = p.status === 'ACTIVE_INSURED' || p.status === 'APPROVED_ACTIVE';
           const badgeClass = isApproved ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800';
-          const underwriter = p.underwriter_name || 'Pending Underwriter Assignment';
-          const payBadge = (p.payment_status === 'PAID')
-            ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-100 text-sky-800">PAID (${escapeHtml(p.payment_ref || 'VERIFIED')})</span>`
-            : `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600">UNDER REVIEW</span>`;
+          const underwriter = p.underwriter_name || 'Not chosen yet';
+          const step = p.step || {};
 
           return `
             <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
@@ -5534,10 +5538,9 @@
                   <div>
                     <div class="flex items-center gap-2 flex-wrap">
                       <h4 class="font-bold text-navy text-sm">${escapeHtml(p.policy_number)}</h4>
-                      <span class="px-2 py-0.5 rounded text-[10px] font-bold ${badgeClass}">${escapeHtml(p.status)}</span>
-                      ${payBadge}
+                      <span class="px-2 py-0.5 rounded text-xs font-bold ${badgeClass}">${escapeHtml(step.text || p.status)}</span>
                     </div>
-                    <p class="text-xs text-slate-500 font-mono mt-0.5">${escapeHtml(p.warehouse_title)} &bull; Underwriter: <strong class="text-navy">${escapeHtml(underwriter)}</strong></p>
+                    <p class="text-xs text-slate-500 font-mono mt-0.5">${escapeHtml(p.warehouse_title)} &bull; Agency: <strong class="text-navy">${escapeHtml(underwriter)}</strong></p>
                   </div>
                 </div>
                 <div class="text-right">
@@ -5549,11 +5552,14 @@
               <div class="text-[11px] text-slate-600 bg-slate-50/50 p-3 rounded-xl border border-dashed border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
                 <span><strong>Commodity:</strong> ${escapeHtml(p.commodity_type)} &bull; <strong>Perils:</strong> ${escapeHtml(p.coverage_scope || 'Fire, Flood, Earthquake, Burglary')}</span>
                 <div class="flex items-center gap-2 shrink-0">
-                  ${p.payment_status === 'PAYMENT_SUBMITTED' ? '<span class="px-2 py-1 rounded-lg bg-sky-50 text-sky-700 font-bold text-[11px]">Premium payment being verified</span>' : ''}
-                  ${isApproved && !['PAID', 'PAYMENT_SUBMITTED'].includes(p.payment_status) ? `<button type="button" onclick="payClientPolicyPremium(${p.id}, ${Number(p.total_payable_npr || 0)}, '${jsArg(p.policy_number || '')}')" class="px-2.5 py-1 rounded-lg bg-navy hover:bg-slate-800 text-white font-bold text-[11px]">Pay Premium (${Number(p.total_payable_npr || 0).toLocaleString('en-IN')} NPR)</button>` : ''}
-                  ${isApproved ? `<button type="button" onclick="fileClientInsuranceClaim(${p.id})" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px]">File Damage Claim</button>` : ''}
+                  ${p.can_change_agency ? `<button type="button" onclick="changeInsAgency(${p.id}, ${Number(p.agency_id) || 0})" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-navy font-bold text-[11px]">Ask another agency</button>` : ''}
+                  ${p.can_pay ? `<button type="button" onclick="payClientPolicyPremium(${p.id}, ${Number(p.total_payable_npr || 0)}, '${jsArg(p.policy_number || '')}')" class="px-2.5 py-1 rounded-lg bg-navy hover:bg-slate-800 text-white font-bold text-[11px]">Pay Rs. ${Number(p.total_payable_npr || 0).toLocaleString('en-IN')}</button>` : ''}
+                  <button type="button" ${p.can_claim ? `onclick="fileClientInsuranceClaim(${p.id})"` : 'disabled'} title="${escapeHtml(p.why_no_claim || '')}" class="px-2.5 py-1 rounded-lg font-bold text-[11px] ${p.can_claim ? 'bg-rose-700 hover:bg-rose-800 text-white' : 'bg-slate-100 text-slate-500 cursor-not-allowed'}">Make a claim</button>
                 </div>
               </div>
+              ${!p.can_claim && p.why_no_claim ? `<p class="text-xs text-slate-600">Claim: ${escapeHtml(p.why_no_claim)}</p>` : ''}
+              ${p.agency_note ? `<p class="text-xs text-slate-700">Note from the agency: ${escapeHtml(p.agency_note)}</p>` : ''}
+              ${(p.documents || []).length ? `<div class="flex flex-wrap gap-2">${p.documents.map(d => `<a href="${escapeHtml(d.url)}" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold">⬇ ${escapeHtml(d.name)}</a>`).join('')}</div>` : ''}
             </div>
           `;
         }).join('');
@@ -5585,26 +5591,20 @@
     }
 
     async function fileClientInsuranceClaim(policyId) {
-      const incidentType = prompt('Incident Type (FIRE, MONSOON_FLOOD, THEFT, WATER_DAMAGE, OTHER):', 'WATER_DAMAGE');
-      if (!incidentType) return;
-      const amtStr = prompt('Claim Valuation Amount (Rs.):', '50000');
-      const amt = parseFloat(amtStr || '0');
-      if (!amt || amt <= 0) return;
-      const desc = prompt('Damage Description & Manifest Summary:');
-      if (!desc || desc.trim().length < 5) return;
-      const res = await fetch(`/api/insurance/${policyId}/claim`, {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({
-          incident_type: incidentType.trim().toUpperCase(),
-          incident_date: new Date().toISOString().slice(0, 10),
-          claim_amount_npr: amt,
-          description: desc.trim()
-        })
+      KFields.ask({
+        title: 'Insurance claim', ok: 'Send the claim',
+        fields: [
+          { name: 'incident_type', label: 'What happened?', type: 'select', options: [['WATER_DAMAGE', 'Water damage'], ['MONSOON_FLOOD', 'Flood'], ['FIRE', 'Fire'], ['THEFT', 'Theft'], ['OTHER', 'Something else']] },
+          { name: 'incident_date', label: 'When?', type: 'date', value: KFields.today(), max: 'today' },
+          { name: 'claim_amount_npr', label: 'How much is the damage? (Rs.)', type: 'number', min: 1 },
+          { name: 'description', label: 'Which goods, and what is damaged?', type: 'textarea' }
+        ],
+        save: async (v) => {
+          if (v.description.length < 5) throw new Error('Please describe the damage.');
+          const d = await sendJson(`/api/insurance/${policyId}/claim`, { ...v, claim_amount_npr: parseFloat(v.claim_amount_npr) });
+          showToast(d.message); loadClientInsurance();
+        }
       });
-      const d = await res.json();
-      if (res.ok) { showToast(d.message); loadClientInsurance(); }
-      else showToast(d.detail || 'Claim filing failed.', true);
     }
 
     async function loadClientInsuranceClaims() {
@@ -5740,7 +5740,7 @@
                 <strong class="text-navy">REQ #${r.id} &bull; ${escapeHtml(r.space_text)} in ${escapeHtml(r.location_preference)}</strong>
                 <span class="px-2 py-0.5 rounded text-[10px] font-bold ${r.status === 'APPROVED' || r.status === 'MATCHED' ? 'bg-emerald-100 text-emerald-800' : (r.status === 'REJECTED' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800')}">${escapeHtml(r.status)}</span>
               </div>
-              <p class="text-slate-600 mt-1">Goods: ${escapeHtml(r.goods_type)} &bull; Tenure: ${escapeHtml(r.duration_value)} ${escapeHtml(r.duration_type)} &bull; Start: ${escapeHtml(r.preferred_start_date || 'Flexible')}</p>
+              <p class="text-slate-600 mt-1">Goods: ${escapeHtml(r.goods_type)} &bull; For: ${escapeHtml(leaseLength(r.duration_type, r.duration_value))} &bull; Start: ${escapeHtml(r.preferred_start_date || 'Flexible')}</p>
               ${(r.special_needs && r.special_needs.length) ? `<div class="mt-1.5 flex flex-wrap gap-1">${r.special_needs.map(n => `<span class="px-2 py-0.5 rounded bg-white border border-slate-200 text-[10px]">${escapeHtml(n)}</span>`).join('')}</div>` : ''}
               ${r.admin_notes ? `<p class="mt-1 text-indigo-700 font-semibold">Admin Note: ${escapeHtml(r.admin_notes)}</p>` : ''}
             </div>
@@ -5759,8 +5759,11 @@
       i.value = area ? 2500 : 10;
     }
 
+    let schedLease = null;
     async function handleScheduleRequestSubmit(e) {
       e.preventDefault();
+      const dur = schedLease.get();
+      if (dur.type === 'OTHER' && !dur.text) return showToast('Please write how long you need it.', true);
       const btn = document.getElementById('btnSubmitSchedReq');
       btn.disabled = true;
       const payload = {
@@ -5769,11 +5772,11 @@
         unit_count: document.getElementById('schedReqUnit').value === 'AREA' ? undefined : parseInt(document.getElementById('schedReqSqft').value),
         location_preference: document.getElementById('schedReqLocation').value.trim(),
         preferred_start_date: document.getElementById('schedReqStartDate').value || undefined,
-        duration_type: document.getElementById('schedReqDurType').value,
-        duration_value: parseInt(document.getElementById('schedReqDurVal').value) || 3,
+        duration_type: dur.type === 'OTHER' ? 'YEARLY' : dur.type,
+        duration_value: dur.type === 'OTHER' ? 3 : dur.value,
         goods_type: document.getElementById('schedReqGoods').value.trim(),
         special_needs: Array.from(selectedScheduleNeeds),
-        notes: document.getElementById('schedReqNotes').value.trim() || undefined
+        notes: [dur.type === 'OTHER' ? `Length wanted: ${dur.text}. Please contact me.` : '', document.getElementById('schedReqNotes').value.trim()].filter(Boolean).join(' ') || undefined
       };
       try {
         const res = await fetch('/api/warehouses/schedule-requests', {
@@ -6086,13 +6089,15 @@
       loadSavedAddresses();
       loadClientNotificationsCount();
       runQuickCalc();
+      schedLease = KFields.lease(document.getElementById('schedLease'), null, { type: 'MONTHLY', value: 3 }, () => {});
+      KFields.live(refreshCurrent, 20);
       lucide.createIcons();
     });
   </script>
   <script src="/static/js/kwdc_handling.js?v=20261227a"></script>
   <script src="/static/js/load_vehicle.js?v=20261229a"></script>
   <script src="/static/js/kwdc_load_picker.js?v=20261229a"></script>
-  <script src="/static/js/kwdc_stock_flow.js?v=20261229c"></script>
+  <script src="/static/js/kwdc_stock_flow.js?v=20270101a"></script>
   <script src="/static/js/kwdc_portal_ui.js?v=20261230a"></script>
   <script src="/static/js/kwdc_notify.js?v=20261206a"></script>
   <script src="/static/js/warehouse_search.js?v=20261229a"></script>

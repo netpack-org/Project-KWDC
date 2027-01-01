@@ -27,7 +27,8 @@ def calculate_flexible_storage_cost(
     allocated_sqft: float,
     monthly_rate_per_sqft: float,
     booking_duration_type: str = "MONTHLY",
-    duration_value: int = 3
+    duration_value: int = 3,
+    unit_rate: Optional[float] = None,
 ) -> Dict[str, Any]:
     """
     Calculates transparent storage cost for DAILY (1-6 days), WEEKLY (1-3 weeks), or MONTHLY (1+ months).
@@ -35,6 +36,7 @@ def calculate_flexible_storage_cost(
     - DAILY: (monthly / 30) * 1.25 per sq ft per day
     - WEEKLY: (monthly / 4) * 1.10 per sq ft per week
     - MONTHLY: standard monthly rate per sq ft per month
+    unit_rate: the admin's own price per day or week, used instead of the two formulas (services/price_plan.py).
     """
     dtype = (booking_duration_type or "MONTHLY").upper()
     val = max(1, int(duration_value or 1))
@@ -42,13 +44,13 @@ def calculate_flexible_storage_cost(
     sqft = float(allocated_sqft or 100.0)
 
     if dtype == "DAILY":
-        unit_rate = round((rate / 30.0) * 1.25, 2)
+        unit_rate = float(unit_rate) if unit_rate else round((rate / 30.0) * 1.25, 2)
         gross_rent = round(sqft * unit_rate * val, 2)
         duration_days = val
         billing_label = f"{val} Day(s) Micro-Staging (100% Upfront Prior Payment, VAT Inc.)"
         security_deposit = 0.0
     elif dtype == "WEEKLY":
-        unit_rate = round((rate / 4.0) * 1.10, 2)
+        unit_rate = float(unit_rate) if unit_rate else round((rate / 4.0) * 1.10, 2)
         gross_rent = round(sqft * unit_rate * val, 2)
         duration_days = val * 7
         billing_label = f"{val} Week(s) Short-Term Hold (100% Upfront Prior Payment, VAT Inc.)"
@@ -57,7 +59,7 @@ def calculate_flexible_storage_cost(
         dtype = "MONTHLY"
         unit_rate = rate
         gross_rent = round(sqft * rate, 2) # Monthly VAT-inclusive installment
-        duration_days = val * 30
+        duration_days = val * 30 + 5 * (val // 12)      # a year is 365 days
         billing_label = f"{val} Month(s) Enterprise Lease (1st Mo Advance + 1 Mo Refundable Deposit)"
         security_deposit = gross_rent
 
@@ -115,6 +117,17 @@ STAGE_MESSAGES = {
         "Ownership of your stored cargo has transferred to KTM-WDC for public auction liquidation, "
         "and your leased floor space has been released."
     )
+}
+
+
+STAGE_TITLES = {     # what the phone shows
+    "PAYMENT_DUE": "Your rent is late",
+    "OVERDUE_MONTH_1": "Your rent is 30 days late",
+    "NOTICE_15_DAYS": "Urgent: 15 days left to pay your rent",
+    "NOTICE_7_DAYS": "Urgent: 7 days left to pay your rent",
+    "GATE_FROZEN_5_DAYS": "Your goods are locked: rent not paid",
+    "FINAL_NOTICE_48_HOURS": "Final notice: 48 hours left to pay",
+    "FORFEITED_AUCTION": "Your lease ended because rent was not paid",
 }
 
 
@@ -278,6 +291,14 @@ def push_lien_notification(
         sent_at=now
     )
     db.add(log_entry)
+    from backend.services.notification_sla_service import create_client_notification
+    create_client_notification(db, booking.client_id, "RENT_PAYMENT_LATE", STAGE_TITLES.get(stage, "Your rent is late"),
+                               custom_message or (msg if stage in STAGE_MESSAGES else "Please pay your warehouse rent today."), "BOOKING", booking.id)
+    if stage == "GATE_FROZEN_5_DAYS":
+        from backend.services.tell import tell_incharges
+        tell_incharges(db, booking.warehouse_id, "SITE_GATE_FROZEN", "Do not let this client's goods out",
+                       f"{(client.company_name or client.full_name) if client else 'A client'} has not paid the rent. Gate-out is locked until they pay.",
+                       "BOOKING", booking.id)
 
     auction_item = None
     if stage == "FORFEITED_AUCTION":

@@ -207,6 +207,8 @@
               <label class="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-300 cursor-pointer"><input type="radio" name="ksMode" value="${v}" ${i === 0 ? 'checked' : ''}> <span class="font-bold">${l}</span></label>`).join('')}
           </div>
           <div data-truck class="grid gap-2"></div>
+          <div class="p-3 rounded-xl border border-slate-200"><div class="font-black text-slate-800">Invoice (bill) of the goods *</div>
+            <p class="text-xs text-slate-500 mb-2">A photo or PDF. Goods cannot come in without it.</p><div data-bill></div></div>
           <div data-handling></div>
           <button type="button" data-go class="${btnCls} bg-orange-400 hover:bg-orange-300 text-slate-900 text-base py-3">Make gate pass + stickers</button>
         </div>`;
@@ -224,6 +226,8 @@
         if (load) load.refresh();
       };
       const handEl = body.querySelector('[data-handling]');
+      const bill = KFields.files(body.querySelector('[data-bill]'), { label: 'Add photo or PDF', category: 'INVOICE_PACKING_LIST' });
+      let from = null;        // the pickup place on the map
       let load = null;        // weight and truck size, only for a KTM-WDC truck
       let hand = null;
       const drawHandling = () => { hand = KHandling.choice(handEl, +bkSel.selectedOptions[0].dataset.wh, 'in', picked); };
@@ -246,10 +250,10 @@
         goBtn.textContent = m === 'OWN' ? 'Make gate pass + stickers' : m === 'KTM' ? 'Next: estimated fare' : 'Send to the in-charge';
         load = null;
         truckEl.innerHTML = m === 'OWN' ? `
-          <div class="grid grid-cols-2 gap-2"><input data-t="vehicle_plate" class="${inputCls}" placeholder="Truck number *"><input data-t="driver_name" class="${inputCls}" placeholder="Driver name *"></div>
-          <div class="grid grid-cols-2 gap-2"><input data-t="driver_phone" class="${inputCls}" placeholder="Driver phone"><input data-t="arriving" class="${inputCls}" placeholder="Arriving, e.g. Today 2-4 pm"></div>`
+          <div class="grid grid-cols-2 gap-2"><input data-t="vehicle_plate" class="${inputCls}" placeholder="Truck number *"><input data-t="driver_phone" inputmode="tel" class="${inputCls}" placeholder="Driver mobile *"></div>
+          <div class="grid grid-cols-2 gap-2"><input data-t="driver_name" class="${inputCls}" placeholder="Driver name (optional)"><input data-t="arriving" class="${inputCls}" placeholder="Arriving, e.g. Today 2-4 pm"></div>`
           : m === 'KTM' ? `
-          <input data-t="pickup_address" class="${inputCls}" placeholder="Pick up from (address) *">
+          <div class="flex gap-2"><input data-t="pickup_address" class="${inputCls}" placeholder="Pick up from (address) *"><button type="button" data-map class="${btnCls} bg-slate-100 hover:bg-slate-200 text-slate-800 whitespace-nowrap">${from ? '✓ On the map' : 'Show on map'}</button></div>
           <div class="grid grid-cols-3 gap-2"><input data-t="pickup_phone" class="${inputCls}" placeholder="Phone at pickup">
             <select data-t="truck" class="${inputCls}">${TRUCKS.map(([v, l]) => `<option value="${v}" ${v === 'MINI_TRUCK' ? 'selected' : ''}>${l}</option>`).join('')}</select>
             <input data-t="distance" type="number" class="${inputCls}" placeholder="Distance km"></div>
@@ -257,8 +261,13 @@
           : `
           <p class="text-xs text-slate-500">No time? The in-charge arranges it with your supplier and makes the gate pass. Stickers are ready now.</p>
           <div class="grid grid-cols-2 gap-2"><input data-t="supplier_name" class="${inputCls}" placeholder="Supplier name"><input data-t="supplier_phone" class="${inputCls}" placeholder="Supplier phone"></div>
-          <div class="grid grid-cols-2 gap-2"><input data-t="supplier_address" class="${inputCls}" placeholder="Supplier address"><input data-t="expected_date" type="date" class="${inputCls}"></div>
+          <div class="grid grid-cols-2 gap-2"><input data-t="supplier_address" class="${inputCls}" placeholder="Supplier address"><input data-t="expected_date" type="date" data-min="today" placeholder="Expected date" class="${inputCls}"></div>
           <textarea data-t="notes" class="${inputCls}" placeholder="Note for the in-charge"></textarea>`;
+        const mapBtn = truckEl.querySelector('[data-map]');
+        if (mapBtn) mapBtn.addEventListener('click', () => busy(mapBtn, async () => {
+          const p = await KFields.pickMap({ point: from, near: truckEl.querySelector('[data-t=pickup_address]').value, title: 'Where should the truck pick up?' });
+          if (p) from = p;
+        }).then(() => { mapBtn.textContent = from ? '✓ On the map' : 'Show on map'; }));
         if (m === 'KTM') load = LoadPicker.attach({ select: truckEl.querySelector('[data-t=truck]'), guess: () => LoadVehicle.estimateItems(picked().map((x) => ({ name: x.item_name, quantity: x.quantity, unit_type: x.unit_type }))) });
       };
       const coverEl = body.querySelector('[data-cover]');
@@ -290,14 +299,16 @@
         const m = body.querySelector('input[name=ksMode]:checked').value;
         const tv = {};
         truckEl.querySelectorAll('[data-t]').forEach((el) => { tv[el.dataset.t] = el.value.trim(); });
-        if (m === 'OWN' && (!tv.vehicle_plate || !tv.driver_name)) throw new Error('Enter the truck number and the driver name.');
+        if (m === 'OWN' && (!tv.vehicle_plate || (tv.driver_phone || '').replace(/\D/g, '').length < 7)) throw new Error("Enter the truck number and the driver's mobile number.");
         if (m === 'KTM' && !tv.pickup_address) throw new Error('Where should the truck pick up the goods?');
+        if (bill.busy()) throw new Error('The invoice is still uploading. Please wait a moment.');
+        if (!bill.urls().length) throw new Error('Add a photo or PDF of the invoice. Goods cannot come in without it.');
         const opt = bkSel.selectedOptions[0];
         const r = await api('POST', '/api/warehouses/send-in', {
           warehouse_id: +opt.dataset.wh, booking_id: +opt.value,
           items: items.map((x) => ({ stock_item_id: x.stock_item_id, use_registered: true, quantity: x.quantity })),
           handling_by: m === 'ASSIST' ? undefined : hand.value(),
-          truck: { mode: m, vehicle_plate: tv.vehicle_plate || undefined, driver_name: tv.driver_name || undefined, driver_phone: tv.driver_phone || undefined,
+          truck: { mode: m, invoice_urls: bill.urls(), vehicle_plate: tv.vehicle_plate || undefined, driver_name: tv.driver_name || undefined, driver_phone: tv.driver_phone || undefined,
             arriving: tv.arriving || undefined, supplier_name: tv.supplier_name || undefined, supplier_phone: tv.supplier_phone || undefined,
             supplier_address: tv.supplier_address || undefined, expected_date: tv.expected_date || undefined, notes: tv.notes || undefined },
         });
@@ -306,7 +317,7 @@
           const user = JSON.parse(localStorage.getItem('kwdc_user') || '{}');
           requestTruck({
             movement_type: 'DIRECT_HAUL', warehouse_id: +opt.dataset.wh, cargo_description: r.next.cargo_description, required_vehicle_category: tv.truck || 'MINI_TRUCK',
-            pickup_address: tv.pickup_address, pickup_contact_name: user.full_name || 'Client', pickup_contact_phone: tv.pickup_phone || user.phone_number || '-',
+            pickup_address: tv.pickup_address, pickup_lat: from ? from.lat : undefined, pickup_lng: from ? from.lng : undefined, pickup_contact_name: user.full_name || 'Client', pickup_contact_phone: tv.pickup_phone || user.phone_number || '-',
             destination_address: r.next.destination_address, dest_lat: r.next.dest_lat || undefined, dest_lng: r.next.dest_lng || undefined,
             consignee_name: 'Warehouse in-charge', consignee_phone: user.phone_number || '-', estimated_distance_km: num(tv.distance) || undefined,
             cargo_weight_kg: (load && load.kg()) || r.next.cargo_weight_kg,
@@ -393,8 +404,8 @@
         try {
           r = await api('POST', '/api/freight/request', { order: o, ...ex, shown_fare_npr: q.estimated_fare_npr, gate_pass_id: cfg.gatePassId || undefined });
         } catch (e) { toast(e.message, true); load(); return; }
-        if (cfg.onSent) { cfg.onSent(r); return; }
-        close(); toast(r.message); if (cfg.onDone) cfg.onDone(r);
+        const go = () => { if (cfg.onSent) { cfg.onSent(r); return; } close(); toast(r.message); if (cfg.onDone) cfg.onDone(r); };
+        if (r.delivery_code) KFields.deliveryCode(r.delivery_code, r.order_number || '', go); else go();      // goods in has no code
       }));
     };
     load();
@@ -447,7 +458,7 @@
         body.querySelector('[data-go]').textContent = m === 'OWN' ? 'Make gate pass' : 'Next: estimated fare';
         load = null;
         truckEl.innerHTML = m === 'OWN' ? `
-          <div class="grid grid-cols-3 gap-2"><input data-t="vehicle_plate" class="${inputCls}" placeholder="Truck number *"><input data-t="driver_name" class="${inputCls}" placeholder="Driver name *"><input data-t="driver_phone" class="${inputCls}" placeholder="Driver phone"></div>`
+          <div class="grid grid-cols-3 gap-2"><input data-t="vehicle_plate" class="${inputCls}" placeholder="Truck number *"><input data-t="driver_phone" inputmode="tel" class="${inputCls}" placeholder="Driver mobile *"><input data-t="driver_name" class="${inputCls}" placeholder="Driver name (optional)"></div>`
           : `
           <input data-t="destination_address" class="${inputCls}" placeholder="Deliver to (address) *">
           <div class="grid grid-cols-2 gap-2"><input data-t="consignee_name" class="${inputCls}" placeholder="Receiver name *"><input data-t="consignee_phone" class="${inputCls}" placeholder="Receiver phone *"></div>
@@ -467,7 +478,7 @@
         const m = body.querySelector('input[name=ksOut]:checked').value;
         const tv = {};
         truckEl.querySelectorAll('[data-t]').forEach((el) => { tv[el.dataset.t] = el.value.trim(); });
-        if (m === 'OWN' && (!tv.vehicle_plate || !tv.driver_name)) throw new Error('Enter the truck number and the driver name.');
+        if (m === 'OWN' && (!tv.vehicle_plate || (tv.driver_phone || '').replace(/\D/g, '').length < 7)) throw new Error("Enter the truck number and the driver's mobile number.");
         if (m === 'KTM' && (!tv.destination_address || !tv.consignee_name || !tv.consignee_phone)) throw new Error('Enter where to deliver and the receiver.');
         const r = await api('POST', '/api/warehouses/send-out', {
           warehouse_id: wh, items: chosen.map((x) => ({ stock_item_id: x.id, quantity: x.q })), handling_by: hand.value(),
@@ -578,15 +589,14 @@
         ${last ? (last.ok ? `<div class="mt-3 p-3 rounded-xl bg-emerald-50 text-emerald-800 font-bold">✓ ${esc(last.message || last.code || '')}</div>`
           : `<div class="mt-3 p-4 rounded-xl ${inward ? 'bg-red-50 text-red-800' : 'bg-red-600 text-white'} font-black text-center">${inward ? '✗' : '✋ Take this box off.'} ${esc(last.message)}</div>`) : ''}
         <div class="mt-3 flex gap-2">
-          <input data-code class="${inputCls}" placeholder="Scan a box / lot sticker (USB scanner) or type its code, then Enter" autofocus>
+          <input data-code class="${inputCls}" placeholder="Not needed: scan a sticker to check it">
           <button type="button" data-scan class="${btnCls} bg-orange-400 text-slate-900 shrink-0">Check</button>
         </div>
         <div class="mt-3 grid gap-2">${items.map((i) => `
           <div class="p-3 rounded-xl border border-slate-200">
             <div class="flex justify-between"><b>${esc(i.item_name)}${i.qr_mode === 'LOT' ? ' (lot)' : ''}</b><b class="${i.scanned >= i.quantity ? 'text-emerald-600' : ''}">${i.scanned} / ${i.quantity}</b></div>
-            ${i.qr_mode === 'LOT' ? `<div class="flex gap-2 mt-2"><input data-cnt="${i.stock_item_id}" type="number" min="0" class="${inputCls}" placeholder="${inward ? 'How many came in?' : 'How many on the truck?'}" value="${counts[i.stock_item_id] ?? ''}">
-              <button type="button" data-save="${i.stock_item_id}" class="${btnCls} bg-slate-900 text-white shrink-0">Save count</button></div>`
-              : inward && !i.scanned && !i.has_box_stickers ? `<input data-typed="${i.stock_item_id}" type="number" min="0" class="${inputCls} mt-2" placeholder="No stickers: type how many arrived" value="${counts[i.stock_item_id] ?? ''}">` : ''}
+            <div class="flex gap-2 mt-2"><input data-cnt="${i.stock_item_id}" type="number" min="0" class="${inputCls}" placeholder="${inward ? 'How many came in?' : 'How many on the truck?'}" value="${counts[i.stock_item_id] ?? ''}">
+              <button type="button" data-save="${i.stock_item_id}" class="${btnCls} bg-slate-900 text-white shrink-0">Save count</button></div>
           </div>`).join('')}</div>
         ${!inward && need > done ? `<div class="mt-3">${label('Truck leaves with fewer? Write why')}<input data-reason class="${inputCls}" placeholder="e.g. client asked to send the rest tomorrow"></div>` : ''}
         ${KHandling.workers(hand, inward)}
@@ -604,7 +614,7 @@
       });
       codeEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') doScan(); });
       scanBtn.addEventListener('click', doScan);
-      body.querySelectorAll('[data-cnt],[data-typed]').forEach((el) => el.addEventListener('input', () => { counts[el.dataset.cnt || el.dataset.typed] = el.value; }));
+      body.querySelectorAll('[data-cnt]').forEach((el) => el.addEventListener('input', () => { counts[el.dataset.cnt] = el.value; }));
       body.querySelectorAll('[data-save]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
         const n = int(body.querySelector(`[data-cnt="${b.dataset.save}"]`).value);
         const r = await api('POST', `/api/incharge/gate-passes/${passId}/lot-count`, { stock_item_id: +b.dataset.save, counted: n });
@@ -615,11 +625,11 @@
         const handling_by = KHandling.workerOf(body, hand);
         const settle = (r) => { close(); toast(r.message); if (onDone) onDone(); if (r.handling_due_npr) KHandling.collect(passId, onDone); };
         if (inward) {
+          const open = items.find((i) => !i.scanned && i.counted == null);
+          if (open) { toast(`Type how many of ${open.item_name} came in, then tap Save count.`); return; }
           const left = need - done;
           if (!confirm(left > 0 ? `${done} of ${need} received. The other ${left} will be marked missing. Finish?` : `All ${need} received. Finish?`)) return;
-          const typed = items.filter((i) => i.qr_mode !== 'LOT' && !i.scanned && counts[i.stock_item_id] !== undefined && counts[i.stock_item_id] !== '')
-            .map((i) => ({ stock_item_id: i.stock_item_id, quantity: int(counts[i.stock_item_id]) }));
-          const r = await api('POST', `/api/incharge/gate-passes/${passId}/process`, { status: 'COMPLETED', remarks: 'Goods received (website)', verified_links: typed.length ? typed : undefined, handling_by });
+          const r = await api('POST', `/api/incharge/gate-passes/${passId}/process`, { status: 'COMPLETED', remarks: 'Goods received (website)', handling_by });
           settle(r);
         } else {
           const reasonEl = body.querySelector('[data-reason]');
@@ -741,5 +751,5 @@
     }));
   }
 
-  window.KStock = { openRegister, renderSteps, openStatement, onInsurance: (fn) => { goInsurance = fn; }, openSendIn, openSendOut, openJourney, openProblem, openPassGoods, renderAdminStock, journeyBar, insBadge, stageOf, close, requestVehicle };
+  window.KStock = { isOpen: () => !!modal, openRegister, renderSteps, openStatement, onInsurance: (fn) => { goInsurance = fn; }, openSendIn, openSendOut, openJourney, openProblem, openPassGoods, renderAdminStock, journeyBar, insBadge, stageOf, close, requestVehicle };
 })();

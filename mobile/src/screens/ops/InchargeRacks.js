@@ -208,7 +208,7 @@ export function RackMap({ wid, picker }) {
   return (
     <Screen onRefresh={q.reload} refreshing={q.loading}>
       {picker}
-      <LoadState q={q} empty={d && !d.has_layout} emptyText="This warehouse has no layout yet. Draw it on the website: Layout & map." />
+      <LoadState q={q} empty={d && !d.has_layout} emptyText="This warehouse has no layout yet. Ask KTM-WDC or the owner to draw it on the website." />
       {d && d.has_layout ? (
         <View>
           <Card>

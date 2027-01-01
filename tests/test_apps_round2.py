@@ -94,7 +94,7 @@ def test_independent_driver_signup_trip_inbound_and_insurance():
     cli_email, cli_hdr = register("commercial_client", f"cli{rid}")
     truck = {"warehouse_id": wh_id, "pickup_address": "Kalimati Bazaar, Kathmandu", "cargo_description": "Rice sacks",
              "pallet_count": 40, "declared_value_npr": 200000, "required_vehicle_category": "mini_truck",
-             "client_offered_fare_npr": 2500}
+             "client_offered_fare_npr": 2500, "invoice_urls": [PHOTO]}
     r = client.post("/api/warehouses/inbound/ktm-truck", headers=cli_hdr, json=truck)
     assert r.status_code == 409 and "insurance" in r.json()["detail"].lower(), r.text
     ins = client.post("/api/insurance/request", headers=cli_hdr, json={
@@ -118,25 +118,20 @@ def test_independent_driver_signup_trip_inbound_and_insurance():
     gp = db.query(GatePass).get(booked["gate_pass_id"])
     assert gp.dispatch_order_id == booked["dispatch_order_id"]
     assert gp.vehicle_plate == signup["vehicle_license_plate"] and gp.driver_name == signup["full_name"]
-    order = db.query(DispatchOrder).get(booked["dispatch_order_id"])
-    order.delivery_otp = "5821"
-    db.commit()
     db.close()
 
     trip = client.get("/api/fleet/driver/active-trip", headers=d_hdr)
     assert trip.status_code == 200, trip.text
-    body = trip.text
-    assert '"5821"' not in body and ':5821' not in body.replace(' ', ''), "delivery code must never reach the driver"
+    assert "delivery_otp" not in trip.text, "delivery code must never reach the driver"
     t = trip.json()
     t = t.get("trip", t) if isinstance(t, dict) else t
     assert any(p["pass_token"] == booked["pass_token"] for p in t["gate_passes"]), t
 
-    # Completing needs the receiver's code
+    # Goods in: no delivery code (the gate pass is checked at the warehouse)
+    assert t["delivery_code_required"] is False and booked.get("delivery_code") is None
     client.post(f"/api/fleet/driver/trips/{booked['dispatch_order_id']}/start", headers=d_hdr)
-    no_code = client.post(f"/api/fleet/driver/trips/{booked['dispatch_order_id']}/complete", headers=d_hdr, json={})
-    assert no_code.status_code == 400, no_code.text
     done = client.post(f"/api/fleet/driver/trips/{booked['dispatch_order_id']}/complete", headers=d_hdr,
-                       json={"delivery_otp": "5821", "proof_photo_url": PHOTO, "signature_url": PHOTO})
+                       json={"proof_photo_url": PHOTO, "signature_url": PHOTO})
     assert done.status_code == 200, done.text
     db = _db()
     assert db.query(DispatchOrder).get(booked["dispatch_order_id"]).consignee_signature_url == PHOTO

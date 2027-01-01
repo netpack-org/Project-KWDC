@@ -3,12 +3,15 @@ import { Alert, Linking, View } from 'react-native';
 import { get, post } from '../../api/client';
 import { useApp } from '../../context';
 import {
-  Badge, Banner, Button, Card, Choice, Field, H2, LoadState, Muted, MultiChoice, P, Row, Screen, Section, Thumb, confirm, money, useLoad,
+  Badge, Banner, Button, Card, Choice, Field, H2, LoadState, Muted, MultiChoice, P, Row, Screen, Section, Thumb, confirm, money, useLive, useLoad,
 } from '../../ui/kit';
 import { BankPayModal } from '../../ui/pay';
 import { PointMap } from '../../ui/map';
 import { Payments } from '../../ui/handling';
+import { MapPick } from '../../ui/mappick';
+import { DeliveryCode } from '../../ui/code';
 import { PhotoField } from '../../ui/photo';
+import { absoluteUrl } from '../../api/client';
 import { LoadPicker, loadKg } from '../../ui/load';
 import { freightPayStatus } from './ClientHome';
 
@@ -36,12 +39,13 @@ export function NewFreight({ onCreated }) {
     pickup_address: '', pickup_contact_name: session.user.full_name || '', pickup_contact_phone: '',
     destination_address: '', consignee_name: '', consignee_phone: '', estimated_distance_km: '',
   });
+  const [pin, setPin] = useState(null);
   const set = (k) => (v) => setF((cur) => ({ ...cur, [k]: v }));
 
   function submit() {
     const need = ['cargo_description', 'pickup_address', 'pickup_contact_name', 'pickup_contact_phone', 'destination_address', 'consignee_name', 'consignee_phone'];
     if (need.some((k) => !String(f[k]).trim())) return Alert.alert('Missing details', 'Please fill in goods, pickup and delivery details.');
-    const order = { ...f, cargo_weight_kg: loadKg(f.cargo_weight_kg, f.cargo_description), estimated_distance_km: num(f.estimated_distance_km) };
+    const order = { ...f, pickup_lat: pin ? pin.lat : undefined, pickup_lng: pin ? pin.lng : undefined, cargo_weight_kg: loadKg(f.cargo_weight_kg, f.cargo_description), estimated_distance_km: num(f.estimated_distance_km) };
     if (!order.cargo_weight_kg) return Alert.alert('Weight needed', 'Type the weight of the goods, so the right vehicles see your request.');
     return push('FreightRequest', { title: 'Estimated fare', booking: { order, ...extra }, onDone: onCreated, closeForm: true });
   }
@@ -56,6 +60,7 @@ export function NewFreight({ onCreated }) {
       <Card>
         <H2>Pickup</H2>
         <Field label="Pickup address *" value={f.pickup_address} onChangeText={set('pickup_address')} autoCapitalize="sentences" />
+        <MapPick pickup point={pin} near={f.pickup_address} onChange={setPin} />
         <Field label="Contact name *" value={f.pickup_contact_name} onChangeText={set('pickup_contact_name')} autoCapitalize="words" />
         <Field label="Contact phone *" value={f.pickup_contact_phone} onChangeText={set('pickup_contact_phone')} keyboardType="phone-pad" />
       </Card>
@@ -81,6 +86,7 @@ export function NewFreight({ onCreated }) {
 export function FreightDetail({ orderId }) {
   const q = useLoad(() => get('/api/fleet/client-orders'));
   const [pay, setPay] = useState(null);
+  useLive(q.reload);
   const o = (q.data || []).find((x) => x.id === orderId);
   if (!o) return <Screen onRefresh={q.reload} refreshing={q.loading}><LoadState q={q} empty emptyText="Order not found." /></Screen>;
   const st = String(o.status || '').toUpperCase();
@@ -100,6 +106,7 @@ export function FreightDetail({ orderId }) {
 
   return (
     <Screen onRefresh={q.reload} refreshing={q.loading}>
+      {['DELIVERED', 'CANCELLED'].includes(st) ? null : <DeliveryCode code={o.delivery_otp} number={o.order_number} />}
       <Card>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
           <H2>{o.order_number}</H2>
@@ -138,9 +145,6 @@ export function FreightDetail({ orderId }) {
         <Banner kind="info">Waiting for an owner or driver to accept. The first to accept gets the job. We tell you when that happens.</Banner>
       ) : null}
       {st === 'REQUESTED' ? <Button kind="light" title="Cancel request" onPress={cancel} style={{ marginBottom: 12 }} /> : null}
-      {o.delivery_otp && st !== 'DELIVERED' ? (
-        <Banner kind="info">Delivery code: {o.delivery_otp} — give this to the receiver. The driver needs it to finish delivery.</Banner>
-      ) : null}
       {o.delivery_proof_photo_url ? <Card><H2>Proof of delivery</H2><Thumb url={o.delivery_proof_photo_url} /></Card> : null}
       {payable ? (
         <Button kind="green" title="Pay fare by bank transfer" onPress={() => setPay({
@@ -204,6 +208,10 @@ export function Insurance({ prefillWarehouseId, nextSendIn, onDone }) {
   const { push, pop } = useApp();
   const q = useLoad(() => get('/api/insurance/my-policies'));
   const bookings = useLoad(() => get('/api/warehouses/my-bookings'));
+  const agencies = ((useLoad(() => get('/api/insurance/agencies')).data || {}).agencies) || [];
+  const agencyList = agencies.map((a) => ({ value: a.id, label: `${a.name}${a.rating ? ` ★ ${Number(a.rating).toFixed(1)}` : ''}` }));
+  const [moving, setMoving] = useState(null);      // the policy that goes to another agency
+  useLive(q.reload);
   const [pay, setPay] = useState(null);
   const [form, setForm] = useState(null);
   const list = q.data || [];
@@ -229,12 +237,17 @@ export function Insurance({ prefillWarehouseId, nextSendIn, onDone }) {
     } : f));
   }
 
+  async function toAgency(id) {
+    try { const d = await post(`/api/insurance/${moving}/agency`, { agency_id: id }); Alert.alert('Sent', d.message); setMoving(null); q.reload(); }
+    catch (e) { Alert.alert('Could not send', e.message); }
+  }
+
   async function request() {
     if (!form.commodity.trim() || !num(form.value)) return Alert.alert('Missing', 'Enter the type of goods and their value.');
     try {
       const d = await post('/api/insurance/request', {
         invoice_document_ref: form.invoice || undefined, packing_list_doc_url: form.packing || undefined,
-        warehouse_id: form.warehouse_id, booking_id: form.booking_id, commodity_type: form.commodity.trim(),
+        agency_id: form.agency || (agencies[0] || {}).id, warehouse_id: form.warehouse_id, booking_id: form.booking_id, commodity_type: form.commodity.trim(),
         declared_valuation_npr: num(form.value), covered_quantity: num(form.qty) ? Math.round(num(form.qty)) : undefined,
         stock_manifest_summary: form.summary.trim() || form.commodity.trim(),
       });
@@ -262,6 +275,8 @@ export function Insurance({ prefillWarehouseId, nextSendIn, onDone }) {
           {form.info && form.info.has_goods ? (
             <Banner kind="ok">{form.info.needed ? 'Filled in from your stock. You can change anything.' : 'Your stock here is already covered. Send a new request only if you want more.'}</Banner>
           ) : null}
+          {agencies.length ? <Choice label="Insurance agency" value={form.agency || agencies[0].id} onChange={(v) => setForm({ ...form, agency: v })} options={agencyList} /> : null}
+          {agencies.length ? <Muted style={{ marginTop: -4, marginBottom: 12 }}>Your request goes straight to this agency. They send you the price.</Muted> : null}
           <Field label="Type of goods *" value={form.commodity} onChangeText={(v) => setForm({ ...form, commodity: v })} autoCapitalize="sentences" />
           <Field label="Value of goods (Rs.) *" value={form.value} onChangeText={(v) => setForm({ ...form, value: v })} keyboardType="numeric" />
           <Field label="Number of units to insure" value={form.qty} onChangeText={(v) => setForm({ ...form, qty: v })} keyboardType="number-pad" hint="Goods above this number or value are not covered." />
@@ -287,14 +302,21 @@ export function Insurance({ prefillWarehouseId, nextSendIn, onDone }) {
           {p.covered_quantity ? <Row label="Units covered" value={p.covered_quantity} /> : null}
           <Row label="Premium (incl. VAT)" value={p.total_payable_npr ? money(p.total_payable_npr) : 'Waiting for quote'} strong />
           <Row label="Cover" value={p.coverage_start_date ? `${p.coverage_start_date} → ${p.coverage_end_date}` : '-'} />
-          {Number(p.total_payable_npr) > 0 && !['PAID', 'PAYMENT_SUBMITTED'].includes(String(p.payment_status).toUpperCase()) && (
+          {p.underwriter_name ? <Row label="Agency" value={p.underwriter_name} /> : null}
+          {p.step ? <P style={{ marginVertical: 6 }}>{p.step.text}</P> : null}
+          {p.agency_note ? <Muted>{p.agency_note}</Muted> : null}
+          {(p.documents || []).map((x) => <Button key={x.url} small kind="light" title={`📄 ${x.name || 'Policy paper'}`} onPress={() => Linking.openURL(absoluteUrl(x.url))} />)}
+          {p.can_change_agency && agencies.length > 1 ? (moving === p.id
+            ? <Choice label="Send it to" value={p.agency_id} onChange={toAgency} options={agencyList} />
+            : <Button small kind="light" title="Choose another agency" onPress={() => setMoving(p.id)} />) : null}
+          {p.can_pay && Number(p.total_payable_npr) > 0 && (
             <Button small kind="green" title="Pay premium" onPress={() => setPay({
               title: 'Pay insurance premium', amount: p.total_payable_npr,
               online: `/api/payments/insurance/${p.id}/initiate`,
               submit: async (ref) => (await post(`/api/insurance/${p.id}/pay-premium`, { payment_method: 'BANK_TRANSFER', payment_ref: ref })).message,
             })} />
           )}
-          {!['REJECTED', 'CANCELLED', 'EXPIRED', 'UNDER_REVIEW', 'REQUESTED'].includes(String(p.status).toUpperCase()) && (
+          {p.can_claim && (
             <Button small kind="light" title="Make a claim" onPress={() => push('InsuranceClaim', { title: 'Insurance claim', policy: p })} />
           )}
         </Card>

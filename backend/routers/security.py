@@ -15,6 +15,7 @@ from backend.schemas import (
     SecurityAgencyProfileCreate, SecurityGuardCreate, SecurityPatrolLogCreate
 )
 from backend.auth_utils import require_roles
+from backend.routers.guard import clean_shift
 
 router = APIRouter(prefix="/api/security", tags=["Security Agency Operations"])
 
@@ -211,7 +212,7 @@ def create_security_guard(
         guard_name=payload.guard_name.strip(),
         phone_number=payload.phone_number.strip(),
         assigned_warehouse_id=payload.assigned_warehouse_id,
-        shift_type=payload.shift_type.upper(),
+        shift_type=clean_shift(payload.shift_type),
         is_active=True,
     )
     db.add(guard)
@@ -242,7 +243,9 @@ def assign_guard_warehouse(
             raise HTTPException(status_code=403, detail="Unauthorized to reassign guard outside your agency.")
 
     wh_id = payload.get("warehouse_id")
-    if wh_id is not None:
+    if "warehouse_id" in payload and not wh_id:
+        guard.assigned_warehouse_id = None        # free again
+    elif wh_id is not None:
         wh = db.query(Warehouse).filter(Warehouse.id == int(wh_id)).first()
         if not wh:
             raise HTTPException(status_code=404, detail="Target warehouse not found.")
@@ -252,7 +255,7 @@ def assign_guard_warehouse(
         guard.assigned_warehouse_id = wh.id
 
     if payload.get("shift_type"):
-        guard.shift_type = str(payload["shift_type"]).upper()
+        guard.shift_type = clean_shift(str(payload["shift_type"]))
     if "is_active" in payload:
         guard.is_active = bool(payload["is_active"])
 

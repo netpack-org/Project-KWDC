@@ -45,8 +45,9 @@ from backend.services.notification_sla_service import (
 from backend.services.qr_inventory_service import build_stock_qr_hash, generate_unit_sticker_data
 from backend.services.fare_service import calculate_freight_benchmark, get_platform_config
 from backend.services.contract_service import generate_client_storage_contract, generate_master_lease_contract
-from backend.services import lease_units
+from backend.services import lease_units, price_plan
 from backend.config import settings
+from backend.services.delivery_code import give_code
 
 router = APIRouter(prefix="/api/warehouses", tags=["Warehouses & Storage"])
 
@@ -298,6 +299,7 @@ def get_owner_rate_guidance(
         "min_rate": min_r,
         "max_rate": max_r,
         "suggested_rate": suggested,
+        "discount_percent": price_plan.discount(db),      # off the 1-month rent, for the prices of 3, 6 and 12+ months
         "source": source,
         "hint": "Enter a reasonable rate for quicker approval by KTM-WDC.",
     }
@@ -348,6 +350,7 @@ def list_warehouse_space(
         original_input_value=raw_val,
         monthly_rate_per_sqft=rate,
         min_lease_months=payload.min_lease_months,
+        owner_rates_json=json.dumps(price_plan.clean(payload.owner_rates, price_plan.LONG)) if payload.owner_rates else None,
         province=payload.province or "Bagmati",
         district=payload.district or "Kathmandu",
         municipality=payload.municipality or "Kathmandu",
@@ -456,6 +459,8 @@ def edit_warehouse_space(
     warehouse.original_input_unit = unit
     warehouse.original_input_value = size
     warehouse.monthly_rate_per_sqft = rate
+    if payload.owner_rates is not None:
+        warehouse.owner_rates_json = json.dumps(price_plan.clean(payload.owner_rates, price_plan.LONG))
     # Only what the form sent is changed; anything it left out stays as it was.
     for field in ("district", "municipality", "ward_no", "neighborhood_landmark", "latitude", "longitude", "road_access_ft"):
         if field in sent and getattr(payload, field):
@@ -641,6 +646,8 @@ def request_maintenance_hold(
         )
 
     on_hold = bool(payload.is_on_hold if payload.is_on_hold is not None else payload.is_on_maintenance_hold)
+    if on_hold and current_user.role != UserRole.SUPERADMIN and warehouse.id in leased_now(db, [warehouse.id]):
+        raise HTTPException(status_code=409, detail=LEASED_LOCK.format("closed for repair"))
     warehouse.is_on_maintenance_hold = on_hold
     warehouse.hold_reason_note = payload.hold_reason_note
     # If on maintenance hold, remove from active public catalog
@@ -649,6 +656,8 @@ def request_maintenance_hold(
     elif warehouse.is_approved:
         warehouse.is_available = True
 
+    notify_superadmins(db, "ADMIN_WAREHOUSE_HOLD", f"{warehouse.title}: " + ("closed for repair" if on_hold else "open again"),
+                       f"By the owner. {payload.hold_reason_note.strip()}"[:500], "WAREHOUSE", warehouse.id)
     db.commit()
     return {
         "message": "Maintenance status updated and audit log transmitted to Admin.",
@@ -674,6 +683,7 @@ def get_my_listings(
     incharge_map = resolve_warehouses_incharges_map(db, warehouses)
     racked_ids = [w.id for w in warehouses if w.uses_bays]
     place_counts = lease_units.counts(db, racked_ids)
+    busy = leased_now(db, [w.id for w in warehouses])
     racked_rent = {i: 0.0 for i in racked_ids}      # leases by place or bay have no sq ft, so their real rent is added up
     for wid, rent in db.query(WarehouseRequest.warehouse_id, WarehouseRequest.monthly_base_rent).filter(
             WarehouseRequest.warehouse_id.in_(racked_ids or [-1]), WarehouseRequest.status == BookingStatus.ACTIVE_LEASED,
@@ -705,6 +715,7 @@ def get_my_listings(
                 "id": cr.id,
                 "request_type": cr.request_type,
                 "requested_rate_per_sqft": cr.requested_rate_per_sqft,
+                "requested_rates": json.loads(cr.requested_rates_json or "{}"),
                 "reason_note": cr.reason_note,
                 "status": cr.status,
                 "admin_notes": cr.admin_notes,
@@ -731,6 +742,8 @@ def get_my_listings(
             "realized_monthly_yield_npr": realized_yield,
             "monthly_rate_per_sqft": rate,
             "base_rate_per_sqft": rate,
+            "owner_rates": price_plan.owner_plan(w),
+            "is_leased": w.id in busy,
             "clear_ceiling_height_ft": w.clear_ceiling_height_ft,
             "road_access_width_ft": w.road_access_ft,
             "has_three_phase_power": bool(w.has_three_phase_power),
@@ -978,6 +991,7 @@ def get_public_catalog(
             "offers": ways,
             "monthly_rate_per_sqft": client_rate,
             "base_rate_per_sqft": client_rate,
+            "lease_options": price_plan.options(w),
             "vat_inclusive": True,
             "ceiling_height_ft": float(w.clear_ceiling_height_ft or 14.0),
             "district": w.district,
@@ -1069,18 +1083,24 @@ def save_warehouse(payload: SaveWarehouseRequest, current_user: User = Depends(r
     return {"message": "Saved in your favourites.", "saved": True}
 
 
+LEASED_LOCK = "A client is leasing this warehouse now, so it cannot be {}. You can do it when the lease ends. For an urgent problem please call KTM-WDC."
+
+
+def leased_now(db: Session, warehouse_ids) -> set:
+    """Warehouses with a running lease. (A 2-hour hold is not a lease yet.)"""
+    return {w for (w,) in db.query(WarehouseRequest.warehouse_id).filter(
+        WarehouseRequest.warehouse_id.in_(list(warehouse_ids) or [-1]),
+        WarehouseRequest.status.in_([BookingStatus.ACTIVE_LEASED, BookingStatus.APPROVED_CONTRACT_DISPATCHED])).distinct()}
+
+
 KYC_FIRST = "Your KYC must be approved before you can book. You can still look at all warehouses."
 
 
 def _price_booking(db: Session, payload: BookingRequestCreate, warehouse: Warehouse, client_id: int):
     """(space, calc) for this booking. The payment page and the booking itself both use it, so they always agree."""
     space = lease_units.quote(db, warehouse, payload.lease_unit, payload.unit_count, payload.requested_sqft, client_id)
-    calc = calculate_flexible_storage_cost(
-        allocated_sqft=space["quantity"],
-        monthly_rate_per_sqft=space["rate"],
-        booking_duration_type=(payload.booking_duration_type or "MONTHLY").upper(),
-        duration_value=payload.duration_value if payload.duration_value is not None else (payload.duration_months or 3),
-    )
+    calc = price_plan.cost(warehouse, space, payload.booking_duration_type,
+                           payload.duration_value if payload.duration_value is not None else (payload.duration_months or 3))
     return space, calc
 
 
@@ -1095,14 +1115,15 @@ def quote_booking(payload: BookingRequestCreate, current_user: User = Depends(re
     space, calc = _price_booking(db, payload, warehouse, current_user.id)
     monthly = calc["booking_duration_type"] == "MONTHLY"
     n = calc["duration_value"]
-    word = {"MONTHLY": "month", "WEEKLY": "week", "DAILY": "day"}[calc["booking_duration_type"]]
+    per = {"MONTHLY": "month", "WEEKLY": "week", "DAILY": "day"}[calc["booking_duration_type"]]
     return {
         "warehouse_id": warehouse.id,
         "warehouse_title": warehouse.title,
         "is_shared": warehouse.shared,
         "space_text": space_text(space["unit"], space["count"], space["sqft"]),
-        "price_text": unit_price_text(space["unit"], space["rate"]),
-        "duration_text": f"{n} {word}{'s' if n != 1 else ''}",
+        "price_text": unit_price_text(space["unit"], calc["unit_rate_per_sqft"]).replace("month", per),
+        "duration_text": price_plan.length_text(calc["booking_duration_type"], n),
+        "charged_days": n if per == "day" else None,
         "is_monthly": monthly,
         "rent_before_vat_npr": calc["base_rent"],
         "vat_13_percent_npr": calc["vat_13_percent"],
@@ -1159,7 +1180,7 @@ def book_warehouse_space(
 
     space, calc = _price_booking(db, payload, warehouse, current_user.id)
     allocated_sqft = space["sqft"]
-    client_rate = space["rate"]
+    client_rate = calc["monthly_rate"]
 
     now_naive = datetime.utcnow()
     sla_expires = now_naive + timedelta(hours=2)
@@ -1583,7 +1604,9 @@ def modify_booking_lifecycle(
     elif action == "RENEW":
         extra_val = max(1, int(payload.extra_duration_value or 1))
         dtype = (payload.duration_type or booking.booking_duration_type or "MONTHLY").upper()
-        extra_days = extra_val if dtype == "DAILY" else (extra_val * 7 if dtype == "WEEKLY" else extra_val * 30)
+        if dtype != "MONTHLY" and dtype != "YEARLY" and wh and not wh.shared:
+            raise HTTPException(status_code=400, detail=price_plan.NOT_SHARED)
+        extra_days = extra_val * {"DAILY": 1, "WEEKLY": 7, "YEARLY": 365}.get(dtype, 30)
         booking.duration_days = (booking.duration_days or 90) + extra_days
         if booking.lease_end_date:
             booking.lease_end_date = booking.lease_end_date + timedelta(days=extra_days)
@@ -1594,20 +1617,27 @@ def modify_booking_lifecycle(
         raise HTTPException(status_code=400, detail="Action must be EXPAND, DOWNSIZE, or RENEW.")
 
     # Recalculate billing for the updated space
-    rate = lease_units.price(wh, unit) if wh else 45.0
+    dtype_now, value_now = (booking.booking_duration_type or "MONTHLY").upper(), int(booking.duration_value or 3)
+    rate, short_rate = price_plan.rates_for(wh, lease_units.price(wh, unit), unit, dtype_now, value_now) if wh else (45.0, None)
     if unit != "AREA" and (action == "RENEW" or rate <= 0):
         rate = float(booking.vat_inclusive_rate or rate)    # extending a lease keeps its agreed price
     calc = calculate_flexible_storage_cost(
+        unit_rate=short_rate,
         allocated_sqft=booking.allocated_billed_sqft if unit == "AREA" else (booking.unit_count or 1),
         monthly_rate_per_sqft=rate,
-        booking_duration_type=booking.booking_duration_type or "MONTHLY",
-        duration_value=booking.duration_value or 3
+        booking_duration_type=dtype_now,
+        duration_value=value_now
     )
     booking.monthly_base_rent = calc["base_rent"]
     booking.kwdc_margin_amount = calc["kwdc_margin_amount"]
     booking.vat_13_percent = calc["vat_13_percent"]
     booking.total_monthly_bill = calc["total_bill"]
     booking.vat_inclusive_rate = rate
+    word = {"EXPAND": "more space", "DOWNSIZE": "less space", "RENEW": "a longer lease"}[action]
+    told = f"Lease #KWDC-LEASE-{booking.id:04d}: now {booking.space_text}" + (f", until {booking.lease_end_date.strftime('%Y-%m-%d')}." if booking.lease_end_date else ".")
+    if wh and wh.owner_id:
+        create_client_notification(db, wh.owner_id, "OWNER_LEASE_CHANGED", f"A client took {word} at {wh.title}", told, "BOOKING", booking.id)
+    notify_superadmins(db, "ADMIN_LEASE_CHANGED", f"Client took {word}: {wh.title if wh else 'warehouse'}", told, "BOOKING", booking.id)
     db.commit()
 
     return {
@@ -1650,6 +1680,8 @@ def get_client_stored_inventory(
     leased_ids = {b.warehouse_id for b in bookings if b.status == BookingStatus.ACTIVE_LEASED}
     active_bookings = []
     for b in bookings:
+        if b.status == BookingStatus.CANCELLED:      # no space there any more
+            continue
         end_dt = b.lease_end_date.replace(tzinfo=None) if b.lease_end_date else None
         is_expired = bool(end_dt and end_dt < now_naive)
         days_left = (end_dt - now_naive).days if end_dt else None
@@ -1805,9 +1837,11 @@ def log_client_inventory_stock(
             WarehouseRequest.client_id == current_user.id,
             WarehouseRequest.warehouse_id == payload.warehouse_id,
             WarehouseRequest.is_forfeited == False
-        ).order_by(WarehouseRequest.id.desc()).first()
+        ).order_by((WarehouseRequest.status == BookingStatus.CANCELLED).asc(), WarehouseRequest.id.desc()).first()   # a live booking first
 
     if linked_booking:
+        if linked_booking.status == BookingStatus.CANCELLED:
+            raise HTTPException(status_code=400, detail="Your booking for this warehouse was cancelled. Book space there first.")
         if linked_booking.is_forfeited or linked_booking.is_gate_frozen:
             raise HTTPException(status_code=403, detail="Cannot add stock to a frozen or forfeited lease. Settle arrears first.")
         if linked_booking.lease_end_date and linked_booking.lease_end_date.replace(tzinfo=None) < now_naive:
@@ -2422,6 +2456,8 @@ def dispatch_or_clear_client_stock(
         remarks=f"{'FULL CLEARANCE' if payload.dispatch_all else 'PARTIAL OUTWARD'}: {manifest_summary}" + (f" | {payload.remarks}" if payload.remarks else "")
     )
     db.add(gate_pass)
+    if dispatch_order_id:
+        give_code(db, order)
     db.commit()
     db.refresh(gate_pass)
 
@@ -2458,6 +2494,8 @@ def dispatch_or_clear_client_stock(
         related_type="GATE_PASS",
         related_id=gate_pass.id,
     )
+    from backend.services.tell import tell_truck_booked
+    tell_truck_booked(db, [gate_pass], gate_pass.warehouse.title)
     db.commit()
     if dispatch_order_id:
         fr.tell_matching(db, order)
@@ -2468,6 +2506,7 @@ def dispatch_or_clear_client_stock(
         "pass_token": f"GP-2083-{gate_pass.id:04d}",
         "dispatch_order_id": dispatch_order_id,
         "dispatch_order_number": dispatch_order_num,
+        "delivery_code": order.delivery_otp if dispatch_order_id else None,
         "units_reserved": total_moved
     }
 
@@ -2730,6 +2769,12 @@ def submit_owner_change_request(
     rtype = payload.request_type.upper()
     if rtype not in ("DELISTING_15_DAYS", "RATE_REVISION"):
         raise HTTPException(status_code=400, detail="request_type must be 'DELISTING_15_DAYS' or 'RATE_REVISION'.")
+    if rtype == "RATE_REVISION":
+        if current_user.role != UserRole.SUPERADMIN and warehouse.id in leased_now(db, [warehouse.id]):
+            raise HTTPException(status_code=409, detail=LEASED_LOCK.format("given a new rent"))
+        if not payload.requested_rate_per_sqft or payload.requested_rate_per_sqft < 5:
+            raise HTTPException(status_code=400, detail="Enter the new rent per sq ft for 1 month (at least Rs. 5).")
+    more = price_plan.clean(payload.requested_rates, price_plan.LONG)
 
     if rtype == "DELISTING_15_DAYS" and ((warehouse.total_sqft - warehouse.available_sqft) > 0
                                          or lease_units.busy_warehouses(db, [warehouse.id])):
@@ -2740,10 +2785,16 @@ def submit_owner_change_request(
         owner_id=current_user.id,
         request_type=rtype,
         requested_rate_per_sqft=payload.requested_rate_per_sqft,
+        requested_rates_json=json.dumps(more) if more else None,
         reason_note=payload.reason_note.strip(),
         status="PENDING_REVIEW"
     )
     db.add(req)
+    db.flush()
+    notify_superadmins(db, "ADMIN_OWNER_REQUEST", f"Owner request: {warehouse.title}",
+                       ("Take it off the list." if rtype == "DELISTING_15_DAYS" else
+                        f"Change the rent from Rs. {warehouse.monthly_rate_per_sqft:g} to Rs. {req.requested_rate_per_sqft:g} per sq ft.")
+                       + f" {req.reason_note}"[:400], "OWNER_REQUEST", req.id)
     db.commit()
     db.refresh(req)
 
@@ -2833,6 +2884,8 @@ def create_multi_vehicle_gate_pass(
         p_type = "OUTWARD"
     else:
         raise HTTPException(status_code=400, detail="movement_type must be INWARD or OUTWARD.")
+    from backend.routers.stock_flow import need_invoices
+    invoices = need_invoices(payload.invoice_urls) if p_type == "INWARD" else None
 
     if p_type == "OUTWARD":
         frozen = db.query(WarehouseRequest).filter(
@@ -2904,6 +2957,7 @@ def create_multi_vehicle_gate_pass(
             status="PENDING",
             batch_group_id=batch_group_id,
             expires_at=expires_at,
+            invoice_urls_json=json.dumps(invoices) if invoices else None,
             remarks=(veh.cargo_manifest or f"{p_type} dock clearance ({len(payload.vehicles)} vehicle convoy)").strip()
         )
         db.add(gp)
@@ -2954,6 +3008,8 @@ def create_multi_vehicle_gate_pass(
         related_type="GATE_PASS",
         related_id=created_passes[0]["gate_pass_id"],
     )
+    from backend.services.tell import tell_truck_booked
+    tell_truck_booked(db, db.query(GatePass).filter(GatePass.id.in_([p["gate_pass_id"] for p in created_passes])).order_by(GatePass.id).all(), wh.title)
     db.commit()
 
     return {
@@ -2993,6 +3049,8 @@ def book_ktm_truck_for_inbound(
     pickup = (payload.pickup_address or "").strip()
     if len(pickup) < 3:
         raise HTTPException(status_code=400, detail="Enter the pickup address (where the truck should collect your goods).")
+    from backend.routers.stock_flow import need_invoices
+    invoices = need_invoices(payload.invoice_urls)
 
     links = []
     for lk in (payload.linked_stock_entries or []):
@@ -3064,6 +3122,7 @@ def book_ktm_truck_for_inbound(
         scanned_units_count=max(1, int(payload.pallet_count or 1)),
         status="PENDING",
         expires_at=datetime.utcnow() + timedelta(hours=72),
+        invoice_urls_json=json.dumps(invoices),
         remarks=f"INBOUND BY KTM TRUCK (FRT-2083-{order.id:04d}): {payload.cargo_description.strip()}"[:500]
     )
     db.add(gp)
@@ -3081,6 +3140,8 @@ def book_ktm_truck_for_inbound(
         related_type="GATE_PASS",
         related_id=gp.id,
     )
+    from backend.services.tell import tell_truck_booked
+    tell_truck_booked(db, [gp], wh.title)
     db.commit()
     fr.tell_matching(db, order)
     return {

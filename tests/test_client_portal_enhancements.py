@@ -231,7 +231,7 @@ def run_tests():
     cs = client.get("/api/insurance/cover-status", headers=cli1_hdrs, params={"warehouse_id": wh_id})
     assert cs.status_code == 200 and cs.json()["needs_first_insurance_request"] is True, cs.text
     blocked = client.post("/api/warehouses/gate-passes/multi-vehicle", headers=cli1_hdrs, json={
-        "warehouse_id": wh_id, "movement_type": "INWARD",
+        "warehouse_id": wh_id, "movement_type": "INWARD", "invoice_urls": ["https://example.com/bill.jpg"],
         "vehicles": [{"vehicle_plate": "BA 2 KHA 1111", "driver_name": "Driver A", "pallet_count": 1}]})
     assert blocked.status_code == 409, blocked.text
     ins = client.post("/api/insurance/request", headers=cli1_hdrs, json={
@@ -241,7 +241,7 @@ def run_tests():
 
     # Multi-vehicle Inward Gate Pass linking s1_id -> locks s1_id
     mv = client.post("/api/warehouses/gate-passes/multi-vehicle", headers=cli1_hdrs, json={
-        "warehouse_id": wh_id, "booking_id": b2_id, "movement_type": "INWARD",
+        "warehouse_id": wh_id, "booking_id": b2_id, "movement_type": "INWARD", "invoice_urls": ["https://example.com/bill.jpg"],
         "vehicles": [
             {"vehicle_plate": "BA 2 KHA 1111", "driver_name": "Driver A", "pallet_count": 30, "linked_stock_entries": [{"stock_item_id": s1_id, "quantity": 60}]},
             {"vehicle_plate": "BA 2 KHA 2222", "driver_name": "Driver B", "pallet_count": 30},

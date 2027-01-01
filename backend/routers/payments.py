@@ -33,6 +33,7 @@ from backend.models import (
     UserRole,
     WarehouseRequest,
 )
+from backend.services import insurance_agency
 from backend.services import payment_gateways as gw
 from backend.services.notification_sla_service import create_client_notification, notify_superadmins
 
@@ -134,6 +135,8 @@ def _apply_successful_payment(db: Session, txn: PaymentTransaction, gateway_ref:
         db.commit()
         if policy and payer:
             notification_emails.premium_confirmed(policy, payer)
+        if policy:
+            insurance_agency.payment_verified(policy)
         return
 
     booking = db.query(WarehouseRequest).filter(WarehouseRequest.id == txn.booking_id).first()
@@ -365,7 +368,7 @@ def initiate_premium_payment(
         raise HTTPException(status_code=404, detail="Policy not found.")
     if policy.client_id != current_user.id:
         raise HTTPException(status_code=403, detail="This is not your policy.")
-    if (policy.status or "").upper() != "ACTIVE_INSURED":
+    if (policy.status or "").upper() not in ("ACTIVE_INSURED", "QUOTED"):
         raise HTTPException(status_code=400, detail="The policy must be issued before the premium can be paid.")
     if (policy.payment_status or "").upper() in ("PAID", "PAYMENT_SUBMITTED"):
         raise HTTPException(status_code=400, detail="This premium is already paid or waiting for verification.")

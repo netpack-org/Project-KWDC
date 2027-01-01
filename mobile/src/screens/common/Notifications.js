@@ -9,18 +9,19 @@ const ROUTES = {
   commercial_client: [
     [/PAYMENT|INVOICE|LEASE_BILL|REFUND/, { screen: 'Invoices', title: 'Invoices' }],
     [/INSURANCE|CLAIM/, { screen: 'Insurance', title: 'Insurance' }],
-    [/GATE_PASS|ARRIVAL|STOCK|INBOUND_ASSIST/, { tab: 'stock' }], [/FREIGHT|DISPATCH/, { tab: 'freight' }], [/EQUIPMENT/, { tab: 'machinery' }],
-    [/BOOKING|LEASE|REQUEST|CONTRACT|SLA|STORAGE/, { tab: 'storage' }],
+    [/GATE_PASS|ARRIVAL|STOCK|INBOUND_ASSIST/, { tab: 'stock' }], [/KYC/, { screen: 'Kyc', title: 'KYC' }], [/FREIGHT|DISPATCH/, { tab: 'freight' }], [/EQUIPMENT/, { tab: 'machinery' }],
+    [/BOOKING|LEASE|REQUEST|CONTRACT|SLA|STORAGE/, { tab: 'space' }],
   ],
   property_owner: [
     [/REPAIR|INCIDENT|SOS|CHECKLIST|TEMPERATURE|SHIFT/, { screen: 'FacilityHealth', title: 'Facility health' }],
     [/PAYOUT/, { tab: 'payouts' }], [/LEASE|BOOKING/, { tab: 'leases' }], [/STORAGE|WAREHOUSE|KYC|CHANGES/, { tab: 'listings' }],
   ],
-  fleet_partner: [[/COMMISSION|PAYOUT|PAYMENT/, { tab: 'earnings' }], [/VEHICLE|DRIVER|KYC/, { tab: 'fleet' }], [/FREIGHT|DISPATCH|ORDER/, { tab: 'jobs' }]],
-  equipment_owner: [[/EQUIPMENT|JOB|RENTAL/, { tab: 'jobs' }], [/OPERATOR/, { tab: 'operators' }]],
+  fleet_partner: [[/COMMISSION|PAYOUT|PAYMENT/, { tab: 'earnings' }], [/FREIGHT|DISPATCH|ORDER/, { tab: 'jobs' }], [/VEHICLE|DRIVER|KYC/, { tab: 'fleet' }]],
+  equipment_owner: [[/COMMISSION|PAYOUT|PAYMENT/, { screen: 'EquipmentEarnings', title: 'Earnings' }], [/MACHINE_/, { tab: 'machines' }], [/EQUIPMENT|JOB|RENTAL/, { tab: 'jobs' }], [/OPERATOR/, { tab: 'operators' }]],
   warehouse_incharge: [
+    [/SITE_/, { tab: 'sites' }],
     [/GATE_PASS|ARRIVAL|INBOUND_ASSIST/, { tab: 'gate' }], [/STOCK/, { tab: 'stock' }], [/SHIFT|HANDOVER/, { tab: 'shift' }],
-    [/REPAIR|CHECKLIST|TEMPERATURE|INCIDENT/, { tab: 'log' }],
+    [/REPAIR|CHECKLIST|TEMPERATURE|INCIDENT|SOS|REPORT/, { tab: 'log' }],
   ],
 };
 

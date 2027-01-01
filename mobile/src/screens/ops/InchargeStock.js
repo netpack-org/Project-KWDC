@@ -13,6 +13,7 @@ const RACKED = 'RACKED_WAREHOUSE'; // the only type with bays and racks
 
 export default function InchargeStock({ site, picker }) {
   const [mode, setMode] = useState('dock');
+  const [how, setHow] = useState('number');      // a stock count: by number, or by scanning stickers
   const wid = siteId(site);
   const racked = !!site && site.space_type === RACKED;
   const lay = useLoad(() => (racked ? get(`/api/incharge/warehouses/${wid}/layout`) : Promise.resolve(null)), [wid, racked]);
@@ -30,12 +31,14 @@ export default function InchargeStock({ site, picker }) {
           ...(racked ? [{ value: 'map', label: laidOut ? 'Map' : 'Bay map' }] : []),
           { value: 'statement', label: 'Stock statement' },
         ]} />
+        {m === 'count' ? <Choice label="How do you count?" value={how} onChange={setHow} options={[{ value: 'number', label: 'Write the numbers' }, { value: 'scan', label: 'Scan stickers' }]} /> : null}
       </View>
       {m === 'statement' ? <StockStatement /> : m === 'dock' ? <DockCheck />
         : waitLayout ? <Screen onRefresh={lay.reload}>{picker}<LoadState q={lay} /></Screen>
           : m === 'put' ? <PutAway key={wid} {...props} />
             : m === 'map' ? (laidOut ? <RackMap key={wid} {...props} /> : <BayMap site={site} picker={picker} />)
-              : laidOut ? <RackCount key={wid} {...props} /> : <BayCount key={wid} {...props} site={site} racked={racked} />}
+              : how === 'number' ? <NumberCount key={wid} {...props} site={site} />
+                : laidOut ? <RackCount key={wid} {...props} /> : <BayCount key={wid} {...props} site={site} racked={racked} />}
     </View>
   );
 }
@@ -47,7 +50,7 @@ function DockCheck() {
   const list = q.data || [];
   return (
     <Screen onRefresh={q.reload} refreshing={q.loading}>
-      <Muted style={{ marginBottom: 10 }}>Stock to check: goods clients wrote down that are not checked in yet. The client cannot send them out until you scan or count them. If a truck has a gate pass, use Gate → Check goods in to scan each box.</Muted>
+      <Muted style={{ marginBottom: 10 }}>Stock to check: goods clients wrote down that are not checked in yet. The client cannot send them out until you count and confirm them. If a truck has a gate pass, count them under Gate.</Muted>
       <LoadState q={q} empty={!list.length} emptyText="Nothing waiting to be checked." />
       {list.map((s) => (
         <Card key={s.id}>
@@ -82,6 +85,55 @@ function DockCheck() {
           q.reload();
         }}
       />
+    </Screen>
+  );
+}
+
+/* ---------------- Stock count without scanning: write the number of each kind of goods ---------------- */
+function NumberCount({ wid, site, picker }) {
+  const q = useLoad(() => (wid ? get('/api/incharge/stock-count/by-number', { warehouse_id: wid }) : Promise.resolve([])), [wid]);
+  const [f, setF] = useState({});
+  const [r, setR] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const list = q.data || [];
+  const counted = list.filter((i) => f[i.stock_item_id] !== undefined && f[i.stock_item_id] !== '');
+  if (!site) return <Screen><Muted>You are not assigned to a warehouse yet.</Muted></Screen>;
+  async function save() {
+    if (!counted.length) return Alert.alert('Count first', 'Write how many you counted of at least one kind of goods.');
+    setBusy(true);
+    try {
+      const d = await post('/api/incharge/stock-count/by-number', { warehouse_id: wid, counts: counted.map((i) => ({ stock_item_id: i.stock_item_id, counted: parseInt(f[i.stock_item_id], 10) })) });
+      setR(d);
+      Alert.alert('Saved', d.message);
+      setF({});
+      q.reload();
+    } catch (e) { Alert.alert('Could not save', e.message); } finally { setBusy(false); }
+  }
+  return (
+    <Screen onRefresh={q.reload} refreshing={q.loading}>
+      {picker}
+      {r ? (
+        <Card style={{ borderColor: r.different ? C.red : C.green, borderWidth: 2 }}>
+          <Banner kind={r.different ? 'warn' : 'ok'}>{r.message}</Banner>
+          {r.rows.map((x) => <Row key={x.item_name} label={x.item_name} value={`${x.counted} counted, ${x.records} in the records`} strong={x.counted !== x.records} />)}
+        </Card>
+      ) : null}
+      <Muted style={{ marginBottom: 10 }}>Count the goods and write the number. You can leave out what you did not count.</Muted>
+      <LoadState q={q} empty={!list.length} emptyText="No goods in this warehouse now." />
+      {list.map((i) => (
+        <Card key={i.stock_item_id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <View style={{ flex: 1 }}>
+            <P style={{ fontWeight: '800' }}>{i.item_name}</P>
+            <Muted>{[i.client_name, i.place].filter(Boolean).join(' · ')}</Muted>
+            <Muted>{`${i.on_hand} in the records`}</Muted>
+            {i.on_hold ? <Muted>{`${i.on_hold} of them wait for a truck`}</Muted> : null}
+          </View>
+          <Field style={{ width: 120, marginBottom: 0 }} accessibilityLabel={i.item_name} placeholder="Counted" keyboardType="number-pad" value={f[i.stock_item_id] || ''}
+            onChangeText={(v) => setF((c) => ({ ...c, [i.stock_item_id]: v.replace(/[^0-9]/g, '') }))} />
+        </Card>
+      ))}
+      {list.length ? <Button title="Save the count" onPress={save} loading={busy} /> : null}
+      <View style={{ height: 70 }} />
     </Screen>
   );
 }

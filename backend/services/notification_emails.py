@@ -637,7 +637,8 @@ def premium_confirmed(policy, client) -> bool:
     return _send(client.email, client.full_name, f"KTM-WDC: Premium payment confirmed — {policy.policy_number}",
                  _layout("Premium payment confirmed",
                          f"<p>Namaste <strong>{escape(client.full_name or '')}</strong>,</p>"
-                         "<p>Your insurance premium payment is confirmed. Your stock cover stays in force.</p>"
+                         "<p>Your insurance premium payment is confirmed. "
+                         + ("Your stock cover is active." if policy.status == "ACTIVE_INSURED" else "The insurance company now prepares your policy papers. The cover starts when they are issued.") + "</p>"
                          + _details_table(rows), ("Open Client Hub", site_url("/marketplace")), tone="#166534"))
 
 
@@ -892,8 +893,13 @@ def password_changed(user, how: str = "changed") -> bool:
 def run_daily_email_reminders(db, today: Optional[datetime] = None) -> dict:
     from datetime import timedelta
     from backend.models import BookingStatus, User, WarehouseRequest
+    from backend.services.notification_sla_service import create_client_notification
     now = (today or datetime.utcnow()).replace(tzinfo=None)
     today_d = now.date()
+
+    def ring(uid, event, title, text, rid):         # the same reminder on the phone and under the bell
+        if uid:
+            create_client_notification(db, uid, event, title, text, "BOOKING", rid, commit=True)
     counts = {"rent_due": 0, "lease_ending": 0, "lease_ended": 0}
     try:
         leases = db.query(WarehouseRequest).filter(
@@ -923,8 +929,12 @@ def run_daily_email_reminders(db, today: Optional[datetime] = None) -> dict:
                 if 0 <= days_left <= 1:
                     claim_once(f"bill-issued:{bill.id}")
                     if claim_once(f"bill-due1:{bill.id}"):
+                        ring(client.id, "RENT_PAYMENT_DUE", "Rent is due today" if days_left == 0 else "Rent is due tomorrow",
+                             f"{bill.bill_number}: Rs. {bill.amount_npr:,.0f}. Please pay it in the app.", bk.id)
                         counts["rent_due"] += bool(bill_notice(bill, client, days_left))
                 elif days_left >= 2 and claim_once(f"bill-issued:{bill.id}"):
+                    ring(client.id, "RENT_PAYMENT_DUE", f"New rent bill: Rs. {bill.amount_npr:,.0f}",
+                         f"{bill.bill_number}. Pay before {bill.due_date.strftime('%Y-%m-%d')}.", bk.id)
                     counts["rent_due"] += bool(bill_notice(bill, client, days_left))
             except Exception:
                 log.exception("Bill email failed for bill %s", getattr(bill, "id", "?"))
@@ -945,10 +955,14 @@ def run_daily_email_reminders(db, today: Optional[datetime] = None) -> dict:
             # Lease ending in 30 / 7 days
             days_to_end = (end.date() - today_d).days
             if days_to_end in (30, 7) and wh and claim_once(f"leaseend-soon:{b.id}:{days_to_end}"):
+                ring(b.client_id, "LEASE_ENDING", f"Your lease ends in {days_to_end} days", f"{wh.title}. Extend it in the app, or plan to move your goods.", b.id)
+                ring(wh.owner_id, "LEASE_ENDING", f"A lease ends in {days_to_end} days", f"{wh.title}: {b.space_text}.", b.id)
                 counts["lease_ending"] += 1 if lease_ending_soon(b, client, owner, wh, days_to_end) else 0
 
             # Lease ended (look back 3 days so a missed cron run still sends it once)
             if -3 <= days_to_end <= 0 and end <= now and wh and claim_once(f"leaseended:{b.id}"):
+                ring(b.client_id, "LEASE_ENDING", "Your lease has ended", f"{wh.title}. Extend it, or take your goods out.", b.id)
+                ring(wh.owner_id, "LEASE_ENDING", "A lease has ended", f"{wh.title}: {b.space_text}.", b.id)
                 counts["lease_ended"] += 1 if lease_ended(b, client, owner, wh) else 0
         except Exception:
             log.exception("Reminder failed for booking %s", getattr(b, "id", "?"))

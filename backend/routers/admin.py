@@ -36,7 +36,7 @@ from backend.services.notification_sla_service import (
     create_client_notification, try_activate_booking_option_a, sweep_expired_sla_and_gate_passes
 )
 from backend.auth_utils import require_user, require_roles, get_password_hash, resolve_warehouse_incharge, resolve_warehouses_incharges_map, validate_login_pin
-from backend.services import lease_units, partner
+from backend.services import lease_units, partner, price_plan
 from backend.services.sms_service import get_sms_provider_mode
 from backend.services.contract_service import generate_master_lease_contract
 from backend.services.email_service import send_contract_approval_email, send_otp_email
@@ -121,7 +121,13 @@ class WarehouseTariffUpdateRequest(BaseModel):
     price_per_bay: Optional[float] = Field(None, ge=0)
     price_whole_building: Optional[float] = Field(None, ge=0)
     rack_area_sqft: Optional[float] = Field(None, ge=0)
+    client_rates: Optional[dict] = None   # {"D", "W", "M3", "M6", "Y1"}, see services/price_plan.py. Not sent = keep
     notes: Optional[str] = None
+
+class LeaseDiscountRequest(BaseModel):
+    M3: float = Field(..., ge=0, le=50)
+    M6: float = Field(..., ge=0, le=50)
+    Y1: float = Field(..., ge=0, le=50)
 
 class FareConfigUpdateRequest(BaseModel):
     platform_margin_percent: Optional[float] = 10.0
@@ -237,6 +243,10 @@ def get_pending_warehouses(
             "monthly_rate_per_sqft": w.monthly_rate_per_sqft,
             "owner_rate_per_sqft": w.monthly_rate_per_sqft,
             "client_rate_per_sqft": client_rate,
+            "owner_rates": price_plan.owner_plan(w),
+            "client_rates": price_plan.client_plan(w),
+            "client_rates_set": bool(w.client_rates_json),
+            "is_shared": w.shared,
             "neighborhood_landmark": w.neighborhood_landmark,
             "district": w.district,
             "latitude": w.latitude,
@@ -316,6 +326,9 @@ def get_all_admin_warehouses(
             "occupancy_percent": occ_pct,
             "owner_rate_per_sqft": owner_rate,
             "client_rate_per_sqft": client_rate,
+            "owner_rates": price_plan.owner_plan(w),
+            "client_rates": price_plan.client_plan(w),
+            "client_rates_set": bool(w.client_rates_json),
             "uses_bays": w.uses_bays,
             "places": place_counts.get(w.id),
             "run_by_partner": bool(w.run_by_partner),
@@ -386,6 +399,8 @@ def assign_incharge_for_inspection(
         summary=f"Assigned {inc.full_name} for on-site physical audit of {wh.title}",
         detailed_notes=payload.notes or "SuperAdmin dispatched on-site inspector to verify area, access road & fire safety."
     ))
+    create_client_notification(db, inc.id, "SITE_ASSIGNED", f"Please inspect: {wh.title}",
+                               f"{wh.district}. Check the building and send your report. {payload.notes or ''}".strip(), "WAREHOUSE", wh.id)
     db.commit()
     return {
         "message": f"Assigned '{inc.full_name}' to inspect '{wh.title}'.",
@@ -471,6 +486,8 @@ def set_warehouse_client_tariff(
     if payload.client_rate_per_sqft < 5:
         raise HTTPException(status_code=400, detail="Client base tariff must be at least Rs. 5/sq ft.")
 
+    if payload.client_rates is not None:
+        wh.client_rates_json = json.dumps(price_plan.clean(payload.client_rates, price_plan.LONG + (price_plan.SHORT if wh.shared else ())))
     wh.client_rate_per_sqft = round(float(payload.client_rate_per_sqft), 2)
     if payload.owner_rate_per_sqft is not None and payload.owner_rate_per_sqft >= 5:
         wh.monthly_rate_per_sqft = round(float(payload.owner_rate_per_sqft), 2)
@@ -1160,6 +1177,8 @@ def set_incharge_warehouses(
     for wid in wanted:
         if wid not in have:
             db.add(WarehouseInchargeAssignment(incharge_id=inc.id, warehouse_id=wid, is_active=True))
+    from backend.services.tell import tell_new_duty
+    tell_new_duty(db, inc.id, set(wanted) - have, {a.warehouse_id for a in active} - set(wanted))
     db.commit()
     n = len(wanted)
     return {"message": f"{inc.full_name} now looks after {n} warehouse{'' if n == 1 else 's'}.", "warehouse_ids": wanted}
@@ -1187,6 +1206,8 @@ def reassign_incharge_facility(
             WarehouseInchargeAssignment.incharge_id == inc.id, WarehouseInchargeAssignment.warehouse_id == warehouse.id,
             WarehouseInchargeAssignment.is_active == True).first():
         db.add(WarehouseInchargeAssignment(incharge_id=inc.id, warehouse_id=warehouse.id, is_active=True))
+        from backend.services.tell import tell_new_duty
+        tell_new_duty(db, inc.id, [warehouse.id])
         db.commit()
 
     return {"message": f"Staff '{inc.full_name}' now also looks after '{warehouse.title}'."}
@@ -1263,6 +1284,8 @@ def submit_admin_feedback(
 
     log.admin_reviewed = True
     log.admin_feedback = feedback
+    if log.incharge_id and (feedback or "").strip():
+        create_client_notification(db, log.incharge_id, "REPORT_FEEDBACK", "KTM-WDC replied to your report", feedback.strip()[:300], "INCIDENT", log.id)
     db.commit()
     return {"message": "Feedback submitted to Warehouse Incharge."}
 
@@ -1409,6 +1432,11 @@ def admin_verify_vehicle_bluebook(
     v = db.query(Vehicle).filter(Vehicle.id == vehicle_id).first()
     if not v:
         raise HTTPException(status_code=404, detail="Vehicle not found.")
+    if v.fleet_partner_id and bool(v.is_verified) != bool(verified):
+        create_client_notification(db, v.fleet_partner_id, "VEHICLE_APPROVED" if verified else "VEHICLE_STOPPED",
+                                   f"{v.license_plate} is approved" if verified else f"{v.license_plate} is stopped",
+                                   "This vehicle can take trips now." if verified else "Check its bluebook papers in the app, or call KTM-WDC.",
+                                   "VEHICLE", v.id)
     v.is_verified = verified
     db.commit()
     state = "Bluebook verified" if verified else "suspended / unverified"
@@ -1568,6 +1596,11 @@ def manage_maintenance_hold(
     else:
         raise HTTPException(status_code=400, detail="Invalid action. Must be 'APPROVE' or 'RELEASE'.")
 
+    if wh.owner_id:
+        create_client_notification(db, wh.owner_id, "WAREHOUSE_HOLD",
+                                   f"{wh.title}: " + ("closed for repair" if action_upper == "APPROVE" else "open again"),
+                                   "Your repair request was approved. New clients cannot book it for now." if action_upper == "APPROVE"
+                                   else "The repair hold is over. Clients can book it again.", "WAREHOUSE", wh.id)
     db.commit()
     return {"message": msg, "is_on_maintenance_hold": wh.is_on_maintenance_hold, "is_available": wh.is_available}
 
@@ -2239,6 +2272,10 @@ def get_owner_change_requests(
             "owner_name": r.owner.full_name if r.owner else "Owner",
             "request_type": r.request_type,
             "requested_rate_per_sqft": r.requested_rate_per_sqft,
+            "requested_rates": json.loads(r.requested_rates_json or "{}"),
+            "rate_now": r.warehouse.monthly_rate_per_sqft if r.warehouse else None,
+            "rates_now": price_plan.owner_plan(r.warehouse) if r.warehouse else None,
+            "client_rate_now": price_plan.client_plan(r.warehouse)["M1"] if r.warehouse else None,
             "reason_note": r.reason_note,
             "status": r.status,
             "admin_notes": r.admin_notes,
@@ -2261,6 +2298,8 @@ def process_owner_change_request(
     decision = payload.status.upper()
     if decision not in ("APPROVED", "REJECTED"):
         raise HTTPException(status_code=400, detail="Status must be APPROVED or REJECTED.")
+    if req.status != "PENDING_REVIEW":
+        raise HTTPException(status_code=409, detail="This request was answered already.")
 
     req.status = decision
     req.admin_notes = payload.admin_notes
@@ -2273,7 +2312,13 @@ def process_owner_change_request(
             wh.hold_reason_note = f"Owner Delisting Approved: {req.reason_note}"
         elif req.request_type == "RATE_REVISION" and req.requested_rate_per_sqft and req.requested_rate_per_sqft > 0:
             wh.monthly_rate_per_sqft = float(req.requested_rate_per_sqft)
+            if req.requested_rates_json:
+                wh.owner_rates_json = req.requested_rates_json
 
+    what = "take it off the list" if req.request_type == "DELISTING_15_DAYS" else "change the rent"
+    create_client_notification(db, req.owner_id, "WAREHOUSE_REQUEST",
+                               f"Request {decision.lower()}: {wh.title if wh else 'your warehouse'}",
+                               f"Your request to {what} was {decision.lower()}. {payload.admin_notes or ''}".strip(), "WAREHOUSE", req.warehouse_id)
     db.commit()
     return {
         "message": f"Owner change request #{req.id} ({req.request_type}) marked {decision}.",
@@ -2498,6 +2543,9 @@ def verify_security_agency(
         if approve:
             agency.user.is_verified = True
         agency.user.kyc_status = KycStatus.VERIFIED if approve else KycStatus.REJECTED
+        create_client_notification(db, agency.user_id, "KYC_APPROVED" if approve else "KYC_REJECTED",
+                                   "Your agency is approved" if approve else "Your agency is not approved",
+                                   "You can now add guards." if approve else "Please check your papers or call KTM-WDC.")
     db.commit()
     return {
         "message": f"Security agency '{agency.agency_name}' is now {'VERIFIED' if approve else 'UNVERIFIED'}.",
@@ -2627,7 +2675,6 @@ def match_and_book_schedule_request(
     db: Session = Depends(get_db),
 ):
     """Matches a Client Warehouse Request to a live warehouse and creates a Lease Booking in Section 6 flow."""
-    from backend.services.overdue_monitor import calculate_flexible_storage_cost
     from backend.services.vat_service import generate_ird_tax_invoice
 
     req = db.query(ScheduledSpaceRequest).filter(ScheduledSpaceRequest.id == req_id).first()
@@ -2645,13 +2692,8 @@ def match_and_book_schedule_request(
     if wh.uses_bays and lease_units.blocking_hold(db, wh, unit):
         raise HTTPException(status_code=409, detail="Another booking for this space is on its 2-hour hold. Try again later.")
     space = lease_units.quote(db, wh, unit, payload.unit_count, payload.requested_sqft, req.client_id)
-    client_rate = space["rate"]
-    calc = calculate_flexible_storage_cost(
-        allocated_sqft=space["quantity"],
-        monthly_rate_per_sqft=client_rate,
-        booking_duration_type=payload.booking_duration_type,
-        duration_value=payload.duration_value,
-    )
+    calc = price_plan.cost(wh, space, payload.booking_duration_type, payload.duration_value)
+    client_rate = calc["monthly_rate"]
     now_naive = datetime.utcnow()
     booking = WarehouseRequest(
         client_id=req.client_id,
@@ -3133,7 +3175,7 @@ def start_expiring_lease_renewal(
         raise HTTPException(status_code=404, detail="Lease not found.")
     extra_val = max(1, int(payload.extra_duration_value or 1))
     dtype = (payload.duration_type or b.booking_duration_type or "MONTHLY").upper()
-    extra_days = extra_val if dtype == "DAILY" else (extra_val * 7 if dtype == "WEEKLY" else extra_val * 30)
+    extra_days = extra_val * {"DAILY": 1, "WEEKLY": 7, "YEARLY": 365}.get(dtype, 30)
     b.duration_days = (b.duration_days or 90) + extra_days
     base_end = b.lease_end_date or datetime.now(timezone.utc)
     b.lease_end_date = base_end + timedelta(days=extra_days)
@@ -3161,6 +3203,19 @@ def admin_get_rate_guidance(
 ):
     from backend.routers.warehouses import get_rate_guidance_ranges
     return {"ranges": get_rate_guidance_ranges(db)}
+
+
+@router.get("/lease-discount")
+def get_lease_discount(current_user: User = Depends(require_roles([UserRole.SUPERADMIN])), db: Session = Depends(get_db)):
+    """How many percent cheaper than the 1-month rent the system suggests for 3, 6 and 12+ months."""
+    return price_plan.discount(db)
+
+
+@router.post("/rate-guidance/lease-discount")
+def set_lease_discount(payload: LeaseDiscountRequest, current_user: User = Depends(require_roles([UserRole.SUPERADMIN])), db: Session = Depends(get_db)):
+    get_platform_config(db).lease_discount_json = json.dumps(payload.model_dump())
+    db.commit()
+    return {"message": "Saved. Owners see the new suggestions from now on.", **price_plan.discount(db)}
 
 
 @router.post("/rate-guidance")

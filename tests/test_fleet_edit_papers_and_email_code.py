@@ -77,7 +77,7 @@ def test_papers_edit_and_remove_vehicle():
     db.commit()
     assert client.delete(f"/api/fleet/vehicles/{vid}", headers=h).status_code == 409
     assert client.put(f"/api/fleet/vehicles/{vid}", headers=h, json={"license_plate": "NEW 1"}).status_code == 409
-    assert client.put(f"/api/fleet/vehicles/{vid}", headers=h, json={"model_name": "Ace"}).status_code == 200
+    assert client.put(f"/api/fleet/vehicles/{vid}", headers=h, json={"model_name": "Ace"}).status_code == 409      # nothing changes during a trip
     o.status = FreightStatus.DELIVERED
     db.commit()
     assert client.delete(f"/api/fleet/vehicles/{vid}", headers=h).status_code == 200

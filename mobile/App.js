@@ -13,6 +13,7 @@ import { Icon } from './src/ui/icons';
 import { KeyboardRoom } from './src/ui/keyboard';
 import { SCREENS, homeFor, roleLabel } from './src/screens/registry';
 import { forgetPush, onNotificationTap, registerPush } from './src/notify';
+import { routeFor } from './src/screens/common/Notifications';
 import { useAppUpdate } from './src/updates';
 
 export default function App() {
@@ -97,10 +98,15 @@ function Root() {
       } else if (['rating', 'newtrip', 'job'].includes(data.kind) && session.kind === 'driver') {
         setStack([]);
         setTabRequest({ key: data.kind === 'job' ? 'jobs' : 'trip', at: Date.now() });
+      } else if (session.kind === 'driver') { // messages about the owner's account, for a driver with their own truck
+        setStack([]);
+        setTabRequest({ key: /COMMISSION|PAYOUT|PAYMENT|DEPOSIT/.test(data.event_type || '') ? 'earn' : 'jobs', at: Date.now() });
       } else if (session.kind === 'guard' || session.kind === 'operator') {
         setStack([]);
       } else if (session.kind === 'user') {
-        setStack([layer('Notifications', { title: translate(lang, 'notifications') })]);
+        const to = routeFor(session.user && session.user.user_role, data); // straight to the page it is about
+        if (to && to.tab) setTabRequest({ key: to.tab, at: Date.now() });
+        setStack(!to || to.screen ? [to ? layer(to.screen, { title: translate(lang, to.title) || to.title }) : layer('Notifications', { title: translate(lang, 'notifications') })] : []);
       }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps

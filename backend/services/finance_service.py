@@ -283,6 +283,8 @@ def ensure_due_bills(db: Session, now: Optional[datetime] = None) -> list[LeaseB
         cycle = 1
         while True:
             due = start + timedelta(days=30 * cycle)
+            if end - due <= timedelta(days=5 * (int(b.duration_value or 0) // 12)):
+                break                                   # the last 5 days of a year are not billed
             if due >= end or due - now > timedelta(days=BILL_LEAD_DAYS):
                 break
             if cycle not in existing:

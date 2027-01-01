@@ -14,7 +14,7 @@ from tests.test_stock_rework import _admin
 
 client = TestClient(app)
 PRICES = {"in_box": 5, "in_pallet": 12, "out_box": 4, "out_pallet": 10}
-TRUCK = {"mode": "OWN", "vehicle_plate": "BA 4 PA 4", "driver_name": "Hari"}
+TRUCK = {"mode": "OWN", "vehicle_plate": "BA 4 PA 4", "driver_name": "Hari", "driver_phone": "9800000001", "invoice_urls": ["https://example.com/bill.jpg"]}
 
 
 def _prices(hdr, wh, **kw):

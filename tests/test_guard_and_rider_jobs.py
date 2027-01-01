@@ -21,12 +21,13 @@ def test_guard_gate_scan_decide_sos_and_management():
 
     # The in-charge adds an in-house guard at their warehouse (weak PIN and other sites refused)
     body = {"full_name": "Ram Guard", "phone_number": phone, "warehouse_id": ids["wh"], "pin": "1234"}
-    assert client.post("/api/guard/manage", headers=inc_hdr, json=body).status_code == 400
-    assert client.post("/api/guard/manage", headers=inc_hdr, json={**body, "pin": "7391", "warehouse_id": 999999}).status_code in (403, 404)
-    r = client.post("/api/guard/manage", headers=inc_hdr, json={**body, "pin": "7391"})
+    assert client.post("/api/guard/manage", headers=inc_hdr, json={**body, "pin": "7391"}).status_code == 403     # only agencies and the admin add guards
+    assert client.post("/api/guard/manage", headers=admin_headers(), json=body).status_code == 400
+    assert client.post("/api/guard/manage", headers=admin_headers(), json={**body, "pin": "7391", "warehouse_id": 999999}).status_code in (403, 404)
+    r = client.post("/api/guard/manage", headers=admin_headers(), json={**body, "pin": "7391"})
     assert r.status_code == 200, r.text
     gid = r.json()["guard"]["id"]
-    assert client.post("/api/guard/manage", headers=inc_hdr, json={**body, "pin": "7391"}).status_code == 400   # same phone again
+    assert client.post("/api/guard/manage", headers=admin_headers(), json={**body, "pin": "7391"}).status_code == 400   # same phone again
     lst = client.get("/api/guard/manage", headers=inc_hdr).json()["guards"]
     assert any(g["id"] == gid and g["has_pin"] for g in lst)
     # Clients cannot manage guards

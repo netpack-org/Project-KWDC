@@ -98,6 +98,9 @@ class Settings(BaseSettings):
     # ---- Nepal payment gateways (all OPTIONAL; set at go-live) ----
     # Public site address used for gateway return URLs, e.g. https://ktmwdc.vercel.app
     PUBLIC_BASE_URL: str = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
+    # Where people download the two phone apps (Play Store or Expo link). Optional: without it the page says to ask KTM-WDC.
+    APP_LINK_CLIENT: str = os.getenv("APP_LINK_CLIENT", "").strip()
+    APP_LINK_OPS: str = os.getenv("APP_LINK_OPS", "").strip()
     # eSewa ePay v2. ESEWA_MODE: off | sandbox | live. Sandbox works with eSewa's public test merchant.
     ESEWA_MODE: str = os.getenv("ESEWA_MODE", "off").strip().lower()
     ESEWA_PRODUCT_CODE: str = os.getenv("ESEWA_PRODUCT_CODE", "").strip()

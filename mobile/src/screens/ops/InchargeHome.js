@@ -200,6 +200,7 @@ function GateTab({ sites, site, picker }) {
           </Banner>
         ) : null}
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+          {(g.invoice_urls || []).map((u, i) => <Button key={u} small kind="light" title={`📄 ${g.invoice_urls.length > 1 ? `Invoice ${i + 1}` : 'Invoice'}`} onPress={() => Linking.openURL(absoluteUrl(u))} style={{ flex: 1 }} />)}
           {g.driver_phone ? <Button small kind="light" title="📞 Driver" onPress={() => call(g.driver_phone)} style={{ flex: 1 }} /> : null}
           {g.client_phone ? <Button small kind="light" title="📞 Client" onPress={() => call(g.client_phone)} style={{ flex: 1 }} /> : null}
           {g.pass_type === 'OUTWARD' && isOpen ? <Button small kind="light" title="Pick list" onPress={() => setPickFor(g)} style={{ flex: 1 }} /> : null}
@@ -212,7 +213,7 @@ function GateTab({ sites, site, picker }) {
             {g.pass_type === 'INWARD' ? (
               g.arrived_at ? (
                 <>
-                  <Banner kind="warn">Truck is inside. Scan or count the goods so the client can use them.</Banner>
+                  <Banner kind="warn">Truck is inside. Count the goods and approve them, so the client can use them.</Banner>
                   <Button kind="amber" title="Receive goods" onPress={() => setCheckIn(g)} />
                 </>
               ) : <SlideToConfirm label={t('letIn')} onConfirm={() => letIn(g)} />
@@ -225,7 +226,7 @@ function GateTab({ sites, site, picker }) {
               </>
             ) : (
               <>
-                <Banner kind="warn">Load the goods first: scan each box (or count a lot), then tap Finish loading.</Banner>
+                <Banner kind="warn">Load the goods, count them, then tap Finish loading.</Banner>
                 <Button kind="amber" title="Load the truck" onPress={() => setLoading(g)} />
               </>
             )}
@@ -501,7 +502,7 @@ function ProblemForm({ pass, onClose, onDone }) {
   );
 }
 
-/* Inbound truck is inside: scan each box sticker (or type the count), then finish. Only then can the client send goods out. */
+/* Receive or load: count the goods, type the number and approve. Scanning stickers is a choice, never a must. */
 function PassGoods({ dir, pass, onClose, onDone }) {
   const inward = dir === 'IN';
   const q = useLoad(() => get(`/api/incharge/gate-passes/${pass.id}/boxes`), [pass.id]);
@@ -513,9 +514,13 @@ function PassGoods({ dir, pass, onClose, onDone }) {
   const [reason, setReason] = useState('');
   const d = q.data || {};
   const items = d.items || [];
-  const done = items.reduce((a, i) => a + Math.min(i.scanned, i.quantity), 0);
+  const typed = (i) => { const v = counts[i.stock_item_id]; return v === undefined || v === '' ? undefined : parseInt(v, 10); };
+  const have = (i) => (typed(i) !== undefined ? typed(i) || 0 : i.scanned);
+  const done = items.reduce((a, i) => a + Math.min(have(i), i.quantity), 0);
+  const more = items.reduce((a, i) => a + Math.max(0, have(i) - i.quantity), 0);
   const need = items.reduce((a, i) => a + i.quantity, 0);
-  const anyBoxes = items.some((i) => i.has_box_stickers);
+  const stickers = items.some((i) => i.has_box_stickers || i.qr_mode === 'LOT');
+  const all = () => setCounts(Object.fromEntries(items.map((i) => [i.stock_item_id, String(i.quantity)])));
 
   async function onScanned(code) {
     setScan(false);
@@ -531,15 +536,17 @@ function PassGoods({ dir, pass, onClose, onDone }) {
     } catch (e) { Alert.alert('Could not scan', e.message); }
   }
 
-  async function saveCount(i) {
-    const n = parseInt(counts[i.stock_item_id], 10);
-    if (!Number.isFinite(n)) return Alert.alert('Count', 'Type how many.');
-    try {
-      const r = await post(`/api/incharge/gate-passes/${pass.id}/lot-count`, { stock_item_id: i.stock_item_id, counted: n });
-      buzz(30);
+  /** Every kind of goods needs a number (typed or scanned) before the in-charge can approve. */
+  function uncounted() {
+    const open = items.find((i) => typed(i) === undefined && !i.scanned);
+    if (open) Alert.alert('Count first', `How many ${open.item_name}?`);
+    return !!open;
+  }
+  async function saveCounts() {
+    for (const i of items.filter((x) => typed(x) !== undefined)) {
+      const r = await post(`/api/incharge/gate-passes/${pass.id}/lot-count`, { stock_item_id: i.stock_item_id, counted: typed(i) });
       if (r.progress) q.setData(r.progress);
-      setLast({ ok: true, message: `${i.item_name}: ${n} counted` });
-    } catch (e) { Alert.alert('Could not save', e.message); }
+    }
   }
 
   /** Who did the work, to send with Finish. false = the in-charge must choose first. */
@@ -553,15 +560,15 @@ function PassGoods({ dir, pass, onClose, onDone }) {
   }
 
   async function finishIn() {
-    const typed = items.filter((i) => i.qr_mode !== 'LOT' && !i.scanned && counts[i.stock_item_id] !== undefined && counts[i.stock_item_id] !== '');
+    if (uncounted()) return;
     const left = need - done;
-    const msg = left > 0 ? `${done} of ${need} received. The other ${left} will be marked missing.` : `All ${need} received.`;
+    const msg = (left > 0 ? `${done} of ${need} received. The other ${left} will be marked missing.` : `All ${need} received.`) + (more ? ` ${more} more than on the pass.` : '');
     try {
       const handling_by = await whoDidIt();
-      if (handling_by === false || !(await confirm('Finish receiving?', msg))) return;
-      const verified = typed.map((i) => ({ stock_item_id: i.stock_item_id, quantity: parseInt(counts[i.stock_item_id], 10) || 0 }));
+      if (handling_by === false || !(await confirm('Approve these goods?', msg))) return;
+      await saveCounts();
       const r = await post(`/api/incharge/gate-passes/${pass.id}/process`, {
-        status: 'COMPLETED', remarks: 'Goods received (mobile)', verified_links: verified.length ? verified : undefined, handling_by,
+        status: 'COMPLETED', remarks: 'Goods received (mobile)', handling_by,
       });
       buzz(60);
       if (!r.handling_due_npr) Alert.alert('Received', r.message);
@@ -570,11 +577,13 @@ function PassGoods({ dir, pass, onClose, onDone }) {
   }
 
   async function finishOut() {
+    if (uncounted()) return;
     const left = need - done;
     if (left > 0 && reason.trim().length < 3) return Alert.alert('Not all loaded', `${left} still to load. Load them, or write why the truck leaves with fewer.`);
     try {
       const handling_by = await whoDidIt();
       if (handling_by === false) return;
+      await saveCounts();
       const r = await post(`/api/incharge/gate-passes/${pass.id}/finish-loading`, { short_reason: left > 0 ? reason.trim() : undefined, handling_by });
       buzz(60);
       if (!r.handling_due_npr) Alert.alert('Loading finished', r.message);
@@ -602,36 +611,31 @@ function PassGoods({ dir, pass, onClose, onDone }) {
       ) : last ? (
         <Banner kind={last.ok ? 'ok' : 'error'}>{last.ok ? `✓ ${last.message || last.code}` : `✗ ${last.message}`}</Banner>
       ) : null}
-      {anyBoxes || items.some((i) => i.qr_mode === 'LOT') ? (
-        <Pressable onPress={() => setScan(true)} style={({ pressed }) => [{ height: 64, borderRadius: 16, backgroundColor: C.amber, alignItems: 'center', justifyContent: 'center', marginBottom: 10 }, pressed && { opacity: 0.85 }]}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Icon name="scan" size={24} width={2} color="#0f172a" /><Text style={{ fontSize: 17, fontWeight: '500', color: C.navy }}>{tr('Scan pallet, box or lot sticker')}</Text></View>
-        </Pressable>
-      ) : <Muted style={{ marginBottom: 8 }}>These goods have no stickers. Count them and type the number.</Muted>}
+      {items.length ? (
+        <>
+          <Muted style={{ marginBottom: 10 }}>{inward ? 'Count the goods and write the number. You do not have to scan.' : 'Count what is on the truck and write the number. You do not have to scan.'}</Muted>
+          <Button kind="amber" title={inward ? `All ${need} are here` : `All ${need} are on the truck`} onPress={all} style={{ marginBottom: 6 }} />
+        </>
+      ) : null}
       {items.map((i) => (
-        <View key={i.stock_item_id} style={{ borderBottomWidth: 1, borderBottomColor: C.border, paddingVertical: 6 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <P style={{ fontWeight: '800', flex: 1 }}>{i.item_name}{i.qr_mode === 'LOT' ? ' (lot)' : ''}</P>
-            <P style={{ fontWeight: '900', color: i.scanned >= i.quantity ? '#16a34a' : C.text }}>{i.scanned} / {i.quantity}</P>
+        <View key={i.stock_item_id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: 1, borderBottomColor: C.border, paddingTop: 10 }}>
+          <View style={{ flex: 1, paddingBottom: 10 }}>
+            <P style={{ fontWeight: '800' }}>{i.item_name}</P>
+            <Muted>{`${i.quantity} on the pass`}</Muted>
           </View>
-          {i.qr_mode === 'LOT' ? (
-            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
-              <Field style={{ flex: 1 }} label={inward ? 'How many came in?' : 'How many on the truck?'} value={counts[i.stock_item_id] === undefined ? '' : counts[i.stock_item_id]}
-                onChangeText={(v) => setCounts((c) => ({ ...c, [i.stock_item_id]: v }))} keyboardType="number-pad" placeholder={String(i.quantity)} />
-              <Button small title="Save count" onPress={() => saveCount(i)} style={{ marginBottom: 12 }} />
-            </View>
-          ) : inward && !i.scanned && !i.has_box_stickers ? (
-            <Field label="Type how many arrived" value={counts[i.stock_item_id] === undefined ? '' : counts[i.stock_item_id]}
-              onChangeText={(v) => setCounts((c) => ({ ...c, [i.stock_item_id]: v }))} keyboardType="number-pad" placeholder={String(i.quantity)} />
-          ) : null}
+          <Field style={{ width: 120 }} accessibilityLabel={i.item_name} placeholder="How many?" keyboardType="number-pad"
+            value={counts[i.stock_item_id] !== undefined ? counts[i.stock_item_id] : i.scanned ? String(i.scanned) : ''}
+            onChangeText={(v) => setCounts((c) => ({ ...c, [i.stock_item_id]: v.replace(/[^0-9]/g, '') }))} />
         </View>
       ))}
+      {stickers ? <Button small kind="ghost" title="Scan stickers instead (not needed)" onPress={() => { setCounts({}); setScan(true); }} /> : null}
       {!inward && need > done ? (
         <Field label="Truck leaves with fewer? Write why" value={reason} onChangeText={setReason} multiline placeholder="e.g. client asked to send the rest tomorrow" />
       ) : null}
       <WhoDidIt h={hand.data} inward={inward} value={worker || (hand.data && hand.data.handling_by)} onChange={setWorker} />
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
         <Button kind="light" title="Later" onPress={onClose} style={{ flex: 1 }} />
-        <Button kind="green" title={inward ? 'Finish receiving' : 'Finish loading'} onPress={inward ? finishIn : finishOut} style={{ flex: 1 }} />
+        <Button kind="green" title={inward ? 'Approve' : 'Finish loading'} onPress={inward ? finishIn : finishOut} style={{ flex: 1 }} />
       </View>
       <QrScanner visible={scan} onScanned={onScanned} onClose={() => setScan(false)} />
     </Card>
@@ -732,7 +736,22 @@ function SitesTab({ sites }) {
           <Muted>{[w.municipality, w.district].filter(Boolean).join(', ')}</Muted>
           <Row label="Free space" value={`${Number(w.available_sqft || 0).toLocaleString('en-IN')} / ${Number(w.total_sqft || 0).toLocaleString('en-IN')} sq.ft`} />
           {w.has_cold_storage ? <Row label="Cold storage" value={`${w.temp_min_c != null ? w.temp_min_c : 2} – ${w.temp_max_c != null ? w.temp_max_c : 8} °C`} /> : null}
-          {w.owner_name ? <Row label="Owner" value={w.owner_name} /> : null}
+          <P style={{ fontWeight: '600', marginTop: 10 }}>Warehouse owner</P>
+          <Row label="Name" value={w.owner_company || w.owner_name} />
+          {w.owner_company && w.owner_name && w.owner_name !== w.owner_company ? <Row label="Person" value={w.owner_name} /> : null}
+          <Row label="Mobile" value={w.owner_phone} />
+          {w.owner_email ? <Row label="Email" value={w.owner_email} /> : null}
+          <P style={{ fontWeight: '600', marginTop: 10 }}>Clients here</P>
+          {(w.tenants || []).length ? null : <Muted>No client leases here now.</Muted>}
+          {(w.tenants || []).map((c) => (
+            <View key={c.client_id} style={{ borderTopWidth: 1, borderTopColor: C.border, paddingVertical: 8 }}>
+              <P style={{ fontWeight: '800' }}>{c.name}</P>
+              {c.contact_person && c.contact_person !== c.name ? <Muted>{c.contact_person}</Muted> : null}
+              {(c.leases || []).map((l) => <Muted key={l.booking_id}>{[l.space, l.goods, l.until ? `until ${l.until}` : ''].filter(Boolean).join(' · ')}</Muted>)}
+              {c.email ? <Muted>{c.email}</Muted> : null}
+              {c.phone ? <Button small kind="light" title={`📞 Call ${c.phone}`} onPress={() => Linking.openURL(`tel:${c.phone}`)} /> : null}
+            </View>
+          ))}
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Button small kind="light" title="Add inspection photo" onPress={() => setPhotoFor(w)} style={{ flex: 1 }} />
             {w.owner_phone ? <Button small kind="light" title="📞 Owner" onPress={() => Linking.openURL(`tel:${w.owner_phone}`)} style={{ flex: 1 }} /> : null}

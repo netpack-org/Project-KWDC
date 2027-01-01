@@ -96,6 +96,16 @@ def ensure_db_schema_extensions():
         add_col_if_missing("drivers", "license_category", "VARCHAR(255) DEFAULT 'Category B (Van / Pickup / Light 4-Wheeler)'")
         add_col_if_missing("drivers", "id_document_type", "VARCHAR(50) DEFAULT 'CITIZENSHIP'")
         add_col_if_missing("vehicles", "bluebook_pages_json", "TEXT")
+        # KTMWDC System document (2027-01-01)
+        for _t, _c in (("warehouses", "owner_rates_json"), ("warehouses", "client_rates_json"), ("gate_passes", "invoice_urls_json"),
+                       ("warehouse_change_requests", "requested_rates_json"), ("platform_configs", "lease_discount_json"),
+                       ("drivers", "more_vehicle_ids_json"), ("stock_insurance_policies", "agency_note"),
+                       ("stock_insurance_policies", "document_urls_json")):
+            add_col_if_missing(_t, _c, "TEXT")
+        add_col_if_missing("stock_insurance_policies", "agency_id", "INTEGER")
+        add_col_if_missing("stock_insurance_policies", "agency_key", "VARCHAR(40)")
+        for _c in ("agency_sent_at", "quoted_at", "documents_sent_at"):
+            add_col_if_missing("stock_insurance_policies", _c, "TIMESTAMP")
         add_col_if_missing("vehicles", "insurance_pages_json", "TEXT")
         add_col_if_missing("vehicles", "removed_at", "TIMESTAMP")
         add_col_if_missing("drivers", "license_photo_front_url", "VARCHAR(500)")

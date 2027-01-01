@@ -3,7 +3,7 @@ import { Alert, Linking, View } from 'react-native';
 import { get, post } from '../../api/client';
 import { useApp } from '../../context';
 import {
-  Avatar, Badge, Banner, Button, C, Card, Choice, Field, FormModal, H2, LoadState, Muted, P, Row, Screen, useLoad,
+  Avatar, Badge, Banner, Button, C, Card, Choice, Field, H2, LoadState, Muted, P, Row, Screen, confirm, useLive, useLoad,
 } from '../../ui/kit';
 import { getHere } from '../../ui/location';
 import { PhotoField, takeAndUpload } from '../../ui/photo';
@@ -259,71 +259,66 @@ function Visitors({ site }) {
   );
 }
 
-/* ---------------- Security guards at this warehouse ---------------- */
+/* ---------------- Security guards: only from the listed agencies ---------------- */
+const SHIFTS = [{ value: 'DAY', label: 'Day' }, { value: 'NIGHT', label: 'Night' }];
+
 function Guards({ site }) {
   const q = useLoad(() => get('/api/guard/manage'));
-  const [adding, setAdding] = useState(false);
-  const [pinFor, setPinFor] = useState(null);
+  const free = useLoad(() => get('/api/guard/free'));
+  const [pick, setPick] = useState(null);          // {id, shift}: the free guard being posted
   const wid = siteId(site);
   const list = ((q.data && q.data.guards) || []).filter((g) => g.warehouse_id === wid);
-  async function toggle(g) {
-    try { const r = await post(`/api/guard/manage/${g.id}/active`, { is_active: !g.is_active }); Alert.alert('Saved', r.message); q.reload(); }
+  const open = (free.data && free.data.guards) || [];
+  const reload = () => { q.reload(); free.reload(); };
+  useLive(reload, 30);
+  async function act(g, what, body) {
+    try { const r = await post(`/api/guard/manage/${g.id}/${what}`, body); Alert.alert('Saved', r.message); setPick(null); }
     catch (e) { Alert.alert('Could not save', e.message); }
+    reload();
   }
+  const phone = (g) => <Button small kind="light" title="📞 Call" onPress={() => Linking.openURL(`tel:${g.phone_number}`)} style={{ flex: 1 }} />;
   return (
     <View>
-      <Muted style={{ marginBottom: 8 }}>Guards sign in to this Ops app with their mobile number and the PIN you set. They can scan gate passes, let goods in or out, and send SOS.</Muted>
-      <Button kind="amber" title="+ Add a guard" onPress={() => setAdding(true)} style={{ marginBottom: 10 }} />
+      <H2>Guards here</H2>
       <LoadState q={q} empty={!list.length} emptyText="No guards at this warehouse yet." />
       {list.map((g) => (
         <Card key={g.id}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <P style={{ fontWeight: '800' }}>{g.full_name}</P>
-            <Badge text={g.is_active ? 'ACTIVE' : 'OFF'} />
-          </View>
+          <P style={{ fontWeight: '800' }}>{g.full_name}</P>
           <Row label="Mobile" value={g.phone_number} />
-          <Row label="Shift" value={g.shift_type} />
-          <Row label="From" value={g.agency_name} />
+          <Row label="Agency" value={g.agency_name} />
           <Row label="Last seen" value={g.last_seen || '-'} />
-          {!g.has_pin ? <Banner kind="warn">No app PIN yet - set one so they can sign in.</Banner> : null}
+          <Choice label="Shift" value={g.shift_type} onChange={(v) => act(g, 'shift', { shift_type: v })} options={SHIFTS} />
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Button small kind="light" title="📞 Call" onPress={() => Linking.openURL(`tel:${g.phone_number}`)} style={{ flex: 1 }} />
-            <Button small kind="light" title="Set PIN" onPress={() => setPinFor(g)} style={{ flex: 1 }} />
-            <Button small kind={g.is_active ? 'ghost' : 'green'} title={g.is_active ? 'Switch off' : 'Switch on'} onPress={() => toggle(g)} style={{ flex: 1 }} />
+            {phone(g)}
+            <Button small kind="light" title="Take off" onPress={async () => { if (await confirm('Take off duty?', 'The guard is free again for other warehouses.')) await act(g, 'release'); }} style={{ flex: 1 }} />
           </View>
         </Card>
       ))}
-      <FormModal
-        visible={adding} title="Add a guard"
-        note={`They will work at ${site.title}.`}
-        fields={[
-          { key: 'name', label: 'Full name', autoCapitalize: 'words' },
-          { key: 'phone', label: 'Mobile number', keyboardType: 'phone-pad' },
-          { key: 'pin', label: 'App PIN (4-6 digits)', keyboardType: 'number-pad', secure: true },
-          { key: 'shift', label: 'Shift (DAY or NIGHT)', default: 'DAY', autoCapitalize: 'characters' },
-        ]}
-        submitLabel="Add guard"
-        onClose={() => setAdding(false)}
-        onSubmit={async (v) => {
-          const r = await post('/api/guard/manage', { full_name: (v.name || '').trim(), phone_number: (v.phone || '').trim(), pin: (v.pin || '').trim(),
-            warehouse_id: wid, shift_type: (v.shift || 'DAY').trim().toUpperCase() === 'NIGHT' ? 'NIGHT' : 'DAY' });
-          setAdding(false);
-          Alert.alert('Guard added', r.message);
-          q.reload();
-        }}
-      />
-      <FormModal
-        visible={!!pinFor} title={`New PIN for ${pinFor ? pinFor.full_name : ''}`}
-        fields={[{ key: 'pin', label: 'App PIN (4-6 digits)', keyboardType: 'number-pad', secure: true }]}
-        submitLabel="Save PIN"
-        onClose={() => setPinFor(null)}
-        onSubmit={async (v) => {
-          const r = await post(`/api/guard/manage/${pinFor.id}/pin`, { pin: (v.pin || '').trim() });
-          setPinFor(null);
-          Alert.alert('Saved', r.message);
-          q.reload();
-        }}
-      />
+      <H2 style={{ marginTop: 12 }}>Free guards</H2>
+      <Muted style={{ marginBottom: 10 }}>From the security agencies listed with KTM-WDC. The agency adds them and sets their PIN.</Muted>
+      <LoadState q={free} empty={!open.length} emptyText="No free guard now. Ask KTM-WDC if you need one." />
+      {open.map((g) => (
+        <Card key={g.id}>
+          <P style={{ fontWeight: '800' }}>{g.full_name}</P>
+          <Row label="Mobile" value={g.phone_number} />
+          <Row label="Agency" value={g.agency_name} />
+          {pick && pick.id === g.id ? (
+            <View>
+              <Choice label="Shift" value={pick.shift} onChange={(v) => setPick({ ...pick, shift: v })} options={SHIFTS} />
+              <Muted style={{ marginBottom: 8 }}>{site.title}</Muted>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <Button small kind="light" title="Cancel" onPress={() => setPick(null)} style={{ flex: 1 }} />
+                <Button small title="Assign" onPress={() => act(g, 'assign', { warehouse_id: wid, shift_type: pick.shift })} style={{ flex: 1 }} />
+              </View>
+            </View>
+          ) : (
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {phone(g)}
+              <Button small title="Assign here" onPress={() => setPick({ id: g.id, shift: 'DAY' })} style={{ flex: 1 }} />
+            </View>
+          )}
+        </Card>
+      ))}
     </View>
   );
 }

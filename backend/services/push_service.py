@@ -24,6 +24,7 @@ EXPO_URL = "https://exp.host/--/api/v2/push/send"
 RECEIPTS_URL = "https://exp.host/--/api/v2/push/getReceipts"
 _HEADERS = {"Accept": "application/json", "Content-Type": "application/json"}
 _KEY = "kwdc_push"
+MIXED = "PUSH_TOO_MANY_EXPERIENCE_IDS"
 
 
 def _enabled() -> bool:
@@ -87,7 +88,13 @@ def _phones(db, it) -> list:
                 continue
             if person.sign_in_valid_from and tok.updated_at and timegm(tok.updated_at.timetuple()) < person.sign_in_valid_from:
                 continue
-            out.append((tok.id, tok.token, f"{kind} {person.id}"))
+            out.append((tok.id, tok.token, f"{kind} {person.id}", tok.app or ""))
+    if it["user_ids"]:      # an owner who drives their own truck is signed in as a driver: owner messages must reach that phone too
+        same = db.query(Driver.id, Driver.phone_number, User.phone_number).join(User, User.id == Driver.fleet_partner_id).filter(
+            User.id.in_(it["user_ids"]), User.fleet_operator_type == "INDEPENDENT_OWNER", Driver.is_active.is_(True)).all()
+        ids = [d for d, a, b in same if (a or "").strip() == (b or "").strip() and d not in it["driver_ids"]]
+        if ids:
+            out += _phones(db, {**it, "user_ids": [], "driver_ids": ids, "guard_ids": [], "operator_ids": [], "site_id": None, "machine_id": None})
     return out
 
 
@@ -96,20 +103,24 @@ def _deliver(items):
     from backend.models import PushLog
     db = SessionLocal()
     try:
-        messages, logs, seen = [], [], set()
-        for n, it in enumerate(items):
-            for tid, tok, who in _phones(db, it):
+        apps, logs, seen = {}, [], set()      # Expo refuses one request with phones of both apps: each app gets its own
+        for it in sorted(items, key=lambda i: not i["driver_ids"]):      # a driver's own message first (it opens the right tab)
+            for tid, tok, who, app in _phones(db, it):
                 if (tok, it["title"], it["body"]) in seen:      # one person, two roles: ring once
                     continue
                 seen.add((tok, it["title"], it["body"]))
                 sos = it["channel"] == "sos"
-                messages.append({"to": tok, "title": it["title"], "body": it["body"], "data": it["data"],
-                                 "sound": "sos_alarm.wav" if sos else "default", "channelId": it["channel"], "priority": "high"})
-                logs.append(PushLog(push_token_id=tid, who=who, title=it["title"], channel=it["channel"], status="FAILED"))
+                row = PushLog(push_token_id=tid, who=who, title=it["title"], channel=it["channel"], status="FAILED")
+                logs.append(row)
+                apps.setdefault(app, []).append(({"to": tok, "title": it["title"], "body": it["body"], "data": it["data"],
+                                                  "sound": "sos_alarm.wav" if sos else "default", "channelId": it["channel"], "priority": "high"}, row))
         db.rollback()      # nothing stays open in the database while Expo is asked
-        for i in range(0, len(messages), 100):
-            part, rows = messages[i:i + 100], logs[i:i + 100]
-            tickets, why = _send(part, tries=2 if any(m["channelId"] == "sos" for m in part) else 1)
+        for part, rows in [tuple(zip(*(pairs[i:i + 100]))) for pairs in apps.values() for i in range(0, len(pairs), 100)]:
+            tries = 2 if any(m["channelId"] == "sos" for m in part) else 1
+            tickets, why = _send(list(part), tries)
+            if MIXED in why and len(part) > 1:      # a phone saved without its app's name: send one by one
+                one = [_send([m], tries) for m in part]
+                tickets = [(t[0] if t else {"status": "error", "message": w or "Expo gave no answer for this phone."}) for t, w in one]
             for k, row in enumerate(rows):
                 t = tickets[k] if k < len(tickets) else {"status": "error", "message": why or "Expo gave no answer for this phone."}
                 if t.get("status") == "ok":
@@ -209,10 +220,36 @@ def _register_freight_listener():
         from backend.services.notification_sla_service import create_client_notification
         create_client_notification(db, target.client_id, f"FREIGHT_{new}", title, body, "FREIGHT", target.id,
                                    push_data={"kind": "freight", "id": target.id, "step": step, "trip": True},
-                                   push_channel="trips")
+                                   push_channel="trips" if new in ("PICKUP_IN_PROGRESS", "IN_TRANSIT") else "default")   # big moments ring
+        if new == "CANCELLED":
+            stop = "This trip is cancelled. Do not go to the pickup."
+            queue_push(db, f"{ref} is cancelled", stop, driver_ids=[target.driver_id], data={"kind": "newtrip", "id": target.id})
+            if target.fleet_partner_id:
+                create_client_notification(db, target.fleet_partner_id, "FREIGHT_CANCELLED", f"{ref} is cancelled", stop, "FREIGHT", target.id)
 
 
 _register_freight_listener()
+
+
+def _register_machine_listener():
+    """The client is told when work with their rented machine starts, ends or is cancelled."""
+    from backend.models import EquipmentJob
+    words = {"IN_PROGRESS": "work has started", "COMPLETED": "work is finished", "CANCELLED": "rental is cancelled"}
+
+    @event.listens_for(EquipmentJob.status, "set", active_history=True)
+    def _job_status_changed(target, value, oldvalue, initiator):
+        if value == oldvalue or value not in words or not target.id or not target.client_id:
+            return
+        db = object_session(target)
+        if db is None:
+            return
+        from backend.services.notification_sla_service import create_client_notification
+        name = target.equipment.model_name if target.equipment else "Your machine"
+        create_client_notification(db, target.client_id, f"EQUIPMENT_{value}", f"{name}: {words[value]}",
+                                   f"EQJOB-2083-{target.id:04d} at {target.site_address}.", "EQUIPMENT_JOB", target.id)
+
+
+_register_machine_listener()
 
 
 def _register_gate_listener():

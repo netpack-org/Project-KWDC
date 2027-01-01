@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 
 from backend.auth_utils import get_current_user, require_roles
 from backend.config import settings
+from backend.services.delivery_code import give_code
 from backend.database import get_db
 from backend.models import (DispatchOrder, Driver, FreightRateCard, FreightRateChange, FreightStatus, KycStatus, User,
                             UserRole, Vehicle, VehicleCategory)
@@ -440,9 +441,10 @@ def book(payload: BookIn, user: User = Depends(require_roles([UserRole.COMMERCIA
     _set_offer(o, pick["vehicle_id"], pick["price_npr"], _margin_pct(db))
     if gp is not None:
         gp.dispatch_order_id = o.id
+    give_code(db, o)
     db.commit()
     _notify_offer(db, o)
-    return {**res, "message": f"Booking sent to {pick['owner_name']} ({pick['label']}) for Rs. {pick['price_npr']:,.0f}. "
+    return {**res, "delivery_code": o.delivery_otp, "message": f"Booking sent to {pick['owner_name']} ({pick['label']}) for Rs. {pick['price_npr']:,.0f}. "
                               f"They have {OFFER_MINUTES} minutes to accept.",
             "total_fare_npr": pick["price_npr"], "offer_state": "WAITING", "offered_vehicle_id": pick["vehicle_id"]}
 
@@ -597,8 +599,9 @@ def tell_matching(db: Session, o: DispatchOrder):
         for uid in owners:
             create_client_notification(db, user_id=uid, event_type="FREIGHT_NEW_JOB", title="New job for your vehicle",
                                        message=text, related_type="FREIGHT", related_id=o.id)
-        drivers = [d.id for d in (db.query(Driver).filter(Driver.assigned_vehicle_id.in_([v.id for v in fit]), Driver.is_active == True).all()  # noqa: E712
-                                  if fit else []) if d.fleet_partner_id in owners and _may_accept_booking(d)]
+        fit_ids = {v.id for v in fit}
+        drivers = [d.id for d in db.query(Driver).filter(Driver.fleet_partner_id.in_(owners or [-1]), Driver.is_active == True).all()  # noqa: E712
+                   if fit_ids & {d.assigned_vehicle_id, *d.more_vehicle_ids} and _may_accept_booking(d)]
         if drivers:
             queue_push(db, "New job for your vehicle", text, driver_ids=drivers, data={"kind": "job", "id": o.id})
         db.commit()
@@ -641,9 +644,10 @@ def post_request(payload: RequestIn, user: User = Depends(require_roles([UserRol
     o.rate_options_json = json.dumps({"loading_help": payload.loading_help, "night": payload.night, "full_day": payload.full_day})
     if gp is not None:
         gp.dispatch_order_id = o.id
+    give_code(db, o)
     db.commit()
     tell_matching(db, o)
-    return {**res, "total_fare_npr": fare, "pricing_mode": OPEN, "free_now": e["free_now"],
+    return {**res, "delivery_code": o.delivery_otp, "total_fare_npr": fare, "pricing_mode": OPEN, "free_now": e["free_now"],
             "message": f"Your request is out for about Rs. {fare:,.0f}. " + (
                 f"{e['free_now']} matching vehicle(s) can see it now. " if e["free_now"] else "No matching vehicle is free this minute; it stays open until one is. ")
             + "We tell you when one accepts."}

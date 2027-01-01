@@ -36,6 +36,7 @@ from backend.models import (
     BookingStatus, CommissionPayment, DispatchOrder, EquipmentJob, FinanceEntry, LeaseBill, OwnerPayout,
     PartnerDepositEntry, PartnerPayout, Refund, StockInsurancePolicy, TaxInvoice, User, UserRole, WarehouseRequest,
 )
+from backend.services import insurance_agency
 from backend.services import finance_service, notification_emails
 from backend.services.notification_sla_service import create_client_notification, notify_superadmins
 
@@ -247,6 +248,7 @@ def verify_payment(payload: VerifyRequest, current_user: User = Depends(admin_on
             db.commit()
             if c:
                 notification_emails.premium_confirmed(pol, c)
+            insurance_agency.payment_verified(pol)
             return {"message": f"Premium for {pol.policy_number} confirmed."}
         ref = pol.payment_ref or ""
         pol.payment_status = "UNPAID"
@@ -500,6 +502,11 @@ def close_lease(booking_id: int, payload: Optional[CloseLeaseRequest] = None, cu
                                    title=f"Lease ended at {b.warehouse.title}",
                                    message=f"{b.space_text} is available again.",
                                    related_type="BOOKING", related_id=b.id)
+    if b.warehouse:
+        from backend.services.tell import tell_incharges
+        c0 = b.client
+        tell_incharges(db, b.warehouse_id, "SITE_LEASE_ENDED", f"A client's lease ended at {b.warehouse.title}",
+                       f"{(c0.company_name or c0.full_name) if c0 else 'The client'}: {b.space_text}. Check that the space is empty.", "BOOKING", b.id)
     db.commit()
     c = db.query(User).filter(User.id == b.client_id).first()
     if c:
@@ -758,6 +765,9 @@ def set_partner_commission_limit(partner_id: int, payload: CommissionPartner, cu
         raise HTTPException(status_code=400, detail="Enter an amount of 0 or more, and 0 to 90 extra days.")
     u.commission_limit_npr = payload.limit_npr
     u.commission_pass_until = datetime.utcnow() + timedelta(days=payload.extra_days) if payload.extra_days else None
+    told = ([f"Your limit is now Rs. {payload.limit_npr:,.0f}."] if payload.limit_npr is not None else []) + (
+        [f"You have {payload.extra_days} extra day{'' if payload.extra_days == 1 else 's'} to pay."] if payload.extra_days else [])
+    create_client_notification(db, u.id, "COMMISSION_LIMIT", "Your commission limit was changed", " ".join(told) or "The normal limit applies again.")
     db.commit()
     s = cl.status_for(db, cl.KIND_OF_ROLE[u.role], u.id)
     return {"message": f"Saved for {u.company_name or u.full_name}.", "status": s}

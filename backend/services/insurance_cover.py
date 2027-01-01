@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from backend.models import StockInsurancePolicy, StockItem, GatePass, Warehouse
 
-DEAD_STATUSES = ("REJECTED", "CANCELLED", "EXPIRED")
+DEAD_STATUSES = ("REJECTED", "CANCELLED", "EXPIRED", "AGENCY_DECLINED")
 
 
 def _live_policies(db: Session, client_id: int, warehouse_id: int):

@@ -32,8 +32,8 @@ def sign_in(phone, pin):
 
 
 class Answer:
-    def __init__(self, data, code=200):
-        self.data, self.status_code, self.text = data, code, "x"
+    def __init__(self, data, code=200, text="x"):
+        self.data, self.status_code, self.text = data, code, text
 
     def json(self):
         return self.data
@@ -46,7 +46,7 @@ class Answer:
 def expo(monkeypatch):
     """Stands in for Expo: remembers what was sent; `bad` maps a token to an error, `down` counts failed calls."""
     import requests
-    box = {"sent": [], "bad": {}, "down": 0, "receipts": {}, "calls": 0}
+    box = {"sent": [], "bad": {}, "down": 0, "receipts": {}, "calls": 0, "refused": 0, "really": {}}
 
     def post(url, json=None, **kw):
         box["calls"] += 1
@@ -55,6 +55,13 @@ def expo(monkeypatch):
             raise requests.ConnectionError("no line")
         if url.endswith("getReceipts"):
             return Answer({"data": {i: box["receipts"].get(i, {"status": "ok"}) for i in json["ids"]}})
+        # like the real Expo: one request may only hold phones of one app
+        s = SessionLocal()
+        kinds = {box["really"].get(t.token, t.app) for t in s.query(PushToken).filter(PushToken.token.in_([m["to"] for m in json]))}
+        s.close()
+        if len(kinds) > 1:
+            box["refused"] += 1
+            return Answer({"errors": [{"code": "PUSH_TOO_MANY_EXPERIENCE_IDS"}]}, 400, '{"errors":[{"code":"PUSH_TOO_MANY_EXPERIENCE_IDS"}]}')
         out = []
         for m in json:
             err = box["bad"].get(m["to"])
@@ -113,6 +120,32 @@ def test_sos_rings_with_the_alarm_sound_and_is_tried_twice(expo):
     expo["sent"].clear()                                                # the details afterwards are a normal message
     assert c.post(f"/api/guard/sos/{r.json()['incident_id']}/details", headers=S["h"][0], json={"kind": "FIRE", "note": "gate"}).status_code == 200
     assert tok("boss") in to(expo) and all(m["channelId"] == "default" for m in expo["sent"])
+
+
+def test_sos_reaches_people_on_both_apps(expo):
+    """31 Dec 2026, live: the owner (Client app) and the in-charge (Ops app) were in one request and nobody was told."""
+    db = SessionLocal()
+    owner = db.get(Warehouse, S["wh"]).owner_id
+    push_service.save_token(db, tok("owner"), user_id=owner, app="client")
+    r = c.post("/api/guard/sos", headers=S["h"][0], json={"kind": "THEFT"})
+    assert r.status_code == 200, r.text
+    assert {tok("owner"), tok("boss"), tok("guard1")} <= to(expo) and expo["refused"] == 0
+    last = db.query(PushLog).order_by(PushLog.id.desc()).limit(3).all()
+    assert {x.status for x in last} == {"SENT"}
+    # phones saved without the app's name: sent one by one, and each result lands on the right phone
+    expo["sent"].clear()
+    push_service.save_token(db, tok("owner"), user_id=owner, app=None)
+    push_service.save_token(db, tok("boss"), user_id=S["boss"], app=None)
+    expo["really"].update({tok("owner"): "client", tok("boss"): "ops"})
+    expo["bad"][tok("boss")] = "InvalidCredentials"
+    push_service.queue_push(db, "SOS", "x", user_ids=[owner, S["boss"]], channel="sos")
+    db.commit()
+    assert expo["refused"] == 1 and to(expo) == {tok("owner")}
+    got = {x.who: x.status for x in db.query(PushLog).filter(PushLog.title == "SOS").order_by(PushLog.id.desc()).limit(2)}
+    assert got == {f"user {owner}": "SENT", f"user {S['boss']}": "FAILED"}
+    push_service.save_token(db, tok("boss"), user_id=S["boss"], app="ops")
+    push_service.forget_token(db, tok("owner"))
+    db.close()
 
 
 def test_guards_hear_about_trucks_and_new_duty(expo):

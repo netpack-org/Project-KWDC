@@ -133,7 +133,7 @@ def test_freight_pricing_and_counter_offer_flow():
         "phone_number": drv_phone,
         "login_pin": "5566",
         "license_number": unique_lic,
-        "license_category": "Category B (Delivery Van / Pickup)",
+        "license_category": "Category B (Delivery Van / Pickup), Category G (Heavy / Multi-Axle Truck)",
         "assigned_vehicle_id": veh_id
     })
     assert d_res.status_code == 200, d_res.text

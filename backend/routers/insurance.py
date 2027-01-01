@@ -28,7 +28,8 @@ from backend.schemas import (
     InsurancePayPremiumRequest, InsuranceClaimCreate, InsuranceClaimProcessRequest
 )
 from backend.auth_utils import require_user, require_roles
-from backend.services.notification_sla_service import create_client_notification
+from backend.services import insurance_agency
+from backend.services.notification_sla_service import create_client_notification, notify_superadmins
 
 router = APIRouter(prefix="/api/insurance", tags=["Cargo & Stock Insurance"])
 
@@ -49,6 +50,7 @@ def request_stock_insurance(
     vat_amt = round(est_premium * 0.13, 2)
     total_payable = round(est_premium + vat_amt, 2)
 
+    agency = insurance_agency.pick(db, payload.agency_id)
     draft_policy_no = f"KWDC-INS-REQ-{datetime.now(timezone.utc).year}-{random.randint(1000, 9999)}"
 
     policy = StockInsurancePolicy(
@@ -71,7 +73,14 @@ def request_stock_insurance(
         status="UNDER_REVIEW",
         admin_notes="Pending underwriter risk assessment and Cover Note execution."
     )
+    if agency:
+        insurance_agency.hand_over(policy, agency)
+        policy.admin_notes = None
     db.add(policy)
+    db.flush()
+    notify_superadmins(db, "INSURANCE_REQUEST", f"Insurance request: {policy.policy_number}",
+                       f"{current_user.company_name or current_user.full_name}, {warehouse.title}, goods worth Rs. {policy.declared_valuation_npr:,.0f}."
+                       + (f" Sent to {agency.name}." if agency else " Please handle it: no insurance agency is listed."), "INSURANCE", policy.id)
     db.commit()
     db.refresh(policy)
 
@@ -80,16 +89,21 @@ def request_stock_insurance(
         user_id=current_user.id,
         event_type="INSURANCE_SUBMITTED",
         title=f"Stock Insurance Submitted: {policy.policy_number}",
-        message=f"Stock insurance application for {warehouse.title} ({policy.commodity_type}) is under underwriting review.",
+        message=(f"Your request for {warehouse.title} was sent to {agency.name}. They send you the price." if agency else
+                 f"Stock insurance application for {warehouse.title} ({policy.commodity_type}) is under underwriting review."),
         related_type="INSURANCE",
         related_id=policy.id,
         commit=True,
     )
     from backend.services import notification_emails
     notification_emails.insurance_requested_admin(db, policy, current_user, warehouse)
+    if agency:
+        insurance_agency.email_agency(policy, "NEW")
 
     return {
-        "message": "Stock insurance application submitted! SuperAdmin is binding with underwriter.",
+        "message": f"Your request was sent to {agency.name}. We tell you when the price is here." if agency else
+                   "Your insurance request was sent. KTM-WDC arranges it with the insurance company.",
+        "agency": agency.name if agency else None,
         "policy_id": policy.id,
         "policy_number": policy.policy_number,
         "declared_valuation_npr": policy.declared_valuation_npr,
@@ -181,6 +195,7 @@ def get_my_insurance_policies(
             "coverage_start_date": p.coverage_start_date.strftime("%Y-%m-%d") if p.coverage_start_date else None,
             "coverage_end_date": p.coverage_end_date.strftime("%Y-%m-%d") if p.coverage_end_date else None,
             "certificate_qr_payload": p.certificate_qr_payload,
+            **insurance_agency.for_everyone(p),
             "created_at": p.created_at.strftime("%Y-%m-%d %H:%M")
         })
     return results
@@ -218,6 +233,11 @@ def get_admin_insurance_requests(
             "coverage_start_date": p.coverage_start_date.strftime("%Y-%m-%d") if p.coverage_start_date else None,
             "coverage_end_date": p.coverage_end_date.strftime("%Y-%m-%d") if p.coverage_end_date else None,
             "admin_notes": p.admin_notes,
+            "agency_email": p.agency.email if p.agency else None,
+            "agency_phone": p.agency.phone if p.agency else None,
+            "agency_link": insurance_agency.link(p) if p.status in ("UNDER_REVIEW", "QUOTED") else None,
+            "whatsapp": insurance_agency.whatsapp_to_client(p) if p.status in insurance_agency.ACTIVE else None,
+            **insurance_agency.for_everyone(p),
             "created_at": p.created_at.strftime("%Y-%m-%d %H:%M")
         })
     return results
@@ -323,11 +343,11 @@ def pay_insurance_premium(
     if current_user.role == UserRole.COMMERCIAL_CLIENT and policy.client_id != current_user.id:
         raise HTTPException(status_code=403, detail="Unauthorized to update another client's policy.")
 
-    if (policy.payment_status or "").upper() == "PAID":
-        raise HTTPException(status_code=400, detail="This premium is already paid.")
+    why = insurance_agency.why_no_payment(policy)
+    if why and (policy.payment_status or "").upper() != "PAYMENT_SUBMITTED":      # the reference may still be corrected
+        raise HTTPException(status_code=400, detail=why)
     policy.payment_status = "PAYMENT_SUBMITTED"
     policy.payment_ref = f"{payload.payment_method.upper()}:{payload.payment_ref.strip()}"
-    from backend.services.notification_sla_service import notify_superadmins
     notify_superadmins(db, event_type="ADMIN_PAYMENT_SUBMITTED", title=f"Insurance premium to verify: {policy.policy_number}",
                        message=f"Rs. {float(policy.total_payable_npr or 0):,.2f} — ref {policy.payment_ref}.",
                        related_type="INSURANCE", related_id=policy.id)
@@ -357,8 +377,8 @@ def submit_insurance_claim(
         raise HTTPException(status_code=404, detail="Insurance policy not found.")
     if current_user.role == UserRole.COMMERCIAL_CLIENT and policy.client_id != current_user.id:
         raise HTTPException(status_code=403, detail="Unauthorized to claim under another client's policy.")
-    if policy.status not in ("ACTIVE_INSURED", "APPROVED_ACTIVE"):
-        raise HTTPException(status_code=400, detail="Claims can only be filed against ACTIVE_INSURED policies.")
+    if insurance_agency.why_no_claim(policy):
+        raise HTTPException(status_code=400, detail=insurance_agency.why_no_claim(policy))
     if payload.claim_amount_npr > float(policy.declared_valuation_npr or 0):
         raise HTTPException(status_code=400, detail="Claim amount exceeds declared policy valuation.")
 
@@ -376,6 +396,10 @@ def submit_insurance_claim(
         status="SUBMITTED",
     )
     db.add(claim)
+    db.flush()
+    notify_superadmins(db, "ADMIN_INSURANCE_CLAIM", f"New insurance claim: {claim.claim_number}",
+                       f"{current_user.company_name or current_user.full_name} claims Rs. {claim.claim_amount_npr:,.0f} ({claim.incident_type.replace('_', ' ').lower()}).",
+                       "INSURANCE", claim.id)
     db.commit()
     db.refresh(claim)
     return {
@@ -462,6 +486,10 @@ def process_insurance_claim(
         claim.approved_payout_npr = 0.0 if decision == "REJECTED" else float(payload.approved_payout_npr)
     claim.admin_notes = payload.admin_notes
     claim.processed_at = datetime.now(timezone.utc)
+    head = {"SURVEYING": "is being checked", "APPROVED": "is approved", "REJECTED": "was refused", "SETTLED": "is paid"}[decision]
+    money = f"Amount: Rs. {claim.approved_payout_npr:,.0f}. " if decision in ("APPROVED", "SETTLED") and claim.approved_payout_npr else ""
+    create_client_notification(db, claim.client_id, "INSURANCE_CLAIM", f"Your claim {claim.claim_number} {head}",
+                               f"{money}{payload.admin_notes or ''}".strip() or "Open the app to see it.", "INSURANCE", claim.id)
     db.commit()
     return {
         "message": f"Claim {claim.claim_number} updated to {decision}.",
